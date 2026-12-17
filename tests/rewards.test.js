@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.7.0', () => {
+test('the userscript parses and its metadata is 2.8.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.7\.0/);
-  assert.match(source, /const VERSION = '2\.7\.0';/);
+  assert.match(source, /@version\s+2\.8\.0/);
+  assert.match(source, /const VERSION = '2\.8\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -235,4 +235,28 @@ test('2.7.0: the week note shows a best-day chip with a 180 ms rise and no motio
   assert.match(source, /@keyframes ra-best-in\{from\{opacity:0;transform:translateY\(3px\) scale\(\.96\)\}/);
   assert.match(source, /\.wkbest\{animation:none\}/);
   assert.match(source, /paintWeek\(\);\s*\n/);
+});
+
+// ---- 2.8.0: best streak of the last seven ----------------------------------
+test('2.8.0: weekBestStreak counts the longest run of active days, empty is 0', () => {
+  assert.match(source, /function weekBestStreak\(strip\)/);
+  const weekStrip = (src) => { const m = src.match(/function weekStrip\(runs, today\)[\s\S]*?\n    \}/); return m[0]; };
+  const weekBestStreak = (src) => { const m = src.match(/function weekBestStreak\(strip\) \{[\s\S]*?\n    \}/); return m[0]; };
+  const fn = new Function('todayKey', weekStrip(source) + '\n' + weekBestStreak(source) + '\nreturn { weekStrip: weekStrip, weekBestStreak: weekBestStreak };')('2026-12-17');
+  const runs = { '2026-12-17': { done: 5, planned: 5 }, '2026-12-16': { done: 4, planned: 5 }, '2026-12-15': { done: 5, planned: 5 }, '2026-12-13': { done: 2, planned: 5 } };
+  assert.equal(fn.weekBestStreak(fn.weekStrip(runs, '2026-12-17')), 3);
+  assert.equal(fn.weekBestStreak(fn.weekStrip({}, '2026-12-17')), 0);
+  assert.equal(fn.weekBestStreak(fn.weekStrip({ '2026-12-17': { done: 1, planned: 1 } }, '2026-12-17')), 1);
+  // the best run is not the current one: three days mid-week, a gap, then one day
+  assert.equal(fn.weekBestStreak(fn.weekStrip({ '2026-12-11': { done: 2, planned: 2 }, '2026-12-12': { done: 1, planned: 1 }, '2026-12-13': { done: 1, planned: 1 }, '2026-12-15': { done: 1, planned: 1 } }, '2026-12-17')), 3);
+});
+
+test('2.8.0: the week note shows a best-streak pill with a 160 ms rise and no motion under reduce', () => {
+  assert.match(source, /const bestRun = weekBestStreak\(strip\);/);
+  assert.match(source, /if \(bestRun > 0\) \{/);
+  assert.match(source, /class: 'wkstreak', text: 'best streak ' \+ bestRun \+ \(bestRun === 1 \? ' day' : ' days'\)/);
+  assert.match(source, /\.wkstreak\{[^}]*animation:ra-streak-in \.16s ease both\}/);
+  assert.match(source, /@keyframes ra-streak-in\{from\{opacity:0;transform:translateY\(2px\)\}to\{opacity:1;transform:none\}\}/);
+  assert.match(source, /\.wkstreak\{animation:none\}/);
+  assert.match(source, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\}\.wkbest\{animation:none\}\.wkstreak\{animation:none\}\}/);
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0 - 2026-12-17
+
+- **Best streak of the last seven** in the week note: a small pill `best streak 3 days` next to the best-day pill (`weekBestStreak(strip)`, `.wkstreak`). It counts the longest run of consecutive days with at least one search in the seven-day strip; an empty week prints nothing. No new storage key, no new request: the same `ra_runs_v1` the strip reads.
+- It rises in 160 ms (opacity and translate only) and stays still under reduced motion. The claim timing already uses `minMs`..`maxMs` random waits (`delayForNext`), so no pacing change was needed.
+- `tests/rewards.test.js` adds 2 checks (weekBestStreak on hand-built days and the pill markup/CSS); `tools/render.mjs` re-renders 1920/1440/390.
+
 ## 2.7.0 - 2026-12-17
 
 - **Best day of the last seven** in the week note: a small brass pill `best Thu 5` next to the streak (`weekBest`, `.wkbest`). It names the day with the most searches of the last seven; ties keep the most recent day; with no run yet it reads `no best day yet` in the dim colour. The pill rises with a 180 ms opacity + translate keyframe (`ra-best-in`) that is off under `prefers-reduced-motion`.
