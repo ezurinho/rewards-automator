@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.8.0
+// @version      2.9.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.8.0';
+    const VERSION = '2.9.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -47,6 +47,9 @@
     const AUTO_RESUME_MS = 4 * 3600 * 1000; // daily run resumes by itself until this long after start
     const DAILY_DONE_KEY = 'ra_done_v1';
     const RUNS_KEY = 'ra_runs_v1';        // 2.6.0: {day: {done, planned}} for the last 14 days
+    // 2.9.0: one background work tab for the whole run and the Daily set cards.
+    const DAILY_URL = 'https://rewards.bing.com/?ra=work';
+    const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
 
     const DEFAULTS = {
         running: false,
@@ -66,8 +69,14 @@
         used: { date: '', queries: [] },
         pos: null,
         collapsed: false,
-        workTab: false       // true while the current tab is the dedicated search tab
+        workTab: false,      // true while the current tab is the dedicated search tab
+        // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
+        dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
+    // 2.9.0: Simple by default, Advanced shows every control and stat. The choice
+    // is remembered across reloads in GM storage.
+    let uiMode = 'simple';
+    try { if (typeof GM_getValue === 'function') uiMode = String(GM_getValue(UI_MODE_KEY, 'simple')) === 'advanced' ? 'advanced' : 'simple'; } catch (e) { uiMode = 'simple'; }
 
     // ---- storage -----------------------------------------------------------
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -95,6 +104,15 @@
                     queries: Array.isArray(s.used.queries) ? s.used.queries.filter(x => typeof x === 'string') : []
                 };
             }
+        }
+        if (s && typeof s === 'object' && s.dailySet && typeof s.dailySet === 'object') {
+            out.dailySet = {
+                date: typeof s.dailySet.date === 'string' ? s.dailySet.date : '',
+                done: Array.isArray(s.dailySet.done) ? s.dailySet.done.filter(x => typeof x === 'string').slice(0, 20) : [],
+                finished: !!s.dailySet.finished,
+                current: s.dailySet.current && typeof s.dailySet.current === 'object' ? s.dailySet.current : null,
+                nextClickAt: Number(s.dailySet.nextClickAt) || 0
+            };
         }
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.mode = ['desktop', 'mobile', 'both'].includes(out.mode) ? out.mode : 'both';
@@ -418,10 +436,20 @@
     function isWorkTab() {
         try {
             if (window.name === WORK_NAME) return true;
+            if (sessionStorage.getItem('ra_work') === '1') return true;
             const q = new URLSearchParams(location.search);
             if (q.get('ra') === 'work') return true;
             return false;
         } catch (e) { return false; }
+    }
+    function onRewardsHost() { return /(^|\.)rewards\.bing\.com$/i.test(location.hostname); }
+    function withWorkMarker(href) {
+        try {
+            const u = new URL(href, location.href);
+            if (u.protocol !== 'https:' && u.protocol !== 'http:') return href;
+            if (/(^|\.)(bing\.com|microsoft\.com|live\.com)$/i.test(u.hostname)) u.searchParams.set('ra', 'work');
+            return u.href;
+        } catch (e) { return href; }
     }
     function searchInfo() {
         if (!/(^|\.)bing\.com$/i.test(location.hostname)) return null;
@@ -472,17 +500,21 @@
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
             workTabHandle = null;
         }
-        try {
-            // A named window: the browser reuses an existing tab with that name.
-            handle = window.open(url, WORK_NAME, 'popup=yes,width=1100,height=760');
-            if (handle) { opened = true; workTabHandle = handle; }
-        } catch (e) { opened = false; handle = null; }
-        if (!opened && typeof GM_openInTab === 'function') {
-            // Fallback when the popup is blocked: the userscript API.
+        if (typeof GM_openInTab === 'function') {
+            // 2.9.0: the one work tab runs in the BACKGROUND (active:false). It
+            // never steals focus and never sits on top of the dashboard or of
+            // anything else on screen; the same tab is reused for every step.
             try {
                 workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true });
-                opened = true;
+                if (workTabHandle) opened = true;
             } catch (e) { opened = false; workTabHandle = null; }
+        }
+        if (!opened) {
+            // Fallback when GM_openInTab is missing: a named window, reused by name.
+            try {
+                handle = window.open(url, WORK_NAME, 'popup=yes,width=1100,height=760');
+                if (handle) { opened = true; workTabHandle = handle; }
+            } catch (e) { opened = false; handle = null; }
         }
         return opened;
     }
@@ -495,6 +527,10 @@
     }
     function adoptWorkTab() {
         if (!isWorkTab()) return;
+        // 2.9.0: remember this tab in sessionStorage. Every navigation inside the
+        // tab keeps the key, so the work tab stays the work tab even when the
+        // URL loses ?ra=work (search pages, activity pages, redirects).
+        try { sessionStorage.setItem('ra_work', '1'); } catch (e) { /* storage blocked */ }
         // Never throw the run away when the page simply reloaded: read the shared
         // state first (the pending search, its deadline and the progress live
         // there) and only reset when there is no trace of a run.
@@ -513,9 +549,9 @@
         render();
     }
     function tickPing() {
-        if (!state.running || state.workTab) return;
+        if (!state.running) return;
         const now = Date.now();
-        if (!state.workTabPing || now - state.workTabPing > 40000) {
+        if (!state.workTabPing || now - state.workTabPing > 10000) {
             state.workTabPing = now;
             try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
             try { if (typeof window.BroadcastChannel === 'function') { const bc = new BroadcastChannel('rewards-automator'); bc.postMessage({ type: 'ping', at: now }); bc.close(); } } catch (e) { /* no channel */ }
@@ -618,7 +654,145 @@
     }
 
     function buildSearchUrl(query) {
-        return 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&form=QBLH';
+        // 2.9.0: every work-tab URL carries ra=work so the tab keeps its role
+        // through navigations even when the browser has no named window.
+        return 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&form=QBLH&ra=work';
+    }
+
+    // ---- Daily set ----------------------------------------------------------
+    // The dashboard lists a few small cards (Daily poll, Warpspeed quiz, Upcoming
+    // sporting events and whatever else is present that day), each worth points.
+    // 2.9.0: the work tab opens the dashboard, clicks one card, waits a human
+    // dwell, goes back to the dashboard in the SAME tab and repeats. A card is
+    // marked done after its click and dwell even when it credits nothing, so a
+    // broken or already claimed activity never stalls the run.
+    // Pure: one card text -> { id, title, points } or null.
+    function dailySetTitleOf(text) {
+        const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+        if (!t || t.length > 140) return null;
+        const m = t.match(/^(.*?)(?:\s*[·•|]\s*)?\+?\s*(\d{1,4})\s*(?:pts?|points?|puntos?)?$/i);
+        let title = (m ? m[1] : '').trim();
+        const points = m ? parseInt(m[2], 10) : null;
+        const known = /(daily poll|warpspeed quiz|upcoming sporting events|conjunto diario|set diario|encuesta diaria)/i.test(t);
+        if (!known && !(m && points)) return null;
+        if (!title) title = t.replace(/\+?\s*\d{1,4}\s*(?:pts?|points?|puntos?)/i, '').trim() || t;
+        if (!known) {
+            if (title.length < 4 || !/[a-z]{3,}/i.test(title)) return null;
+        }
+        title = title.replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '').slice(0, 60);
+        const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        if (!id) return null;
+        return { id: id, title: title, points: points };
+    }
+    function inDailySetBox(node) {
+        let cur = node;
+        for (let depth = 0; cur && cur !== document.body && depth < 8; depth += 1) {
+            const cls = typeof cur.className === 'string' ? cur.className : '';
+            const idc = ((cur.id || '') + ' ' + cls + ' ' + (cur.getAttribute ? cur.getAttribute('aria-label') || '' : '')).toLowerCase();
+            if (/dailyset|daily-set|daily_set|daily-set-container/.test(idc)) return true;
+            let head = null;
+            try { head = cur.querySelector ? cur.querySelector('h1, h2, h3, h4, [role="heading"]') : null; } catch (e) { head = null; }
+            if (head && /(daily set|conjunto diario|set diario)/i.test(head.textContent || '')) return true;
+            cur = cur.parentElement;
+        }
+        return false;
+    }
+    // DOM: every clickable Daily set card on the page, deduplicated by title.
+    function dailySetCollect(doc) {
+        const out = [];
+        const seen = {};
+        let nodes = [];
+        try { nodes = doc.querySelectorAll('a, button, [role="button"], [role="link"], [role="menuitem"], li, article, [class*="card" i], [class*="Card"]'); } catch (e) { nodes = []; }
+        for (let i = 0; i < nodes.length && out.length < 12; i += 1) {
+            const node = nodes[i];
+            if (node.closest && node.closest('#ra-host')) continue;
+            const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!text || text.length > 140) continue;
+            const info = dailySetTitleOf(text);
+            if (!info || seen[info.id]) continue;
+            const known = /(daily poll|warpspeed quiz|upcoming sporting events|conjunto diario|set diario|encuesta diaria)/i.test(text);
+            if (!known && !inDailySetBox(node)) continue;
+            // Descend to the innermost element of the card: that leaf holds the
+            // click, and its closest anchor holds the link.
+            let leaf = node;
+            try {
+                for (let depth = 0; depth < 8; depth += 1) {
+                    let next = null;
+                    const kids = leaf.querySelectorAll ? leaf.querySelectorAll('*') : [];
+                    for (let k = 0; k < kids.length && k < 40; k += 1) {
+                        const kidInfo = dailySetTitleOf((kids[k].textContent || '').replace(/\s+/g, ' ').trim());
+                        if (kidInfo && kidInfo.id === info.id) { next = kids[k]; break; }
+                    }
+                    if (!next) break;
+                    leaf = next;
+                }
+            } catch (e) { leaf = node; }
+            let href = '';
+            try {
+                const anchor = leaf.tagName === 'A' ? leaf : (leaf.closest ? leaf.closest('a[href]') : null);
+                if (anchor && anchor.getAttribute) href = anchor.getAttribute('href') || '';
+            } catch (e) { href = ''; }
+            seen[info.id] = true;
+            out.push({ id: info.id, title: info.title, points: info.points, href: href, node: leaf });
+        }
+        return out;
+    }
+    function dailySetToday() {
+        if (!state.dailySet || state.dailySet.date !== todayKey()) {
+            state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0 };
+        }
+        return state.dailySet;
+    }
+    // Returns true while the daily set owns this tick (the run works on cards).
+    function tickDailySet(now) {
+        const ds = dailySetToday();
+        if (ds.finished) return false;
+        if (ds.current) {
+            const dwell = Number(ds.current.dwellMs) || 3500;
+            if (now - (Number(ds.current.at) || now) < dwell) return true;
+            const id = ds.current.id;
+            if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
+            ds.current = null;
+            ds.nextClickAt = 0;
+            save();
+            // Back to the dashboard in the SAME reused tab, even when the activity
+            // did not credit anything.
+            if (!onRewardsHost()) { try { location.assign(DAILY_URL); } catch (e) { /* next tick retries */ } }
+            return true;
+        }
+        if (!onRewardsHost()) {
+            // The work tab landed on the Bing start page: open the dashboard for the cards.
+            try { location.assign(DAILY_URL); } catch (e) { /* next tick retries */ }
+            return true;
+        }
+        const cards = dailySetCollect(document);
+        const left = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0; });
+        if (!left.length) {
+            ds.finished = true;
+            ds.nextClickAt = 0;
+            if (!state.nextAt || state.nextAt < now) state.nextAt = now + 600;
+            save();
+            render();
+            return false;
+        }
+        if (!ds.nextClickAt) {
+            ds.nextClickAt = now + randInt(900, 2200);
+            save();
+            render();
+            return true;
+        }
+        if (now < ds.nextClickAt) { render(); return true; }
+        const card = left[0];
+        ds.nextClickAt = 0;
+        ds.current = { id: card.id, title: card.title, at: now, dwellMs: randInt(2400, 4400) };
+        save();
+        try { if (card.node && card.node.scrollIntoView) card.node.scrollIntoView({ block: 'center' }); } catch (e) { /* optional */ }
+        try {
+            if (card.href) location.assign(withWorkMarker(card.href));
+            else card.node.click();
+        } catch (e) { /* the step is marked done after its dwell anyway */ }
+        render();
+        return true;
     }
 
     // Navigate the work tab to the next search page. The pending search is saved
@@ -684,7 +858,12 @@
 
     function tick() {
         const now = Date.now();
-        if (state.running && !state.workTab) tickPing();
+        if (state.running) tickPing();
+        if (state.running && !state.workTab) pull();
+        if (state.running && state.workTab && !state.paused) {
+            pull();
+            if (state.workTab && tickDailySet(now)) { render(); return; }
+        }
         const info = searchInfo();
 
         if (info) {
@@ -781,6 +960,10 @@
     // growing backoff and a visible status line.
     function watchdog() {
         if (!state.running || state.paused || !state.workTab) return;
+        // 2.9.0: while the Daily set cards are being worked the step clock is
+        // owned by tickDailySet (its own dwell and back-off); never let the
+        // search watchdog navigate away in the middle of a card.
+        if (state.dailySet && state.dailySet.date === todayKey() && !state.dailySet.finished) return;
         const now = Date.now();
         // A break in progress: nothing to watch, only the break clock.
         if (state.breakUntil && now < state.breakUntil) {
@@ -1230,7 +1413,18 @@
         '.upd{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,border-color .12s ease}',
         '.upd:hover{border-color:var(--brass);transform:translateY(-1px)}',
         '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass)}',
-        '.upd[data-state="error"]{border-color:var(--bad);color:var(--bad)}',
+        '.upd[hidden]{display:none}',
+        '.uimode{flex:0 0 auto;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
+        'font-size:11px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
+        '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
+        '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
+        '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
+        '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
+        '.card[data-ui="simple"] .status{min-height:0}',
+        '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
+        '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:ra-reveal .16s ease both}',
+        '@keyframes ra-reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}',
         '.changelog{margin:6px 14px 0;padding:7px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--ink)}',
         '.changelog[hidden]{display:none}',
         '.changelog{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;justify-content:space-between}',
@@ -1276,7 +1470,8 @@
         '.autoday.on .dot{background:var(--ok)}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}'
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
+        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:none}.uimode{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -1354,18 +1549,19 @@
         return '';
     }
 
+    // 2.9.0: the update control is HIDDEN unless a real newer release exists.
+    // Up to date, checking, idle or a failed check show nothing in the footer.
+    function updateShown() { return updateState.state === 'newer' && !!updateState.url; }
     function paintUpdate() {
         if (!refs.upd) return;
         const s = updateState.state;
+        const show = updateShown();
+        refs.upd.hidden = !show;
+        refs.upd.style.display = show ? '' : 'none';
         refs.upd.setAttribute('data-state', s);
-        if (s === 'checking') refs.upd.textContent = 'checking…';
-        else if (s === 'newer') refs.upd.textContent = 'update v' + updateState.latest;
-        else if (s === 'latest') refs.upd.textContent = 'up to date';
-        else if (s === 'error') refs.upd.textContent = 'retry update';
-        else refs.upd.textContent = 'check update';
-        refs.upd.title = s === 'newer' ? 'v' + updateState.latest + ' is out: open the release to download and install it' : s === 'latest' ? 'You are on the latest version' : s === 'checking' ? 'Asking GitHub for the latest release…' : s === 'error' ? 'GitHub did not answer: click to retry' : 'Check GitHub for a newer version';
+        refs.upd.textContent = show ? ('update v' + updateState.latest) : '';
+        refs.upd.title = show ? ('v' + updateState.latest + ' is out: open the release to download and install it') : '';
         if (!refs.changelog) return;
-        const show = s === 'newer';
         refs.changelog.hidden = !show;
         refs.changelog.textContent = '';
         if (!show) return;
@@ -1391,9 +1587,11 @@
         // ---- card ----
         const title = el('h1', { class: 'title', text: 'Rewards Automator' });
         const minBtn = el('button', { class: 'minbtn', type: 'button', title: 'Minimize', 'aria-label': 'Minimize', text: '–' });
+        const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
             el('div', { class: 'headtext' }, title, el('p', { class: 'subtitle', text: 'Bing searches · one tab, reused' })),
+            uiBtn,
             minBtn
         );
 
@@ -1444,13 +1642,14 @@
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
         const weekNoteNode = el('div', { class: 'weeknote' });
+        const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
         const autoDayLabel = el('span', { text: 'auto every day' });
         const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), autoDayLabel);
 
         const status = el('div', { class: 'status', text: 'Ready.' });
 
-        const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', text: 'check update' });
+        const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
         upd.insertBefore(updDot, upd.firstChild);
         const changelog = el('div', { class: 'changelog', hidden: true, role: 'status' });
@@ -1465,8 +1664,8 @@
             socials
         );
 
-        const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator' },
-            head, statsLineNode, weekNode, weekNoteNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
+        const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
+            head, statsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -1477,7 +1676,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, autoDay: autoDay });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -1491,13 +1690,16 @@
         });
 
         upd.addEventListener('click', function () {
-            // One button, three jobs: check, then open the release page (where
-            // the userscript install/reinstall button lives), or retry.
+            // Only shown when a newer release exists: open it (the userscript
+            // install/reinstall button lives on that release page).
             if (updateState.state === 'newer' && updateState.url) {
                 window.open(updateState.url, '_blank', 'noopener,noreferrer');
-                return;
             }
-            checkUpdate(true);
+        });
+        uiBtn.addEventListener('click', function () {
+            uiMode = uiMode === 'simple' ? 'advanced' : 'simple';
+            try { if (typeof GM_setValue === 'function') GM_setValue(UI_MODE_KEY, uiMode); } catch (e) { /* storage blocked */ }
+            render();
         });
         Object.keys(refs).forEach(function (key) {
             const input = refs[key];
@@ -1646,6 +1848,20 @@
         refs.status.textContent = text;
     }
 
+    // 2.9.0: Daily set line in the Advanced view.
+    function paintDaily() {
+        if (!refs.dailyLine) return;
+        const ds = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+        const done = ds && Array.isArray(ds.done) ? ds.done.length : 0;
+        let stateName = 'idle';
+        let text = 'daily set · not run yet';
+        if (ds && ds.finished) { stateName = 'done'; text = 'daily set · finished · ' + done + ' done today'; }
+        else if (ds && ds.current) { stateName = 'active'; text = 'daily set · ' + done + ' done · ' + ds.current.title; }
+        else if (ds && state.running && state.workTab) { stateName = 'active'; text = 'daily set · ' + done + ' done · working'; }
+        refs.dailyLine.setAttribute('data-daily', stateName);
+        refs.dailyLine.textContent = text;
+    }
+
     function statusText() {
         const now = Date.now();
         const done = totalDone();
@@ -1658,6 +1874,12 @@
             return 'Ready. Press Start: one extra Bing tab runs every search.';
         }
         if (state.paused) return 'Paused: verification page detected. Clear it, then press Start again.';
+        if (state.workTab && state.dailySet && state.dailySet.date === todayKey() && !state.dailySet.finished) {
+            const ds = state.dailySet;
+            const dn = Array.isArray(ds.done) ? ds.done.length : 0;
+            if (ds.current) return 'Daily set: ' + ds.current.title + ' (' + dn + ' done)…';
+            return 'Daily set: opening the cards (' + dn + ' done)…';
+        }
         if (state.breakUntil && now < state.breakUntil) {
             return 'Break for cooldown: ' + done + '/' + total + ' done. Resumes at ' + formatTime(state.breakUntil) + ' (' + fmtClock(state.breakUntil - now) + ').';
         }
@@ -1676,6 +1898,13 @@
         refs.ball.classList.toggle('show', collapsed);
         refs.card.style.display = collapsed ? 'none' : '';
         refs.ball.style.display = collapsed ? 'flex' : 'none';
+        // 2.9.0: Simple (default) or Advanced, remembered.
+        refs.card.setAttribute('data-ui', uiMode);
+        if (refs.uiBtn) {
+            refs.uiBtn.textContent = uiMode === 'simple' ? 'advanced' : 'simple';
+            refs.uiBtn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
+            refs.uiBtn.setAttribute('aria-label', uiMode === 'simple' ? 'Show advanced controls' : 'Show the simple interface');
+        }
 
         const done = totalDone();
         const total = totalPlanned();
@@ -1717,6 +1946,7 @@
         paintUpdate();
         paintStats();
         paintWeek();
+        paintDaily();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -1804,6 +2034,7 @@
             if (!ping || Date.now() - ping < 46000) return;
             pull();
             if (!state.running || state.workTab) return;
+            pull();
             const opened = openWorkTab();
             if (!opened) state.workTabPing = Date.now();
             save();

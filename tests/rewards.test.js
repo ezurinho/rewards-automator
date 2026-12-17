@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.8.0', () => {
+test('the userscript parses and its metadata is 2.9.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.8\.0/);
-  assert.match(source, /const VERSION = '2\.8\.0';/);
+  assert.match(source, /@version\s+2\.9\.0/);
+  assert.match(source, /const VERSION = '2\.9\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -259,4 +259,100 @@ test('2.8.0: the week note shows a best-streak pill with a 160 ms rise and no mo
   assert.match(source, /@keyframes ra-streak-in\{from\{opacity:0;transform:translateY\(2px\)\}to\{opacity:1;transform:none\}\}/);
   assert.match(source, /\.wkstreak\{animation:none\}/);
   assert.match(source, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\}\.wkbest\{animation:none\}\.wkstreak\{animation:none\}\}/);
+});
+
+// ---- 2.9.0: update only when newer, background work tab, real loop, daily set, simple/advanced
+
+test('2.9.0: the update button and changelog are hidden unless a real newer release exists', () => {
+  assert.match(source, /function updateShown\(\) \{ return updateState\.state === 'newer' && !!updateState\.url; \}/);
+  assert.match(source, /const show = updateShown\(\);/);
+  assert.match(source, /refs\.upd\.hidden = !show;/);
+  assert.match(source, /refs\.upd\.style\.display = show \? '' : 'none';/);
+  assert.match(source, /refs\.changelog\.hidden = !show;/);
+  assert.doesNotMatch(source, /retry update/, 'no retry-update label is ever shown');
+  assert.match(source, /\.upd\[hidden\]\{display:none\}/);
+  // the button starts hidden in the markup too
+  assert.match(source, /class: 'upd', type: 'button', 'data-state': 'idle', hidden: true/);
+  // clicking only opens the release; there is no retry path on the visible button
+  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*window\.open\(updateState\.url/);
+});
+
+test('2.9.0: the one work tab opens in the background and keeps its role through navigations', () => {
+  // GM_openInTab with active:false is the primary path; window.open is only the fallback
+  const g = source.indexOf('workTabHandle = GM_openInTab(url');
+  const w = source.indexOf('handle = window.open(url, WORK_NAME');
+  assert.ok(g > 0 && w > g, 'GM_openInTab comes before the window.open fallback');
+  assert.match(source, /workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true \}\)/);
+  // every work-tab URL keeps ra=work and the tab remembers itself in sessionStorage
+  assert.match(source, /return 'https:\/\/www\.bing\.com\/search\?q=' \+ encodeURIComponent\(query\) \+ '&form=QBLH&ra=work';/);
+  assert.match(source, /const DAILY_URL = 'https:\/\/rewards\.bing\.com\/\?ra=work';/);
+  assert.match(source, /sessionStorage\.getItem\('ra_work'\) === '1'/);
+  assert.match(source, /sessionStorage\.setItem\('ra_work', '1'\)/);
+  assert.match(source, /u\.searchParams\.set\('ra', 'work'\)/);
+});
+
+test('2.9.0: the search loop advances: the work tab pings and the dashboard pulls the shared state', () => {
+  assert.match(source, /function tickPing\(\) \{\s*if \(!state\.running\) return;/);
+  assert.match(source, /now - state\.workTabPing > 10000/);
+  assert.match(source, /if \(state\.running\) tickPing\(\);/);
+  assert.match(source, /if \(state\.running && !state\.workTab\) pull\(\);/);
+  // the dashboard pulls before it re-opens a quiet work tab, so its stale copy never clobbers progress
+  assert.match(source, /pull\(\);\s*const opened = openWorkTab\(\);/);
+  // a search page of the work tab keeps the pending step and credits it once results show
+  assert.match(source, /if \(ready\) \{\s*if \(hasResults\(\)\) \{\s*creditPending\(p, 'results'\);/);
+});
+
+test('2.9.0: dailySetTitleOf reads the card title and points, and rejects plain text', () => {
+  assert.match(source, /function dailySetTitleOf\(text\)/);
+  const fnSrc = (src) => { const m = src.match(/function dailySetTitleOf\(text\) \{[\s\S]*?\n    \}/); return m[0]; };
+  const fn = new Function(fnSrc(source) + '\nreturn dailySetTitleOf;')();
+  assert.deepEqual(fn('Upcoming sporting events +10'), { id: 'upcoming-sporting-events', title: 'Upcoming sporting events', points: 10 });
+  assert.deepEqual(fn('Warpspeed quiz +30 pts'), { id: 'warpspeed-quiz', title: 'Warpspeed quiz', points: 30 });
+  assert.deepEqual(fn('Daily poll +10 points'), { id: 'daily-poll', title: 'Daily poll', points: 10 });
+  assert.deepEqual(fn('Daily poll'), { id: 'daily-poll', title: 'Daily poll', points: null });
+  assert.equal(fn('Click here to learn more'), null);
+  assert.equal(fn('Settings'), null);
+  assert.equal(fn(''), null);
+  assert.equal(fn('x'.repeat(200)), null);
+});
+
+test('2.9.0: the Daily set clicks each card in the same reused tab and never stalls on a card that credits nothing', () => {
+  assert.match(source, /function dailySetCollect\(doc\)/);
+  assert.match(source, /function inDailySetBox\(node\)/);
+  assert.match(source, /function tickDailySet\(now\)/);
+  assert.match(source, /function dailySetToday\(\)/);
+  // known cards are found anywhere; generic +N pts cards only inside a daily set box
+  assert.match(source, /const known = \/\(daily poll\|warpspeed quiz\|upcoming sporting events/);
+  assert.match(source, /if \(!known && !inDailySetBox\(node\)\) continue;/);
+  // the tick runs the daily set first while the work tab is running
+  assert.match(source, /if \(state\.workTab && tickDailySet\(now\)\) \{ render\(\); return; \}/);
+  // human delay before the click and a dwell after it, then back to the dashboard URL
+  assert.match(source, /ds\.nextClickAt = now \+ randInt\(900, 2200\);/);
+  assert.match(source, /dwellMs: randInt\(2400, 4400\)/);
+  assert.match(source, /if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);/);
+  assert.match(source, /if \(!onRewardsHost\(\)\) \{ try \{ location\.assign\(DAILY_URL\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
+  // a card clicked once is never clicked again today, and the set finishes even with zero credit
+  assert.match(source, /const left = cards\.filter\(function \(c\) \{ return ds\.done\.indexOf\(c\.id\) < 0; \}\);/);
+  assert.match(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
+  // the search watchdog stays out of the way while the cards run
+  assert.match(source, /if \(state\.dailySet && state\.dailySet\.date === todayKey\(\) && !state\.dailySet\.finished\) return;/);
+  // daily set state is remembered per day
+  assert.match(source, /dailySet: \{ date: '', done: \[\], finished: false, current: null, nextClickAt: 0 \}/);
+  assert.match(source, /function paintDaily\(\)/);
+  assert.match(source, /class: 'dailyline'/);
+});
+
+test('2.9.0: Simple/Advanced toggle is visible, Simple by default and remembered', () => {
+  assert.match(source, /const UI_MODE_KEY = 'ra_ui_mode_v1';/);
+  assert.match(source, /uiMode = String\(GM_getValue\(UI_MODE_KEY, 'simple'\)\) === 'advanced' \? 'advanced' : 'simple';/);
+  assert.match(source, /class: 'uimode', type: 'button', 'aria-pressed': 'false'/);
+  assert.match(source, /uiBtn\.addEventListener\('click', function \(\) \{\s*uiMode = uiMode === 'simple' \? 'advanced' : 'simple';/);
+  assert.match(source, /GM_setValue\(UI_MODE_KEY, uiMode\)/);
+  assert.match(source, /refs\.card\.setAttribute\('data-ui', uiMode\);/);
+  assert.match(source, /'data-ui': uiMode/);
+  // Simple hides the extras, Advanced shows them with a 160 ms reveal
+  assert.match(source, /\.card\[data-ui="simple"\] \.statsline[^}]*\.card\[data-ui="simple"\] \.grid[^}]*\{display:none\}/);
+  assert.match(source, /@keyframes ra-reveal\{from\{opacity:0;transform:translateY\(-3px\)\}to\{opacity:1;transform:none\}\}/);
+  assert.match(source, /animation:ra-reveal \.16s ease both/);
+  assert.match(source, /\.card\[data-ui="advanced"\] \.grid[^}]*\{animation:none\}\.uimode\{transition:none\}/);
 });
