@@ -38,7 +38,11 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   // A real http origin so localStorage works; the route answers locally (no network).
-  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><html><head><meta charset="utf-8"><title>rewards</title></head><body style="margin:0;background:#efe7d6;font-family:system-ui"><div style="padding:60px 40px;color:#6b5a2a">rewards dashboard (local stand-in)</div></body></html>` }));
+  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><html><head><meta charset="utf-8"><title>rewards</title></head><body style="margin:0;background:#efe7d6;font-family:system-ui"><div style="padding:60px 40px;color:#6b5a2a">rewards dashboard (local stand-in)</div>
+ <a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">9,346</p></a>
+ <button aria-expanded="false"><p>Today's points</p><p class="text-title1 font-semibold">120</p></button>
+ <div role="progressbar" aria-label="Bing search" aria-valuenow="10" aria-valuemax="200"></div>
+ <section id="offers"><div class="min-h-22"><p>Bing search bonus</p><p>110 pts</p></div></section></body></html>` }));
   await page.goto('https://rewards.bing.com/', { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     const store = {};
@@ -48,8 +52,11 @@ async function pageFor(w, h, opts = {}) {
     window.GM_deleteValue = (k) => { delete store[k]; };
     window.GM_registerMenuCommand = () => {};
     window.GM_notification = () => {};
-    window.GM_xmlhttpRequest = (o) => { fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror()); };
+    window.GM_xmlhttpRequest = (o) => { if (String(o.url).includes('getuserinfo')) { return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({ dashboard: { userStatus: { availablePoints: 9346, counters: { pcSearch: [{ pointProgress: 1, pointProgressMax: 20 }] } } } }) }), 20); } return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror()); };
     window.GM_openInTab = (url, o) => { const h = { url: url, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
+    // 2.5.0: the one work tab is a named window (window.open(url, WORK_NAME)). The render
+    // harness has no real popup, so the stub records the same call and returns a handle.
+    window.open = (url, name) => { const h = { url: url, name: name, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     window.fetch = (u) => { if (String(u).includes('api.github.com')) return Promise.resolve(new Response(JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v9.9.9', body: '- Panel: visible update button with a one line changelog.' }), { status: 200, headers: { 'content-type': 'application/json' } })); return Promise.reject(new Error('offline in render')); };
   });
   await page.addScriptTag({ content: source });

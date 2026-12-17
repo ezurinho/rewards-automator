@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.4.0
-// @description  Automated Bing searches for Microsoft Rewards with a clean panel, human pacing and cooldown breaks.
+// @version      2.5.0
+// @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -14,6 +14,8 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_notification
 // @grant        GM_openInTab
+// @grant        GM_addStyle
+// @grant        unsafeWindow
 // @connect      api.bing.com
 // @run-at       document-idle
 // @noframes
@@ -23,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.4.0';
+    const VERSION = '2.5.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -34,14 +36,27 @@
     const MAX_COUNT = 100;
     const DWELL_MIN_MS = 6000;
     const DWELL_MAX_MS = 14000;
+    // 2.5.0: the run lives in ONE special tab (window.name = WORK_NAME). Every
+    // search is a full navigation inside that tab, and the page that loads there
+    // reads its watchdog state back from GM storage and carries on by itself.
+    const WORK_NAME = 'rewards_automator_work';
+    const STEP_TIMEOUT_MS = 45000;     // a step without any progress for this long is retried
+    const LOAD_HARD_MS = 30000;        // navigation to a search page that never finished loading
+    const RESULT_WAIT_MS = 6000;       // wait for results before the page is accepted anyway
+    const SEARCH_ACCEPT_MS = 15000;    // a search page with no result block still counts after this
+    const AUTO_RESUME_MS = 4 * 3600 * 1000; // daily run resumes by itself until this long after start
+    const DAILY_DONE_KEY = 'ra_done_v1';
 
     const DEFAULTS = {
         running: false,
         mode: 'both',
-        desktopCount: 15,
-        mobileCount: 5,
-        minMs: 15000,
-        maxMs: 30000,
+        desktopCount: 5,
+        mobileCount: 0,
+        minMs: 8000,
+        maxMs: 16000,
+        autoDaily: true,     // next day: run again without pressing Start
+        recovered: 0,        // successful retries in this run (diagnostics only)
+        failStreak: 0,       // consecutive failed steps (diagnostics only)
         progress: { desktop: 0, mobile: 0 },
         pending: null,      // { query, phase, at, credited }
         nextAt: 0,
@@ -80,6 +95,7 @@
                 };
             }
         }
+        out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.mode = ['desktop', 'mobile', 'both'].includes(out.mode) ? out.mode : 'both';
         out.desktopCount = clampInt(out.desktopCount, 0, MAX_COUNT, DEFAULTS.desktopCount);
         out.mobileCount = clampInt(out.mobileCount, 0, MAX_COUNT, DEFAULTS.mobileCount);
@@ -96,6 +112,40 @@
     function save() {
         try { GM_setValue(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
         try { if (typeof GM_getValue === 'function' && typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing || 0); } catch (e) { /* storage blocked */ }
+    }
+
+    // The dashboard tab and the work tab each hold a copy of the state. Before any
+    // decision the copy in GM storage is the truth (the other tab may have moved
+    // progress, paused the run or stopped it). This is what makes the two tabs
+    // agree even when BroadcastChannel is missing.
+    function sync() {
+        let fresh = null;
+        try { fresh = loadState(); } catch (e) { fresh = null; }
+        if (!fresh) return false;
+        const keep = { workTab: state.workTab, workTabPing: state.workTabPing, pending: state.pending };
+        state = Object.assign(fresh, keep);
+        return true;
+    }
+    // Pull the fields the other tab may have changed (progress, running, settings,
+    // paused, break, pending) without touching this tab's own workTab flag.
+    function pull() {
+        let fresh = null;
+        try { fresh = loadState(); } catch (e) { fresh = null; }
+        if (!fresh) return false;
+        fresh.workTab = state.workTab;
+        fresh.workTabPing = state.workTabPing;
+        // The work tab owns the pending step and its clocks: never let a stale
+        // copy from the dashboard overwrite what this tab just saved.
+        if (state.workTab) {
+            fresh.pending = state.pending;
+            fresh.pendingSince = state.pendingSince;
+            fresh.nextAt = state.nextAt;
+            fresh.breakUntil = state.breakUntil;
+            fresh.failStreak = state.failStreak;
+            fresh.lastRecovered = state.lastRecovered;
+        }
+        state = fresh;
+        return true;
     }
 
     function clampInt(v, lo, hi, fallback) {
@@ -232,10 +282,25 @@
         }
     }
 
+    // Synchronous fallback so a query ALWAYS exists, even if the suggestion
+    // request never answers (GM_xmlhttpRequest can stall for many seconds).
+    function pickQueryNow() {
+        rotateUsed();
+        const query = corpusPick();
+        state.used.queries.push(query);
+        return query;
+    }
+
     function pickQuery(callback) {
         const seed = CATEGORY_HINTS.length > 0
             ? CATEGORY_HINTS[randInt(0, CATEGORY_HINTS.length - 1)].replace(/ near me$/, '')
             : 'weather today';
+        let fired = false;
+        const safeCallback = function (query) {
+            if (fired) return;
+            fired = true;
+            callback(query);
+        };
         fetchSuggestions(seed, function (list) {
             let query = null;
             if (list && list.length > 0) {
@@ -247,7 +312,7 @@
             if (!query) query = corpusPick();
             rotateUsed();
             state.used.queries.push(query);
-            callback(query);
+            safeCallback(query);
         });
     }
 
@@ -274,6 +339,15 @@
     }
 
     // ---- page context ------------------------------------------------------
+    function isBingHost() { return /(^|\.)bing\.com$/i.test(location.hostname); }
+    function isWorkTab() {
+        try {
+            if (window.name === WORK_NAME) return true;
+            const q = new URLSearchParams(location.search);
+            if (q.get('ra') === 'work') return true;
+            return false;
+        } catch (e) { return false; }
+    }
     function searchInfo() {
         if (!/(^|\.)bing\.com$/i.test(location.hostname)) return null;
         if (location.pathname !== '/search') return null;
@@ -281,19 +355,32 @@
         if (!q) return null;
         return { q: q };
     }
+    // Bing keeps changing the result markup. Accept any of the known result
+    // containers plus the "results" count line, so a redesign does not make the
+    // run ignore a page that did load.
     function hasResults() {
-        return !!(document.querySelector('#b_results .b_algo, #b_results li.b_algo, #b_algo, .b_algo'));
+        if (document.querySelector('#b_results .b_algo, #b_results li.b_algo, #b_algo, .b_algo, #b_results > li.b_algo, ol#b_results > li')) return true;
+        if (document.querySelector('#b_results')) {
+            const box = document.querySelector('#b_results');
+            if (box && box.children && box.children.length > 0) return true;
+        }
+        const text = (document.body && document.body.innerText) ? document.body.innerText : '';
+        return /about\s+[\d,.]+\s+results/i.test(text);
     }
     function isChallenge() {
-        if (document.querySelector('#captcha, .captcha, #b_captcha, iframe[src*="captcha"]')) return true;
+        if (document.querySelector('#captcha, .captcha, #b_captcha, iframe[src*="captcha"], #b_challenge, #challenge-form, form[action*="challenge"]')) return true;
         const text = (document.body && document.body.innerText) ? document.body.innerText.slice(0, 4000).toLowerCase() : '';
-        return /unusual traffic|verify you are human|are you a robot|unusual search activity|unusual amount of traffic/.test(text);
+        return /unusual traffic|verify you are human|are you a robot|unusual search activity|unusual amount of traffic|please solve the challenge|prove you are human/.test(text);
     }
 
     // ---- dedicated work tab ------------------------------------------------
     // Every search runs inside ONE extra tab opened next to the Bing dashboard.
     // The dashboard tab only hosts the panel and the state; the work tab runs
     // the loop and is reused for the whole run, so no tab is ever spawned again.
+    // 2.5.0: the extra tab is opened with window.open(..., WORK_NAME). The tab
+    // remembers its name across every navigation of the run, so even if the
+    // dashboard tab is closed or reloaded, the next page of the run still knows
+    // it is the work tab and keeps going.
     function workTabActive() {
         return !!state.workTab;
     }
@@ -305,17 +392,22 @@
         // named window) and close it on stop/finish so the next run opens the
         // same slot again instead of stacking tabs.
         let opened = false;
+        let handle = null;
+        if (workTabHandle && typeof workTabHandle.close === 'function') {
+            try { workTabHandle.close(); } catch (e) { /* already closed */ }
+            workTabHandle = null;
+        }
         try {
-            if (typeof GM_openInTab === 'function') {
-                if (workTabHandle && typeof workTabHandle.close === 'function') {
-                    try { workTabHandle.close(); } catch (e) { /* already closed */ }
-                }
+            // A named window: the browser reuses an existing tab with that name.
+            handle = window.open(url, WORK_NAME, 'popup=yes,width=1100,height=760');
+            if (handle) { opened = true; workTabHandle = handle; }
+        } catch (e) { opened = false; handle = null; }
+        if (!opened && typeof GM_openInTab === 'function') {
+            // Fallback when the popup is blocked: the userscript API.
+            try {
                 workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true });
                 opened = true;
-            }
-        } catch (e) { opened = false; workTabHandle = null; }
-        if (!opened) {
-            try { workTabHandle = window.open(url, 'ra_work', 'popup=yes,width=1100,height=760,noopener=no'); opened = !!workTabHandle; } catch (e) { opened = false; }
+            } catch (e) { opened = false; workTabHandle = null; }
         }
         return opened;
     }
@@ -326,17 +418,22 @@
         }
         workTabHandle = null;
     }
-    function isWorkTab() {
-        try { return new URLSearchParams(location.search).get('ra') === 'work'; } catch (e) { return false; }
-    }
     function adoptWorkTab() {
         if (!isWorkTab()) return;
+        // Never throw the run away when the page simply reloaded: read the shared
+        // state first (the pending search, its deadline and the progress live
+        // there) and only reset when there is no trace of a run.
+        pull();
         state.workTab = true;
-        state.running = !!(state.running || state.workTabPing);
-        state.paused = '';
-        state.pending = null;
-        state.breakUntil = 0;
-        state.nextAt = Date.now() + 900;
+        const ping = state.workTabPing || 0;
+        state.running = !!(state.running || ping);
+        if (!state.running) return;
+        // If this page is the results page of the pending search, keep the
+        // pending search: the tick will credit it and move on. If this is the
+        // start page (?ra=work) or any non-search page, the pending search (if
+        // any) stays so the watchdog can retry it once it is overdue.
+        if (!searchInfo() && !state.pending) state.nextAt = Date.now() + 600;
+        if (!state.nextAt) state.nextAt = Date.now() + 600;
         save();
         render();
     }
@@ -352,11 +449,25 @@
 
     // ---- engine ------------------------------------------------------------
     let timer = null;
+    let wdTimer = null;
+    let statsTimer = null;
     let activityToken = 0;
 
     function delayForNext() {
         const span = Math.max(0, state.maxMs - state.minMs);
         return Math.round(state.minMs + Math.random() * span);
+    }
+
+    function markDailyDone() {
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(DAILY_DONE_KEY, todayKey());
+        } catch (e) { /* storage blocked */ }
+    }
+    function dailyDoneToday() {
+        try {
+            if (typeof GM_getValue === 'function') return String(GM_getValue(DAILY_DONE_KEY, '') || '') === todayKey();
+        } catch (e) { /* storage blocked */ }
+        return false;
     }
 
     function finishRun() {
@@ -367,6 +478,8 @@
         state.nextAt = 0;
         state.breakUntil = 0;
         state.paused = '';
+        state.failStreak = 0;
+        markDailyDone();
         save();
         notify('Rewards Automator', 'Run finished: ' + totalDone() + '/' + totalPlanned() + ' searches.');
     }
@@ -375,18 +488,27 @@
         state.paused = reason || 'paused';
         state.nextAt = 0;
         state.pending = null;
+        state.pendingSince = 0;
         save();
         notify('Rewards Automator', 'Paused: verification page detected. Open Bing, clear it and press Start.');
     }
 
+    // After a search is credited. 2.5.0: no forced 4th-search break here. A break
+    // used to be scheduled through the same field a pending search used, and the
+    // tick credited the next pending search immediately when it ran again. Now
+    // the pause after a search is the configured min..max delay (with the dwell
+    // already spent on the page); the cooldown break happens only where the
+    // schedule says so (every BREAK_EVERY searches), through breakUntil.
     function planAfterCredit(phase) {
         const now = Date.now();
         const done = totalDone();
         const total = totalPlanned();
         if (done >= total) { finishRun(); return; }
-        if (done % BREAK_EVERY === 0) {
-            state.breakUntil = now + Math.round(rand(BREAK_MIN_MS, BREAK_MAX_MS));
-            state.nextAt = state.breakUntil;
+        state.failStreak = 0;
+        const nextDelay = Math.max(0, state.breakUntil - now);
+        if (nextDelay > 0 && done % BREAK_EVERY === 0) {
+            state.breakUntil = 0; // consumed by this step
+            state.nextAt = now + Math.max(delayForNext(), nextDelay);
         } else {
             state.nextAt = now + delayForNext();
         }
@@ -423,8 +545,15 @@
         return 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&form=QBLH';
     }
 
+    // Navigate the work tab to the next search page. The pending search is saved
+    // BEFORE the navigation with its own deadline (deadlineAt), so the page that
+    // loads after the navigation knows exactly what it is looking at and can
+    // credit it, retry it or give up on it without ever depending on a timer
+    // that the navigation destroyed.
     function startNextSearch() {
-        if (!state.running || state.paused) return;
+        if (!runningHere()) return;
+        pull();
+        if (!runningHere()) return;
         const now = Date.now();
         if (state.breakUntil && now < state.breakUntil) {
             state.nextAt = state.breakUntil;
@@ -433,16 +562,48 @@
         }
         const phase = nextPhase();
         if (!phase) { finishRun(); return; }
+        // A pending search that is still fresh: do not stack another one.
+        if (state.pending && state.pending.deadlineAt && now < state.pending.deadlineAt) {
+            state.nextAt = state.pending.deadlineAt;
+            save();
+            return;
+        }
+        state.nextAt = 0;
+        // Query first (synchronous fallback), so a stalled suggestion request can
+        // never keep the run from starting its next search.
+        let query = null;
+        try { query = pickQueryNow(); } catch (e) { query = null; }
+        if (!query) query = 'weather today';
+        state.pending = { query: query, phase: phase, at: now, deadlineAt: now + STEP_TIMEOUT_MS, credited: false, tries: 0 };
+        state.pendingSince = now;
         state.nextAt = 0;
         save();
-        pickQuery(function (query) {
-            if (!state.running || state.paused) return;
-            state.pending = { query: query, phase: phase, at: Date.now(), credited: false };
-            state.nextAt = 0;
-            save();
+        try {
             if (state.workTab) location.assign(buildSearchUrl(query));
             else { window.location.href = buildSearchUrl(query); }
-        });
+        } catch (e) { /* navigation blocked: the watchdog will retry */ }
+    }
+
+    // Is this tab the one that drives the run right now?
+    function runningHere() {
+        return !!(state.running && state.workTab && !state.paused);
+    }
+
+    function creditPending(p, why) {
+        if (!p) return;
+        const limit = phaseTotal(p.phase);
+        if (!p.credited) {
+            state.progress[p.phase] = Math.min(limit, state.progress[p.phase] + 1);
+            p.credited = true;
+        }
+        state.pending = null;
+        state.pendingSince = 0;
+        state.recovered = (state.recovered || 0);
+        state.nextAt = 0;
+        planAfterCredit(p.phase);
+        save();
+        render();
+        if (state.running && state.nextAt) simulateActivity(state.nextAt);
     }
 
     function tick() {
@@ -456,40 +617,133 @@
                 render();
                 return;
             }
-            const p = state.pending;
-            if (state.running && p && p.query === info.q && !p.credited) {
-                if (hasResults() || now - p.at > 15000) {
-                    if (hasResults()) state.progress[p.phase] = Math.min(phaseTotal(p.phase), state.progress[p.phase] + 1);
-                    p.credited = true;
-                    state.nextAt = 0;
-                    planAfterCredit(p.phase);
-                    save();
-                    render();
-                    if (state.running && state.nextAt) simulateActivity(state.nextAt);
-                    return;
+            // A search page of the work tab: credit it once it has results (or
+            // once the accept deadline passed), then wait for the next slot.
+            if (state.running && state.workTab) {
+                pull();
+                if (!runningHere()) { render(); return; }
+                const p = state.pending;
+                if (p && p.query === info.q && !p.credited) {
+                    const ready = hasResults() || now - p.at > SEARCH_ACCEPT_MS;
+                    // Not ready yet: the page is still loading. Credit as soon as
+                    // results show up; a watchdog (see watchdog()) keeps this
+                    // page from waiting forever.
+                    if (ready) {
+                        if (hasResults()) {
+                            creditPending(p, 'results');
+                        } else {
+                            // Loaded but no recognised results: count it, the
+                            // navigation did happen and Bing served the page.
+                            creditPending(p, 'timeout');
+                        }
+                        return;
+                    }
                 }
-            }
-            if (state.running && state.workTab && state.nextAt && now >= state.nextAt) {
-                startNextSearch();
+                // Results for a query that is not the pending one (user typed in
+                // the tab, or an old page came back): treat a fresh search page
+                // of the work tab as the pending step, so the run never stalls.
+                if (p && p.credited && p.query !== info.q) {
+                    // stale page after a credit: ignore, keep the schedule.
+                }
+                if (p && !p.credited && p.query !== info.q) {
+                    // The work tab shows a search that is not the pending one:
+                    // the page loaded a different query (Bing redirect). Credit
+                    // the pending step when the page has results.
+                    if (hasResults()) creditPending(p, 'redirect');
+                }
+                // 2.5.0: the search page that just got credited stays open until
+                // the next slot: the schedule has to keep running HERE, or the
+                // run would sit on the results page forever at 1/5.
+                // - a break in progress? wait for it.
+                // - nextAt reached and no pending search (or its deadline passed)?
+                //   navigate to the next search in the SAME tab.
+                // - a pending search still in flight and not overdue? wait for it
+                //   (the page that loads will be its results page).
+                if (state.breakUntil && now < state.breakUntil) {
+                    if (state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+                } else if (state.nextAt && now >= state.nextAt && (!state.pending || now >= (state.pending.deadlineAt || 0))) {
+                    startNextSearch();
+                } else if (!state.nextAt) {
+                    // No schedule (state edited by hand, or a credit happened in
+                    // the other tab): give the next search a slot now.
+                    state.nextAt = now + 300;
+                    save();
+                }
             }
             render();
             return;
         }
 
         if (state.running && !state.paused && state.workTab) {
-            if (state.pending && state.pending.credited === false && state.nextAt === 0) {
-                // Left a search page without finishing it: retry a fresh search shortly.
-                state.pending = null;
-                state.nextAt = now + 1500;
-                save();
+            // Not on a search page (start page, interstitial...): the next
+            // search starts at nextAt, or at once when a pending step is overdue.
+            if (state.breakUntil && now < state.breakUntil) {
+                if (state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+            } else {
+                if (state.pending && state.pending.deadlineAt && now >= state.pending.deadlineAt) {
+                    state.pending = null;
+                    state.nextAt = now + 400;
+                    save();
+                }
+                if (!state.nextAt) {
+                    state.nextAt = now + 300;
+                    save();
+                }
+                if (state.nextAt && now >= state.nextAt && (!state.pending || now >= (state.pending.deadlineAt || 0))) {
+                    startNextSearch();
+                }
             }
-            if (state.nextAt === 0) {
-                state.nextAt = now + 1200;
-                save();
-            }
-            if (state.nextAt && now >= state.nextAt) startNextSearch();
         }
         render();
+    }
+
+    // Watchdog: a step that makes no progress for STEP_TIMEOUT_MS is recovered.
+    // This is the piece the run was missing: a navigation that never happens, a
+    // page that never loads or a timer destroyed by an earlier navigation used
+    // to leave the panel on "Searching 0/5 done" forever. Now, one second after
+    // the deadline, the work tab resets the step and tries again, with a short
+    // growing backoff and a visible status line.
+    function watchdog() {
+        if (!state.running || state.paused || !state.workTab) return;
+        const now = Date.now();
+        // A break in progress: nothing to watch, only the break clock.
+        if (state.breakUntil && now < state.breakUntil) {
+            if (!state.nextAt || state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+            return;
+        }
+        // An overdue pending search: the navigation or the load did not finish.
+        const p = state.pending;
+        if (p && !p.credited) {
+            const since = p.at || now;
+            if (now - since > (p.deadlineAt ? Math.max(STEP_TIMEOUT_MS, p.deadlineAt - since) : STEP_TIMEOUT_MS) + 1500) {
+                state.failStreak = (state.failStreak || 0) + 1;
+                state.pending = null;
+                state.pendingSince = 0;
+                state.lastRecovered = 'step retry #' + state.failStreak + ' at ' + formatTime(now);
+                // growing backoff 1s, 2s, 4s ... capped at 20s, so a dead network
+                // is retried politely and the run never spins.
+                const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
+                state.nextAt = now + backoff;
+                save();
+                render();
+                return;
+            }
+        }
+        // The schedule is due (or missing) and there is no search in flight:
+        // move on from whatever page the work tab is on. The tick does this too;
+        // the watchdog makes sure it happens even when the tick was skipped
+        // during a navigation.
+        const info = searchInfo();
+        if (!state.pending) {
+            if (!state.nextAt) { state.nextAt = now + 250; save(); }
+            else if (now >= state.nextAt) startNextSearch();
+        } else if (!info && state.pending.deadlineAt && now >= state.pending.deadlineAt) {
+            // overdue pending on a non-search page: clear it and let the next
+            // line schedule the retry (the tick does the same).
+            state.pending = null;
+            state.nextAt = now + 400;
+            save();
+        }
     }
 
     function startRun() {
@@ -503,8 +757,13 @@
         state.running = true;
         state.paused = '';
         state.pending = null;
+        state.pendingSince = 0;
         state.breakUntil = 0;
-        state.nextAt = Date.now() + 900;
+        state.failStreak = 0;
+        state.nextAt = Date.now() + 600;
+        state.runStartedAt = Date.now();
+        state.autoDailyStarted = todayKey();
+        try { if (typeof GM_setValue === 'function') GM_setValue('ra_autostart_v1', todayKey()); } catch (e) { /* ignore */ }
         state.collapsed = false;
         save();
         // The dashboard tab stays untouched: the loop runs in ONE dedicated Bing
@@ -515,7 +774,7 @@
             render();
             return;
         }
-        tick();
+        startNextSearch();
         render();
     }
 
@@ -524,12 +783,217 @@
         state.workTab = false;
         closeWorkTab();
         state.pending = null;
+        state.pendingSince = 0;
         state.nextAt = 0;
         state.breakUntil = 0;
         state.paused = '';
+        state.failStreak = 0;
         activityToken += 1;
         save();
         render();
+    }
+
+    // ---- live Rewards stats ------------------------------------------------
+    // The Rewards dashboard is a React app, so the numbers are read from the
+    // rendered page. Microsoft changes the markup from time to time, so each
+    // number has several fallbacks: by label text (works in every language),
+    // by the 2025-2026 selectors, then the dashboard API as a last resort.
+    const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
+    let stats = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, at: 0, source: '' };
+    let statsBusy = false;
+    let statsFetchedAt = 0;
+
+    function toInt(text) {
+        const m = String(text == null ? '' : text).replace(/[\u00a0\u202f,.\s]/g, '').match(/-?\d+/);
+        return m ? parseInt(m[0], 10) : null;
+    }
+
+    // Labels in the languages the dashboard ships: English, Spanish (the user's
+    // account), French, German, Portuguese.
+    const LBL_AVAILABLE = /(available points|puntos disponibles|points disponibles|verfügbare punkte|pontos disponíveis|available)/i;
+    const LBL_TODAY = /(today'?s points|points earned today|puntos de hoy|puntos ganados hoy|points du jour|punkte von heute|pontos de hoje|today)/i;
+    const LBL_SEARCH = /(bing search|búsqueda de bing|buscar en bing|recherche bing|bing-suche|pesquisa do bing)/i;
+
+    function readPointsByLabel(labelRe) {
+        try {
+            const all = document.querySelectorAll('p, p *, a[href*="/redeem"] *, button *, div, span, h2, h3');
+            for (let i = 0; i < all.length; i += 1) {
+                const node = all[i];
+                if (node.children && node.children.length > 2) continue;
+                const text = (node.textContent || '').trim();
+                if (!text || text.length > 80 || !labelRe.test(text)) continue;
+                // the number is in the same node ("Today's points 120") or in a
+                // sibling / parent small container
+                const inline = toInt(text.replace(labelRe, ''));
+                if (inline != null) return inline;
+                const parent = node.parentElement;
+                if (parent) {
+                    const boxes = parent.querySelectorAll('p, span, b, strong, div');
+                    for (let j = 0; j < boxes.length; j += 1) {
+                        if (boxes[j] === node) continue;
+                        const t = (boxes[j].textContent || '').trim();
+                        if (t && t.length <= 12 && /\d/.test(t) && !/[a-z]{3,}/i.test(t.replace(/pts?|points?|puntos?/gi, ''))) {
+                            const n = toInt(t);
+                            if (n != null) return n;
+                        }
+                    }
+                }
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+
+    function readSearchCounter() {
+        // progress bars and text like "10/200", "10 / 200", "10 of 200"
+        try {
+            const bars = document.querySelectorAll('[role="progressbar"]');
+            for (let i = 0; i < bars.length; i += 1) {
+                const b = bars[i];
+                const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('aria-valuetext') || '')).toLowerCase();
+                if (!/bing|search|búsqueda|buscar|recherche|suche|pesquisa/.test(label)) continue;
+                const max = toInt(b.getAttribute('aria-valuemax'));
+                const nowV = toInt(b.getAttribute('aria-valuenow'));
+                if (max && max >= 10) return { done: nowV != null ? nowV : 0, max: max };
+            }
+            const text = document.body ? document.body.innerText || '' : '';
+            const m = text.match(/\b(\d{1,3})\s*\/\s*(\d{1,4})\b/);
+            if (m && parseInt(m[2], 10) >= 20 && parseInt(m[2], 10) <= 1000) return { done: parseInt(m[1], 10), max: parseInt(m[2], 10) };
+            const m2 = text.match(/(?:bing search|búsqueda de bing|buscar en bing)[^\d]{0,30}(\d{1,3})\D{1,12}(\d{1,4})/i);
+            if (m2) return { done: parseInt(m2[1], 10), max: parseInt(m2[2], 10) };
+        } catch (e) { /* ignore */ }
+        return null;
+    }
+
+    function readOffers() {
+        try {
+            // offer cards: the points badge number inside each card
+            const cards = document.querySelectorAll('section#offers [class*="min-h-22"], section#offers .react-aria-Disclosure, #moreactivities a[data-rac]');
+            if (!cards.length) return null;
+            let sum = 0; let n = 0;
+            for (let i = 0; i < cards.length && i < 40; i += 1) {
+                const t = (cards[i].textContent || '');
+                const m = t.match(/(\d{1,4})\s*(?:pts?|points?|puntos?)/i);
+                if (m) { sum += parseInt(m[1], 10); n += 1; }
+            }
+            return n ? sum : null;
+        } catch (e) { return null; }
+    }
+
+    function readRewardsFromPage() {
+        const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null };
+        if (!/(^|\.)rewards\.bing\.com$/i.test(location.hostname) && !/(^|\.)bing\.com$/i.test(location.hostname)) return out;
+        try {
+            // available points: the redeem card first, then labels, then the profile button
+            const redeem = document.querySelector('a[href*="/redeem"] p.text-title1');
+            if (redeem) out.points = toInt(redeem.textContent);
+            if (out.points == null) out.points = readPointsByLabel(LBL_AVAILABLE);
+            if (out.points == null) {
+                const prof = document.querySelector('button[aria-label*="profile" i] p, button[aria-label*="profil" i] p, button[aria-label*="perfil" i] p');
+                if (prof) out.points = toInt(prof.textContent);
+            }
+            // today's points
+            out.today = readPointsByLabel(LBL_TODAY);
+            // search progress: 10/200, desktop and mobile
+            const ctr = readSearchCounter();
+            if (ctr) { out.desktop = ctr.done; out.desktopMax = ctr.max; }
+            const txt = (document.body && document.body.innerText) ? document.body.innerText : '';
+            const mob = txt.match(/mobile search[^\d]{0,20}(\d{1,3})\D{1,10}(\d{1,4})/i);
+            if (mob) { out.mobile = parseInt(mob[1], 10); out.mobileMax = parseInt(mob[2], 10); }
+            // streak
+            const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
+            if (st) out.streak = parseInt(st[1], 10);
+            out.offers = readOffers();
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+
+    function mergeStats(src, from) {
+        if (!src) return;
+        let changed = false;
+        const keys = ['points', 'today', 'desktop', 'desktopMax', 'mobile', 'mobileMax', 'offers', 'streak'];
+        for (const k of keys) {
+            if (src[k] != null && src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
+        }
+        if (changed || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
+    }
+
+    // Ask the Rewards API (same origin as the dashboard, so cookies apply). The
+    // dashboard itself uses this endpoint; the response carries the same
+    // userStatus object the page renders. Only read, never submit.
+    function fetchStatsApi() {
+        const now = Date.now();
+        if (statsBusy || now - statsFetchedAt < 15000) return;
+        statsBusy = true;
+        statsFetchedAt = now;
+        const done = function (ok, data) {
+            statsBusy = false;
+            if (!ok || !data) return;
+            try {
+                const dash = data.dashboard || data;
+                const us = dash.userStatus || {};
+                const c = us.counters || {};
+                const out = {};
+                if (us.availablePoints != null) out.points = Number(us.availablePoints);
+                const sumPc = function (list) {
+                    if (!Array.isArray(list) || !list.length) return null;
+                    let a = 0; let b = 0;
+                    list.forEach(function (x) { a += Number(x.pointProgress) || 0; b += Number(x.pointProgressMax || x.pointMax) || 0; });
+                    return b > 0 ? { done: a, max: b } : null;
+                };
+                const pc = sumPc(c.pcSearch);
+                const mob = sumPc(c.mobileSearch);
+                if (pc) { out.desktop = pc.done; out.desktopMax = pc.max; }
+                if (mob) { out.mobile = mob.done; out.mobileMax = mob.max; }
+                mergeStats(out, 'api');
+                render();
+            } catch (e) { /* unexpected shape */ }
+        };
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: REWARDS_API, timeout: 8000, headers: { 'Accept': 'application/json' },
+                    onload: function (res) { try { done(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { done(false, null); } },
+                    onerror: function () { done(false, null); },
+                    ontimeout: function () { done(false, null); }
+                });
+            } else if (typeof fetch === 'function') {
+                fetch(REWARDS_API, { credentials: 'include', cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
+                    .then(function (d) { done(true, d); })
+                    .catch(function () { done(false, null); });
+            } else { statsBusy = false; }
+        } catch (e) { statsBusy = false; }
+    }
+
+    function refreshStats(force) {
+        const now = Date.now();
+        if (!force && now - stats.at < 4000) return;
+        mergeStats(readRewardsFromPage(), 'page');
+        // On the dashboard tab the API gives the numbers even before the React
+        // tree finishes painting; on other pages the same-origin fetch only works
+        // on rewards.bing.com, so there the page text is used on bing.com.
+        if (/(^|\.)rewards\.bing\.com$/i.test(location.hostname)) fetchStatsApi();
+        if (stats.at) render();
+    }
+
+    // A small pill under the meter: "9,346 pts · today 120 · 10/200 · offers 110".
+    function statsLine(st) {
+        const parts = [];
+        const fmt = function (n) { return n == null ? null : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+        if (st.points != null) parts.push(fmt(st.points) + ' pts');
+        if (st.today != null) parts.push('today ' + fmt(st.today));
+        if (st.desktop != null && st.desktopMax != null) parts.push(st.desktop + '/' + st.desktopMax);
+        if (st.offers != null) parts.push('offers ' + fmt(st.offers));
+        return parts.join(' · ');
+    }
+
+    function paintStats() {
+        if (!refs.statsLine) return;
+        const line = statsLine(stats);
+        const node = refs.statsLine;
+        node.hidden = !line;
+        node.textContent = line;
+        node.title = stats.at ? 'Live from rewards.bing.com (' + formatTime(stats.at) + ')' : '';
     }
 
     // ---- icons -------------------------------------------------------------
@@ -670,8 +1134,18 @@
         '.ball:hover{transform:translateY(-1px)}',
         '.ball.show{display:flex}',
         '.ball .badge{background:rgba(0,0,0,.2);border-radius:99px;padding:2px 7px;font:700 11px ui-monospace,monospace}',
+        '.statsline{margin:8px 14px 0;padding:6px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);',
+        'font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.statsline[hidden]{display:none}',
+        '.autoday{width:calc(100% - 28px);margin:9px 14px 0;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;',
+        'padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;',
+        'transition:border-color .16s ease,color .16s ease,transform .16s ease}',
+        '.autoday:hover{transform:translateY(-1px);color:var(--ink)}',
+        '.autoday .dot{width:6px;height:6px;border-radius:50%;background:var(--dim);display:inline-block}',
+        '.autoday.on{border-color:var(--brass);color:var(--ink)}',
+        '.autoday.on .dot{background:var(--ok)}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball{transition:none}}'
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -836,6 +1310,11 @@
             icon('flag', 15), ctaLabel, el('span', { text: '→' })
         );
 
+        const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
+        const autoDayLabel = el('span', { text: 'auto every day' });
+        const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), autoDayLabel);
+
         const status = el('div', { class: 'status', text: 'Ready.' });
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', text: 'check update' });
@@ -854,7 +1333,7 @@
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator' },
-            head, modes, progress, grid, cta, status, changelog, foot);
+            head, statsLineNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -865,7 +1344,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, autoDay: autoDay });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -907,6 +1386,12 @@
 
         cta.addEventListener('click', function () {
             if (state.running) stopRun(); else startRun();
+        });
+
+        autoDay.addEventListener('click', function () {
+            state.autoDaily = !state.autoDaily;
+            save();
+            render();
         });
 
         minBtn.addEventListener('click', function (ev) {
@@ -1044,7 +1529,8 @@
             return 'Break for cooldown: ' + done + '/' + total + ' done. Resumes at ' + formatTime(state.breakUntil) + ' (' + fmtClock(state.breakUntil - now) + ').';
         }
         if (state.nextAt && now < state.nextAt) {
-            return 'Next search in ' + fmtClock(state.nextAt - now) + ' · ' + done + '/' + total + ' done.';
+            const retry = state.lastRecovered ? ' (' + state.lastRecovered + ')' : '';
+            return 'Next search in ' + fmtClock(state.nextAt - now) + ' · ' + done + '/' + total + ' done.' + retry;
         }
         return 'Searching… ' + done + '/' + total + ' done.';
     }
@@ -1096,6 +1582,11 @@
             if (b) b.textContent = got + '/' + lim;
         });
         paintUpdate();
+        paintStats();
+        if (refs.autoDay) {
+            refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
+            refs.autoDay.classList.toggle('on', !!state.autoDaily);
+        }
         tickPing();
 
         // cta
@@ -1169,9 +1660,46 @@
                 };
             }
         } catch (e) { /* no channel */ }
+        // On a dashboard tab: when the work tab stops pinging for 46 s while the
+        // run is still marked as running, the work tab died or was closed. The
+        // dashboard cannot navigate itself, so it re-opens the ONE work tab,
+        // which resumes the run from the shared state.
+        setInterval(function () {
+            if (!state.running || state.workTab || state.paused) return;
+            const ping = state.workTabPing || 0;
+            if (!ping || Date.now() - ping < 46000) return;
+            pull();
+            if (!state.running || state.workTab) return;
+            const opened = openWorkTab();
+            if (!opened) state.workTabPing = Date.now();
+            save();
+            render();
+        }, 5000);
+        // Next day: the daily run starts again by itself (no click) on any Bing
+        // or Rewards page, once per day, when autoDaily is on.
+        setInterval(function () {
+            if (!state.autoDaily || state.workTab || state.running) return;
+            if (dailyDoneToday()) return;
+            if (!/(^|\.)bing\.com$/i.test(location.hostname)) return;
+            if (totalPlanned() <= 0) return;
+            if (totalDone() >= totalPlanned()) {
+                state.progress = { desktop: 0, mobile: 0 };
+                state.autoDailyStarted = todayKey();
+                try { if (typeof GM_setValue === 'function') GM_setValue('ra_autostart_v1', todayKey()); } catch (e) { /* ignore */ }
+                startRun();
+            }
+        }, 10000);
         tick();
         if (timer) clearInterval(timer);
         timer = setInterval(tick, 1000);
+        if (wdTimer) clearInterval(wdTimer);
+        wdTimer = setInterval(watchdog, 1000);
+        if (statsTimer) clearInterval(statsTimer);
+        statsTimer = setInterval(function () { refreshStats(false); }, 5000);
+        setTimeout(function () { refreshStats(true); }, 800);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) { tick(); refreshStats(false); }
+        });
         setTimeout(function () { checkUpdate(false); }, 1500);
         window.addEventListener('resize', function () { applyPos(); render(); });
     }

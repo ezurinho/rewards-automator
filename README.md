@@ -23,9 +23,11 @@ The card is dark by default ("ink & brass": warm ivory text, one brass accent, a
 | Control | What it does |
 |---|---|
 | **Desktop / Mobile / Both** | Which pass to run. `Both` runs the desktop count first, then the mobile count. |
-| **Desktop**, **Mobile** | Searches per pass (0-100 each). Defaults: 15 desktop + 5 mobile. |
-| **Min (ms)**, **Max (ms)** | Random wait between two searches. Defaults: 15000-30000 ms. Minimum 5000 ms. |
+| **Desktop**, **Mobile** | Searches per pass (0-100 each). Defaults: 5 desktop + 0 mobile. |
+| **Min (ms)**, **Max (ms)** | Random wait between two searches. Defaults: 8000-16000 ms. Minimum 5000 ms. |
+| **auto every day** | On by default: next day the run starts again by itself, once per day, on any Bing/Rewards page. |
 | **Start auto / Stop auto** | Starts or stops the run. |
+| Stats pill | Live numbers from rewards.bing.com: `9,346 pts · today 120 · 10/200 · offers 110` (refreshed every 5 s). |
 | Meter + rail + phase chips | Big done count, "of N done", percent, a progress rail and one chip per phase (`0/15`, done turns green). |
 | **check update** | Asks GitHub for the latest release. When a newer version exists it reads `update vX.Y.Z` and shows ONE short changelog line with a `release →` link. Otherwise `up to date` or `retry update`. |
 
@@ -44,6 +46,9 @@ Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.co
 - **Captcha / block pause.** If the page shows a captcha or "unusual traffic", the run pauses and sends a notification. Clear the check on Bing and press **Start auto** again.
 - **Mobile pass.** A userscript cannot change the browser User-Agent. The mobile pass uses Bing's mobile form parameter (`form=QBLH`); since 2026 the PC and mobile buckets are usually merged, so normal searches cover the daily cap. For a separate mobile bucket in a market that still has one, pair the script with a User-Agent switcher extension and run the Mobile mode.
 - **Single run.** The `workTab` flag in storage stops a second Bing tab from running the loop: only the work tab advances the engine.
+- **Never hangs (2.5.0).** Every search step has a deadline (45 s) and a watchdog checks it once per second: a navigation that does not happen, a page that never loads or a tab the browser paused is retried automatically with a growing backoff (1 s, 2 s, 4 s ... max 20 s). The status line shows `step retry #N` while that happens. The schedule keeps running on the results page too, so the run finishes all 5 searches without another click.
+- **Named work tab.** The extra tab is opened as `window.open('https://www.bing.com/?ra=work', 'rewards_automator_work')`; the tab keeps that name on every navigation, so each page of the run knows it is the work tab and picks the pending search back from storage. If the dashboard tab is open and the work tab stops pinging for 46 s, the dashboard re-opens the same work tab.
+- **Live stats.** The panel reads the Rewards numbers from the dashboard (by label text in English, Spanish, French, German and Portuguese, plus the 2025-2026 selectors) and from `rewards.bing.com/api/getuserinfo` when the page has not painted them yet. It only reads; it never submits anything.
 
 ## Updates
 
@@ -55,12 +60,12 @@ The footer button **check update** (menu: **Check for updates**) reads `https://
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network: the script parses, metadata is 2.4.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network: the script parses, metadata is 2.5.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
 - Automating searches is against the Microsoft Rewards terms (queries entered by a bot or macro are not eligible). Microsoft also applies an undocumented cooldown and can void points or suspend the account. Use it on an account you can afford to lose.
-- Not live-tested against a signed-in Bing account. The file passes `node --check`; the DOM selectors (`#b_results .b_algo`, `#sb_form_q`) follow current Bing markup but can change.
+- Not live-tested against a signed-in Bing account: the loop is proven headless against a local Bing replica (5/5 searches in one reused tab, 70 s with the default 8-16 s pacing, and with the first search page forced to fail). The file passes `node --check`; the DOM selectors (`#b_results .b_algo`, `#sb_form_q`) follow current Bing markup but can change.
 - Bing mobile layouts use a different results selector; the script accepts a results page after 15 s even without the desktop selector so the run never hangs, but that search may not be credited.
 - Icons are inline SVG, styles live inside a Shadow DOM so Bing CSS cannot leak in, and the panel never uses `innerHTML` (Bing uses Trusted Types).
 - The dedicated tab needs a pop-up allowance for `bing.com` only when `GM_openInTab` is unavailable; with Tampermonkey's grant, nothing is blocked.

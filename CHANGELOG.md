@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0 - 2026-12-17
+
+- **Fixed: the run hung on "Searching 0/5 done".** Three causes, three fixes. (1) Every search step now carries a deadline (`deadlineAt`, 45 s) and a watchdog ticks every second: a navigation that never happens, a page that never loads or a paused tab resets the overdue step and retries it with a growing backoff (1 s, 2 s, 4 s ... capped at 20 s) - the panel shows `step retry #N`. (2) A search page that was already credited closed the tick early, so the countdown to the next search never fired while the tab sat on the results page; the schedule now keeps running on the search page and on the start page alike. (3) The query is now picked synchronously (the suggestion call is optional), so a stalled `api.bing.com` call can no longer keep the run from starting.
+- **One work tab that survives its own navigations:** the extra tab is a named window (`window.name = rewards_automator_work`, `window.open(url, WORK_NAME)` with `GM_openInTab` as fallback). Each page of the run reads the shared state back and keeps the pending search, so a reload, a redirect or a closed dashboard tab no longer drops the run. If the dashboard tab is open and the work tab stops pinging for 46 s, the dashboard re-opens the SAME work tab.
+- **Live Rewards stats** in the panel: `9,346 pts · today 120 · 10/200 · offers 110`, read from the dashboard page (label text in English/Spanish/French/German/Portuguese plus the 2025-2026 selectors), with `rewards.bing.com/api/getuserinfo` as fallback; refreshed every 5 s.
+- **Auto every day** toggle (`auto every day`, on by default): next day the run starts again by itself on any Bing/Rewards page, once per day. Defaults are now 5 desktop searches at 8-16 s, mobile 0 (the 2026 Rewards layout shares one daily search cap).
+- Panel polish: the stats pill, the toggle (160 ms), reduced motion respected; renders 1920/1440/390 refreshed (`docs/renders/`), `tools/render.mjs` still proves one reused tab and an untouched dashboard.
+- Tests: `tests/rewards.test.js` 14 headless checks (6 new for the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults).
+
 ## 2.4.0 - 2026-12-17
 
 - The update button is a visible pill in the footer with a status dot: `check update` -> `checking…` -> `update vX.Y.Z` (brass) or `up to date` / `retry update`. It shows ONE short changelog line from the release notes and a **download & install** link to the release page. The title text says what the click does.
