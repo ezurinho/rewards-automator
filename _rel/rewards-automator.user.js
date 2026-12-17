@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.7.0
+// @version      2.8.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.7.0';
+    const VERSION = '2.8.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -167,6 +167,21 @@
             if (day.done > 0 && (!best || day.done >= best.done)) best = day;
         }
         return best ? { key: best.key, label: best.label, done: best.done, planned: best.planned } : null;
+    }
+    // 2.8.0: the longest run of consecutive days with a search in the strip.
+    // 0 when no day has a run, so the note stays quiet on an empty week.
+    function weekBestStreak(strip) {
+        let best = 0;
+        let run = 0;
+        for (let k = 0; k < strip.length; k += 1) {
+            if (strip[k].done > 0) {
+                run += 1;
+                if (run > best) best = run;
+            } else {
+                run = 0;
+            }
+        }
+        return best;
     }
 
     function save() {
@@ -1076,6 +1091,10 @@
             } else {
                 note.appendChild(el('span', { class: 'wkbest none', text: 'no best day yet' }));
             }
+            const bestRun = weekBestStreak(strip);
+            if (bestRun > 0) {
+                note.appendChild(el('span', { class: 'wkstreak', text: 'best streak ' + bestRun + (bestRun === 1 ? ' day' : ' days'), title: 'Longest run of consecutive days with a search in the last 7 days' }));
+            }
         }
     }
 
@@ -1245,6 +1264,8 @@
         '.wkbest{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;border:1px solid var(--brass);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);font-weight:800;animation:ra-best-in .18s ease both}',
         '.wkbest.none{border-color:var(--dim);color:var(--dim);background:none;animation:none;font-weight:700}',
         '@keyframes ra-best-in{from{opacity:0;transform:translateY(3px) scale(.96)}to{opacity:1;transform:none}}',
+        '.wkstreak{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:none;font-weight:700;animation:ra-streak-in .16s ease both}',
+        '@keyframes ra-streak-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}',
 
         '.autoday{width:calc(100% - 28px);margin:9px 14px 0;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;',
         'padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;',
@@ -1255,7 +1276,7 @@
         '.autoday.on .dot{background:var(--ok)}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}}'
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------

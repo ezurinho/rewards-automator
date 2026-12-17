@@ -46,6 +46,11 @@ async function pageFor(w, h, opts = {}) {
   await page.goto('https://rewards.bing.com/', { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     const store = {};
+    // 2.8.0: seed the last seven days (today, yesterday and the day before have a
+    // run, then a gap, then one more) so the strip, the best-day pill and the
+    // best-streak pill show in the renders.
+    const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
     window.__ra = { openCalls: [], store: store };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
@@ -90,6 +95,7 @@ async function metrics(page) {
       bg: getComputedStyle(card).backgroundColor,
       font: getComputedStyle(card).fontFamily,
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
+      weekNote: sh.querySelector('.weeknote') && sh.querySelector('.weeknote').textContent,
       ball: !!sh.querySelector('.ball')
     };
   });
@@ -142,6 +148,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
 await browser.close();
 const ok = result.errors.length === 0
   && Object.values(result.views).every((v) => v.inside && v.overflow <= 1 && v.updVisible && v.changelogShown)
+  && Object.values(result.views).every((v) => /best streak 3 days/.test(String(v.weekNote || '')) && /best \w{3} 5/.test(String(v.weekNote || '')))
   && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work'
   && result.tab.first.href === result.tab.first.before
   && result.tab.again.open.length === 2 && result.tab.again.open.every((u) => u === 'https://www.bing.com/?ra=work')
