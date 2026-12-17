@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.0 - 2026-12-17
+
+- **Seven day strip with a streak** under the live stats line: the last seven local days as chips (`weekstrip`, `wk.hit`, `wk.full`, `wk.today`) plus a `streak N days` note. A solid brass chip marks a day whose planned searches were done; a dim dot marks a day with no run; today carries a dashed ring. Chips animate at 160 ms and respect reduced motion.
+- **Run history** stored per day in `ra_runs_v1`: `recordRun(done, planned)` runs on finish and on a manual stop with at least one search, `writeRuns` trims it to 14 days, and `weekStrip` / `streakOf` are pure helpers over the stored rows.
+- 390 px media query tightens the strip; `tests/rewards.test.js` adds 3 headless checks (18 total) and proves `weekStrip` / `streakOf` on hand-built days; `tools/render.mjs` re-renders 1920/1440/390.
+
 ## 2.5.0 - 2026-12-17
 
 - **Fixed: the run hung on "Searching 0/5 done".** Three causes, three fixes. (1) Every search step now carries a deadline (`deadlineAt`, 45 s) and a watchdog ticks every second: a navigation that never happens, a page that never loads or a paused tab resets the overdue step and retries it with a growing backoff (1 s, 2 s, 4 s ... capped at 20 s) - the panel shows `step retry #N`. (2) A search page that was already credited closed the tick early, so the countdown to the next search never fired while the tab sat on the results page; the schedule now keeps running on the search page and on the start page alike. (3) The query is now picked synchronously (the suggestion call is optional), so a stalled `api.bing.com` call can no longer keep the run from starting.

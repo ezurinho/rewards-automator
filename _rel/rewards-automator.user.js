@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.5.0
+// @version      2.6.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.5.0';
+    const VERSION = '2.6.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -46,6 +46,7 @@
     const SEARCH_ACCEPT_MS = 15000;    // a search page with no result block still counts after this
     const AUTO_RESUME_MS = 4 * 3600 * 1000; // daily run resumes by itself until this long after start
     const DAILY_DONE_KEY = 'ra_done_v1';
+    const RUNS_KEY = 'ra_runs_v1';        // 2.6.0: {day: {done, planned}} for the last 14 days
 
     const DEFAULTS = {
         running: false,
@@ -108,6 +109,55 @@
     state.workTab = false;
     state.workTabPing = 0;
     try { if (typeof GM_getValue === 'function') state.workTabPing = Number(GM_getValue(ROOT_KEY + '_ping', 0)) || 0; } catch (e) { /* storage blocked */ }
+
+    // 2.6.0: the last two weeks of runs, keyed by local YYYY-MM-DD. One entry
+    // per day: the best result of that day. Kept in GM storage so the strip
+    // survives reloads and the runs tab closing.
+    function readRuns() {
+        let raw = null;
+        try { raw = GM_getValue(RUNS_KEY, null); } catch (e) { raw = null; }
+        if (raw && typeof raw === 'object') return raw;
+        try { const parsed = JSON.parse(String(raw || '{}')); return parsed && typeof parsed === 'object' ? parsed : {}; } catch (e) { return {}; }
+    }
+    function writeRuns(runs) {
+        const keys = Object.keys(runs || {}).sort();
+        const keep = {};
+        keys.slice(-14).forEach(function (k) { keep[k] = runs[k]; });
+        try { GM_setValue(RUNS_KEY, JSON.stringify(keep)); } catch (e) { /* storage blocked */ }
+        return keep;
+    }
+    function recordRun(done, planned) {
+        if (!done || done < 1) return;
+        const runs = readRuns();
+        const key = todayKey();
+        const prev = runs[key] || { done: 0, planned: 0 };
+        runs[key] = { done: Math.max(prev.done || 0, done), planned: Math.max(prev.planned || 0, planned || done) };
+        writeRuns(runs);
+        paintWeek();
+    }
+    // Pure: the last seven local days, oldest first, each with its result.
+    function weekStrip(runs, today) {
+        const out = [];
+        const base = new Date(String(today || todayKey()) + 'T12:00:00');
+        for (let back = 6; back >= 0; back--) {
+            const d = new Date(base.getTime());
+            d.setDate(d.getDate() - back);
+            const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const hit = runs && runs[key];
+            out.push({ key: key, label: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()], done: hit ? Number(hit.done) || 0 : 0, planned: hit ? Number(hit.planned) || 0 : 0, today: back === 0 });
+        }
+        return out;
+    }
+    // Consecutive days ending today (or yesterday when today has no run yet) with at least one search.
+    function streakOf(strip) {
+        let streak = 0;
+        for (let k = strip.length - 1; k >= 0; k--) {
+            if (strip[k].done > 0) streak++;
+            else if (k === strip.length - 1) continue;
+            else break;
+        }
+        return streak;
+    }
 
     function save() {
         try { GM_setValue(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
@@ -480,6 +530,7 @@
         state.paused = '';
         state.failStreak = 0;
         markDailyDone();
+        recordRun(totalDone(), totalPlanned());
         save();
         notify('Rewards Automator', 'Run finished: ' + totalDone() + '/' + totalPlanned() + ' searches.');
     }
@@ -789,6 +840,7 @@
         state.paused = '';
         state.failStreak = 0;
         activityToken += 1;
+        recordRun(totalDone(), totalPlanned());
         save();
         render();
     }
@@ -987,6 +1039,26 @@
         return parts.join(' · ');
     }
 
+    // 2.6.0: seven day chips under the live stats line: filled = searches done
+    // that day (brass outline = full plan), hollow = no run, ring = today.
+    function paintWeek() {
+        if (!refs.week) return;
+        const strip = weekStrip(readRuns(), todayKey());
+        const node = refs.week;
+        node.textContent = '';
+        strip.forEach(function (day) {
+            const chip = el('span', { class: 'wk' + (day.today ? ' today' : '') + (day.done > 0 ? ' hit' : '') + (day.done > 0 && day.done >= day.planned ? ' full' : ''), title: day.key + ': ' + (day.done > 0 ? day.done + '/' + (day.planned || day.done) + ' searches' : 'no run') + (day.today ? ' (today)' : '') }, el('b', { text: day.label.slice(0, 1) }), el('i', { text: day.done > 0 ? String(day.done) : '·' }));
+            chip.setAttribute('aria-label', day.label + ' ' + day.key + ': ' + (day.done > 0 ? day.done + ' searches' : 'no run'));
+            node.appendChild(chip);
+        });
+        const streak = streakOf(strip);
+        const done = strip.reduce(function (n, d) { return n + (d.done > 0 ? 1 : 0); }, 0);
+        node.title = 'Last 7 days: ' + done + ' active, streak ' + streak;
+        node.setAttribute('data-streak', String(streak));
+        node.setAttribute('data-active', String(done));
+        if (refs.weekNote) refs.weekNote.textContent = streak > 0 ? 'streak ' + streak + (streak === 1 ? ' day' : ' days') : 'no streak yet';
+    }
+
     function paintStats() {
         if (!refs.statsLine) return;
         const line = statsLine(stats);
@@ -1137,6 +1209,19 @@
         '.statsline{margin:8px 14px 0;padding:6px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);',
         'font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
         '.statsline[hidden]{display:none}',
+        '.weekstrip{display:flex;gap:5px;align-items:center;margin:7px 14px 0;padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}',
+        '.weekstrip .wk{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border-radius:6px;border:1px solid transparent;color:var(--dim);font-size:10px;line-height:1}',
+        '.weekstrip .wk b{font-weight:700;font-size:10px}',
+        '.weekstrip .wk i{font-style:normal;font-weight:800;font-size:11px;color:var(--dim)}',
+        '.weekstrip .wk.hit{border-color:var(--brass);color:var(--brass)}',
+        '.weekstrip .wk.hit i{color:var(--brass)}',
+        '.weekstrip .wk.full{background:var(--brass);color:var(--brass-ink)}',
+        '.weekstrip .wk.full i{color:var(--brass-ink)}',
+        '.weekstrip .wk.today{border-style:dashed}',
+        '.weekstrip .wk.today.full{border-style:solid}',
+        '.weekstrip .wk{transition:border-color .16s ease,background .16s ease,color .16s ease}',
+        '.weeknote{margin:4px 14px 0;font-size:10.5px;font-weight:700;color:var(--dim);text-align:right}',
+
         '.autoday{width:calc(100% - 28px);margin:9px 14px 0;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;',
         'padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;',
         'transition:border-color .16s ease,color .16s ease,transform .16s ease}',
@@ -1145,7 +1230,8 @@
         '.autoday.on{border-color:var(--brass);color:var(--ink)}',
         '.autoday.on .dot{background:var(--ok)}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday{transition:none}}'
+        '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -1311,6 +1397,8 @@
         );
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
+        const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
+        const weekNoteNode = el('div', { class: 'weeknote' });
         const autoDayLabel = el('span', { text: 'auto every day' });
         const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), autoDayLabel);
@@ -1333,7 +1421,7 @@
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator' },
-            head, statsLineNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
+            head, statsLineNode, weekNode, weekNoteNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -1344,7 +1432,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, autoDay: autoDay });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, autoDay: autoDay });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -1583,6 +1671,7 @@
         });
         paintUpdate();
         paintStats();
+        paintWeek();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);

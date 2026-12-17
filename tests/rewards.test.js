@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.5.0', () => {
+test('the userscript parses and its metadata is 2.6.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.5\.0/);
-  assert.match(source, /const VERSION = '2\.5\.0';/);
+  assert.match(source, /@version\s+2\.6\.0/);
+  assert.match(source, /const VERSION = '2\.6\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -153,4 +153,59 @@ test('2.5.0: the panel defaults to 5 searches, 8-16 s, auto every day', () => {
   assert.match(source, /maxMs: 16000,/);
   assert.match(source, /autoDaily: true,/);
   assert.match(source, /class: 'autoday'/);
+});
+
+
+// ---- 2.6.0: seven day strip and streak with the run history -----------------
+test('2.6.0: the run history is stored per day and trimmed to the last two weeks', () => {
+  assert.match(source, /const RUNS_KEY = 'ra_runs_v1';/);
+  assert.match(source, /function readRuns\(\)/);
+  assert.match(source, /function writeRuns\(runs\)/);
+  assert.match(source, /keys\.slice\(-14\)\.forEach/);
+  assert.match(source, /function recordRun\(done, planned\)/);
+  assert.match(source, /if \(!done \|\| done < 1\) return;/);
+  assert.match(source, /runs\[key\] = \{ done: Math\.max\(prev\.done \|\| 0, done\)/);
+  // both finish and a manual stop record the run before saving
+  assert.match(source, /markDailyDone\(\);\s*recordRun\(totalDone\(\), totalPlanned\(\)\);\s*save\(\);/);
+  assert.match(source, /activityToken \+= 1;\s*recordRun\(totalDone\(\), totalPlanned\(\)\);\s*save\(\);/);
+});
+
+test('2.6.0: weekStrip builds seven local days oldest first and streakOf counts the run', () => {
+  assert.match(source, /function weekStrip\(runs, today\)/);
+  assert.match(source, /for \(let back = 6; back >= 0; back--\)/);
+  assert.match(source, /today: back === 0 \}/);
+  assert.match(source, /\['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'\]\[d\.getDay\(\)\]/);
+  assert.match(source, /function streakOf\(strip\)/);
+  assert.match(source, /if \(strip\[k\]\.done > 0\) streak\+\+;/);
+  // pure logic: a 3 day run today, yesterday and the day before reads 3
+  const weekStrip = (src) => { const m = src.match(/function weekStrip[\s\S]*?\n    \}/); return m[0]; };
+  const streakOf = (src) => { const m = src.match(/function streakOf[\s\S]*?\n    \}/); return m[0]; };
+  const fn = new Function('todayKey', weekStrip(source) + '\n' + streakOf(source) + '\nreturn { weekStrip: weekStrip, streakOf: streakOf };')('2026-12-17');
+  const runs = { '2026-12-17': { done: 5, planned: 5 }, '2026-12-16': { done: 4, planned: 5 }, '2026-12-15': { done: 5, planned: 5 }, '2026-12-13': { done: 2, planned: 5 } };
+  const strip = fn.weekStrip(runs, '2026-12-17');
+  assert.equal(strip.length, 7);
+  assert.deepEqual(strip.map((d) => d.key), ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17']);
+  assert.deepEqual(strip.map((d) => d.done), [0, 0, 2, 0, 5, 4, 5]);
+  assert.equal(strip[6].today, true);
+  assert.equal(strip[0].today, false);
+  assert.equal(strip[6].label, 'Thu');
+  assert.equal(fn.streakOf(strip), 3);
+  assert.equal(fn.streakOf(fn.weekStrip({}, '2026-12-17')), 0);
+  // today has no run yet: yesterday's streak still shows
+  assert.equal(fn.streakOf(fn.weekStrip({ '2026-12-16': { done: 3, planned: 3 }, '2026-12-15': { done: 1, planned: 1 } }, '2026-12-17')), 2);
+});
+
+test('2.6.0: the panel shows the seven day strip with a streak note and 160 ms chips', () => {
+  assert.match(source, /function paintWeek\(\)/);
+  assert.match(source, /class: 'weekstrip'/);
+  assert.match(source, /class: 'weeknote'/);
+  assert.match(source, /'aria-label': 'Last 7 days'/);
+  assert.match(source, /node\.setAttribute\('data-streak', String\(streak\)\)/);
+  assert.match(source, /node\.setAttribute\('data-active', String\(done\)\)/);
+  assert.match(source, /el\('span', \{ class: 'wk'/);
+  assert.match(source, /\.weekstrip \.wk\.full\{background:var\(--brass\)/);
+  assert.match(source, /\.weekstrip \.wk\.today\{border-style:dashed\}/);
+  assert.match(source, /\.weekstrip \.wk\{transition:border-color \.16s ease,background \.16s ease,color \.16s ease\}/);
+  assert.match(source, /paintStats\(\);\s*paintWeek\(\);/);
+  assert.match(source, /@media \(max-width:460px\)\{\.weekstrip\{gap:4px;padding:5px 6px\}\}/);
 });
