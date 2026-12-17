@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.2.1
+// @version      2.3.0
 // @description  Automated Bing searches for Microsoft Rewards with a clean panel, human pacing and cooldown breaks.
 // @author       ezurinho
+// @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
 // @match        https://rewards.bing.com/*
 // @grant        GM_getValue
@@ -12,6 +13,7 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @grant        GM_notification
+// @grant        GM_openInTab
 // @connect      api.bing.com
 // @run-at       document-idle
 // @noframes
@@ -21,8 +23,9 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.2.1';
+    const VERSION = '2.3.0';
     const STORE_KEY = 'ra_state_v1';
+    const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
     const BREAK_MIN_MS = 3 * 60000;  // 3 minutes
     const BREAK_MAX_MS = 6 * 60000;  // 6 minutes
@@ -46,7 +49,8 @@
         paused: '',
         used: { date: '', queries: [] },
         pos: null,
-        collapsed: false
+        collapsed: false,
+        workTab: false       // true while the current tab is the dedicated search tab
     };
 
     // ---- storage -----------------------------------------------------------
@@ -85,9 +89,13 @@
     }
 
     let state = loadState();
+    state.workTab = false;
+    state.workTabPing = 0;
+    try { if (typeof GM_getValue === 'function') state.workTabPing = Number(GM_getValue(ROOT_KEY + '_ping', 0)) || 0; } catch (e) { /* storage blocked */ }
 
     function save() {
         try { GM_setValue(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
+        try { if (typeof GM_getValue === 'function' && typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing || 0); } catch (e) { /* storage blocked */ }
     }
 
     function clampInt(v, lo, hi, fallback) {
@@ -282,6 +290,53 @@
         return /unusual traffic|verify you are human|are you a robot|unusual search activity|unusual amount of traffic/.test(text);
     }
 
+    // ---- dedicated work tab ------------------------------------------------
+    // Every search runs inside ONE extra tab opened next to the Bing dashboard.
+    // The dashboard tab only hosts the panel and the state; the work tab runs
+    // the loop and is reused for the whole run, so no tab is ever spawned again.
+    function workTabActive() {
+        return !!state.workTab;
+    }
+    function openWorkTab() {
+        const url = 'https://www.bing.com/?ra=work';
+        state.workTabPing = Date.now();
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing); } catch (e) { /* storage blocked */ }
+        let opened = false;
+        try {
+            if (typeof GM_openInTab === 'function') {
+                GM_openInTab(url, { active: false, insert: true, setParent: true });
+                opened = true;
+            }
+        } catch (e) { opened = false; }
+        if (!opened) {
+            try { window.open(url, 'ra_work', 'popup=yes,width=1100,height=760,noopener=no'); opened = true; } catch (e) { opened = false; }
+        }
+        return opened;
+    }
+    function isWorkTab() {
+        try { return new URLSearchParams(location.search).get('ra') === 'work'; } catch (e) { return false; }
+    }
+    function adoptWorkTab() {
+        if (!isWorkTab()) return;
+        state.workTab = true;
+        state.running = !!(state.running || state.workTabPing);
+        state.paused = '';
+        state.pending = null;
+        state.breakUntil = 0;
+        state.nextAt = Date.now() + 900;
+        save();
+        render();
+    }
+    function tickPing() {
+        if (!state.running || state.workTab) return;
+        const now = Date.now();
+        if (!state.workTabPing || now - state.workTabPing > 40000) {
+            state.workTabPing = now;
+            try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
+            try { if (typeof window.BroadcastChannel === 'function') { const bc = new BroadcastChannel('rewards-automator'); bc.postMessage({ type: 'ping', at: now }); bc.close(); } } catch (e) { /* no channel */ }
+        }
+    }
+
     // ---- engine ------------------------------------------------------------
     let timer = null;
     let activityToken = 0;
@@ -293,6 +348,7 @@
 
     function finishRun() {
         state.running = false;
+        state.workTab = false;
         state.pending = null;
         state.nextAt = 0;
         state.breakUntil = 0;
@@ -370,12 +426,14 @@
             state.pending = { query: query, phase: phase, at: Date.now(), credited: false };
             state.nextAt = 0;
             save();
-            location.assign(buildSearchUrl(query));
+            if (state.workTab) location.assign(buildSearchUrl(query));
+            else { window.location.href = buildSearchUrl(query); }
         });
     }
 
     function tick() {
         const now = Date.now();
+        if (state.running && !state.workTab) tickPing();
         const info = searchInfo();
 
         if (info) {
@@ -397,14 +455,14 @@
                     return;
                 }
             }
-            if (state.running && state.nextAt && now >= state.nextAt) {
+            if (state.running && state.workTab && state.nextAt && now >= state.nextAt) {
                 startNextSearch();
             }
             render();
             return;
         }
 
-        if (state.running && !state.paused) {
+        if (state.running && !state.paused && state.workTab) {
             if (state.pending && state.pending.credited === false && state.nextAt === 0) {
                 // Left a search page without finishing it: retry a fresh search shortly.
                 state.pending = null;
@@ -435,12 +493,21 @@
         state.nextAt = Date.now() + 900;
         state.collapsed = false;
         save();
+        // The dashboard tab stays untouched: the loop runs in ONE dedicated Bing
+        // tab that is reused for every search of the run.
+        if (!state.workTab) {
+            const opened = openWorkTab();
+            if (!opened) flashStatus('Allow pop-ups for Bing to open the search tab.');
+            render();
+            return;
+        }
         tick();
         render();
     }
 
     function stopRun() {
         state.running = false;
+        state.workTab = false;
         state.pending = null;
         state.nextAt = 0;
         state.breakUntil = 0;
@@ -507,74 +574,88 @@
     }
 
     // ---- styles ------------------------------------------------------------
+    // "Ink & Brass": a dark ledger card, warm ivory text, a brass accent and a
+    // slim progress rail. No gradients, no glass, no glow: the panel reads like
+    // a well-kept logbook.
     const CSS = [
         ':host{all:initial}',
         '*{box-sizing:border-box;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}',
         '.wrap{position:fixed;z-index:2147483647;pointer-events:none;top:0;left:0;width:100vw;height:100vh}',
-        '.card{position:fixed;pointer-events:auto;top:18px;right:18px;width:392px;max-width:calc(100vw - 24px);',
-        'border-radius:24px;padding:22px 20px 16px;color:#fff;overflow:hidden;',
-        'background:linear-gradient(135deg,#5768f5 0%,#7460f7 48%,#8b5cf6 100%);',
-        'box-shadow:0 24px 60px rgba(24,20,80,.45),inset 0 1px 0 rgba(255,255,255,.28);',
+        '.card{--bg:#16150f;--panel:#1f1d15;--line:#343021;--ink:#f3eedf;--dim:#a8a08a;--brass:#d8a33c;--brass-ink:#1a1407;--ok:#7fbf7a;--warn:#e6c15a;--bad:#e0705f;',
+        'position:fixed;pointer-events:auto;top:16px;right:16px;width:372px;max-width:calc(100vw - 24px);',
+        'border-radius:14px;padding:0 0 12px;color:var(--ink);overflow:hidden;',
+        'background:var(--bg);border:1px solid var(--line);',
+        'box-shadow:0 18px 40px rgba(0,0,0,.45);',
         'user-select:none;-webkit-user-select:none;transition:opacity .18s ease,transform .18s ease}',
-        '.card::before{content:"";position:absolute;inset:-45% -30% auto auto;width:280px;height:280px;border-radius:50%;',
-        'background:radial-gradient(circle,rgba(255,255,255,.18),transparent 65%);pointer-events:none}',
-        '.card.min{opacity:0;transform:translateY(-10px) scale(.96);pointer-events:none;display:none}',
-        '.head{position:relative;text-align:center;padding:2px 0 12px;cursor:grab;touch-action:none}',
+        '.card.min{opacity:0;transform:translateY(-8px) scale(.97);pointer-events:none;display:none}',
+        '.head{position:relative;display:flex;align-items:center;gap:10px;padding:12px 12px 10px 14px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line)}',
         '.head:active{cursor:grabbing}',
-        '.trophy{width:52px;height:52px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;',
-        'color:#fff;filter:drop-shadow(0 4px 10px rgba(20,15,70,.35))}',
-        '.title{font-size:26px;font-weight:800;letter-spacing:-.4px;line-height:1.1;margin:0}',
-        '.subtitle{font-size:12.5px;opacity:.82;margin:5px 0 0;font-weight:500}',
-        '.minbtn{position:absolute;top:0;right:0;width:28px;height:28px;border-radius:50%;border:0;cursor:pointer;',
-        'background:rgba(255,255,255,.16);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}',
-        '.minbtn:hover{background:rgba(255,255,255,.28)}',
-        '.modes{display:flex;gap:10px;margin:6px 0 14px;position:relative}',
-        '.mode{flex:1;border:2px solid transparent;border-radius:16px;padding:12px 6px 10px;color:#fff;cursor:pointer;',
-        'display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;font-weight:700;',
-        'transition:transform .15s ease,box-shadow .15s ease,filter .15s ease;filter:saturate(.72) brightness(.9);',
-        'box-shadow:0 6px 14px rgba(20,15,70,.22)}',
-        '.mode:hover{transform:translateY(-2px);filter:saturate(.95) brightness(1)}',
-        '.mode.active{border-color:rgba(255,255,255,.92);filter:none;transform:translateY(-2px) scale(1.02);',
-        'box-shadow:0 10px 24px rgba(20,15,70,.4),0 0 0 3px rgba(255,255,255,.18)}',
-        '.mode.desktop{background:linear-gradient(135deg,#2196f3,#1565c0)}',
-        '.mode.mobile{background:linear-gradient(135deg,#8e24aa,#6a1b9a)}',
-        '.mode.both{background:linear-gradient(135deg,#34b463,#1e7e44)}',
-        '.progress{height:8px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden;margin:0 2px 16px;position:relative}',
-        '.fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#fff,#e6e2ff);',
-        'transition:width .45s cubic-bezier(.22,1,.36,1);box-shadow:0 0 12px rgba(255,255,255,.55)}',
-        '.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;position:relative}',
-        '.field label{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;margin:0 0 6px 4px;opacity:.95}',
-        '.field input{width:100%;background:#fff;color:#1f2240;border:0;border-radius:12px;padding:12px 13px;',
-        'font-size:15px;font-weight:700;outline:none;box-shadow:0 4px 12px rgba(20,15,70,.16);}',
-        '.field input:focus{box-shadow:0 0 0 3px rgba(255,255,255,.55),0 4px 12px rgba(20,15,70,.2)}',
+        '.mark{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;',
+        'background:var(--brass);color:var(--brass-ink)}',
+        '.headtext{min-width:0;flex:1}',
+        '.title{font-size:15px;font-weight:800;letter-spacing:.2px;line-height:1.15;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.subtitle{font-size:11.5px;color:var(--dim);margin:2px 0 0;line-height:1.3}',
+        '.minbtn{flex:0 0 auto;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;',
+        'color:var(--ink);font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;transition:transform .12s ease,background .12s ease}',
+        '.minbtn:hover{background:var(--panel);transform:translateY(-1px)}',
+        '.modes{display:flex;gap:6px;padding:12px 14px 6px}',
+        '.mode{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px 4px 8px;color:var(--dim);cursor:pointer;background:var(--panel);',
+        'display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;font-weight:700;',
+        'transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
+        '.mode:hover{transform:translateY(-1px);color:var(--ink)}',
+        '.mode.active{border-color:var(--brass);color:var(--ink);background:#26231a;transform:translateY(-1px)}',
+        '.meter{padding:8px 14px 2px}',
+        '.meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 6px}',
+        '.meter-num{font:700 20px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.5px}',
+        '.meter-of{font-size:11.5px;color:var(--dim);font-weight:600;margin-left:4px}',
+        '.meter-pct{font-size:11.5px;color:var(--brass);font-weight:700;white-space:nowrap}',
+        '.rail{height:6px;border-radius:99px;background:var(--panel);overflow:hidden;border:1px solid var(--line)}',
+        '.fill{height:100%;width:0%;border-radius:99px;background:var(--brass);transition:width .4s cubic-bezier(.22,1,.36,1)}',
+        '.phases{display:flex;gap:6px;margin-top:7px}',
+        '.phase{flex:1;min-width:0;font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:7px;background:var(--panel);border:1px solid var(--line)}',
+        '.phase b{margin-left:auto;color:var(--ink);font:700 11px ui-monospace,monospace}',
+        '.phase.off{opacity:.45}',
+        '.phase.done{border-color:var(--ok)}',
+        '.phase.done b{color:var(--ok)}',
+        '.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px;padding:10px 14px 0}',
+        '.field{min-width:0}',
+        '.field label{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--dim);margin:0 0 4px 1px;letter-spacing:.2px}',
+        '.field input{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 9px;',
+        'font:700 13.5px ui-monospace,SFMono-Regular,Consolas,monospace;outline:none;transition:border-color .12s ease}',
+        '.field input:focus{border-color:var(--brass)}',
         '.field input::-webkit-outer-spin-button,.field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
         '.field input[type=number]{-moz-appearance:textfield;appearance:textfield}',
-        '.cta{width:100%;margin:16px 0 0;border:0;border-radius:14px;padding:14px 16px;cursor:pointer;color:#fff;',
-        'font-size:14px;font-weight:800;letter-spacing:.4px;display:flex;align-items:center;justify-content:center;gap:8px;',
-        'background:linear-gradient(135deg,#ff5146,#e0281e);box-shadow:0 10px 22px rgba(190,30,20,.42);',
-        'transition:transform .15s ease,box-shadow .15s ease,filter .15s ease;text-transform:uppercase}',
-        '.cta:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(190,30,20,.5)}',
+        '.cta{width:calc(100% - 28px);margin:12px 14px 0;border:0;border-radius:10px;padding:11px 14px;cursor:pointer;color:var(--brass-ink);',
+        'font-size:13.5px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;justify-content:center;gap:8px;',
+        'background:var(--brass);transition:transform .15s ease,filter .15s ease}',
+        '.cta:hover{transform:translateY(-1px);filter:brightness(1.06)}',
         '.cta:active{transform:translateY(0) scale(.99)}',
-        '.cta.stop{background:linear-gradient(135deg,#4038b8,#2a238f);box-shadow:0 10px 22px rgba(25,20,90,.45)}',
-        '.status{margin:10px 2px 0;font-size:12px;line-height:1.4;min-height:34px;opacity:.92;font-weight:600}',
-        '.status .warn{display:inline-block;margin-top:4px;background:rgba(255,214,102,.25);border:1px solid rgba(255,214,102,.55);',
-        'color:#ffe9a8;border-radius:8px;padding:2px 7px;font-size:11px;font-weight:700}',
-        '.foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;',
-        'border-top:1px solid rgba(255,255,255,.2)}',
-        '.ver{font-size:12px;opacity:.82;font-weight:600}',
-        '.socials{display:flex;gap:8px}',
-        '.social{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;',
-        'background:rgba(255,255,255,.16);color:#fff;text-decoration:none;transition:background .15s ease,transform .15s ease}',
-        '.social:hover{background:rgba(255,255,255,.3);transform:translateY(-1px)}',
-        '.ball{position:fixed;pointer-events:auto;right:18px;top:18px;min-width:52px;height:52px;padding:0 14px;border-radius:99px;',
-        'border:0;cursor:pointer;color:#fff;display:none;align-items:center;gap:8px;font-weight:800;font-size:13px;',
-        'background:linear-gradient(135deg,#5768f5,#8b5cf6);box-shadow:0 10px 26px rgba(30,24,100,.45);',
-        'transition:transform .15s ease;touch-action:none}',
-        '.ball:hover{transform:translateY(-2px)}',
+        '.cta.stop{background:#a33d32;color:#fff4ee}',
+        '.status{margin:9px 14px 0;font-size:12px;line-height:1.45;min-height:32px;color:var(--ink);font-weight:600}',
+        '.status .warn{display:inline-block;margin-top:4px;background:rgba(230,193,90,.14);border:1px solid rgba(230,193,90,.5);',
+        'color:var(--warn);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700}',
+        '.foot{display:flex;align-items:center;justify-content:space-between;margin:10px 14px 0;padding-top:10px;border-top:1px solid var(--line)}',
+        '.foot-left{display:flex;align-items:center;gap:8px;min-width:0}',
+        '.ver{font:600 11px ui-monospace,monospace;color:var(--dim);white-space:nowrap}',
+        '.upd{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,border-color .12s ease}',
+        '.upd:hover{border-color:var(--brass);transform:translateY(-1px)}',
+        '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass)}',
+        '.upd[data-state="error"]{border-color:var(--bad);color:var(--bad)}',
+        '.changelog{margin:6px 14px 0;padding:7px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--ink)}',
+        '.changelog[hidden]{display:none}',
+        '.changelog a{color:var(--brass);font-weight:700;text-decoration:none}',
+        '.socials{display:flex;gap:4px}',
+        '.social{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;',
+        'color:var(--dim);text-decoration:none;transition:color .12s ease,transform .12s ease}',
+        '.social:hover{color:var(--brass);transform:translateY(-1px)}',
+        '.ball{position:fixed;pointer-events:auto;right:16px;top:16px;height:44px;padding:0 12px;border-radius:99px;',
+        'border:1px solid var(--brass);cursor:pointer;color:var(--brass-ink);display:none;align-items:center;gap:8px;font-weight:800;font-size:12px;',
+        'background:var(--brass);box-shadow:0 10px 24px rgba(0,0,0,.4);transition:transform .15s ease;touch-action:none}',
+        '.ball:hover{transform:translateY(-1px)}',
         '.ball.show{display:flex}',
-        '.ball .badge{background:rgba(255,255,255,.22);border-radius:99px;padding:3px 8px;font-size:11px;font-weight:700}',
-        '@media (max-width:460px){.card{right:12px;left:12px;top:12px;width:auto;max-width:none;padding:18px 14px 14px}',
-        '.title{font-size:23px}.ball{right:12px;top:12px}}'
+        '.ball .badge{background:rgba(0,0,0,.2);border-radius:99px;padding:2px 7px;font:700 11px ui-monospace,monospace}',
+        '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -583,6 +664,83 @@
     let refs = {};
     let userExpandedOnResults = false;
     let dragMoved = false;
+    const UPDATE_URL = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
+    let updateState = { state: 'idle', latest: '', url: '', notes: '' };
+    let updateCheckedAt = 0;
+
+    function compareVersions(a, b) {
+        const pa = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+        const pb = String(b || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+        for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+            const d = (pa[i] || 0) - (pb[i] || 0);
+            if (d !== 0) return d < 0 ? -1 : 1;
+        }
+        return 0;
+    }
+
+    // One short line: the first bullet of the release body, capped.
+    function shortNotes(body) {
+        const lines = String(body || '').split(/\r?\n/).map(function (l) { return l.trim(); });
+        const bullet = lines.find(function (l) { return /^[-*]\s+/.test(l); }) || lines.find(function (l) { return l && !/^#/.test(l); }) || '';
+        const text = bullet.replace(/^[-*]\s+/, '').replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();
+        return text.length > 150 ? text.slice(0, 147).replace(/\s+\S*$/, '') + '…' : text;
+    }
+
+    function checkUpdate(manual) {
+        if (!refs.upd) return;
+        const now = Date.now();
+        if (!manual && updateCheckedAt && now - updateCheckedAt < 6 * 3600 * 1000) return;
+        updateCheckedAt = now;
+        updateState = { state: 'checking', latest: '', url: '', notes: '' };
+        paintUpdate();
+        const done = function (ok, data) {
+            if (ok && data && data.tag_name) {
+                const latest = String(data.tag_name).replace(/^v/i, '');
+                const newer = compareVersions(VERSION, latest) < 0;
+                updateState = { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', notes: newer ? shortNotes(data.body) : '' };
+            } else {
+                updateState = { state: 'error', latest: '', url: '', notes: '' };
+            }
+            paintUpdate();
+        };
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: UPDATE_URL, timeout: 6000, headers: { 'Accept': 'application/vnd.github+json' },
+                    onload: function (res) {
+                        try { done(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { done(false, null); }
+                    },
+                    onerror: function () { done(false, null); },
+                    ontimeout: function () { done(false, null); }
+                });
+            } else if (typeof fetch === 'function') {
+                fetch(UPDATE_URL, { cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.json(); })
+                    .then(function (d) { done(true, d); })
+                    .catch(function () { done(false, null); });
+            } else { done(false, null); }
+        } catch (e) { done(false, null); }
+    }
+
+    function paintUpdate() {
+        if (!refs.upd) return;
+        const s = updateState.state;
+        refs.upd.setAttribute('data-state', s);
+        if (s === 'checking') refs.upd.textContent = 'checking…';
+        else if (s === 'newer') refs.upd.textContent = 'update v' + updateState.latest;
+        else if (s === 'latest') refs.upd.textContent = 'up to date';
+        else if (s === 'error') refs.upd.textContent = 'retry update';
+        else refs.upd.textContent = 'check update';
+        refs.upd.title = s === 'newer' ? 'Open the v' + updateState.latest + ' release' : 'Check GitHub for a newer version';
+        if (!refs.changelog) return;
+        const show = s === 'newer';
+        refs.changelog.hidden = !show;
+        refs.changelog.textContent = '';
+        if (!show) return;
+        refs.changelog.appendChild(document.createTextNode(updateState.notes || 'New version ' + updateState.latest + ' is out.'));
+        refs.changelog.appendChild(document.createTextNode(' '));
+        refs.changelog.appendChild(el('a', { href: updateState.url, target: '_blank', rel: 'noreferrer noopener', text: 'release →' }));
+    }
 
     function buildPanel() {
         if (host && document.documentElement.contains(host)) return true;
@@ -602,15 +760,14 @@
         const title = el('h1', { class: 'title', text: 'Rewards Automator' });
         const minBtn = el('button', { class: 'minbtn', type: 'button', title: 'Minimize', 'aria-label': 'Minimize', text: '–' });
         const head = el('div', { class: 'head' },
-            el('div', { class: 'trophy' }, icon('trophy', 50)),
-            title,
-            el('p', { class: 'subtitle', text: 'Automated Bing searches for Microsoft Rewards' }),
+            el('div', { class: 'mark' }, icon('trophy', 20)),
+            el('div', { class: 'headtext' }, title, el('p', { class: 'subtitle', text: 'Bing searches · one tab, reused' })),
             minBtn
         );
 
         function modeBtn(mode, label, ico) {
             return el('button', { class: 'mode ' + mode, type: 'button', 'data-mode': mode },
-                icon(ico, 22),
+                icon(ico, 18),
                 el('span', { text: label })
             );
         }
@@ -620,13 +777,20 @@
             modeBtn('both', 'Both', 'stack')
         );
 
+        const meterNum = el('b', { class: 'meter-num', text: '0' });
+        const meterOf = el('span', { class: 'meter-of', text: 'of 0 done' });
+        const meterPct = el('span', { class: 'meter-pct', text: '0%' });
         const fill = el('div', { class: 'fill' });
-        const progress = el('div', { class: 'progress' }, fill);
+        const rail = el('div', { class: 'rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Searches done' }, fill);
+        const phaseDesk = el('div', { class: 'phase', 'data-phase': 'desktop' }, icon('monitor', 12), el('span', { text: 'Desktop' }), el('b', { text: '0/0' }));
+        const phaseMob = el('div', { class: 'phase', 'data-phase': 'mobile' }, icon('phone', 12), el('span', { text: 'Mobile' }), el('b', { text: '0/0' }));
+        const phases = el('div', { class: 'phases' }, phaseDesk, phaseMob);
+        const progress = el('div', { class: 'meter' }, el('div', { class: 'meter-head' }, el('div', {}, meterNum, meterOf), meterPct), rail, phases);
 
         function field(label, ico, inputKey, attrs) {
             const input = el('input', Object.assign({ type: 'number', inputmode: 'numeric', autocomplete: 'off' }, attrs || {}));
             const box = el('div', { class: 'field' },
-                el('label', {}, icon(ico, 14), el('span', { text: label })),
+                el('label', {}, icon(ico, 13), el('span', { text: label })),
                 input
             );
             refs[inputKey] = input;
@@ -647,30 +811,32 @@
 
         const status = el('div', { class: 'status', text: 'Ready.' });
 
+        const upd = el('button', { class: 'upd', type: 'button', text: 'check update' });
+        const changelog = el('div', { class: 'changelog', hidden: true });
+
         const socials = el('div', { class: 'socials' },
-            el('a', { class: 'social', href: 'https://github.com/ezurinho', target: '_blank', rel: 'noreferrer noopener', title: 'GitHub' }, icon('user', 15)),
-            el('a', { class: 'social', href: 'https://github.com/ezurinho/rewards-automator', target: '_blank', rel: 'noreferrer noopener', title: 'Source' }, icon('code', 15)),
-            el('a', { class: 'social', href: 'https://rewards.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Rewards dashboard' }, icon('globe', 15)),
-            el('a', { class: 'social', href: 'https://www.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Bing' }, icon('bird', 15))
+            el('a', { class: 'social', href: 'https://github.com/ezurinho/rewards-automator', target: '_blank', rel: 'noreferrer noopener', title: 'Source' }, icon('code', 14)),
+            el('a', { class: 'social', href: 'https://rewards.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Rewards dashboard' }, icon('globe', 14)),
+            el('a', { class: 'social', href: 'https://www.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Bing' }, icon('bird', 14))
         );
         const foot = el('div', { class: 'foot' },
-            el('span', { class: 'ver', text: 'v' + VERSION }),
+            el('div', { class: 'foot-left' }, el('span', { class: 'ver', text: 'v' + VERSION }), upd),
             socials
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator' },
-            head, modes, progress, grid, cta, status, foot);
+            head, modes, progress, grid, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
         const ball = el('button', { class: 'ball', type: 'button', title: 'Open Rewards Automator', 'aria-label': 'Open Rewards Automator' },
-            icon('trophy', 20), el('span', { text: 'Rewards' }), ballBadge);
+            icon('trophy', 18), el('span', { text: 'Rewards' }), ballBadge);
 
         wrap.appendChild(card);
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -683,6 +849,13 @@
             render();
         });
 
+        upd.addEventListener('click', function () {
+            if (updateState.state === 'newer' && updateState.url) {
+                window.open(updateState.url, '_blank', 'noopener,noreferrer');
+                return;
+            }
+            checkUpdate(true);
+        });
         Object.keys(refs).forEach(function (key) {
             const input = refs[key];
             if (!(input instanceof HTMLInputElement)) return;
@@ -833,7 +1006,7 @@
             if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it, then press Start.';
             if (done >= total && total > 0) return 'Done for this run (' + done + '/' + total + '). Press Start to run again.';
             if (done > 0) return 'Stopped at ' + done + '/' + total + '. Press Start to continue.';
-            return 'Ready. Press Start and keep this tab open.';
+            return 'Ready. Press Start: one extra Bing tab runs every search.';
         }
         if (state.paused) return 'Paused: verification page detected. Clear it, then press Start again.';
         if (state.breakUntil && now < state.breakUntil) {
@@ -875,6 +1048,24 @@
         // progress
         const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
         refs.fill.style.width = pct + '%';
+        if (refs.meterNum) refs.meterNum.textContent = String(done);
+        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total + ' done';
+        if (refs.meterPct) refs.meterPct.textContent = pct + '%';
+        if (refs.rail) refs.rail.setAttribute('aria-valuenow', String(pct));
+        const phasesOn = activePhases();
+        [[refs.phaseDesk, 'desktop'], [refs.phaseMob, 'mobile']].forEach(function (pair) {
+            const node = pair[0], key = pair[1];
+            if (!node) return;
+            const on = phasesOn.includes(key);
+            const lim = phaseTotal(key);
+            const got = Math.min(state.progress[key], lim);
+            node.classList.toggle('off', !on);
+            node.classList.toggle('done', on && lim > 0 && got >= lim);
+            const b = node.querySelector('b');
+            if (b) b.textContent = got + '/' + lim;
+        });
+        paintUpdate();
+        tickPing();
 
         // cta
         refs.cta.classList.toggle('stop', !!state.running);
@@ -898,6 +1089,9 @@
         const done = totalDone();
         refs.fill.style.width = (total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0) + '%';
         if (refs.ballBadge) refs.ballBadge.textContent = done + '/' + total;
+        if (refs.meterNum) refs.meterNum.textContent = String(done);
+        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total + ' done';
+        if (refs.meterPct) refs.meterPct.textContent = (total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0) + '%';
         render();
     }
 
@@ -907,6 +1101,7 @@
             GM_registerMenuCommand(state.running ? 'Stop auto (' + VERSION + ')' : 'Start auto (' + VERSION + ')', function () {
                 if (state.running) stopRun(); else startRun();
             });
+            GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
             GM_registerMenuCommand('Reset panel position', function () {
                 state.pos = null;
                 save();
@@ -925,10 +1120,28 @@
 
     // ---- boot --------------------------------------------------------------
     function boot() {
+        if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
+        try {
+            if (typeof window.BroadcastChannel === 'function') {
+                const ch = new BroadcastChannel('rewards-automator');
+                ch.onmessage = function (ev) {
+                    const msg = ev && ev.data;
+                    if (!msg) return;
+                    if (msg.type === 'ping') {
+                        state.workTabPing = Date.now();
+                        if (state.workTab) { state.running = true; state.nextAt = Date.now() + 400; save(); }
+                        render();
+                    } else if (msg.type === 'state' && typeof msg.state === 'string') {
+                        try { const next = JSON.parse(msg.state); if (next && typeof next === 'object') { state = Object.assign(loadState(), next); render(); } } catch (e) { /* keep */ }
+                    }
+                };
+            }
+        } catch (e) { /* no channel */ }
         tick();
         if (timer) clearInterval(timer);
         timer = setInterval(tick, 1000);
+        setTimeout(function () { checkUpdate(false); }, 1500);
         window.addEventListener('resize', function () { applyPos(); render(); });
     }
 
