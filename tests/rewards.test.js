@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.6.0', () => {
+test('the userscript parses and its metadata is 2.7.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.6\.0/);
-  assert.match(source, /const VERSION = '2\.6\.0';/);
+  assert.match(source, /@version\s+2\.7\.0/);
+  assert.match(source, /const VERSION = '2\.7\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -208,4 +208,31 @@ test('2.6.0: the panel shows the seven day strip with a streak note and 160 ms c
   assert.match(source, /\.weekstrip \.wk\{transition:border-color \.16s ease,background \.16s ease,color \.16s ease\}/);
   assert.match(source, /paintStats\(\);\s*paintWeek\(\);/);
   assert.match(source, /@media \(max-width:460px\)\{\.weekstrip\{gap:4px;padding:5px 6px\}\}/);
+});
+
+
+// ---- 2.7.0: best day of the last seven --------------------------------------
+test('2.7.0: weekBest picks the busiest day, ties go to the most recent, empty is null', () => {
+  assert.match(source, /function weekBest\(strip\)/);
+  const weekStrip = (src) => { const m = src.match(/function weekStrip\(runs, today\)[\s\S]*?\n    \}/); return m[0]; };
+  const weekBest = (src) => { const m = src.match(/function weekBest\(strip\) \{[\s\S]*?\n    \}/); return m[0]; };
+  const fn = new Function('todayKey', weekStrip(source) + '\n' + weekBest(source) + '\nreturn { weekStrip: weekStrip, weekBest: weekBest };')('2026-12-17');
+  const runs = { '2026-12-17': { done: 5, planned: 5 }, '2026-12-16': { done: 4, planned: 5 }, '2026-12-15': { done: 5, planned: 5 }, '2026-12-13': { done: 2, planned: 5 } };
+  const best = fn.weekBest(fn.weekStrip(runs, '2026-12-17'));
+  assert.equal(best.key, '2026-12-17');
+  assert.equal(best.label, 'Thu');
+  assert.equal(best.done, 5);
+  assert.equal(fn.weekBest(fn.weekStrip({}, '2026-12-17')), null);
+  const one = fn.weekBest(fn.weekStrip({ '2026-12-13': { done: 2, planned: 5 } }, '2026-12-17'));
+  assert.equal(one.key, '2026-12-13');
+  assert.equal(one.done, 2);
+});
+
+test('2.7.0: the week note shows a best-day chip with a 180 ms rise and no motion under reduce', () => {
+  assert.match(source, /class: 'wkbest', text: 'best ' \+ best\.label \+ ' ' \+ best\.done/);
+  assert.match(source, /class: 'wkbest none', text: 'no best day yet'/);
+  assert.match(source, /\.wkbest\{[^}]*border:1px solid var\(--brass\)/);
+  assert.match(source, /@keyframes ra-best-in\{from\{opacity:0;transform:translateY\(3px\) scale\(\.96\)\}/);
+  assert.match(source, /\.wkbest\{animation:none\}/);
+  assert.match(source, /paintWeek\(\);\s*\n/);
 });

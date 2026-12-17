@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.6.0
+// @version      2.7.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.6.0';
+    const VERSION = '2.7.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -157,6 +157,16 @@
             else break;
         }
         return streak;
+    }
+    // 2.7.0: the best day of the last seven (most searches). Ties keep the most
+    // recent day. Null when no day has a run yet, so the panel can say so.
+    function weekBest(strip) {
+        let best = null;
+        for (let k = 0; k < strip.length; k += 1) {
+            const day = strip[k];
+            if (day.done > 0 && (!best || day.done >= best.done)) best = day;
+        }
+        return best ? { key: best.key, label: best.label, done: best.done, planned: best.planned } : null;
     }
 
     function save() {
@@ -1056,7 +1066,17 @@
         node.title = 'Last 7 days: ' + done + ' active, streak ' + streak;
         node.setAttribute('data-streak', String(streak));
         node.setAttribute('data-active', String(done));
-        if (refs.weekNote) refs.weekNote.textContent = streak > 0 ? 'streak ' + streak + (streak === 1 ? ' day' : ' days') : 'no streak yet';
+        if (refs.weekNote) {
+            const note = refs.weekNote;
+            note.textContent = '';
+            note.appendChild(el('span', { text: streak > 0 ? 'streak ' + streak + (streak === 1 ? ' day' : ' days') : 'no streak yet' }));
+            const best = weekBest(strip);
+            if (best) {
+                note.appendChild(el('span', { class: 'wkbest', text: 'best ' + best.label + ' ' + best.done, title: best.label + ' ' + best.key + ': ' + best.done + ' searches (best of the last 7 days)' }));
+            } else {
+                note.appendChild(el('span', { class: 'wkbest none', text: 'no best day yet' }));
+            }
+        }
     }
 
     function paintStats() {
@@ -1221,6 +1241,10 @@
         '.weekstrip .wk.today.full{border-style:solid}',
         '.weekstrip .wk{transition:border-color .16s ease,background .16s ease,color .16s ease}',
         '.weeknote{margin:4px 14px 0;font-size:10.5px;font-weight:700;color:var(--dim);text-align:right}',
+        '.weeknote{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}',
+        '.wkbest{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;border:1px solid var(--brass);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);font-weight:800;animation:ra-best-in .18s ease both}',
+        '.wkbest.none{border-color:var(--dim);color:var(--dim);background:none;animation:none;font-weight:700}',
+        '@keyframes ra-best-in{from{opacity:0;transform:translateY(3px) scale(.96)}to{opacity:1;transform:none}}',
 
         '.autoday{width:calc(100% - 28px);margin:9px 14px 0;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;',
         'padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;',
@@ -1231,7 +1255,7 @@
         '.autoday.on .dot{background:var(--ok)}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}}'
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------

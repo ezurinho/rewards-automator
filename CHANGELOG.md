@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0 - 2026-12-17
+
+- **Best day of the last seven** in the week note: a small brass pill `best Thu 5` next to the streak (`weekBest`, `.wkbest`). It names the day with the most searches of the last seven; ties keep the most recent day; with no run yet it reads `no best day yet` in the dim colour. The pill rises with a 180 ms opacity + translate keyframe (`ra-best-in`) that is off under `prefers-reduced-motion`.
+- No new storage key, no new request: the data is the same `ra_runs_v1` the strip reads.
+- `tests/rewards.test.js` adds 2 checks (weekBest on hand-built days and the chip markup/CSS); `tools/render.mjs` re-renders 1920/1440/390.
+
 ## 2.6.0 - 2026-12-17
 
 - **Seven day strip with a streak** under the live stats line: the last seven local days as chips (`weekstrip`, `wk.hit`, `wk.full`, `wk.today`) plus a `streak N days` note. A solid brass chip marks a day whose planned searches were done; a dim dot marks a day with no run; today carries a dashed ring. Chips animate at 160 ms and respect reduced motion.
