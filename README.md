@@ -55,7 +55,7 @@ The footer button **check update** (menu: **Check for updates**) reads `https://
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network: the script parses, metadata is 2.3.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network: the script parses, metadata is 2.4.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 

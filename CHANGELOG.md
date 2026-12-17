@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0 - 2026-12-17
+
+- The update button is a visible pill in the footer with a status dot: `check update` -> `checking…` -> `update vX.Y.Z` (brass) or `up to date` / `retry update`. It shows ONE short changelog line from the release notes and a **download & install** link to the release page. The title text says what the click does.
+- One reused work tab: the handle from `GM_openInTab` (or the named `ra_work` window) is kept in `workTabHandle` and closed on stop/finish, so each run uses the same single dedicated Bing tab (`?ra=work`) and the dashboard never navigates.
+- Headless render/contract tool `tools/render.mjs` (Playwright, local routes, no network): renders 1920/1440/390 px into `docs/renders/` and proves one `GM_openInTab("https://www.bing.com/?ra=work")` per start, no dashboard navigation, the tab closed on stop, and the work tab adopted without opening another.
+- Tests: `tests/rewards.test.js` (8 headless checks).
+
 ## 2.3.0 - 2026-12-17
 
 - New panel: "ink & brass" dark card (ivory text, brass accent, one progress rail), no violet gradient or glow; 120-220 ms opacity/transform motion, off under reduce-motion.
