@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.4.0', () => {
+test('the userscript parses and its metadata is 2.5.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.4\.0/);
-  assert.match(source, /const VERSION = '2\.4\.0';/);
+  assert.match(source, /@version\s+2\.5\.0/);
+  assert.match(source, /const VERSION = '2\.5\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -52,6 +52,7 @@ test('the update button checks the GitHub release and shows one short line', () 
 
 test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', () => {
   assert.match(source, /const url = 'https:\/\/www\.bing\.com\/\?ra=work';/);
+  assert.match(source, /window\.open\(url, WORK_NAME,/);
   assert.match(source, /GM_openInTab\(url, \{ active: false, insert: true, setParent: true \}\)/);
   assert.match(source, /function isWorkTab\(\)/);
   assert.match(source, /function adoptWorkTab\(\)/);
@@ -62,7 +63,7 @@ test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', (
   assert.match(source, /if \(!state\.workTab\) \{\s*const opened = openWorkTab\(\);/);
   // The engine only advances while this tab is the work tab.
   assert.match(source, /if \(state\.running && !state\.paused && state\.workTab\) \{/);
-  assert.match(source, /state\.running && state\.workTab && state\.nextAt && now >= state\.nextAt/);
+  assert.match(source, /if \(state\.nextAt && now >= state\.nextAt && \(!state\.pending \|\| now >= \(state\.pending\.deadlineAt \|\| 0\)\)\)/);
   // Stopping and finishing drop the work tab flag.
   assert.match(source, /function stopRun\(\) \{\s*state\.running = false;\s*state\.workTab = false;/);
   assert.match(source, /function finishRun\(\) \{\s*state\.running = false;\s*state\.workTab = false;/);
@@ -92,4 +93,64 @@ test('the dashboard tab hears the work tab through the ping key and channel', ()
   assert.match(source, /new BroadcastChannel\('rewards-automator'\)/);
   assert.match(source, /function tickPing\(\)/);
   assert.match(source, /state\.workTabPing/);
+});
+
+
+// ---- 2.5.0: the run must never hang on "Searching 0/5 done" ------------------
+test('2.5.0: every step has a deadline and a watchdog that retries it', () => {
+  assert.match(source, /const STEP_TIMEOUT_MS = 45000;/);
+  assert.match(source, /deadlineAt: now \+ STEP_TIMEOUT_MS/);
+  assert.match(source, /function watchdog\(\)/);
+  assert.match(source, /setInterval\(watchdog, 1000\)/);
+  assert.match(source, /state\.lastRecovered = 'step retry #'/);
+  // the watchdog clears an overdue pending step and schedules the retry
+  assert.match(source, /if \(p && !p\.credited\) \{[\s\S]{0,700}state\.pending = null;[\s\S]{0,600}state\.nextAt = now \+ backoff;/);
+  // a step that fails gets a growing backoff, capped, so it never spins
+  assert.match(source, /Math\.min\(20000, 1000 \* Math\.pow\(2, Math\.min\(5, state\.failStreak - 1\)\)\)/);
+});
+
+test('2.5.0: the query is picked synchronously so a stalled suggestion call cannot block the run', () => {
+  assert.match(source, /function pickQueryNow\(\)/);
+  assert.match(source, /let query = null;\s*try \{ query = pickQueryNow\(\); \} catch \(e\) \{ query = null; \}/);
+  assert.match(source, /state\.pending = \{ query: query, phase: phase, at: now, deadlineAt: now \+ STEP_TIMEOUT_MS/);
+});
+
+test('2.5.0: the work tab is a named window and survives its own navigations', () => {
+  assert.match(source, /const WORK_NAME = 'rewards_automator_work';/);
+  assert.match(source, /function isWorkTab\(\) \{[\s\S]{0,200}window\.name === WORK_NAME/);
+  // adoptWorkTab reads the shared state first and keeps a pending search
+  assert.match(source, /function adoptWorkTab\(\) \{[\s\S]{0,700}pull\(\);/);
+  assert.match(source, /If this page is the results page of the pending search, keep the/);
+});
+
+test('2.5.0: the dashboard re-opens the one work tab when its ping goes quiet', () => {
+  assert.match(source, /Date\.now\(\) - ping < 46000/);
+  assert.match(source, /const opened = openWorkTab\(\);/);
+  assert.match(source, /state\.autoDaily/);
+  assert.match(source, /function dailyDoneToday\(\)/);
+  assert.match(source, /DAILY_DONE_KEY/);
+});
+
+test('2.5.0: live Rewards stats are read from the page with fallbacks and from the API', () => {
+  assert.match(source, /function readRewardsFromPage\(\)/);
+  assert.match(source, /function readPointsByLabel\(labelRe\)/);
+  assert.match(source, /function readSearchCounter\(\)/);
+  assert.match(source, /function fetchStatsApi\(\)/);
+  assert.match(source, /rewards\.bing\.com\/api\/getuserinfo/);
+  assert.match(source, /function statsLine\(st\)/);
+  assert.match(source, /class: 'statsline'/);
+  // the Spanish labels are in the fallback list (the user's dashboard)
+  assert.match(source, /puntos disponibles/);
+  assert.match(source, /puntos de hoy/);
+  // the page is read before the API
+  assert.match(source, /mergeStats\(readRewardsFromPage\(\), 'page'\)/);
+});
+
+test('2.5.0: the panel defaults to 5 searches, 8-16 s, auto every day', () => {
+  assert.match(source, /desktopCount: 5,/);
+  assert.match(source, /mobileCount: 0,/);
+  assert.match(source, /minMs: 8000,/);
+  assert.match(source, /maxMs: 16000,/);
+  assert.match(source, /autoDaily: true,/);
+  assert.match(source, /class: 'autoday'/);
 });
