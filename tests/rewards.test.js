@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.3.0', () => {
+test('the userscript parses and its metadata is 2.4.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.3\.0/);
-  assert.match(source, /const VERSION = '2\.3\.0';/);
+  assert.match(source, /@version\s+2\.4\.0/);
+  assert.match(source, /const VERSION = '2\.4\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -66,6 +66,25 @@ test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', (
   // Stopping and finishing drop the work tab flag.
   assert.match(source, /function stopRun\(\) \{\s*state\.running = false;\s*state\.workTab = false;/);
   assert.match(source, /function finishRun\(\) \{\s*state\.running = false;\s*state\.workTab = false;/);
+});
+
+test('the update button is visible, shows a short changelog and downloads the release', () => {
+  assert.match(source, /class: 'upd'/);
+  assert.match(source, /upd-dot/);
+  assert.match(source, /role: 'status'/);
+  assert.match(source, /changelog-link/);
+  assert.match(source, /rewards-automator[.]user[.]js/);
+  assert.match(source, /function shortNoteOf[(]/);
+  assert.match(source, /setAttribute[(]'data-state', s[)]/);
+});
+
+test('the work tab handle is reused and closed on stop and finish', () => {
+  assert.match(source, /let workTabHandle = null;/);
+  assert.match(source, /function closeWorkTab[(]/);
+  assert.match(source, /workTabHandle = GM_openInTab[(]url/);
+  const n = source.split('closeWorkTab();').length - 1;
+  assert.equal(n, 2, 'closeWorkTab is called on stop and on finish');
+  assert.match(source, /workTabHandle && typeof workTabHandle[.]close/);
 });
 
 test('the dashboard tab hears the work tab through the ping key and channel', () => {

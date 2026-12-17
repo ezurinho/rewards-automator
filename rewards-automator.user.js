@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.3.0
+// @version      2.4.0
 // @description  Automated Bing searches for Microsoft Rewards with a clean panel, human pacing and cooldown breaks.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -23,7 +23,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.3.0';
+    const VERSION = '2.4.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -301,17 +301,30 @@
         const url = 'https://www.bing.com/?ra=work';
         state.workTabPing = Date.now();
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing); } catch (e) { /* storage blocked */ }
+        // Reuse the ONE work tab: keep the handle GM_openInTab returns (or the
+        // named window) and close it on stop/finish so the next run opens the
+        // same slot again instead of stacking tabs.
         let opened = false;
         try {
             if (typeof GM_openInTab === 'function') {
-                GM_openInTab(url, { active: false, insert: true, setParent: true });
+                if (workTabHandle && typeof workTabHandle.close === 'function') {
+                    try { workTabHandle.close(); } catch (e) { /* already closed */ }
+                }
+                workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true });
                 opened = true;
             }
-        } catch (e) { opened = false; }
+        } catch (e) { opened = false; workTabHandle = null; }
         if (!opened) {
-            try { window.open(url, 'ra_work', 'popup=yes,width=1100,height=760,noopener=no'); opened = true; } catch (e) { opened = false; }
+            try { workTabHandle = window.open(url, 'ra_work', 'popup=yes,width=1100,height=760,noopener=no'); opened = !!workTabHandle; } catch (e) { opened = false; }
         }
         return opened;
+    }
+    let workTabHandle = null;
+    function closeWorkTab() {
+        if (workTabHandle && typeof workTabHandle.close === 'function') {
+            try { workTabHandle.close(); } catch (e) { /* already closed */ }
+        }
+        workTabHandle = null;
     }
     function isWorkTab() {
         try { return new URLSearchParams(location.search).get('ra') === 'work'; } catch (e) { return false; }
@@ -349,6 +362,7 @@
     function finishRun() {
         state.running = false;
         state.workTab = false;
+        closeWorkTab();
         state.pending = null;
         state.nextAt = 0;
         state.breakUntil = 0;
@@ -508,6 +522,7 @@
     function stopRun() {
         state.running = false;
         state.workTab = false;
+        closeWorkTab();
         state.pending = null;
         state.nextAt = 0;
         state.breakUntil = 0;
@@ -643,6 +658,7 @@
         '.upd[data-state="error"]{border-color:var(--bad);color:var(--bad)}',
         '.changelog{margin:6px 14px 0;padding:7px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--ink)}',
         '.changelog[hidden]{display:none}',
+        '.changelog{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;justify-content:space-between}',
         '.changelog a{color:var(--brass);font-weight:700;text-decoration:none}',
         '.socials{display:flex;gap:4px}',
         '.social{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;',
@@ -722,6 +738,17 @@
         } catch (e) { done(false, null); }
     }
 
+    function shortNoteOf(body) {
+        const lines = String(body || '').split(String.fromCharCode(10));
+        for (let i = 0; i < lines.length; i += 1) {
+            let line = lines[i].split(String.fromCharCode(13)).join('');
+            line = line.split('[').length > 1 ? line.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') : line;
+            line = line.replace(/^[\s\-*+]+/, '').split('*').join('').split('_').join('').split('`').join('').split('>').join('').trim();
+            if (line) return line.length > 120 ? line.slice(0, 117).trimEnd() + '...' : line;
+        }
+        return '';
+    }
+
     function paintUpdate() {
         if (!refs.upd) return;
         const s = updateState.state;
@@ -731,15 +758,15 @@
         else if (s === 'latest') refs.upd.textContent = 'up to date';
         else if (s === 'error') refs.upd.textContent = 'retry update';
         else refs.upd.textContent = 'check update';
-        refs.upd.title = s === 'newer' ? 'Open the v' + updateState.latest + ' release' : 'Check GitHub for a newer version';
+        refs.upd.title = s === 'newer' ? 'v' + updateState.latest + ' is out: open the release to download and install it' : s === 'latest' ? 'You are on the latest version' : s === 'checking' ? 'Asking GitHub for the latest release…' : s === 'error' ? 'GitHub did not answer: click to retry' : 'Check GitHub for a newer version';
         if (!refs.changelog) return;
         const show = s === 'newer';
         refs.changelog.hidden = !show;
         refs.changelog.textContent = '';
         if (!show) return;
-        refs.changelog.appendChild(document.createTextNode(updateState.notes || 'New version ' + updateState.latest + ' is out.'));
-        refs.changelog.appendChild(document.createTextNode(' '));
-        refs.changelog.appendChild(el('a', { href: updateState.url, target: '_blank', rel: 'noreferrer noopener', text: 'release →' }));
+        const shortNote = shortNoteOf(updateState.notes);
+        refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
+        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.url, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: 'download & install →' }));
     }
 
     function buildPanel() {
@@ -811,8 +838,10 @@
 
         const status = el('div', { class: 'status', text: 'Ready.' });
 
-        const upd = el('button', { class: 'upd', type: 'button', text: 'check update' });
-        const changelog = el('div', { class: 'changelog', hidden: true });
+        const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', text: 'check update' });
+        const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
+        upd.insertBefore(updDot, upd.firstChild);
+        const changelog = el('div', { class: 'changelog', hidden: true, role: 'status' });
 
         const socials = el('div', { class: 'socials' },
             el('a', { class: 'social', href: 'https://github.com/ezurinho/rewards-automator', target: '_blank', rel: 'noreferrer noopener', title: 'Source' }, icon('code', 14)),
@@ -850,6 +879,8 @@
         });
 
         upd.addEventListener('click', function () {
+            // One button, three jobs: check, then open the release page (where
+            // the userscript install/reinstall button lives), or retry.
             if (updateState.state === 'newer' && updateState.url) {
                 window.open(updateState.url, '_blank', 'noopener,noreferrer');
                 return;
