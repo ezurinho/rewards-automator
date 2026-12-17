@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.0 - 2026-12-17
+
+- **Daily set first.** The work tab opens the Rewards dashboard, finds the cards (`Upcoming sporting events +10`, `Warpspeed quiz +30`, `Daily poll +10` and any other card present, by title or inside the Daily set box), clicks one, waits a human dwell and returns to the dashboard in the same reused tab. A card counts as done after its click and dwell even when it credits nothing, so a dead activity never stalls the run. The Advanced view shows `daily set · N done`.
+- **Fixed: searches stuck on `Searching 1/20 done`.** The work tab now pings the shared state while it runs, the dashboard pulls the shared state before it re-opens a quiet work tab, and every work-tab URL carries `ra=work` (search pages included) so the tab keeps its role through navigations.
+- **Hidden work tab.** `Start` opens ONE background tab with `GM_openInTab(url, { active: false, insert: true, setParent: true })`; the `window.open` popup is only a fallback. It never steals focus and never sits on top of the dashboard. `sessionStorage` remembers the work tab across navigations in that tab.
+- **Update button only when there is a real update.** The footer button and the short changelog are hidden when the account is up to date, while checking, or when the GitHub check fails. No `retry update` label is shown.
+- **Simple / Advanced interface.** A visible toggle in the header switches between Simple (meter, Start/Stop, status, real update only) and Advanced (all controls, live stats, week strip, daily set line). Simple is the default and the choice is saved in `ra_ui_mode_v1`; the extra parts rise in 160 ms (opacity + translate, off under reduced motion).
+- `tests/rewards.test.js` runs 27 checks (7 new for 2.9.0: update visibility, background tab, loop ping/pull, `dailySetTitleOf`, the Daily set flow, Simple/Advanced); `tools/render.mjs` renders Simple and Advanced at 1920/1440/390 and proves the update hidden states, the one background tab and the Daily set card click.
+
 ## 2.8.0 - 2026-12-17
 
 - **Best streak of the last seven** in the week note: a small pill `best streak 3 days` next to the best-day pill (`weekBestStreak(strip)`, `.wkstreak`). It counts the longest run of consecutive days with at least one search in the seven-day strip; an empty week prints nothing. No new storage key, no new request: the same `ra_runs_v1` the strip reads.

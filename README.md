@@ -54,6 +54,9 @@ Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.co
 
 - **Best day (2.7.0).** The week note also shows a brass pill `best Thu 5`: the day with the most searches of the last seven (ties keep the latest day), or `no best day yet` when no day has a run. It rises in 180 ms (opacity and translate only) and stays still under reduced motion.
 
+- **Simple / Advanced (2.9.0).** A visible toggle in the header: Simple (default, essentials only) or Advanced (all controls and stats). The choice is remembered. When Simple is on, the extra controls and stats are hidden.
+- **Update only when there is a real update (2.9.0).** The update button and its short changelog appear only when GitHub reports a newer release; up to date or a failed check show nothing.
+- **Daily set and a hidden work tab (2.9.0).** Start opens ONE background tab (`GM_openInTab` with `active:false`), runs the Daily set cards on the rewards dashboard first (click, human dwell, back to the dashboard in the same tab, done even when the card credits nothing) and then the searches, advancing one by one with live stats read from the page.
 - **Best streak (2.8.0).** Next to the best-day pill the week note shows the longest run of consecutive days with a search in the last seven (`best streak 3 days`, `best streak 1 day`), from `weekBestStreak(strip)`. It rises in 160 ms (opacity and translate only) and stays still under reduced motion. An empty week prints nothing.
 
 ## Updates
@@ -66,7 +69,7 @@ The footer button **check update** (menu: **Check for updates**) reads `https://
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network: the script parses, metadata is 2.8.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network: the script parses, metadata is 2.9.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
