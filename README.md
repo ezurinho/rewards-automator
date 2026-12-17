@@ -52,6 +52,8 @@ Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.co
 
 - **Seven day strip (2.6.0).** Under the live stats the panel shows the last seven local days, oldest first: a brass chip for a day with at least one search (solid when the planned searches were done), a dim dot for a day with no run and a dashed ring for today, plus a `streak N days` note. Each run (finish or manual stop with at least one search) is saved per day in `ra_runs_v1`, trimmed to the last 14 days.
 
+- **Best day (2.7.0).** The week note also shows a brass pill `best Thu 5`: the day with the most searches of the last seven (ties keep the latest day), or `no best day yet` when no day has a run. It rises in 180 ms (opacity and translate only) and stays still under reduced motion.
+
 ## Updates
 
 The footer button **check update** (menu: **Check for updates**) reads `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` with `GM_xmlhttpRequest` (or `fetch`). It does not install anything by itself: `update vX.Y.Z` opens the release page, where the `.user.js` and `SHA256SUMS.txt` live. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
@@ -62,7 +64,7 @@ The footer button **check update** (menu: **Check for updates**) reads `https://
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network: the script parses, metadata is 2.6.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network: the script parses, metadata is 2.7.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
