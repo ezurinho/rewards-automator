@@ -50,6 +50,8 @@ Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.co
 - **Named work tab.** The extra tab is opened as `window.open('https://www.bing.com/?ra=work', 'rewards_automator_work')`; the tab keeps that name on every navigation, so each page of the run knows it is the work tab and picks the pending search back from storage. If the dashboard tab is open and the work tab stops pinging for 46 s, the dashboard re-opens the same work tab.
 - **Live stats.** The panel reads the Rewards numbers from the dashboard (by label text in English, Spanish, French, German and Portuguese, plus the 2025-2026 selectors) and from `rewards.bing.com/api/getuserinfo` when the page has not painted them yet. It only reads; it never submits anything.
 
+- **Seven day strip (2.6.0).** Under the live stats the panel shows the last seven local days, oldest first: a brass chip for a day with at least one search (solid when the planned searches were done), a dim dot for a day with no run and a dashed ring for today, plus a `streak N days` note. Each run (finish or manual stop with at least one search) is saved per day in `ra_runs_v1`, trimmed to the last 14 days.
+
 ## Updates
 
 The footer button **check update** (menu: **Check for updates**) reads `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` with `GM_xmlhttpRequest` (or `fetch`). It does not install anything by itself: `update vX.Y.Z` opens the release page, where the `.user.js` and `SHA256SUMS.txt` live. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
@@ -60,7 +62,7 @@ The footer button **check update** (menu: **Check for updates**) reads `https://
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network: the script parses, metadata is 2.5.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network: the script parses, metadata is 2.6.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
