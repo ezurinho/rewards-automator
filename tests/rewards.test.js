@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.13.0', () => {
+test('the userscript parses and its metadata is 2.14.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.13\.0/);
-  assert.match(source, /const VERSION = '2\.13\.0';/);
+  assert.match(source, /@version\s+2\.14\.0/);
+  assert.match(source, /const VERSION = '2\.14\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -472,8 +472,8 @@ test('2.10.0: claim clicks the page\'s own CTA once a minute, records points and
   assert.match(source, /bg-rewardsBgAlpha1/);
   assert.match(source, /if \(claimBusy \|\| !onRewardsHost\(\)\) return;/);
   assert.match(source, /if \(now - claimTriedAt < CLAIM_COOLDOWN_MS\) return;/);
-  assert.match(source, /try \{ info\.button\.click\(\); \}/);
-  assert.match(source, /const rec = \{ at: now, points: pts, before: before, after: null, ok: false \};/);
+  assert.match(source, /ctas\.forEach\(function \(cta\) \{ try \{ cta\.click\(\); n \+= 1; \} catch \(e\) \{ \/\* ignore \*\/ \} \}\);/);
+  assert.match(source, /const rec = \{ at: now, points: pts, before: before, after: null, ok: false, clicks: 0, cards: cards\.length \};/);
   assert.match(source, /setTimeout\(function \(\) \{ claimBusy = false; fetchStatsApi\(true\); \}, 4000\);/);
   assert.match(source, /l2\[i\]\.after = after;/);
   assert.match(source, /l2\[i\]\.ok = rec\.before != null && after != null \? after > rec\.before : \(stats\.claimable === 0\);/);
@@ -549,8 +549,8 @@ test('2.11.0: autoPickGoal picks the cheapest reward not yet affordable, else th
 test('2.11.0: the claim opens the Ready to claim panel first and then clicks the Claim button', () => {
   assert.match(source, /function claimLabelNode\(doc\)/);
   assert.match(source, /function claimCtaNode\(doc\)/);
-  assert.match(source, /const opener = \(info\.label\.closest && info\.label\.closest\('button, \[role="button"\], \[aria-expanded\]'\)\) \|\| info\.label;/);
-  assert.match(source, /setTimeout\(function \(\) \{\s*if \(clickCta\(\)\) return;/);
+  assert.match(source, /const o = \(n && n\.closest && n\.closest\('button, \[role="button"\], \[aria-expanded\]'\)\) \|\| n;/);
+  assert.match(source, /setTimeout\(function \(\) \{ tick\(1, 0\); \}, 1200\);/);
   assert.match(source, /claimNote = 'claiming…';/);
   assert.match(source, /claimNote = 'no claim button found';/);
   assert.match(source, /claimTxt = fmtPts\(stats\.claimable\) \+ ' pts ready to claim';/);
@@ -693,4 +693,61 @@ test('2.13.0: a missing CTA stops the claim with a clear note and an unconfirmed
   assert.match(source, /claimNote = 'no claim button found';\s*claimBusy = false;\s*render\(\);\s*\}, 1500\);/);
   assert.match(source, /const pts = last\.ok === false \? 'claim not confirmed' : \(last\.points != null \? 'claimed \+' \+ fmtPts\(last\.points\) : 'claim sent'\);/);
   assert.match(source, /data-react-aria-pressable/);
+});
+
+// ---- 2.14.0: all claimable cards in one pass, pending count
+
+test('2.14.0: claimCards lists every claim card holder once and pendingCards counts them', () => {
+  const f = fnOf(['claimLabelNode', 'claimCtaNode', 'claimCards', 'pendingCards']);
+  const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimCards: claimCards, pendingCards: pendingCards };');
+  const makeDoc = (queries) => ({ querySelectorAll: (sel) => queries[sel] || [] });
+  const el = (props) => Object.assign({ textContent: '', children: [], getAttribute: () => null }, props);
+  const aria = 'img[alt], [aria-label]';
+  const labelRe = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const h1 = el({ tagName: 'BUTTON' });
+  const h2 = el({ tagName: 'BUTTON' });
+  const i1 = el({ tagName: 'IMG', getAttribute: (k) => (k === 'alt' ? 'Ready to claim' : null), closest: () => h1 });
+  const i2 = el({ tagName: 'IMG', getAttribute: (k) => (k === 'alt' ? 'Ready to claim' : null), closest: () => h2 });
+  const i3 = el({ tagName: 'IMG', getAttribute: (k) => (k === 'alt' ? 'Ready to claim' : null), closest: () => h1 });
+  const doc = makeDoc({ [aria]: [i1, i2, i3], 'p, span, div, h2, h3, button': [] });
+  const cards = fn(labelRe, ctaRe).claimCards(doc);
+  assert.equal(cards.length, 2, 'two distinct cards, the duplicate holder is dropped');
+  assert.equal(cards[0], h1);
+  assert.equal(cards[1], h2);
+  assert.equal(fn(labelRe, ctaRe).pendingCards(doc), 2);
+  const t1 = el({ textContent: 'Ready to claim' });
+  const t2 = el({ textContent: 'Listo para reclamar' });
+  const doc2 = makeDoc({ [aria]: [], 'p, span, div, h2, h3, button': [t1, t2] });
+  assert.equal(fn(labelRe, ctaRe).pendingCards(doc2), 2);
+  assert.equal(fn(labelRe, ctaRe).pendingCards(makeDoc({ [aria]: [], 'p, span, div, h2, h3, button': [] })), 0);
+});
+
+test('2.14.0: claimCtaNodes returns every visible claim button and skips off ones', () => {
+  const f = fnOf(['claimCtaNode', 'claimCtaNodes']);
+  const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimCtaNodes: claimCtaNodes };');
+  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]';
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const visible = () => ({ width: 120, height: 32 });
+  const el = (props) => Object.assign({ textContent: '', disabled: false, getBoundingClientRect: visible, children: [], getAttribute: () => null }, props);
+  const a = el({ textContent: 'Claim' });
+  const b = el({ textContent: 'Claim points' });
+  const off = el({ textContent: 'Claim', disabled: true });
+  const hidden = el({ textContent: 'Claim', getBoundingClientRect: () => ({ width: 0, height: 0 }) });
+  const other = el({ textContent: 'Redeem' });
+  const doc = { querySelectorAll: (sel) => (sel === buttons ? [a, off, b, hidden, other, a] : []) };
+  const out = fn(undefined, ctaRe).claimCtaNodes(doc);
+  assert.deepEqual(out, [a, b], 'two visible claim buttons, duplicates and off ones dropped');
+  assert.deepEqual(fn(undefined, ctaRe).claimCtaNodes({ querySelectorAll: () => [] }), []);
+});
+
+test('2.14.0: maybeClaim clicks all cards in up to four rounds and the panel shows the pending count', () => {
+  assert.match(source, /function claimCtaNodes\(doc\)/);
+  assert.match(source, /clicks \+= n;/);
+  assert.match(source, /const done = round >= 5 \|\| \(clicks > 0 && idle >= 2\) \|\| \(clicks === 0 && round >= 4\);/);
+  assert.match(source, /setTimeout\(function \(\) \{ tick\(1, 0\); \}, 1200\);/);
+  assert.match(source, /l3\[i\]\.clicks = clicks;/);
+  assert.match(source, /const pend = pendingCards\(\);/);
+  assert.match(source, /'pending: ' \+ pend \+ \(pend === 1 \? ' card' : ' cards'\)/);
+  assert.match(source, /if \(cards\.length > 1\) claimNote = 'claiming ' \+ cards\.length \+ ' cards…';/);
 });
