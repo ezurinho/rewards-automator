@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.0 - 2026-12-18
+
+- **Next.js flight payload reader (2.12.0).** The Rewards dashboard is a Next.js app and its numbers live in the `self.__next_f.push` flight payload as well as in the DOM. `flightText`, `statsFromFlight` and `catalogFromFlight` read `availablePoints`, `lifetimeEarn`, `pointClaim.points` and `catalogItems` straight from that payload. When the old REST endpoint fails or returns no points, `fetchFlightStats()` fetches the dashboard HTML (once a minute at most) and merges those numbers, so the goal line shows the real balance even when the API is gone and the labels are not on screen. `fetchCatalog` falls back to `catalogFromFlight` when the redeem page has no `a[href*="/redeem/sku/"]` cards.
+- **Real-session check (2.12.0).** A headless Brave with a copy of Ezur's profile was tried: the live cookie database is locked by the running Brave and its cookies are app-bound encrypted (`v20`), and the elevation service that decrypts them is not installed, so the copied profile could not sign in. The signed-out page loaded and the script booted without errors. The flight parser is covered by fixtures taken from the public parser of a maintained Rewards script (TheNetsky/Microsoft-Rewards-Script v5) and the selector reference of a Rewards bot (ignaciovaras-sareb/Microsoft-Rewards-Bot_NVC).
+- `tests/rewards.test.js` runs 46 checks (4 new for 2.12.0).
+
 ## 2.11.0 - 2026-12-18
 
 - **Goal never empty (2.11.0).** With no saved goal and a loaded catalog, `autoPickGoal()` picks the cheapest reward above the current balance (else the cheapest one) and saves it in `ra_goal_v1`; the goal box no longer shows `no goal yet` when the catalog is there. `catalogItemsFrom` also reads the catalog under `dashboard.catalog`. The goal line is larger and the claim status stays visible in Simple.

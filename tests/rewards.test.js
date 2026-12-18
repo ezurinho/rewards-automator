@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.11.0', () => {
+test('the userscript parses and its metadata is 2.12.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.11\.0/);
-  assert.match(source, /const VERSION = '2\.11\.0';/);
+  assert.match(source, /@version\s+2\.12\.0/);
+  assert.match(source, /const VERSION = '2\.12\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -582,4 +582,54 @@ test('2.11.0: catalogItemsFrom also reads the catalog under dashboard', () => {
   const items = fn({ dashboard: { catalog: { catalogItems: [{ offerId: 'a', title: 'A', price: 500 }] } } });
   assert.equal(items.length, 1);
   assert.equal(items[0].title, 'A');
+});
+
+// ---- 2.12.0: Next.js flight payload (availablePoints, pointClaim, catalogItems)
+
+const flightHtml = (chunks) => chunks.map((c) => '<script>self.__next_f.push([1,' + JSON.stringify(c) + '])</script>').join('');
+
+test('2.12.0: flightText joins the self.__next_f.push chunks and unescapes them', () => {
+  const f = fnOf(['flightText']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const html = flightHtml(['{"a":', '1,"b":"x"}']);
+  assert.equal(fn(html), '{"a":1,"b":"x"}');
+  assert.equal(fn(''), '');
+  assert.equal(fn(null), '');
+  assert.equal(fn('<html>no flight</html>'), '');
+});
+
+test('2.12.0: statsFromFlight reads availablePoints, lifetimeEarn and pointClaim.points', () => {
+  const f = fnOf(['flightText', 'statsFromFlight']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const html = flightHtml([
+    '{"userStatus":{"availablePoints":9546,"lifetimeEarn":"41200"},"pointClaim":{"points":5,"entries":[]}}',
+  ]);
+  assert.deepEqual(fn(html), { points: 9546, lifetime: 41200, claimable: 5 });
+  const quoted = flightHtml(['{"availablePoints":"1200","pointClaim":{"points":"0"}}']);
+  assert.deepEqual(fn(quoted), { points: 1200, claimable: 0 });
+  const none = flightHtml(['{"pointClaim":null,"other":1}']);
+  assert.deepEqual(fn(none), {});
+  assert.deepEqual(fn(''), {});
+});
+
+test('2.12.0: catalogFromFlight reads catalogItems from the payload and sorts by price', () => {
+  const f = fnOf(['flightText', 'catalogItemsFrom', 'catalogFromFlight']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const html = flightHtml([
+    '{"catalog":{"catalogItems":[{"offerId":"x10","title":"$10 Xbox","price":12000},{"offerId":"gc5","title":"$5 gift card","price":6500},{"offerId":"off","title":"Off","price":100,"disabled":true}]}}',
+  ]);
+  const items = fn(html);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].id, 'gc5');
+  assert.equal(items[1].points, 12000);
+  assert.deepEqual(fn(''), []);
+  assert.deepEqual(fn('<html></html>'), []);
+});
+
+test('2.12.0: the dashboard HTML fallback is wired into the stats and catalog paths', () => {
+  assert.match(source, /function fetchFlightStats\(\)/);
+  assert.match(source, /if \(!ok \|\| !data\) \{ fetchFlightStats\(\); return; \}/);
+  assert.match(source, /if \(out\.points == null\) fetchFlightStats\(\);/);
+  assert.match(source, /if \(!items\.length\) items = catalogFromFlight\(html\);/);
+  assert.match(source, /mergeStats\(out, 'flight'\);/);
 });

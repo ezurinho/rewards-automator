@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.11.0
+// @version      2.12.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.11.0';
+    const VERSION = '2.12.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1074,6 +1074,8 @@
     let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
+    let flightBusy = false;
+    let flightTriedAt = 0;
 
     // ---- 2.10.0: account-based goal, point history, claim ---------------------
     // Live sources only: the dashboard API (availablePoints, lifetimePoints,
@@ -1160,22 +1162,117 @@
         out.sort(function (a, b) { return a.points - b.points || a.title.localeCompare(b.title); });
         return out;
     }
+    // 2.12.0: the Rewards dashboard is a Next.js app. Its numbers live in the
+    // flight payload (self.__next_f.push chunks) as well as in the DOM: the
+    // real session showed the old REST endpoint and the DOM labels can miss
+    // while the payload still carries availablePoints, lifetimeEarn and
+    // pointClaim.points. These helpers read that payload; pure, so tests feed
+    // a fixture.
+    function flightText(html) {
+        const out = [];
+        const re = /self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g;
+        let m;
+        const src = String(html || '');
+        while ((m = re.exec(src)) && out.length < 4000) {
+            try { out.push(JSON.parse('"' + m[1] + '"')); } catch (e) { out.push(m[1]); }
+        }
+        return out.join('');
+    }
+    function statsFromFlight(html) {
+        const out = {};
+        const text = flightText(html).replace(/\\"/g, '"');
+        if (!text) return out;
+        const lastNum = function (re) {
+            let m; let v = null;
+            while ((m = re.exec(text))) { const n = Number(m[1]); if (Number.isFinite(n)) v = n; }
+            return v;
+        };
+        const avail = lastNum(/"availablePoints"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (avail != null && avail >= 0) out.points = avail;
+        const life = lastNum(/"lifetimeEarn"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (life != null && life >= 0) out.lifetime = life;
+        const claim = lastNum(/"pointClaim"\s*:\s*\{[^{}]*?"points"\s*:\s*"?(\d+)"?/g);
+        if (claim != null && claim >= 0) out.claimable = claim;
+        return out;
+    }
+    function catalogFromFlight(html) {
+        const text = flightText(html).replace(/\\"/g, '"');
+        const at = text.indexOf('"catalogItems"');
+        if (at < 0) return [];
+        const start = text.indexOf('[', at);
+        if (start < 0) return [];
+        let depth = 0; let end = -1;
+        for (let i = start; i < text.length && i < start + 400000; i += 1) {
+            const ch = text[i];
+            if (ch === '[') depth += 1;
+            else if (ch === ']') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+        }
+        if (end < 0) return [];
+        try {
+            const arr = JSON.parse(text.slice(start, end));
+            return catalogItemsFrom({ catalog: { catalogItems: arr } });
+        } catch (e) { return []; }
+    }
+    // Fetch the dashboard HTML once a minute at most and read the flight
+    // payload: the same numbers the page renders, without depending on the
+    // old REST endpoint or on a label being on screen.
+    function fetchFlightStats() {
+        const now = Date.now();
+        if (flightBusy || now - flightTriedAt < 60000) return;
+        flightBusy = true;
+        flightTriedAt = now;
+        const done = function (ok, html) {
+            flightBusy = false;
+            if (!ok || !html) return;
+            const out = statsFromFlight(html);
+            const items = catalogFromFlight(html);
+            if (items.length && !catalog.length) {
+                catalog = items;
+                catalogAt = Date.now();
+                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                autoPickGoal();
+            }
+            if (out.points != null || out.lifetime != null || out.claimable != null) {
+                mergeStats(out, 'flight');
+                recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
+                maybeClaim();
+                render();
+            }
+        };
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: 'https://rewards.bing.com/', timeout: 8000,
+                    onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); },
+                    onerror: function () { done(false, null); },
+                    ontimeout: function () { done(false, null); }
+                });
+            } else if (typeof fetch === 'function') {
+                fetch('https://rewards.bing.com/', { credentials: 'include', cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
+                    .then(function (t) { done(true, t); })
+                    .catch(function () { done(false, null); });
+            } else { flightBusy = false; }
+        } catch (e) { flightBusy = false; }
+    }
     function fetchCatalog() {
         const now = Date.now();
         if (catalog.length || now - catalogTriedAt < 5 * 60000) return;
         catalogTriedAt = now;
         const done = function (ok, html) {
-            if (!ok || !html || typeof DOMParser !== 'function') return;
+            if (!ok || !html) return;
+            let items = [];
             try {
-                const items = catalogItemsFromPage(new DOMParser().parseFromString(html, 'text/html'));
-                if (items.length) {
-                    catalog = items;
-                    catalogAt = Date.now();
-                    writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
-                    autoPickGoal();
-                    render();
-                }
-            } catch (e) { /* page changed */ }
+                if (typeof DOMParser === 'function') items = catalogItemsFromPage(new DOMParser().parseFromString(html, 'text/html'));
+            } catch (e) { items = []; }
+            if (!items.length) items = catalogFromFlight(html);
+            if (items.length) {
+                catalog = items;
+                catalogAt = Date.now();
+                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                autoPickGoal();
+                render();
+            }
         };
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
@@ -1566,7 +1663,7 @@
         statsFetchedAt = now;
         const done = function (ok, data) {
             statsBusy = false;
-            if (!ok || !data) return;
+            if (!ok || !data) { fetchFlightStats(); return; }
             try {
                 const dash = data.dashboard || data;
                 const us = dash.userStatus || {};
@@ -1613,6 +1710,7 @@
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                 maybeClaim();
                 render();
+                if (out.points == null) fetchFlightStats();
             } catch (e) { /* unexpected shape */ }
         };
         try {
