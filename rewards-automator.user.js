@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.12.0
+// @version      2.13.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.12.0';
+    const VERSION = '2.13.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1178,6 +1178,55 @@
         }
         return out.join('');
     }
+    // 2.13.0: the pointClaim object carries a nested entries array
+    // ({ points: 423, entries: [{ category, description, points }] }), so a
+    // flat regex misses it. Brace-match the object, parse it when it parses
+    // and fall back to the first points field. Pure.
+    function jsonBlockAt(text, key) {
+        const src = String(text || '');
+        const at = src.indexOf('"' + key + '"');
+        if (at < 0) return null;
+        const colon = src.indexOf(':', at + key.length + 2);
+        if (colon < 0) return null;
+        let i = colon + 1;
+        while (i < src.length && /\s/.test(src[i])) i += 1;
+        const open = src[i];
+        if (open !== '{' && open !== '[') return null;
+        const close = open === '{' ? '}' : ']';
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        for (let j = i; j < src.length && j < i + 200000; j += 1) {
+            const ch = src[j];
+            if (inStr) {
+                if (esc) esc = false;
+                else if (ch === '\\') esc = true;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') { inStr = true; continue; }
+            if (ch === open) depth += 1;
+            else if (ch === close) { depth -= 1; if (depth === 0) return src.slice(i, j + 1); }
+        }
+        return null;
+    }
+    function claimableFromText(text) {
+        const block = jsonBlockAt(text, 'pointClaim');
+        if (!block) return null;
+        try {
+            const pc = JSON.parse(block);
+            if (pc == null) return null;
+            const top = Number(pc.points);
+            if (Number.isFinite(top) && top >= 0) return Math.round(top);
+            if (Array.isArray(pc.entries)) {
+                let sum = 0;
+                pc.entries.forEach(function (e) { sum += Number(e && e.points) || 0; });
+                return sum >= 0 ? sum : null;
+            }
+        } catch (e) { /* fall through to the flat read */ }
+        const m = block.match(/"points"\s*:\s*"?(\d+)"?/);
+        return m ? parseInt(m[1], 10) : null;
+    }
     function statsFromFlight(html) {
         const out = {};
         const text = flightText(html).replace(/\\"/g, '"');
@@ -1191,7 +1240,7 @@
         if (avail != null && avail >= 0) out.points = avail;
         const life = lastNum(/"lifetimeEarn"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
         if (life != null && life >= 0) out.lifetime = life;
-        const claim = lastNum(/"pointClaim"\s*:\s*\{[^{}]*?"points"\s*:\s*"?(\d+)"?/g);
+        const claim = claimableFromText(text);
         if (claim != null && claim >= 0) out.claimable = claim;
         return out;
     }
@@ -1416,9 +1465,21 @@
     // 2.11.0: the CTA can also live in the side panel that opens after clicking
     // the "Ready to claim" box, so the finder looks for any visible Claim button
     // in the document once the panel is open.
+    // 2.13.0: the 2026-06 design overhaul moved the card to a React Aria
+    // disclosure: button[data-rac][aria-expanded] with an img[alt="Ready to
+    // claim"] (locale text) and the count in p.text-title1.font-semibold.
+    // The label finder reads img alt and aria-label first, then visible text.
     function claimLabelNode(doc) {
         const d = doc || document;
         try {
+            const alts = d.querySelectorAll('img[alt], [aria-label]');
+            for (let i = 0; i < alts.length && i < 1500; i += 1) {
+                const node = alts[i];
+                const label = String(node.getAttribute('alt') || node.getAttribute('aria-label') || '').trim();
+                if (!label || label.length > 60 || !CLAIM_LABEL.test(label)) continue;
+                const holder = (node.closest && node.closest('button, [role="button"], [data-rac], [aria-expanded]')) || node;
+                return holder;
+            }
             const nodes = d.querySelectorAll('p, span, div, h2, h3, button');
             for (let i = 0; i < nodes.length && i < 4000; i += 1) {
                 const node = nodes[i];
@@ -1432,11 +1493,14 @@
     function claimCtaNode(doc) {
         const d = doc || document;
         try {
-            const all = d.querySelectorAll('button, [role="button"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]');
+            const all = d.querySelectorAll('button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]');
             for (let i = 0; i < all.length && i < 4000; i += 1) {
                 const node = all[i];
                 const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
-                if (!text || text.length > 40 || !CLAIM_CTA.test(text)) continue;
+                const aria = String((node.getAttribute && node.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim();
+                const okText = text && text.length <= 40 && CLAIM_CTA.test(text);
+                const okAria = aria && aria.length <= 40 && CLAIM_CTA.test(aria);
+                if (!okText && !okAria) continue;
                 if (node.disabled) continue;
                 const r = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
                 if (r && (r.width === 0 || r.height === 0)) continue;
@@ -1509,10 +1573,12 @@
             const opener = (info.label.closest && info.label.closest('button, [role="button"], [aria-expanded]')) || info.label;
             try { opener.click(); } catch (e) { /* ignore */ }
             setTimeout(function () {
-                if (!clickCta()) {
-                    const again = claimCardInfo();
-                    if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } }
-                }
+                if (clickCta()) return;
+                const again = claimCardInfo();
+                if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } return; }
+                claimNote = 'no claim button found';
+                claimBusy = false;
+                render();
             }, 1500);
         } else if (!clickCta()) {
             claimNote = 'no claim button found';
@@ -1844,7 +1910,7 @@
         let claimTxt = '';
         if (claimNote) claimTxt = claimNote;
         else if (last && last.at) {
-            const pts = last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent';
+            const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
             const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
         } else if (stats.claimable != null && stats.claimable > 0) {

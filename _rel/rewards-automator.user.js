@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.11.0
+// @version      2.13.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.11.0';
+    const VERSION = '2.13.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1074,6 +1074,8 @@
     let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
+    let flightBusy = false;
+    let flightTriedAt = 0;
 
     // ---- 2.10.0: account-based goal, point history, claim ---------------------
     // Live sources only: the dashboard API (availablePoints, lifetimePoints,
@@ -1160,22 +1162,166 @@
         out.sort(function (a, b) { return a.points - b.points || a.title.localeCompare(b.title); });
         return out;
     }
+    // 2.12.0: the Rewards dashboard is a Next.js app. Its numbers live in the
+    // flight payload (self.__next_f.push chunks) as well as in the DOM: the
+    // real session showed the old REST endpoint and the DOM labels can miss
+    // while the payload still carries availablePoints, lifetimeEarn and
+    // pointClaim.points. These helpers read that payload; pure, so tests feed
+    // a fixture.
+    function flightText(html) {
+        const out = [];
+        const re = /self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g;
+        let m;
+        const src = String(html || '');
+        while ((m = re.exec(src)) && out.length < 4000) {
+            try { out.push(JSON.parse('"' + m[1] + '"')); } catch (e) { out.push(m[1]); }
+        }
+        return out.join('');
+    }
+    // 2.13.0: the pointClaim object carries a nested entries array
+    // ({ points: 423, entries: [{ category, description, points }] }), so a
+    // flat regex misses it. Brace-match the object, parse it when it parses
+    // and fall back to the first points field. Pure.
+    function jsonBlockAt(text, key) {
+        const src = String(text || '');
+        const at = src.indexOf('"' + key + '"');
+        if (at < 0) return null;
+        const colon = src.indexOf(':', at + key.length + 2);
+        if (colon < 0) return null;
+        let i = colon + 1;
+        while (i < src.length && /\s/.test(src[i])) i += 1;
+        const open = src[i];
+        if (open !== '{' && open !== '[') return null;
+        const close = open === '{' ? '}' : ']';
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        for (let j = i; j < src.length && j < i + 200000; j += 1) {
+            const ch = src[j];
+            if (inStr) {
+                if (esc) esc = false;
+                else if (ch === '\\') esc = true;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') { inStr = true; continue; }
+            if (ch === open) depth += 1;
+            else if (ch === close) { depth -= 1; if (depth === 0) return src.slice(i, j + 1); }
+        }
+        return null;
+    }
+    function claimableFromText(text) {
+        const block = jsonBlockAt(text, 'pointClaim');
+        if (!block) return null;
+        try {
+            const pc = JSON.parse(block);
+            if (pc == null) return null;
+            const top = Number(pc.points);
+            if (Number.isFinite(top) && top >= 0) return Math.round(top);
+            if (Array.isArray(pc.entries)) {
+                let sum = 0;
+                pc.entries.forEach(function (e) { sum += Number(e && e.points) || 0; });
+                return sum >= 0 ? sum : null;
+            }
+        } catch (e) { /* fall through to the flat read */ }
+        const m = block.match(/"points"\s*:\s*"?(\d+)"?/);
+        return m ? parseInt(m[1], 10) : null;
+    }
+    function statsFromFlight(html) {
+        const out = {};
+        const text = flightText(html).replace(/\\"/g, '"');
+        if (!text) return out;
+        const lastNum = function (re) {
+            let m; let v = null;
+            while ((m = re.exec(text))) { const n = Number(m[1]); if (Number.isFinite(n)) v = n; }
+            return v;
+        };
+        const avail = lastNum(/"availablePoints"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (avail != null && avail >= 0) out.points = avail;
+        const life = lastNum(/"lifetimeEarn"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (life != null && life >= 0) out.lifetime = life;
+        const claim = claimableFromText(text);
+        if (claim != null && claim >= 0) out.claimable = claim;
+        return out;
+    }
+    function catalogFromFlight(html) {
+        const text = flightText(html).replace(/\\"/g, '"');
+        const at = text.indexOf('"catalogItems"');
+        if (at < 0) return [];
+        const start = text.indexOf('[', at);
+        if (start < 0) return [];
+        let depth = 0; let end = -1;
+        for (let i = start; i < text.length && i < start + 400000; i += 1) {
+            const ch = text[i];
+            if (ch === '[') depth += 1;
+            else if (ch === ']') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+        }
+        if (end < 0) return [];
+        try {
+            const arr = JSON.parse(text.slice(start, end));
+            return catalogItemsFrom({ catalog: { catalogItems: arr } });
+        } catch (e) { return []; }
+    }
+    // Fetch the dashboard HTML once a minute at most and read the flight
+    // payload: the same numbers the page renders, without depending on the
+    // old REST endpoint or on a label being on screen.
+    function fetchFlightStats() {
+        const now = Date.now();
+        if (flightBusy || now - flightTriedAt < 60000) return;
+        flightBusy = true;
+        flightTriedAt = now;
+        const done = function (ok, html) {
+            flightBusy = false;
+            if (!ok || !html) return;
+            const out = statsFromFlight(html);
+            const items = catalogFromFlight(html);
+            if (items.length && !catalog.length) {
+                catalog = items;
+                catalogAt = Date.now();
+                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                autoPickGoal();
+            }
+            if (out.points != null || out.lifetime != null || out.claimable != null) {
+                mergeStats(out, 'flight');
+                recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
+                maybeClaim();
+                render();
+            }
+        };
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: 'https://rewards.bing.com/', timeout: 8000,
+                    onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); },
+                    onerror: function () { done(false, null); },
+                    ontimeout: function () { done(false, null); }
+                });
+            } else if (typeof fetch === 'function') {
+                fetch('https://rewards.bing.com/', { credentials: 'include', cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
+                    .then(function (t) { done(true, t); })
+                    .catch(function () { done(false, null); });
+            } else { flightBusy = false; }
+        } catch (e) { flightBusy = false; }
+    }
     function fetchCatalog() {
         const now = Date.now();
         if (catalog.length || now - catalogTriedAt < 5 * 60000) return;
         catalogTriedAt = now;
         const done = function (ok, html) {
-            if (!ok || !html || typeof DOMParser !== 'function') return;
+            if (!ok || !html) return;
+            let items = [];
             try {
-                const items = catalogItemsFromPage(new DOMParser().parseFromString(html, 'text/html'));
-                if (items.length) {
-                    catalog = items;
-                    catalogAt = Date.now();
-                    writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
-                    autoPickGoal();
-                    render();
-                }
-            } catch (e) { /* page changed */ }
+                if (typeof DOMParser === 'function') items = catalogItemsFromPage(new DOMParser().parseFromString(html, 'text/html'));
+            } catch (e) { items = []; }
+            if (!items.length) items = catalogFromFlight(html);
+            if (items.length) {
+                catalog = items;
+                catalogAt = Date.now();
+                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                autoPickGoal();
+                render();
+            }
         };
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
@@ -1319,9 +1465,21 @@
     // 2.11.0: the CTA can also live in the side panel that opens after clicking
     // the "Ready to claim" box, so the finder looks for any visible Claim button
     // in the document once the panel is open.
+    // 2.13.0: the 2026-06 design overhaul moved the card to a React Aria
+    // disclosure: button[data-rac][aria-expanded] with an img[alt="Ready to
+    // claim"] (locale text) and the count in p.text-title1.font-semibold.
+    // The label finder reads img alt and aria-label first, then visible text.
     function claimLabelNode(doc) {
         const d = doc || document;
         try {
+            const alts = d.querySelectorAll('img[alt], [aria-label]');
+            for (let i = 0; i < alts.length && i < 1500; i += 1) {
+                const node = alts[i];
+                const label = String(node.getAttribute('alt') || node.getAttribute('aria-label') || '').trim();
+                if (!label || label.length > 60 || !CLAIM_LABEL.test(label)) continue;
+                const holder = (node.closest && node.closest('button, [role="button"], [data-rac], [aria-expanded]')) || node;
+                return holder;
+            }
             const nodes = d.querySelectorAll('p, span, div, h2, h3, button');
             for (let i = 0; i < nodes.length && i < 4000; i += 1) {
                 const node = nodes[i];
@@ -1335,11 +1493,14 @@
     function claimCtaNode(doc) {
         const d = doc || document;
         try {
-            const all = d.querySelectorAll('button, [role="button"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]');
+            const all = d.querySelectorAll('button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]');
             for (let i = 0; i < all.length && i < 4000; i += 1) {
                 const node = all[i];
                 const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
-                if (!text || text.length > 40 || !CLAIM_CTA.test(text)) continue;
+                const aria = String((node.getAttribute && node.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim();
+                const okText = text && text.length <= 40 && CLAIM_CTA.test(text);
+                const okAria = aria && aria.length <= 40 && CLAIM_CTA.test(aria);
+                if (!okText && !okAria) continue;
                 if (node.disabled) continue;
                 const r = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
                 if (r && (r.width === 0 || r.height === 0)) continue;
@@ -1412,10 +1573,12 @@
             const opener = (info.label.closest && info.label.closest('button, [role="button"], [aria-expanded]')) || info.label;
             try { opener.click(); } catch (e) { /* ignore */ }
             setTimeout(function () {
-                if (!clickCta()) {
-                    const again = claimCardInfo();
-                    if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } }
-                }
+                if (clickCta()) return;
+                const again = claimCardInfo();
+                if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } return; }
+                claimNote = 'no claim button found';
+                claimBusy = false;
+                render();
             }, 1500);
         } else if (!clickCta()) {
             claimNote = 'no claim button found';
@@ -1566,7 +1729,7 @@
         statsFetchedAt = now;
         const done = function (ok, data) {
             statsBusy = false;
-            if (!ok || !data) return;
+            if (!ok || !data) { fetchFlightStats(); return; }
             try {
                 const dash = data.dashboard || data;
                 const us = dash.userStatus || {};
@@ -1613,6 +1776,7 @@
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                 maybeClaim();
                 render();
+                if (out.points == null) fetchFlightStats();
             } catch (e) { /* unexpected shape */ }
         };
         try {
@@ -1746,7 +1910,7 @@
         let claimTxt = '';
         if (claimNote) claimTxt = claimNote;
         else if (last && last.at) {
-            const pts = last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent';
+            const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
             const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
         } else if (stats.claimable != null && stats.claimable > 0) {
