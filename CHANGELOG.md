@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.14.0 - 2026-12-18
+
+- **All claimable cards claimed in one pass (2.14.0).** `claimCards()` lists every "Ready to claim" label node (React Aria `img[alt]`/`aria-label` holders first, text fallback, deduplicated) and `claimCtaNodes()` returns every visible Claim button on the page (up to 12). `maybeClaim()` opens each card, clicks every Claim button across up to 4 rounds while the panels mount, and records the click count on the claim record.
+- **Pending card count in the panel (2.14.0).** While cards are visible on the dashboard the claim line adds `pending: N card(s)`, and the claiming note names the card count when more than one card sits under the heading.
+- `tests/rewards.test.js` runs 52 checks (3 new for 2.14.0: multi-card finder, several CTAs, multi-round claim contract).
+
 ## 2.13.0 - 2026-12-18
 
 - **2026-06 DOM overhaul handled (2.13.0).** After June 2026 Microsoft renamed its Tailwind tokens and moved the "Ready to claim" card to a React Aria disclosure: `button[data-rac][aria-expanded]` with `img[alt="Ready to claim"]` (locale text) and the count in `p.text-title1.font-semibold`. `claimLabelNode` now reads `img[alt]` and `aria-label` first, and `claimCtaNode` accepts `[data-rac]`, `[data-react-aria-pressable="true"]`, `bg-rewardsBgAlpha1` and buttons whose `aria-label` starts with Claim. Sources: selectors reference of ignaciovaras-sareb/Microsoft-Rewards-Bot_NVC and TheNetsky/Microsoft-Rewards-Script v5.

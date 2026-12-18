@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.13.0
+// @version      2.14.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.13.0';
+    const VERSION = '2.14.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1509,6 +1509,56 @@
         } catch (e) { /* page mid-render */ }
         return null;
     }
+    // Every claim label node on the dashboard: several cards can sit under one
+    // "Ready to claim" header, each with its own opener and Claim button.
+    function claimCards(doc) {
+        const d = doc || document;
+        const out = [];
+        try {
+            const alts = d.querySelectorAll('img[alt], [aria-label]');
+            for (let i = 0; i < alts.length && i < 1500; i += 1) {
+                const node = alts[i];
+                const label = String(node.getAttribute('alt') || node.getAttribute('aria-label') || '').trim();
+                if (!label || label.length > 60 || !CLAIM_LABEL.test(label)) continue;
+                const holder = (node.closest && node.closest('button, [role="button"], [data-rac], [aria-expanded]')) || node;
+                if (out.indexOf(holder) < 0) out.push(holder);
+            }
+            if (!out.length) {
+                const nodes = d.querySelectorAll('p, span, div, h2, h3, button');
+                for (let i = 0; i < nodes.length && i < 4000; i += 1) {
+                    const node = nodes[i];
+                    if (node.children && node.children.length > 1) continue;
+                    const text = (node.textContent || '').trim();
+                    if (text && text.length <= 60 && CLAIM_LABEL.test(text) && out.indexOf(node) < 0) out.push(node);
+                }
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    function pendingCards(doc) {
+        try { return claimCards(doc).length; } catch (e) { return 0; }
+    }
+    // Every visible, enabled Claim button on the page (up to 12).
+    function claimCtaNodes(doc) {
+        const d = doc || document;
+        const out = [];
+        try {
+            const all = d.querySelectorAll('button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]');
+            for (let i = 0; i < all.length && i < 4000 && out.length < 12; i += 1) {
+                const node = all[i];
+                const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                const aria = String((node.getAttribute && node.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim();
+                const okText = text && text.length <= 40 && CLAIM_CTA.test(text);
+                const okAria = aria && aria.length <= 40 && CLAIM_CTA.test(aria);
+                if (!okText && !okAria) continue;
+                if (node.disabled) continue;
+                const r = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+                if (r && (r.width === 0 || r.height === 0)) continue;
+                if (out.indexOf(node) < 0) out.push(node);
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
     function claimCardInfo(doc) {
         const d = doc || document;
         try {
@@ -1539,53 +1589,74 @@
         return Array.isArray(list) ? list.filter(function (x) { return x && typeof x === 'object' && x.at; }).slice(-20) : [];
     }
     function writeClaims(list) { writeJsonKey(CLAIMS_KEY, list.slice(-20)); }
-    // Claim the points the account shows in its "Ready to claim" card. It clicks
-    // the page's own CTA (the same request the dashboard sends), at most once a
-    // minute, records the points and the balance before, then re-reads the
-    // balance to confirm. Never called off rewards.bing.com.
+    // Claim the points the account shows in its "Ready to claim" cards. It
+    // clicks the page's own Claim buttons (the same request the dashboard
+    // sends), all of them across up to 4 rounds while panels mount, at most
+    // once a minute, records the points and the balance before, then re-reads
+    // the balance to confirm. Never called off rewards.bing.com.
     function maybeClaim() {
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
+        const cards = claimCards();
         const claimable = stats.claimable != null ? Number(stats.claimable) : null;
-        if (!info) return;
-        if (claimable != null && claimable <= 0 && !(info.points > 0)) return;
+        if (!info && !cards.length) return;
+        if (claimable != null && claimable <= 0 && !(info && info.points > 0)) return;
         const now = Date.now();
         if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
         claimTriedAt = now;
         claimBusy = true;
         const before = stats.points != null ? stats.points : null;
         const pts = info && info.points != null ? info.points : (claimable > 0 ? claimable : null);
-        const rec = { at: now, points: pts, before: before, after: null, ok: false };
+        const rec = { at: now, points: pts, before: before, after: null, ok: false, clicks: 0, cards: cards.length };
         const list = readClaims();
         list.push(rec);
         writeClaims(list);
-        claimNote = 'claiming…';
+        if (cards.length > 1) claimNote = 'claiming ' + cards.length + ' cards…';
+        else claimNote = 'claiming…';
         render();
-        const clickCta = function () {
-            const cta = claimCtaNode();
-            if (cta) { try { cta.click(); } catch (e) { /* ignore */ } return true; }
-            return false;
+        let clicks = 0;
+        const clickAll = function () {
+            const ctas = claimCtaNodes();
+            let n = 0;
+            ctas.forEach(function (cta) { try { cta.click(); n += 1; } catch (e) { /* ignore */ } });
+            return n;
         };
-        if (info && info.button) {
-            try { info.button.click(); } catch (e) { /* ignore */ }
-        } else if (info && info.label) {
-            // open the side panel first, then click the Claim button inside it
-            const opener = (info.label.closest && info.label.closest('button, [role="button"], [aria-expanded]')) || info.label;
-            try { opener.click(); } catch (e) { /* ignore */ }
-            setTimeout(function () {
-                if (clickCta()) return;
-                const again = claimCardInfo();
-                if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } return; }
-                claimNote = 'no claim button found';
-                claimBusy = false;
-                render();
-            }, 1500);
-        } else if (!clickCta()) {
+        const first = clickAll();
+        clicks += first;
+        if (!first) {
+            // open every claim card so its Claim button mounts (React Aria panel)
+            const openers = [];
+            const addOpener = function (n) {
+                const o = (n && n.closest && n.closest('button, [role="button"], [aria-expanded]')) || n;
+                if (o && openers.indexOf(o) < 0) openers.push(o);
+            };
+            cards.forEach(addOpener);
+            if (info && info.label) addOpener(info.label);
+            openers.forEach(function (o) { try { o.click(); } catch (e) { /* ignore */ } });
+        }
+        const finishClicks = function () {
+            const l3 = readClaims();
+            for (let i = l3.length - 1; i >= 0; i -= 1) {
+                if (l3[i].at === rec.at) { l3[i].clicks = clicks; writeClaims(l3); break; }
+            }
+            if (clicks > 0) claimNote = 'claiming\u2026';
+            else { claimNote = 'no claim button found'; claimBusy = false; }
+            render();
+        };
+        const tick = function (round, idle) {
+            const n = clickAll();
+            clicks += n;
+            const done = round >= 5 || (clicks > 0 && idle >= 2) || (clicks === 0 && round >= 4);
+            if (!done) { setTimeout(function () { tick(round + 1, n ? 0 : idle + 1); }, 1200); return; }
+            finishClicks();
+        };
+        setTimeout(function () { tick(1, 0); }, 1200);
+        setTimeout(function () {
+            if (clicks > 0) return;
             claimNote = 'no claim button found';
             claimBusy = false;
             render();
-            return;
-        }
+        }, 1500);
         setTimeout(function () { claimBusy = false; fetchStatsApi(true); }, 4000);
         setTimeout(function () {
             const after = stats.points;
@@ -1916,6 +1987,8 @@
         } else if (stats.claimable != null && stats.claimable > 0) {
             claimTxt = fmtPts(stats.claimable) + ' pts ready to claim';
         }
+        const pend = pendingCards();
+        if (pend > 0 && !claimNote) claimTxt = (claimTxt ? claimTxt + ' \u00b7 ' : '') + 'pending: ' + pend + (pend === 1 ? ' card' : ' cards');
         refs.goalClaim.hidden = !claimTxt;
         if (claimTxt) refs.goalClaim.textContent = claimTxt;
         paintGoalSelect();
