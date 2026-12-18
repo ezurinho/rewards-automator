@@ -38,7 +38,7 @@ const CATALOG = [
   { offerId: 'xbox10', title: '$10 Xbox gift card', price: 12000 },
   { offerId: 'gp1', title: '1 month Game Pass Ultimate', price: 15000 }
 ];
-const GOAL_TEXT = '9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days';
+const GOAL_TEXT = '5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day';
 
 function rewardsHtml(withDaily, signedOut, claim) {
   const daily = withDaily
@@ -48,10 +48,15 @@ function rewardsHtml(withDaily, signedOut, claim) {
       + '<a href="/events/sporting"><div><p>Upcoming sporting events</p><p>+10 pts</p></div></a>'
       + '</section>'
     : '';
+  // 2.15.0: the 2026 claim card is a React Aria disclosure: the trigger carries
+  // aria-expanded and the Claim button lives in the panel it opens. Clicking the
+  // trigger must only open the panel; clicking a button inside it claims and
+  // removes the Claim button. This is the shape that broke the old claimer.
   const claimCard = claim
-    ? '<div id="claimcard" style="margin:24px 0"><p class="text-body1Strong">Ready to claim</p>'
-      + '<p class="text-title1 font-semibold">423</p>'
-      + '<div class="items-center justify-center bg-rewardsBgAlpha1 px-4 py-2 text-center font-semibold">Claim</div></div>'
+    ? '<div id="claimcard" style="margin:24px 0">'
+      + '<button id="claimtrigger" data-rac aria-expanded="false"><img alt="Ready to claim" width="16" height="16" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><span class="text-body1Strong">Ready to claim</span><p class="text-title1 font-semibold">423</p></button>'
+      + '<div id="claimpanel" hidden><p>Claim points</p><div id="claimctas"><div class="items-center justify-center bg-rewardsBgAlpha1 px-4 py-2 text-center font-semibold">Claim</div></div></div>'
+      + '</div>'
     : '';
   const account = signedOut
     ? '<a href="https://login.live.com/oauth20_authorize.srf">Sign in</a>'
@@ -65,15 +70,23 @@ ${account}
 ${daily}
 <script>
 document.addEventListener('click', function (e) {
-  var t = e.target && e.target.closest ? e.target.closest('.bg-rewardsBgAlpha1') : null;
+  var trig = e.target && e.target.closest ? e.target.closest('#claimtrigger') : null;
+  if (trig) {
+    var open = trig.getAttribute('aria-expanded') === 'true';
+    trig.setAttribute('aria-expanded', open ? 'false' : 'true');
+    var panel0 = document.getElementById('claimpanel');
+    if (panel0) panel0.hidden = open;
+    return;
+  }
+  var t = e.target && e.target.closest ? e.target.closest('#claimctas .bg-rewardsBgAlpha1') : null;
   if (!t) return;
   e.preventDefault();
   var ra = window.__ra = window.__ra || {};
   ra.clicks = (ra.clicks || 0) + 1;
   ra.claimable = 0;
   ra.points = (Number(ra.points) || 0) + (Number(ra.claimPoints) || 0);
-  var card = document.getElementById('claimcard');
-  if (card) card.remove();
+  var ctas = document.getElementById('claimctas');
+  if (ctas) ctas.innerHTML = '';
   var avail = document.querySelector('a[href*="/redeem"] p.text-title1');
   if (avail) avail.textContent = String(ra.points);
 }, true);
@@ -96,12 +109,27 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
+    // 2.15.0: six earlier point snapshots so the goal box draws its chart, and
+    // a previous catalog where the $5 gift card cost 7,000: the new 6,500 price
+    // must raise the price-drop alert.
+    if (!out) {
+      const pts = {};
+      for (let b = 6; b >= 1; b -= 1) pts[dk(b)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: 120 };
+      store['ra_pts_v1'] = JSON.stringify(pts);
+      store['ra_price_v1'] = JSON.stringify({ at: Date.now() - 86400000, drops: [], items: [
+        { id: 'gc5', title: '$5 gift card', points: 7000 },
+        { id: 'xbox10', title: '$10 Xbox gift card', points: 12000 },
+        { id: 'gp1', title: '1 month Game Pass Ultimate', points: 15000 }
+      ] });
+    }
     if (goal) store['ra_goal_v1'] = JSON.stringify(goal);
-    if (seed) store['ra_state_v1'] = seed;
+    const seedObj = seed ? JSON.parse(seed) : {};
+    if (seedObj.autoDaily === undefined) seedObj.autoDaily = autoDaily === true;
+    store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { collapsed: true }));
     window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : 423, claimable: out ? 0 : 423, clicks: 0, apiCalls: 0 };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
@@ -136,7 +164,7 @@ async function pageFor(w, h, opts = {}) {
     window.open = (url, name, features) => { const h = { url: url, name: name, features: features || '', opts: null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     const realFetch = window.fetch.bind(window);
     window.fetch = (u, init) => { if (String(u).includes('api.github.com')) return realFetch(String(u), init); return Promise.reject(new Error('offline in render')); };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -187,6 +215,9 @@ async function metrics(page) {
       goalRailShown: shown(sh.querySelector('.goal-rail')),
       goalClaim: goalClaim && goalClaim.textContent,
       goalClaimHidden: !goalClaim || goalClaim.hidden || getComputedStyle(goalClaim).display === 'none',
+      goalDrop: sh.querySelector('.goal-drop') && sh.querySelector('.goal-drop').textContent,
+      goalDropShown: shown(sh.querySelector('.goal-drop')),
+      chartShown: shown(sh.querySelector('.goal-chart')) && !!sh.querySelector('.goal-chart svg polyline') && (sh.querySelector('.goal-chart polyline').getAttribute('points') || '').split(' ').length >= 3,
       ptsLine: ptsLine && ptsLine.textContent,
       ptsLineShown: shown(ptsLine),
       statsHidden: !stats || stats.hidden || getComputedStyle(stats).display === 'none',
@@ -241,6 +272,24 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 3b) 2.15.0: the Daily set runs silently on its own: the dashboard opens the
+// same off-screen work popup in daily-only mode (no visible tab, no focus, no
+// search run).
+{
+  const { ctx, page } = await pageFor(1440, 900, { autoDaily: true, wait: 2200 });
+  const auto = await page.evaluate(() => {
+    const st = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}');
+    return {
+      opens: window.__ra.openCalls.map((h) => ({ url: h.url, features: h.features || '' })),
+      dailyOnly: st.dailyOnly === true,
+      running: st.running === true,
+      dailyLine: document.querySelector('#ra-host').shadowRoot.querySelector('.dailyline').textContent
+    };
+  });
+  result.autoDaily = auto;
+  await ctx.close();
+}
+
 // 4) Work tab: running state + Daily set cards. It detects the cards, waits the
 // human delay and opens the first one in the same tab with ra=work.
 {
@@ -285,7 +334,9 @@ for (const kind of ['same', 'error']) {
       goalText: sh.querySelector('.goal-text').textContent,
       goalClaim: claim && claim.textContent,
       goalClaimHidden: !claim || claim.hidden || getComputedStyle(claim).display === 'none',
-      fill: sh.querySelector('.goal-fill').style.width
+      fill: sh.querySelector('.goal-fill').style.width,
+      panelClosed: (() => { const p = document.getElementById('claimpanel'); const t = document.getElementById('claimtrigger'); return !!p && p.hidden === true && !!t && t.getAttribute('aria-expanded') === 'false'; })(),
+      goalDrop: sh.querySelector('.goal-drop') && sh.querySelector('.goal-drop').textContent
     };
   });
   result.claim = { early, late };
@@ -336,7 +387,8 @@ await browser.close();
 const views = Object.values(result.views);
 const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
-      && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%' && v.simple.goalRailShown
+      && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
+  && v.simple.chartShown && v.simple.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.simple.goalDrop || '') && v.simple.goalRailShown
       && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && v.simple.goalClaim === '423 pts ready to claim')
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && v.advanced.goalClaim === '423 pts ready to claim')
@@ -350,7 +402,10 @@ const ok = result.errors.length === 0
   && /^https:\/\/rewards\.bing\.com\/quiz\/warpspeed\?ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
   && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true
-  && result.claim.late.goalText === '9,769 / 15,000 pts · 5,231 to go · 65.1% · ~44 days' && result.claim.late.fill === '65.1%'
+  && result.claim.late.goalText === '5,231 pts to go · 9,769 of 15,000 pts (65.1%) · ~44 days at 120/day' && result.claim.late.fill === '65.1%'
+  && result.claim.late.panelClosed === true && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(result.claim.late.goalDrop || '')
+  && result.autoDaily.opens.length === 1 && result.autoDaily.opens[0].url === 'https://www.bing.com/?ra=work' && /popup=yes/.test(result.autoDaily.opens[0].features) && /left=-32000/.test(result.autoDaily.opens[0].features)
+  && result.autoDaily.dailyOnly === true && result.autoDaily.running === false
   && /claimed \+423 at \d\d:\d\d · balance 9,346 → 9,769/.test(result.claim.late.goalClaim) && result.claim.late.goalClaimHidden === false
   && result.claim.late.apiCalls >= 2
   && result.custom.stored.kind === 'custom' && result.custom.stored.title === 'My goal' && result.custom.stored.points === 8000
