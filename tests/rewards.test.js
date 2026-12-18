@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.12.0', () => {
+test('the userscript parses and its metadata is 2.13.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.12\.0/);
-  assert.match(source, /const VERSION = '2\.12\.0';/);
+  assert.match(source, /@version\s+2\.13\.0/);
+  assert.match(source, /const VERSION = '2\.13\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -550,7 +550,7 @@ test('2.11.0: the claim opens the Ready to claim panel first and then clicks the
   assert.match(source, /function claimLabelNode\(doc\)/);
   assert.match(source, /function claimCtaNode\(doc\)/);
   assert.match(source, /const opener = \(info\.label\.closest && info\.label\.closest\('button, \[role="button"\], \[aria-expanded\]'\)\) \|\| info\.label;/);
-  assert.match(source, /setTimeout\(function \(\) \{\s*if \(!clickCta\(\)\) \{/);
+  assert.match(source, /setTimeout\(function \(\) \{\s*if \(clickCta\(\)\) return;/);
   assert.match(source, /claimNote = 'claiming…';/);
   assert.match(source, /claimNote = 'no claim button found';/);
   assert.match(source, /claimTxt = fmtPts\(stats\.claimable\) \+ ' pts ready to claim';/);
@@ -599,7 +599,7 @@ test('2.12.0: flightText joins the self.__next_f.push chunks and unescapes them'
 });
 
 test('2.12.0: statsFromFlight reads availablePoints, lifetimeEarn and pointClaim.points', () => {
-  const f = fnOf(['flightText', 'statsFromFlight']);
+  const f = fnOf(['flightText', 'jsonBlockAt', 'claimableFromText', 'statsFromFlight']);
   const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
   const html = flightHtml([
     '{"userStatus":{"availablePoints":9546,"lifetimeEarn":"41200"},"pointClaim":{"points":5,"entries":[]}}',
@@ -632,4 +632,65 @@ test('2.12.0: the dashboard HTML fallback is wired into the stats and catalog pa
   assert.match(source, /if \(out\.points == null\) fetchFlightStats\(\);/);
   assert.match(source, /if \(!items\.length\) items = catalogFromFlight\(html\);/);
   assert.match(source, /mergeStats\(out, 'flight'\);/);
+});
+
+// ---- 2.13.0: 2026-06 DOM overhaul (React Aria card) and nested pointClaim
+
+test('2.13.0: jsonBlockAt and claimableFromText read a nested pointClaim with entries', () => {
+  const f = fnOf(['jsonBlockAt', 'claimableFromText']);
+  const fn = new Function(f.src + '\nreturn { jsonBlockAt: jsonBlockAt, claimableFromText: claimableFromText };')();
+  assert.equal(fn.jsonBlockAt('{"a":1}', 'a'), null, 'a number is not a block');
+  assert.equal(fn.jsonBlockAt('{"x":{"a":[1,2]}}', 'x'), '{"a":[1,2]}');
+  assert.equal(fn.jsonBlockAt('no key here', 'x'), null);
+  // real 2026 shape: points plus a nested entries array (a flat regex fails on it)
+  const text = '{"userStatus":{"availablePoints":9546},"pointClaim":{"points":5,"entries":[{"category":"mtb","description":"Monthly bonus","points":5}]}}';
+  assert.equal(fn.claimableFromText(text), 5);
+  // entries only: the sum of the entry points
+  assert.equal(fn.claimableFromText('{"pointClaim":{"entries":[{"points":180},{"points":243}]}}'), 423);
+  assert.equal(fn.claimableFromText('{"pointClaim":{"points":"0","entries":[]}}'), 0);
+  assert.equal(fn.claimableFromText('{"pointClaim":null}'), null);
+  assert.equal(fn.claimableFromText('{"pointClaim":{"points":"12"}}'), 12);
+  assert.equal(fn.claimableFromText('nothing'), null);
+  // the stats path uses it, so the real nested payload still reaches the panel
+  const g = fnOf(['flightText', 'jsonBlockAt', 'claimableFromText', 'statsFromFlight']);
+  const stats = new Function(g.src + '\nreturn ' + g.last + ';')();
+  const html = flightHtml([text]);
+  assert.deepEqual(stats(html), { points: 9546, claimable: 5 });
+});
+
+test('2.13.0: the claim finder reads the React Aria card: img alt, aria-label and data-rac CTA', () => {
+  const f = fnOf(['claimLabelNode', 'claimCtaNode']);
+  const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimLabelNode: claimLabelNode, claimCtaNode: claimCtaNode };');
+  const makeDoc = (queries) => ({ querySelectorAll: (sel) => queries[sel] || [] });
+  const visible = () => ({ width: 120, height: 32 });
+  const el = (props) => Object.assign({ textContent: '', disabled: false, getBoundingClientRect: visible, children: [] }, props);
+  const aria = 'img[alt], [aria-label]';
+  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]';
+  const labelRe = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  // 2026-06 card: button[data-rac][aria-expanded] > img[alt="Ready to claim"]
+  const holder = el({ tagName: 'BUTTON' });
+  const img = el({ tagName: 'IMG', getAttribute: (k) => (k === 'alt' ? 'Ready to claim' : null), closest: () => holder });
+  const doc1 = makeDoc({ [aria]: [img], 'p, span, div, h2, h3, button': [] });
+  assert.equal(fn(labelRe, ctaRe).claimLabelNode(doc1), holder, 'the img alt pins the card trigger');
+  // CTA: div.bg-rewardsBgAlpha1 with text "Claim"
+  const cta1 = el({ textContent: 'Claim', getAttribute: () => null });
+  assert.equal(fn(labelRe, ctaRe).claimCtaNode(makeDoc({ [buttons]: [cta1] })), cta1);
+  // CTA with only an aria-label, e.g. a data-rac div without readable text
+  const cta2 = el({ textContent: '', getAttribute: (k) => (k === 'aria-label' ? 'Claim points' : null) });
+  assert.equal(fn(labelRe, ctaRe).claimCtaNode(makeDoc({ [buttons]: [cta2] })), cta2);
+  // disabled, hidden and non-claim buttons are skipped
+  const off = el({ textContent: 'Claim', disabled: true, getAttribute: () => null });
+  const hidden = el({ textContent: 'Claim', getAttribute: () => null, getBoundingClientRect: () => ({ width: 0, height: 0 }) });
+  const other = el({ textContent: 'Redeem', getAttribute: () => null });
+  assert.equal(fn(labelRe, ctaRe).claimCtaNode(makeDoc({ [buttons]: [off, hidden, other] })), null);
+  // a locale alt text still pins the trigger
+  const imgFr = el({ tagName: 'IMG', getAttribute: (k) => (k === 'alt' ? 'Prêt à réclamer' : null), closest: () => holder });
+  assert.equal(fn(labelRe, ctaRe).claimLabelNode(makeDoc({ [aria]: [imgFr], 'p, span, div, h2, h3, button': [] })), holder);
+});
+
+test('2.13.0: a missing CTA stops the claim with a clear note and an unconfirmed claim is not called claimed', () => {
+  assert.match(source, /claimNote = 'no claim button found';\s*claimBusy = false;\s*render\(\);\s*\}, 1500\);/);
+  assert.match(source, /const pts = last\.ok === false \? 'claim not confirmed' : \(last\.points != null \? 'claimed \+' \+ fmtPts\(last\.points\) : 'claim sent'\);/);
+  assert.match(source, /data-react-aria-pressable/);
 });

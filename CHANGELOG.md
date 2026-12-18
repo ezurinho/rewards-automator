@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.0 - 2026-12-18
+
+- **2026-06 DOM overhaul handled (2.13.0).** After June 2026 Microsoft renamed its Tailwind tokens and moved the "Ready to claim" card to a React Aria disclosure: `button[data-rac][aria-expanded]` with `img[alt="Ready to claim"]` (locale text) and the count in `p.text-title1.font-semibold`. `claimLabelNode` now reads `img[alt]` and `aria-label` first, and `claimCtaNode` accepts `[data-rac]`, `[data-react-aria-pressable="true"]`, `bg-rewardsBgAlpha1` and buttons whose `aria-label` starts with Claim. Sources: selectors reference of ignaciovaras-sareb/Microsoft-Rewards-Bot_NVC and TheNetsky/Microsoft-Rewards-Script v5.
+- **Nested `pointClaim` parsed (2.13.0).** The payload carries `pointClaim: { points, entries: [{ points, ... }] }`; the 2.12.0 flat regex missed it because of the nested braces. `jsonBlockAt` brace-matches the object, `claimableFromText` parses it and falls back to the sum of `entries`. `statsFromFlight` uses it.
+- **Honest claim status (2.13.0).** If the opened panel shows no Claim button, the status says `no claim button found` and the attempt stops (`claimBusy = false`); a claim record that did not raise the balance shows `claim not confirmed` instead of `claimed +N`.
+- `tests/rewards.test.js` runs 49 checks (3 new for 2.13.0).
+
 ## 2.12.0 - 2026-12-18
 
 - **Next.js flight payload reader (2.12.0).** The Rewards dashboard is a Next.js app and its numbers live in the `self.__next_f.push` flight payload as well as in the DOM. `flightText`, `statsFromFlight` and `catalogFromFlight` read `availablePoints`, `lifetimeEarn`, `pointClaim.points` and `catalogItems` straight from that payload. When the old REST endpoint fails or returns no points, `fetchFlightStats()` fetches the dashboard HTML (once a minute at most) and merges those numbers, so the goal line shows the real balance even when the API is gone and the labels are not on screen. `fetchCatalog` falls back to `catalogFromFlight` when the redeem page has no `a[href*="/redeem/sku/"]` cards.
