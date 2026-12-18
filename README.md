@@ -28,8 +28,9 @@ The card is dark by default ("ink & brass": warm ivory text, one brass accent, a
 | **auto every day** | On by default: next day the run starts again by itself, once per day, on any Bing/Rewards page. |
 | **Start auto / Stop auto** | Starts or stops the run. |
 | Stats pill | Live numbers from rewards.bing.com: `9,346 pts · today 120 · 10/200 · offers 110` (refreshed every 5 s). |
-| **Goal box** (2.10.0–2.14.0) | Account-based and live: pick a reward from your redemption catalog or set a custom goal. With no saved goal it picks one from the live catalog (the cheapest reward not yet affordable, else the cheapest) and saves it, so it never sits on `no goal yet` when the catalog is loaded. Shows points you have, points you need, how many are missing, the percent with a bar, and the days left at your real daily pace. Advanced adds today · month · year (days recorded) · lifetime. |
-| **Claim** (2.10.0–2.14.0) | When the dashboard shows a "Ready to claim" card, the panel opens it if needed and clicks the page's own Claim button (at most once a minute). 2.13.0 reads the 2026-06 React Aria card (`button[data-rac]`, `img[alt]`, `aria-label`), parses a nested `pointClaim` with entries, says `no claim button found` when the panel has no CTA and `claim not confirmed` when the balance did not rise. The status stays visible in Simple and Advanced (`5 pts ready to claim`, `claiming…`, `claimed +423 at 14:02 · balance 9,346 → 9,769`). |
+| **Goal box** (2.10.0–2.15.0) | Account-based and live: pick a reward from your redemption catalog or set a custom goal. With no saved goal it picks one from the live catalog (the cheapest reward not yet affordable, else the cheapest) and saves it, so it never sits on `no goal yet` when the catalog is loaded. Shows points you have, points you need, how many are missing, the percent with a bar, and the days left at your real daily pace. Advanced adds today · month · year (days recorded) · lifetime. |
+| **Claim** (2.10.0–2.15.0) | When the dashboard shows a "Ready to claim" card, the panel opens it if needed and clicks the page's own Claim button (at most once a minute). 2.13.0 reads the 2026-06 React Aria card (`button[data-rac]`, `img[alt]`, `aria-label`), parses a nested `pointClaim` with entries, says `no claim button found` when the panel has no CTA and `claim not confirmed` when the balance did not rise. The status stays visible in Simple and Advanced (`5 pts ready to claim`, `claiming…`, `claimed +423 at 14:02 · balance 9,346 → 9,769`). |
+| **2.15.0 in the goal box** | Points-toward-goal chart from the last 14 recorded days, a `price drop · <reward> 7,000 → 6,500 pts` line when a catalog reward gets cheaper, and a `retry claim` button. The Daily set now runs silently on its own in the one hidden off-screen window. The goal line reads `5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day`. |
 | Meter + rail + phase chips | Big done count, "of N done", percent, a progress rail and one chip per phase (`0/15`, done turns green). |
 | **update vX.Y.Z** | Visible only when GitHub reports a newer release: ONE short changelog line with a download link. Hidden when the account is up to date or the check failed (no `retry update`). |
 
@@ -74,6 +75,14 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.15.0 changes
+
+- **Claim works on the 2026 card.** The "Ready to claim" box is a disclosure: its trigger carries `aria-expanded` and "Claim points" text, so the 2.14.0 finder clicked the trigger and closed the panel it had just opened. 2.15.0 never treats an `aria-expanded` node, a node inside the claim trigger or a node holding the claim label image as the Claim button; it clicks each visible Claim button once per attempt, collapses the panel at the end and confirms the claim when the balance rises or the ready counter drops to 0.
+- **Goal line in plain words.** `5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day`.
+- **Daily set runs silently without Start.** `maybeDailySet()` opens the same off-screen work popup in `dailyOnly` mode; the hidden worker opens each pending Daily set card (expanding the collapsed `section#dailyset` first), returns to the dashboard and closes itself. One hidden window, no focus, nothing visible in the tab strip.
+- **Points chart, price drops, retry claim.**
+- **Updates:** `@connect api.github.com` is declared and the asset link comes from the release API.
+
 ## Updates
 
 The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only when GitHub reports a newer release; up to date and failed checks stay hidden. It reads `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` with `GM_xmlhttpRequest` (or `fetch`). It does not install anything by itself: `update vX.Y.Z` opens the release page, where the `.user.js` and `SHA256SUMS.txt` live. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
@@ -84,7 +93,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (42 checks): the script parses, metadata is 2.11.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (62 checks): the script parses, metadata is 2.15.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 

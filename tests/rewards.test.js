@@ -16,13 +16,17 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.14.0', () => {
+test('the userscript parses and its metadata is 2.15.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.14\.0/);
-  assert.match(source, /const VERSION = '2\.14\.0';/);
+  assert.match(source, /@version\s+2\.15\.0/);
+  assert.match(source, /const VERSION = '2\.15\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
+  // 2.15.0: GM_xmlhttpRequest to the update API needs the @connect grant, or
+  // Tampermonkey blocks the check and the panel never sees a newer release.
+  assert.match(source, /@connect\s+api\.github\.com/);
+  assert.match(source, /@connect\s+github\.com/);
 });
 
 test('the panel is a dark ink and brass card, not a violet gradient', () => {
@@ -374,9 +378,9 @@ const fnOf = (names) => {
 test('2.10.0: goalMath gives have, need, missing, percent (1 decimal) and days from the pace', () => {
   const f = fnOf(['goalMath']);
   const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
-  assert.deepEqual(fn(9346, 15000, 120), { have: 9346, need: 15000, missing: 5654, percent: 62.3, days: 48, reached: false });
-  assert.deepEqual(fn(6500, 6500, 120), { have: 6500, need: 6500, missing: 0, percent: 100, days: 0, reached: true });
-  assert.deepEqual(fn(7000, 6500, 120), { have: 7000, need: 6500, missing: 0, percent: 100, days: 0, reached: true });
+  assert.deepEqual(fn(9346, 15000, 120), { have: 9346, need: 15000, missing: 5654, percent: 62.3, days: 48, pace: 120, reached: false });
+  assert.deepEqual(fn(6500, 6500, 120), { have: 6500, need: 6500, missing: 0, percent: 100, days: 0, pace: 120, reached: true });
+  assert.deepEqual(fn(7000, 6500, 120), { have: 7000, need: 6500, missing: 0, percent: 100, days: 0, pace: 120, reached: true });
   const noPace = fn(100, 500, null);
   assert.equal(noPace.missing, 400);
   assert.equal(noPace.days, null);
@@ -390,8 +394,9 @@ test('2.10.0: goalLine shows points I have, need, missing, percent and days', ()
   const f = fnOf(['fmtPts', 'goalMath', 'goalLine']);
   const fn = new Function(f.src + '\nreturn { goalMath: goalMath, goalLine: goalLine };')();
   const g = fn.goalMath(9346, 15000, 120);
-  assert.equal(fn.goalLine(g, ''), '9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days');
-  assert.equal(fn.goalLine(g, '$10 Xbox'), '$10 Xbox · 9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days');
+  assert.equal(fn.goalLine(g, ''), '5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day');
+  assert.equal(fn.goalLine(g, '$10 Xbox'), '$10 Xbox · 5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day');
+  assert.equal(fn.goalLine({ have: 500, need: 1000, missing: 500, percent: 50, days: null, pace: null, reached: false }, ''), '500 pts to go · 500 of 1,000 pts (50%) · days need a daily pace');
   assert.equal(fn.goalLine(fn.goalMath(6500, 6500, 120), ''), 'goal reached · 6,500 pts');
   assert.match(fn.goalLine({ have: 100, need: 200, missing: 100, percent: 50, days: 1, reached: false }, ''), /~1 day$/);
   assert.match(fn.goalLine({ have: 100, need: 500, missing: 400, percent: 20, days: null, reached: false }, ''), /days need a daily pace$/);
@@ -472,12 +477,13 @@ test('2.10.0: claim clicks the page\'s own CTA once a minute, records points and
   assert.match(source, /bg-rewardsBgAlpha1/);
   assert.match(source, /if \(claimBusy \|\| !onRewardsHost\(\)\) return;/);
   assert.match(source, /if \(now - claimTriedAt < CLAIM_COOLDOWN_MS\) return;/);
-  assert.match(source, /ctas\.forEach\(function \(cta\) \{ try \{ cta\.click\(\); n \+= 1; \} catch \(e\) \{ \/\* ignore \*\/ \} \}\);/);
+  assert.match(source, /const step = claimClickStep\(document, clicked\);/);
   assert.match(source, /const rec = \{ at: now, points: pts, before: before, after: null, ok: false, clicks: 0, cards: cards\.length \};/);
   assert.match(source, /setTimeout\(function \(\) \{ claimBusy = false; fetchStatsApi\(true\); \}, 4000\);/);
+  assert.match(source, /claimNote = '';\s*render\(\);\s*\}, 8000\);/);
   assert.match(source, /l2\[i\]\.after = after;/);
-  assert.match(source, /l2\[i\]\.ok = rec\.before != null && after != null \? after > rec\.before : \(stats\.claimable === 0\);/);
-  assert.match(source, /maybeClaim\(\);\s*render\(\);/);
+  assert.match(source, /l2\[i\]\.ok = rec\.before != null && after != null \? \(after > rec\.before \|\| zero\) : zero;/);
+  assert.match(source, /maybeClaim\(\);\s*maybeDailySet\(\);/);
 });
 
 test('2.10.0: goal box and floating ball show the live goal, Simple keeps it and hides the claim log', () => {
@@ -549,9 +555,10 @@ test('2.11.0: autoPickGoal picks the cheapest reward not yet affordable, else th
 test('2.11.0: the claim opens the Ready to claim panel first and then clicks the Claim button', () => {
   assert.match(source, /function claimLabelNode\(doc\)/);
   assert.match(source, /function claimCtaNode\(doc\)/);
-  assert.match(source, /const o = \(n && n\.closest && n\.closest\('button, \[role="button"\], \[aria-expanded\]'\)\) \|\| n;/);
-  assert.match(source, /setTimeout\(function \(\) \{ tick\(1, 0\); \}, 1200\);/);
-  assert.match(source, /claimNote = 'claiming…';/);
+  assert.match(source, /n\.closest\('button\[data-rac\]\[aria-expanded\]'\)/);
+  assert.match(source, /function claimOpeners\(doc\)/);
+  assert.match(source, /setTimeout\(function \(\) \{ tick\(1, first\.clicked \? 0 : 0\); \}, 1100\);/);
+  assert.match(source, /claimNote = 'claiming\\u2026';/);
   assert.match(source, /claimNote = 'no claim button found';/);
   assert.match(source, /claimTxt = fmtPts\(stats\.claimable\) \+ ' pts ready to claim';/);
   assert.match(source, /else if \(stats\.claimable != null && stats\.claimable > 0\)/);
@@ -571,7 +578,8 @@ test('2.11.0: the update button downloads the release asset and only shows for a
   assert.equal(fn('2.11.0', '2.11.0'), 0);
   assert.equal(fn('2.11.0', '2.10.0'), 1);
   assert.equal(fn('2.10.0', '2.11.0'), -1);
-  assert.match(source, /asset: 'https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js'/);
+  assert.match(source, /asset = 'https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js'/);
+  assert.match(source, /a\.name === 'rewards-automator\.user\.js' && a\.browser_download_url/);
   assert.match(source, /href: updateState\.asset \|\| updateState\.url/);
   assert.match(source, /window\.open\(updateState\.asset \|\| updateState\.url/);
 });
@@ -690,7 +698,7 @@ test('2.13.0: the claim finder reads the React Aria card: img alt, aria-label an
 });
 
 test('2.13.0: a missing CTA stops the claim with a clear note and an unconfirmed claim is not called claimed', () => {
-  assert.match(source, /claimNote = 'no claim button found';\s*claimBusy = false;\s*render\(\);\s*\}, 1500\);/);
+  assert.match(source, /else \{ claimNote = 'no claim button found'; claimBusy = false; \}/);
   assert.match(source, /const pts = last\.ok === false \? 'claim not confirmed' : \(last\.points != null \? 'claimed \+' \+ fmtPts\(last\.points\) : 'claim sent'\);/);
   assert.match(source, /data-react-aria-pressable/);
 });
@@ -726,7 +734,7 @@ test('2.14.0: claimCards lists every claim card holder once and pendingCards cou
 test('2.14.0: claimCtaNodes returns every visible claim button and skips off ones', () => {
   const f = fnOf(['claimCtaNode', 'claimCtaNodes']);
   const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimCtaNodes: claimCtaNodes };');
-  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]';
+  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"], input[type="button"], input[type="submit"]';
   const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
   const visible = () => ({ width: 120, height: 32 });
   const el = (props) => Object.assign({ textContent: '', disabled: false, getBoundingClientRect: visible, children: [], getAttribute: () => null }, props);
@@ -743,11 +751,225 @@ test('2.14.0: claimCtaNodes returns every visible claim button and skips off one
 
 test('2.14.0: maybeClaim clicks all cards in up to four rounds and the panel shows the pending count', () => {
   assert.match(source, /function claimCtaNodes\(doc\)/);
-  assert.match(source, /clicks \+= n;/);
-  assert.match(source, /const done = round >= 5 \|\| \(clicks > 0 && idle >= 2\) \|\| \(clicks === 0 && round >= 4\);/);
-  assert.match(source, /setTimeout\(function \(\) \{ tick\(1, 0\); \}, 1200\);/);
+  assert.match(source, /clicks \+= step\.clicked;/);
+  assert.match(source, /const done = round >= 9 \|\| \(clicks > 0 && idle >= 3\) \|\| \(clicks === 0 && round >= 5\);/);
+  assert.match(source, /setTimeout\(function \(\) \{ tick\(round \+ 1, step\.clicked \? 0 : idle \+ 1\); \}, 900\);/);
   assert.match(source, /l3\[i\]\.clicks = clicks;/);
   assert.match(source, /const pend = pendingCards\(\);/);
   assert.match(source, /'pending: ' \+ pend \+ \(pend === 1 \? ' card' : ' cards'\)/);
-  assert.match(source, /if \(cards\.length > 1\) claimNote = 'claiming ' \+ cards\.length \+ ' cards…';/);
+  assert.match(source, /claimNote = cards\.length > 1 \? 'claiming ' \+ cards\.length \+ ' cards\\u2026' : 'claiming\\u2026';/);
+});
+// ---- 2.15.0: real claim flow, clear goal line, silent Daily set, chart, price drop
+
+test('2.15.0: claimCtaNodes skips the disclosure trigger, claim label holders and hidden nodes', () => {
+  const f = fnOf(['claimCtaNodes']);
+  const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimCtaNodes: claimCtaNodes };');
+  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"], input[type="button"], input[type="submit"]';
+  const labelRe = /(ready to claim|listo para reclamar)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const visible = () => ({ width: 120, height: 32 });
+  const el = (props) => Object.assign({ textContent: '', disabled: false, getBoundingClientRect: visible, children: [], getAttribute: () => null }, props);
+  const trigger = el({ textContent: 'Ready to claim 5', getAttribute: (k) => (k === 'aria-expanded' ? 'false' : null) });
+  const header = el({ textContent: 'Claim points', getAttribute: (k) => (k === 'aria-expanded' ? 'false' : null) });
+  const inner = el({ textContent: 'Claim', closest: (sel) => (sel === '[aria-expanded]' ? trigger : null) });
+  const cta = el({ textContent: 'Claim' });
+  const submit = el({ textContent: '', value: 'Claim points', getAttribute: () => null });
+  const ariaCta = el({ textContent: '', getAttribute: (k) => (k === 'aria-label' ? 'Reclamar puntos' : null) });
+  const labelHolder = el({ textContent: 'Claim', querySelector: (sel) => (sel === 'img[alt]' ? { getAttribute: () => 'Ready to claim' } : null) });
+  const hidden = el({ textContent: 'Claim', getClientRects: () => [], getBoundingClientRect: () => ({ width: 0, height: 0 }) });
+  const doc = { querySelectorAll: (sel) => (sel === buttons ? [trigger, header, inner, cta, submit, ariaCta, labelHolder, hidden] : []) };
+  const out = fn(labelRe, ctaRe).claimCtaNodes(doc);
+  assert.deepEqual(out, [cta, submit, ariaCta], 'only real Claim buttons; triggers, label holders and hidden nodes stay out');
+});
+
+test('2.15.0: claimOpeners returns the disclosure trigger; claimClosePanel collapses only claim triggers', () => {
+  const f = fnOf(['claimLabelNode', 'claimCtaNode', 'claimCards', 'claimOpeners', 'claimClosePanel']);
+  const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimOpeners: claimOpeners, claimClosePanel: claimClosePanel };');
+  const labelRe = /(ready to claim|listo para reclamar)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const clicks = {};
+  const el = (props) => Object.assign({
+    textContent: '', children: [], getAttribute: () => null,
+    click() { clicks[this.name] = (clicks[this.name] || 0) + 1; },
+  }, props);
+  const trigger = el({ name: 'trigger', tagName: 'BUTTON', textContent: 'Ready to claim 5', getAttribute: (k) => (k === 'aria-expanded' ? 'true' : null) });
+  trigger.closest = (sel) => (/aria-expanded|button/.test(sel) ? trigger : null);
+  const img = el({ name: 'img', tagName: 'IMG', getAttribute: (k) => (k === 'alt' ? 'Ready to claim' : null), closest: (sel) => (/img|aria-expanded|button/.test(sel) ? trigger : null) });
+  const otherOpen = el({ name: 'other', tagName: 'BUTTON', textContent: "Today's points 120", className: 'today-card', getAttribute: (k) => (k === 'aria-expanded' ? 'true' : null) });
+  otherOpen.closest = () => null;
+  const doc = {
+    querySelectorAll: (sel) => {
+      if (sel === 'img[alt], [aria-label]') return [img];
+      if (sel === 'p, span, div, h2, h3, button') return [];
+      if (sel === '[aria-expanded="true"]') return [trigger, otherOpen];
+      return [];
+    },
+  };
+  const api = fn(labelRe, ctaRe);
+  assert.deepEqual(api.claimOpeners(doc), [trigger], 'the card disclosure is the opener');
+  assert.equal(api.claimClosePanel(doc), 1);
+  assert.equal(clicks.trigger, 1);
+  assert.equal(clicks.other || 0, 0, 'unrelated open disclosures are left alone');
+});
+
+test('2.15.0: claimClickStep clicks each new Claim button once per attempt', () => {
+  const f = fnOf(['claimCtaNodes', 'claimClickStep']);
+  const fn = new Function('CLAIM_LABEL', 'CLAIM_CTA', f.src + '\nreturn { claimClickStep: claimClickStep };');
+  const labelRe = /(ready to claim)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"], input[type="button"], input[type="submit"]';
+  let hits = 0;
+  const mk = () => ({ textContent: 'Claim', disabled: false, getAttribute: () => null, click() { hits += 1; } });
+  const a = mk(); const b = mk();
+  const list = [a, b];
+  const doc = { querySelectorAll: (sel) => (sel === buttons ? list : []) };
+  const clicked = [];
+  const first = fn(labelRe, ctaRe).claimClickStep(doc, clicked);
+  assert.equal(first.clicked, 2);
+  assert.equal(first.visible, 2);
+  const second = fn(labelRe, ctaRe).claimClickStep(doc, clicked);
+  assert.equal(second.clicked, 0, 'already clicked nodes are not clicked again');
+  assert.equal(hits, 2);
+  list.push(mk());
+  assert.equal(fn(labelRe, ctaRe).claimClickStep(doc, clicked).clicked, 1, 'a newly mounted button is clicked in the next round');
+  assert.equal(hits, 3);
+});
+
+test('2.15.0: maybeClaim collapses the panel, records the click count and confirms with the dropped counter', () => {
+  assert.match(source, /try \{ claimClosePanel\(document\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
+  assert.match(source, /function claimClosePanel\(doc\)/);
+  assert.match(source, /const zero = \(stats\.claimable === 0 && rec\.clicks > 0\) \|\| dropped === 0 \|\| \(rec\.points != null && rec\.points > 0 && dropped != null && dropped < rec\.points\);/);
+  assert.match(source, /if \(step\.clicked === 0 && clicks === 0\) openPanel\(\);/);
+  assert.match(source, /goalRetry\.addEventListener\('click', function \(\) \{\s*claimTriedAt = 0;\s*claimNote = '';\s*render\(\);\s*maybeClaim\(\);\s*\}\);/);
+  assert.match(source, /goalRetry\.hidden = !showRetry;/);
+});
+
+test('2.15.0: ptsSeries and ptsChart build the points-toward-goal chart from recorded days', () => {
+  const f = fnOf(['ptsSeries', 'ptsChart']);
+  const fn = new Function(f.src + '\nreturn { ptsSeries: ptsSeries, ptsChart: ptsChart };')();
+  const hist = {
+    '2026-12-10': { points: 9000 },
+    '2026-12-11': { lifetime: 5000 },
+    '2026-12-12': { points: 9300 },
+    '2026-12-13': { points: 9500, lifetime: 5200 },
+  };
+  const series = fn.ptsSeries(hist, 14);
+  assert.deepEqual(series.map((p) => p.points), [9000, 9300, 9500]);
+  assert.equal(fn.ptsChart({ '2026-12-13': { points: 9500 } }, 100, 40), null, 'one day is not a line');
+  assert.equal(fn.ptsChart({}, 100, 40), null);
+  const ch = fn.ptsChart(hist, 100, 40);
+  assert.equal(ch.points.length, 3);
+  assert.equal(ch.lo, 9000);
+  assert.equal(ch.hi, 9500);
+  assert.equal(ch.points[0].x, 2);
+  assert.equal(ch.points[2].x, 98);
+  assert.equal(ch.points[0].y, 35, 'lowest balance sits at the bottom');
+  assert.equal(ch.points[2].y, 5, 'highest balance sits at the top');
+  assert.equal(ch.points[1].y, 17);
+  assert.equal(ch.d, 'M2 35 L50 17 L98 5');
+  assert.equal(fn.ptsSeries(hist, 2).length, 2, 'the limit keeps the newest days');
+});
+
+test('2.15.0: priceDrops finds cheaper rewards and noteCatalog alerts once', () => {
+  const f = fnOf(['priceDrops', 'priceDropText', 'noteCatalog']);
+  const prev = [{ id: 'gc5', title: '$5 gift card', points: 6500 }, { id: 'gp1', title: 'Game Pass', points: 15000 }, { id: 'a', title: 'A', points: 1000 }];
+  const next = [{ id: 'gc5', title: '$5 gift card', points: 6000 }, { id: 'gp1', title: 'Game Pass', points: 16000 }, { id: 'new', title: 'New', points: 500 }, { id: 'a', title: 'A', points: 1000 }];
+  const helper = new Function('fmtPts', f.src + '\nreturn { priceDrops: priceDrops, priceDropText: priceDropText };')((n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  const drops = helper.priceDrops(prev, next);
+  assert.equal(drops.length, 1);
+  assert.deepEqual(drops[0], { id: 'gc5', title: '$5 gift card', from: 6500, to: 6000, drop: 500 });
+  assert.equal(helper.priceDropText(drops[0]), 'price drop · $5 gift card 6,500 → 6,000 pts');
+  assert.deepEqual(helper.priceDrops([], next), []);
+  assert.deepEqual(helper.priceDrops(null, null), []);
+  let store = {};
+  const notified = [];
+  const api = new Function('readJsonKey', 'writeJsonKey', 'PRICE_KEY', 'catalog', 'notify', 'fmtPts', 'let priceDropNote = "";' + f.src + '\nreturn { noteCatalog: noteCatalog, note: function () { return priceDropNote; } };')(
+    (k, d) => (k in store ? JSON.parse(JSON.stringify(store[k])) : d),
+    (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); },
+    'ra_price_v1', [],
+    (t, b) => notified.push(t + ': ' + b),
+    (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  );
+  api.noteCatalog(prev);
+  assert.equal(notified.length, 0, 'first catalog read has nothing to compare');
+  api.noteCatalog(next);
+  assert.equal(notified.length, 1);
+  assert.match(notified[0], /\$5 gift card dropped 6,500 → 6,000 pts/);
+  assert.equal(api.note(), 'price drop · $5 gift card 6,500 → 6,000 pts');
+  api.noteCatalog(next);
+  assert.equal(notified.length, 1, 'the same drop is not notified twice');
+  assert.ok(store.ra_price_v1 && store.ra_price_v1.drops.length === 1);
+  assert.match(source, /noteCatalog\(items\);/);
+  assert.match(source, /class: 'goal-drop'/);
+  assert.match(source, /refs\.goalDrop\.textContent = drop;/);
+});
+
+test('2.15.0: dailySetCardsFromLinks reads the 2026 Daily set links with title, points and href', () => {
+  const f = fnOf(['dailySetTitleOf', 'dailySetSlug', 'dailySetCardsFromLinks']);
+  const fn = new Function(f.src + '\nreturn { dailySetCardsFromLinks: dailySetCardsFromLinks };')();
+  const mkLink = (title, pts, href) => ({
+    textContent: title + ' +' + pts,
+    getAttribute: (k) => (k === 'href' ? href : null),
+    closest: () => null,
+    querySelector: (sel) => {
+      if (/line-clamp|text-body1Strong|text-body2/.test(sel)) return { textContent: title };
+      if (/caption1/.test(sel)) return { textContent: '+' + pts };
+      return null;
+    },
+  });
+  const links = [
+    mkLink('Upcoming comedy events', 10, 'https://www.bing.com/search?q=comedy&filters=REWARDSQUIZ_DailySet_UrlOffer'),
+    mkLink('Test your smarts', 10, '/quiz/smarts'),
+    mkLink('Daily poll', 10, '/poll/daily'),
+  ];
+  const doc = { querySelectorAll: (sel) => (sel === 'section#dailyset a[href], #dailyset a[href]' ? links : []) };
+  const cards = fn.dailySetCardsFromLinks(doc);
+  assert.equal(cards.length, 3);
+  assert.deepEqual(cards.map((c) => c.id), ['upcoming-comedy-events', 'test-your-smarts', 'daily-poll']);
+  assert.deepEqual(cards.map((c) => c.title), ['Upcoming comedy events', 'Test your smarts', 'Daily poll']);
+  assert.deepEqual(cards.map((c) => c.points), [10, 10, 10]);
+  assert.match(cards[0].href, /comedy/);
+  assert.equal(cards[1].href, '/quiz/smarts');
+});
+
+test('2.15.0: dailySetProgress reads the ring numbers and dailySetExpand opens the collapsed section', () => {
+  const f = fnOf(['dailySetProgress', 'dailySetExpand']);
+  const toInt = (t) => { const m = String(t == null ? '' : t).match(/-?\d+/); return m ? parseInt(m[0], 10) : null; };
+  const fn = new Function('toInt', f.src + '\nreturn { dailySetProgress: dailySetProgress, dailySetExpand: dailySetExpand };')(toInt);
+  const bar = { getAttribute: (k) => ({ 'aria-valuenow': '1', 'aria-valuemax': '3' }[k] || null) };
+  const bars = 'section#dailyset [role="progressbar"], #dailyset [role="progressbar"]';
+  assert.deepEqual(fn.dailySetProgress({ querySelectorAll: (sel) => (sel === bars ? [bar] : []) }), { done: 1, max: 3 });
+  assert.equal(fn.dailySetProgress({ querySelectorAll: () => [] }), null);
+  let clicks = 0;
+  const trigger = { closest: () => null, click() { clicks += 1; } };
+  const trigSel = 'section#dailyset button[slot="trigger"], section#dailyset button[aria-expanded="false"], #dailyset button[aria-expanded="false"]';
+  assert.equal(fn.dailySetExpand({ querySelectorAll: (sel) => (sel === trigSel ? [trigger] : []) }), true);
+  assert.equal(clicks, 1);
+  assert.equal(fn.dailySetExpand({ querySelectorAll: () => [] }), false);
+  assert.match(source, /if \(!cards\.length && dailySetExpand\(document\)\) return;/);
+});
+
+test('2.15.0: daily-only worker runs the Daily set silently without starting a search run', () => {
+  assert.match(source, /dailyOnly: false,/);
+  assert.match(source, /if \(!state\.dailyOnly\) state\.running = !\!\(state\.running \|\| ping\);/);
+  assert.match(source, /if \(!state\.running && !state\.dailyOnly\) return;/);
+  assert.match(source, /if \(state\.workTab && !state\.paused && \(state\.running \|\| state\.dailyOnly\)\) \{/);
+  assert.match(source, /function maybeDailySet\(\)/);
+  assert.match(source, /state\.dailyOnly = true;\s*state\.workTabPing = now;/);
+  assert.match(source, /if \(now - dailyCheckAt < 5000\) return;/);
+  assert.match(source, /if \(state\.dailyOnly && state\.workTabPing && now - state\.workTabPing < 90000\) return;/);
+  assert.match(source, /try \{ window\.close\(\); \} catch \(e\) \{ \/\* the browser closes it \*\/ \}/);
+  assert.match(source, /if \(prog && prog\.done >= prog\.max\) \{/);
+});
+
+test('2.15.0: goal box shows the chart, the price drop line and a retry claim button', () => {
+  assert.match(source, /const goalChart = el\('div', \{ class: 'goal-chart', hidden: true \}\);/);
+  assert.match(source, /class: 'goal-retry', type: 'button', hidden: true, text: 'retry claim'/);
+  assert.match(source, /class: 'goal-drop', hidden: true/);
+  assert.match(source, /function paintGoalChart\(\)/);
+  assert.match(source, /\.goal-chart svg\{display:block;width:100%;height:38px;animation:ra-reveal \.18s ease both\}/);
+  assert.match(source, /\.goal-chart polyline\{fill:none;stroke:var\(--brass\)/);
+  assert.match(source, /\.goal-retry\[hidden\]\{display:none\}/);
+  assert.match(source, /paintGoalChart\(\);/);
+  assert.match(source, /refs\.goalChart/);
 });
