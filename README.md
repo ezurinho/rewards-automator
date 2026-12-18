@@ -28,8 +28,10 @@ The card is dark by default ("ink & brass": warm ivory text, one brass accent, a
 | **auto every day** | On by default: next day the run starts again by itself, once per day, on any Bing/Rewards page. |
 | **Start auto / Stop auto** | Starts or stops the run. |
 | Stats pill | Live numbers from rewards.bing.com: `9,346 pts · today 120 · 10/200 · offers 110` (refreshed every 5 s). |
+| **Goal box** (2.10.0) | Account-based and live: pick a reward from your redemption catalog or set a custom goal. Shows points you have, points you need, how many are missing, the percent with a bar, and the days left at your real daily pace. Advanced adds today · month · year (days recorded) · lifetime. |
+| **Claim** (2.10.0) | When the dashboard shows a "Ready to claim" card, the panel clicks the page's own Claim button (at most once a minute) and records the points and the balance before and after (`claimed +423 at 14:02 · balance 9,346 → 9,769`). |
 | Meter + rail + phase chips | Big done count, "of N done", percent, a progress rail and one chip per phase (`0/15`, done turns green). |
-| **check update** | Asks GitHub for the latest release. When a newer version exists it reads `update vX.Y.Z` and shows ONE short changelog line with a `release →` link. Otherwise `up to date` or `retry update`. |
+| **update vX.Y.Z** | Visible only when GitHub reports a newer release: ONE short changelog line with a download link. Hidden when the account is up to date or the check failed (no `retry update`). |
 
 Settings and progress are stored with `GM_setValue`, so a run continues across the page navigations it performs. The Tampermonkey menu also has **Start/Stop**, **Check for updates**, **Reset panel position** and **Reset today's progress**.
 
@@ -59,9 +61,19 @@ Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.co
 - **Daily set and a hidden work tab (2.9.0).** Start opens ONE background tab (`GM_openInTab` with `active:false`), runs the Daily set cards on the rewards dashboard first (click, human dwell, back to the dashboard in the same tab, done even when the card credits nothing) and then the searches, advancing one by one with live stats read from the page.
 - **Best streak (2.8.0).** Next to the best-day pill the week note shows the longest run of consecutive days with a search in the last seven (`best streak 3 days`, `best streak 1 day`), from `weekBestStreak(strip)`. It rises in 160 ms (opacity and translate only) and stays still under reduced motion. An empty week prints nothing.
 
+## Account goal and claim (2.10.0)
+
+Everything comes live from the signed-in account; no number is hardcoded or a sample:
+
+- **Live reads.** `rewards.bing.com/api/getuserinfo` gives `availablePoints`, `lifetimePoints`, `counters`, `pointClaimBannerPromotion.claimable_points` and the redemption catalog (`catalog.catalogItems`: title and price in points). The dashboard DOM is the fallback (labels in English, Spanish, French, German and Portuguese, the "Ready to claim" card, the redeem cards). If the catalog is not in the payload, the redeem page is parsed once.
+- **Goal.** `ra_goal_v1` stores the picked reward (id, title, cost) or a custom name and points. The cost follows the live catalog price when the item is still there. The goal box shows `have / need pts · missing to go · percent% · ~days`, with a bar and a 400 ms width fill (no motion under reduce). Days use the real daily pace: today's points when above zero, else the average of the positive day-over-day gains in `ra_pts_v1` (one snapshot per day, kept 60 days). No pace yet -> `days need a daily pace`, never a guessed day count.
+- **Claim.** `claimCardInfo()` finds the "Ready to claim" card (label + `text-title1` number + the card's `bg-rewardsBgAlpha1` CTA) and clicks that real button, at most once a minute. `ra_claims_v1` keeps the last 20 records: points, balance before, and the balance after the next refresh (about 8 s later).
+- **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
+- **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
+
 ## Updates
 
-The footer button **check update** (menu: **Check for updates**) reads `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` with `GM_xmlhttpRequest` (or `fetch`). It does not install anything by itself: `update vX.Y.Z` opens the release page, where the `.user.js` and `SHA256SUMS.txt` live. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
+The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only when GitHub reports a newer release; up to date and failed checks stay hidden. It reads `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` with `GM_xmlhttpRequest` (or `fetch`). It does not install anything by itself: `update vX.Y.Z` opens the release page, where the `.user.js` and `SHA256SUMS.txt` live. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
 
 ## Tests
 
@@ -69,7 +81,7 @@ The footer button **check update** (menu: **Check for updates**) reads `https://
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network: the script parses, metadata is 2.9.0, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (37 checks): the script parses, metadata is 2.10.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 

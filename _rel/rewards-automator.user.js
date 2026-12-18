@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.9.0
+// @version      2.10.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.9.0';
+    const VERSION = '2.10.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -50,6 +50,15 @@
     // 2.9.0: one background work tab for the whole run and the Daily set cards.
     const DAILY_URL = 'https://rewards.bing.com/?ra=work';
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
+    // 2.10.0: account-based goal, daily point snapshots and the claim log. All
+    // read live from the signed-in account; nothing here is a sample number.
+    const GOAL_KEY = 'ra_goal_v1';       // { kind: 'reward'|'custom', id, title, points }
+    const PTS_KEY = 'ra_pts_v1';         // { 'YYYY-MM-DD': { points, lifetime, today } } last 60 days
+    const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
+    const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
+    const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
+    const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
+    const CLAIM_CTA = /^(claim|reclamar|réclamer|claim points|reclamar puntos|einlösen|resgatar|claim now|reclamar ahora)\b/i;
 
     const DEFAULTS = {
         running: false,
@@ -1059,9 +1068,305 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
+
+    // ---- 2.10.0: account-based goal, point history, claim ---------------------
+    // Live sources only: the dashboard API (availablePoints, lifetimePoints,
+    // counters, catalog.catalogItems, pointClaimBannerPromotion.claimable_points)
+    // and the dashboard DOM ("Ready to claim" card, labels). Nothing is invented:
+    // with no signed-in data the panel says so and shows no numbers.
+    let goalState = null;
+    let catalog = [];
+    let catalogAt = 0;
+    let catalogTriedAt = 0;
+    let claimBusy = false;
+    let claimTriedAt = 0;
+    let goalSelSig = '';
+    try {
+        goalState = readGoal();
+        const cached = readJsonKey(CATALOG_KEY, null);
+        if (cached && Array.isArray(cached.items)) { catalog = cached.items; catalogAt = Number(cached.at) || 0; }
+    } catch (e) { /* storage blocked */ }
+
+    function readJsonKey(key, fallback) {
+        let raw = null;
+        try { raw = GM_getValue(key, null); } catch (e) { raw = null; }
+        if (raw == null || raw === '') return fallback;
+        if (typeof raw === 'object') return raw;
+        try { const out = JSON.parse(String(raw)); return out == null ? fallback : out; } catch (e) { return fallback; }
+    }
+    function writeJsonKey(key, value) {
+        try { GM_setValue(key, JSON.stringify(value)); } catch (e) { /* storage blocked */ }
+    }
+    function readGoal() {
+        const g = readJsonKey(GOAL_KEY, null);
+        if (!g || typeof g !== 'object') return null;
+        const title = String(g.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        const cost = Number(g.points);
+        if (!title && !(cost > 0)) return null;
+        return { kind: g.kind === 'custom' ? 'custom' : 'reward', id: g.id == null ? '' : String(g.id).slice(0, 120), title: title || 'reward', points: cost > 0 ? Math.round(cost) : null };
+    }
+    function writeGoal(goal) {
+        if (!goal) { try { GM_setValue(GOAL_KEY, ''); } catch (e) { /* storage blocked */ } return; }
+        writeJsonKey(GOAL_KEY, goal);
+    }
+    // Catalog items straight from the dashboard payload (catalog.catalogItems):
+    // each has a title and a price in points. Pure so tests feed a fixture.
+    function catalogItemsFrom(data) {
+        const out = [];
+        if (!data || typeof data !== 'object') return out;
+        const cat = data.catalog && typeof data.catalog === 'object' ? data.catalog : null;
+        const items = cat && Array.isArray(cat.catalogItems) ? cat.catalogItems : (Array.isArray(data.catalogItems) ? data.catalogItems : []);
+        const seen = {};
+        for (let i = 0; i < items.length && out.length < 80; i += 1) {
+            const it = items[i] || {};
+            const title = String(it.title || it.name || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+            const price = Number(it.price != null ? it.price : it.originalPrice);
+            if (!title || !(price > 0) || it.disabled === true) continue;
+            const id = String(it.offerId || it.productId || it.sku || it.catalogItemId || title).slice(0, 120);
+            if (seen[id]) continue;
+            seen[id] = 1;
+            out.push({ id: id, title: title, points: Math.round(price) });
+        }
+        out.sort(function (a, b) { return a.points - b.points || a.title.localeCompare(b.title); });
+        return out;
+    }
+    // Fallback catalog: the cards on rewards.bing.com/redeem (a[href*="/redeem/sku/"]).
+    function catalogItemsFromPage(doc) {
+        const d = doc || document;
+        const out = [];
+        try {
+            const links = d.querySelectorAll('a[href*="/redeem/sku/"]');
+            for (let i = 0; i < links.length && out.length < 80; i += 1) {
+                const node = links[i];
+                const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                const m = text.match(/([\d.,]+)\s*(?:pts?|points?|puntos?)\b/i);
+                if (!m) continue;
+                const points = toInt(m[1]);
+                if (!(points > 0)) continue;
+                const title = text.replace(m[0], '').trim().slice(0, 60) || 'reward';
+                const id = String(node.getAttribute('href') || title).slice(0, 120);
+                if (out.some(function (x) { return x.id === id; })) continue;
+                out.push({ id: id, title: title, points: points });
+            }
+        } catch (e) { /* page mid-render */ }
+        out.sort(function (a, b) { return a.points - b.points || a.title.localeCompare(b.title); });
+        return out;
+    }
+    function fetchCatalog() {
+        const now = Date.now();
+        if (catalog.length || now - catalogTriedAt < 5 * 60000) return;
+        catalogTriedAt = now;
+        const done = function (ok, html) {
+            if (!ok || !html || typeof DOMParser !== 'function') return;
+            try {
+                const items = catalogItemsFromPage(new DOMParser().parseFromString(html, 'text/html'));
+                if (items.length) {
+                    catalog = items;
+                    catalogAt = Date.now();
+                    writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                    render();
+                }
+            } catch (e) { /* page changed */ }
+        };
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: 'https://rewards.bing.com/redeem', timeout: 8000,
+                    onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); },
+                    onerror: function () { done(false, null); },
+                    ontimeout: function () { done(false, null); }
+                });
+            } else if (typeof fetch === 'function') {
+                fetch('https://rewards.bing.com/redeem', { credentials: 'include', cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
+                    .then(function (t) { done(true, t); })
+                    .catch(function () { done(false, null); });
+            }
+        } catch (e) { /* ignore */ }
+    }
+    // Daily point snapshots: one per local day, kept 60 days. Real observations
+    // only, so the daily pace and the period totals come from the account itself.
+    function readPtsHistory() {
+        const h = readJsonKey(PTS_KEY, {});
+        return h && typeof h === 'object' && !Array.isArray(h) ? h : {};
+    }
+    function recordPointsSnapshot(points, lifetime, today) {
+        if (points == null && lifetime == null && today == null) return;
+        const h = readPtsHistory();
+        const key = todayKey();
+        const prev = h[key] || {};
+        const row = {
+            points: points != null ? Math.round(points) : (prev.points != null ? prev.points : null),
+            lifetime: lifetime != null ? Math.round(lifetime) : (prev.lifetime != null ? prev.lifetime : null),
+            today: today != null ? Math.round(today) : (prev.today != null ? prev.today : null)
+        };
+        if (prev.points === row.points && prev.lifetime === row.lifetime && prev.today === row.today) return;
+        h[key] = row;
+        const keys = Object.keys(h).sort();
+        if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete h[k]; });
+        writeJsonKey(PTS_KEY, h);
+    }
+    // Real daily pace in points/day: today's own figure when the page has one
+    // (and it is above zero), else the average of the positive day-over-day
+    // gains in the stored snapshots (last 14 days). Null when there is no basis.
+    function paceOf(history, todayPoints, today) {
+        if (todayPoints != null && Number(todayPoints) > 0) return Math.round(Number(todayPoints));
+        const keys = Object.keys(history || {}).sort().slice(-15);
+        const dayKey = String(today || '');
+        let sum = 0; let n = 0;
+        for (let i = 1; i < keys.length; i += 1) {
+            if (dayKey && keys[i] > dayKey) break;
+            const a = history[keys[i - 1]] || {}; const b = history[keys[i]] || {};
+            const pa = a.points != null ? Number(a.points) : null;
+            const pb = b.points != null ? Number(b.points) : null;
+            if (pa == null || pb == null) continue;
+            const gain = pb - pa;
+            if (gain > 0) { sum += gain; n += 1; }
+        }
+        return n > 0 ? Math.round(sum / n) : null;
+    }
+    // Month and year earned on the days this script recorded (real snapshots,
+    // partial by nature: they start the first day the script ran). `today` is
+    // used when the dashboard gave it, else the lifetime (or balance) gain.
+    function periodTotals(history, today) {
+        const keys = Object.keys(history || {}).sort();
+        const dayKey = String(today || keys[keys.length - 1] || '');
+        const ym = dayKey.slice(0, 7); const yr = dayKey.slice(0, 4);
+        let month = 0; let year = 0; let mSeen = 0; let ySeen = 0;
+        for (let i = 0; i < keys.length; i += 1) {
+            const k = keys[i]; const row = history[k] || {};
+            let earned = row.today != null ? Number(row.today) : null;
+            if (!(earned > 0) && i > 0) {
+                const prev = history[keys[i - 1]] || {};
+                if (row.lifetime != null && prev.lifetime != null) earned = Math.max(0, Number(row.lifetime) - Number(prev.lifetime));
+                else if (row.points != null && prev.points != null) earned = Math.max(0, Number(row.points) - Number(prev.points));
+            }
+            earned = earned != null && earned > 0 ? earned : 0;
+            if (k.slice(0, 4) === yr) { year += earned; ySeen += 1; }
+            if (k.slice(0, 7) === ym) { month += earned; mSeen += 1; }
+        }
+        return { month: mSeen ? month : null, year: ySeen ? year : null, since: keys.length ? keys[0] : '' };
+    }
+    // Goal arithmetic: have and need in points, pace in points/day. The days
+    // estimate is null when there is no real pace yet (the panel says so).
+    function goalMath(have, need, pace) {
+        if (have == null || need == null) return null;
+        const h = Number(have); const n = Number(need);
+        if (!Number.isFinite(h) || !Number.isFinite(n) || !(n > 0)) return null;
+        const haveN = Math.max(0, Math.round(h));
+        const needN = Math.round(n);
+        const missing = Math.max(0, needN - haveN);
+        const percent = Math.min(100, Math.round((haveN / needN) * 1000) / 10);
+        const p = pace != null && Number(pace) > 0 ? Number(pace) : null;
+        const days = missing === 0 ? 0 : (p ? Math.ceil(missing / p) : null);
+        return { have: haveN, need: needN, missing: missing, percent: percent, days: days, reached: missing === 0 };
+    }
+    function fmtPts(n) {
+        if (n == null || !Number.isFinite(Number(n))) return '—';
+        return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+    // One line under the goal bar: points I have, points I need, how many are
+    // missing, percent and days at the real daily pace.
+    function goalLine(g, title) {
+        if (!g) return '';
+        const head = title ? title + ' · ' : '';
+        if (g.reached) return head + 'goal reached · ' + fmtPts(g.have) + ' pts';
+        const left = g.days == null ? 'days need a daily pace' : '~' + g.days + (g.days === 1 ? ' day' : ' days');
+        return head + fmtPts(g.have) + ' / ' + fmtPts(g.need) + ' pts · ' + fmtPts(g.missing) + ' to go · ' + g.percent + '% · ' + left;
+    }
+    function goalPointsLive(goal) {
+        if (!goal) return null;
+        if (goal.kind === 'reward' && goal.id) {
+            const hit = catalog.find(function (it) { return it.id === goal.id; });
+            if (hit && hit.points > 0) return hit.points;
+        }
+        return goal.points != null && goal.points > 0 ? goal.points : null;
+    }
+    function hasSignInPrompt() {
+        try {
+            if (document.querySelector('a[href*="login.live.com"], a[href*="login.microsoftonline"], a[href*="/auth/login"], a[href*="signin"], button[data-testid*="signin" i]')) return true;
+            const txt = ((document.body && document.body.innerText) || '').slice(0, 3000);
+            return /sign in to (start earning|earn|see your points)|inicia sesión para|iniciar sesión para|connectez-vous pour/i.test(txt);
+        } catch (e) { return false; }
+    }
+    // The "Ready to claim" card: the label varies by locale, the points sit in
+    // the title1 number and the CTA is the card's bg-rewardsBgAlpha1 button.
+    function claimCardInfo(doc) {
+        const d = doc || document;
+        try {
+            const nodes = d.querySelectorAll('p, span, div, h2, h3, button');
+            let label = null;
+            for (let i = 0; i < nodes.length && i < 4000; i += 1) {
+                const node = nodes[i];
+                if (node.children && node.children.length > 1) continue;
+                const text = (node.textContent || '').trim();
+                if (text && text.length <= 60 && CLAIM_LABEL.test(text)) { label = node; break; }
+            }
+            if (!label) return null;
+            let box = label;
+            let points = null;
+            for (let up = 0; up < 7 && box; up += 1) {
+                const num = box.querySelector && box.querySelector('[class*="text-title1"]');
+                if (num && num !== label) { const n = toInt(num.textContent); if (n != null) points = n; }
+                if (points == null && up >= 1) {
+                    const m = (box.textContent || '').match(/(\d{1,6})/);
+                    if (m) points = parseInt(m[1], 10);
+                }
+                const btn = box.querySelector && box.querySelector('[class*="bg-rewardsBgAlpha1"]');
+                if (btn && CLAIM_CTA.test((btn.textContent || '').trim())) return { points: points, button: btn };
+                box = box.parentElement;
+            }
+            return { points: points, button: null };
+        } catch (e) { return null; }
+    }
+    function readClaimableFromPage() {
+        const info = claimCardInfo();
+        return info && info.points != null ? info.points : null;
+    }
+    function readClaims() {
+        const list = readJsonKey(CLAIMS_KEY, []);
+        return Array.isArray(list) ? list.filter(function (x) { return x && typeof x === 'object' && x.at; }).slice(-20) : [];
+    }
+    function writeClaims(list) { writeJsonKey(CLAIMS_KEY, list.slice(-20)); }
+    // Claim the points the account shows in its "Ready to claim" card. It clicks
+    // the page's own CTA (the same request the dashboard sends), at most once a
+    // minute, records the points and the balance before, then re-reads the
+    // balance to confirm. Never called off rewards.bing.com.
+    function maybeClaim() {
+        if (claimBusy || !onRewardsHost()) return;
+        const info = claimCardInfo();
+        if (!info || !info.button) return;
+        if (info.points != null && info.points <= 0) return;
+        const now = Date.now();
+        if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
+        claimTriedAt = now;
+        claimBusy = true;
+        const before = stats.points != null ? stats.points : null;
+        try { info.button.click(); } catch (e) { claimBusy = false; return; }
+        const rec = { at: now, points: info.points != null ? info.points : null, before: before, after: null, ok: false };
+        const list = readClaims();
+        list.push(rec);
+        writeClaims(list);
+        render();
+        setTimeout(function () { claimBusy = false; fetchStatsApi(true); }, 4000);
+        setTimeout(function () {
+            const after = stats.points;
+            if (after == null) return;
+            const l2 = readClaims();
+            for (let i = l2.length - 1; i >= 0; i -= 1) {
+                if (l2[i].at === rec.at) {
+                    l2[i].after = after;
+                    l2[i].ok = rec.before != null ? after > rec.before : true;
+                    writeClaims(l2);
+                    break;
+                }
+            }
+            render();
+        }, 8000);
+    }
 
     function toInt(text) {
         const m = String(text == null ? '' : text).replace(/[\u00a0\u202f,.\s]/g, '').match(/-?\d+/);
@@ -1140,7 +1445,7 @@
     }
 
     function readRewardsFromPage() {
-        const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null };
+        const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null };
         if (!/(^|\.)rewards\.bing\.com$/i.test(location.hostname) && !/(^|\.)bing\.com$/i.test(location.hostname)) return out;
         try {
             // available points: the redeem card first, then labels, then the profile button
@@ -1163,6 +1468,7 @@
             const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
             if (st) out.streak = parseInt(st[1], 10);
             out.offers = readOffers();
+            out.claimable = readClaimableFromPage();
         } catch (e) { /* page mid-render */ }
         return out;
     }
@@ -1170,19 +1476,20 @@
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
-        const keys = ['points', 'today', 'desktop', 'desktopMax', 'mobile', 'mobileMax', 'offers', 'streak'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable'];
         for (const k of keys) {
             if (src[k] != null && src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
         }
+        if (stats.points != null) stats.signedIn = true;
         if (changed || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
     }
 
     // Ask the Rewards API (same origin as the dashboard, so cookies apply). The
     // dashboard itself uses this endpoint; the response carries the same
     // userStatus object the page renders. Only read, never submit.
-    function fetchStatsApi() {
+    function fetchStatsApi(force) {
         const now = Date.now();
-        if (statsBusy || now - statsFetchedAt < 15000) return;
+        if (statsBusy || (!force && now - statsFetchedAt < 15000)) return;
         statsBusy = true;
         statsFetchedAt = now;
         const done = function (ok, data) {
@@ -1194,6 +1501,9 @@
                 const c = us.counters || {};
                 const out = {};
                 if (us.availablePoints != null) out.points = Number(us.availablePoints);
+                if (us.lifetimePoints != null) out.lifetime = Number(us.lifetimePoints);
+                if (us.isRewardsUser === false) stats.signedIn = false;
+                if (out.points != null) stats.signedIn = true;
                 const sumPc = function (list) {
                     if (!Array.isArray(list) || !list.length) return null;
                     let a = 0; let b = 0;
@@ -1204,7 +1514,31 @@
                 const mob = sumPc(c.mobileSearch);
                 if (pc) { out.desktop = pc.done; out.desktopMax = pc.max; }
                 if (mob) { out.mobile = mob.done; out.mobileMax = mob.max; }
+                // 2.10.0: today's points from the day counters when the page label is missing.
+                let daySum = 0; let dayN = 0;
+                ['pcSearch', 'mobileSearch', 'activityAndQuiz', 'dailyPoint'].forEach(function (k) {
+                    (Array.isArray(c[k]) ? c[k] : []).forEach(function (x) {
+                        if (x && x.pointProgress != null) { daySum += Number(x.pointProgress) || 0; dayN += 1; }
+                    });
+                });
+                if (stats.today == null && dayN > 0) out.today = daySum;
+                // 2.10.0: claimable points from the dashboard's claim banner.
+                const banner = dash.pointClaimBannerPromotion || dash.promotionalItem || null;
+                const bAttrs = banner && banner.attributes ? banner.attributes : null;
+                if (bAttrs && bAttrs.claimable_points != null) {
+                    const cp = toInt(bAttrs.claimable_points);
+                    if (cp != null && cp >= 0) out.claimable = cp;
+                }
+                // 2.10.0: the live redemption catalog from the same payload.
+                const items = catalogItemsFrom(data);
+                if (items.length) {
+                    catalog = items;
+                    catalogAt = Date.now();
+                    writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                }
                 mergeStats(out, 'api');
+                recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
+                maybeClaim();
                 render();
             } catch (e) { /* unexpected shape */ }
         };
@@ -1228,11 +1562,18 @@
     function refreshStats(force) {
         const now = Date.now();
         if (!force && now - stats.at < 4000) return;
-        mergeStats(readRewardsFromPage(), 'page');
+        const pageData = readRewardsFromPage();
+        if (onRewardsHost() && pageData.points == null && stats.points == null && pageData.claimable == null && hasSignInPrompt()) stats.signedIn = false;
+        mergeStats(pageData, 'page');
+        recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
         // On the dashboard tab the API gives the numbers even before the React
         // tree finishes painting; on other pages the same-origin fetch only works
         // on rewards.bing.com, so there the page text is used on bing.com.
-        if (/(^|\.)rewards\.bing\.com$/i.test(location.hostname)) fetchStatsApi();
+        if (/(^|\.)rewards\.bing\.com$/i.test(location.hostname)) {
+            fetchStatsApi(!!force);
+            if (!catalog.length) fetchCatalog();
+        }
+        maybeClaim();
         if (stats.at) render();
     }
 
@@ -1288,6 +1629,80 @@
         node.hidden = !line;
         node.textContent = line;
         node.title = stats.at ? 'Live from rewards.bing.com (' + formatTime(stats.at) + ')' : '';
+        if (refs.ptsLine) {
+            const totals = periodTotals(readPtsHistory(), todayKey());
+            const parts = [];
+            if (stats.today != null) parts.push('today ' + fmtPts(stats.today));
+            if (totals.month != null) parts.push('month ' + fmtPts(totals.month) + ' tracked');
+            if (totals.year != null) parts.push('year ' + fmtPts(totals.year) + ' tracked');
+            if (stats.lifetime != null) parts.push('lifetime ' + fmtPts(stats.lifetime));
+            refs.ptsLine.textContent = stats.signedIn === false ? 'Not signed in: no points data.' : parts.join(' · ');
+            refs.ptsLine.title = totals.since ? 'Month and year add up the days this script recorded since ' + totals.since : '';
+            refs.ptsLine.setAttribute('data-signed', stats.signedIn === false ? 'out' : 'in');
+        }
+    }
+
+    // 2.10.0: the goal box: live points, the reward picked (or own goal), what is
+    // missing, percent, days at the real pace, plus the last claim record.
+    function paintGoal() {
+        if (!refs.goalBox) return;
+        const goal = goalState;
+        const signedOut = stats.signedIn === false;
+        let reached = null;
+        if (goal && !signedOut && stats.points != null) {
+            reached = goalMath(stats.points, goalPointsLive(goal), paceOf(readPtsHistory(), stats.today, todayKey()));
+        }
+        refs.goalBox.classList.toggle('reached', !!(reached && reached.reached));
+        refs.goalName.textContent = goal ? goal.title : 'no goal set';
+        refs.goalBtnEdit.textContent = goal ? 'change goal' : 'set goal';
+        if (reached) {
+            refs.goalRail.hidden = false;
+            refs.goalFill.style.width = reached.percent + '%';
+            refs.goalRail.setAttribute('aria-valuenow', String(Math.round(reached.percent)));
+            refs.goalText.textContent = goalLine(reached, '');
+        } else {
+            refs.goalRail.hidden = true;
+            refs.goalFill.style.width = '0%';
+            refs.goalRail.setAttribute('aria-valuenow', '0');
+            if (signedOut) refs.goalText.textContent = 'Sign in to Microsoft Rewards to see your points and goal.';
+            else if (stats.points == null) refs.goalText.textContent = 'reading live points…';
+            else refs.goalText.textContent = fmtPts(stats.points) + ' pts available · pick a reward to see what is missing';
+        }
+        const last = readClaims().slice(-1)[0];
+        refs.goalClaim.hidden = !(last && last.at);
+        if (last && last.at) {
+            const pts = last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent';
+            const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
+            refs.goalClaim.textContent = pts + ' at ' + formatTime(last.at) + bal;
+        }
+        paintGoalSelect();
+        const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
+        if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
+        if (refs.ball) refs.ball.title = reached && goal ? 'Open Rewards Automator · ' + goalLine(reached, goal.title) : 'Open Rewards Automator';
+    }
+    function paintGoalSelect() {
+        if (!refs.goalSelect) return;
+        const sig = catalog.map(function (it) { return it.id + ':' + it.points; }).join('|') + '#' + (goalState ? goalState.kind + ':' + goalState.id : '');
+        if (sig !== goalSelSig) {
+            goalSelSig = sig;
+            const sel = refs.goalSelect;
+            sel.textContent = '';
+            const cur = goalState && goalState.kind === 'reward' ? goalState.id : '';
+            catalog.forEach(function (it) {
+                const opt = el('option', { value: 'r:' + it.id, text: it.title + ' · ' + fmtPts(it.points) + ' pts' });
+                if (it.id === cur) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            if (!catalog.length) {
+                const none = el('option', { value: '', text: 'catalog not loaded yet (open rewards.bing.com/redeem once)' });
+                none.selected = !cur;
+                sel.appendChild(none);
+            }
+            const copt = el('option', { value: 'custom', text: 'custom goal (own name and points)' });
+            if (goalState && goalState.kind === 'custom') copt.selected = true;
+            sel.appendChild(copt);
+            if (refs.goalCustom) refs.goalCustom.hidden = sel.value !== 'custom';
+        }
     }
 
     // ---- icons -------------------------------------------------------------
@@ -1419,10 +1834,10 @@
         '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
         '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
         '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
-        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
+        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .goal-claim,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
         '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
         '.card[data-ui="simple"] .status{min-height:0}',
-        '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
+        '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
         '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:ra-reveal .16s ease both}',
         '@keyframes ra-reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}',
         '.changelog{margin:6px 14px 0;padding:7px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--ink)}',
@@ -1461,6 +1876,31 @@
         '.wkstreak{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:none;font-weight:700;animation:ra-streak-in .16s ease both}',
         '@keyframes ra-streak-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}',
 
+        '.goal{margin:10px 14px 0;padding:9px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}',
+        '.goal-head{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;font-weight:800;letter-spacing:.3px;color:var(--dim);text-transform:uppercase}',
+        '.goal-name-text{flex:1;min-width:0;color:var(--ink);text-transform:none;letter-spacing:0;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.goal-edit{margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:7px;padding:2px 7px;font-size:10.5px;font-weight:800;cursor:pointer;text-transform:none;letter-spacing:0;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '.goal-edit:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
+        '.goal-rail{height:5px;border-radius:99px;background:#12110c;overflow:hidden;border:1px solid var(--line);margin:7px 0 6px}',
+        '.goal-fill{height:100%;width:0%;border-radius:99px;background:var(--brass);transition:width .4s cubic-bezier(.22,1,.36,1)}',
+        '.goal-text{font-size:11.5px;font-weight:700;line-height:1.35;color:var(--ink)}',
+        '.goal-claim{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--ok)}',
+        '.goal-form{margin-top:8px;display:flex;flex-direction:column;gap:6px;animation:ra-reveal .16s ease both}',
+        '.goal-form[hidden]{display:none}',
+        '.goal-select,.goal-cname,.goal-cpts{width:100%;background:#12110c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:600;outline:none;min-width:0}',
+        '.goal-select:focus,.goal-cname:focus,.goal-cpts:focus{border-color:var(--brass)}',
+        '.goal-custom{display:flex;gap:6px}',
+        '.goal-custom[hidden]{display:none}',
+        '.goal-actions{display:flex;gap:6px}',
+        '.goal-save{flex:1;border:0;border-radius:8px;padding:6px 9px;background:var(--brass);color:var(--brass-ink);font-size:11.5px;font-weight:800;cursor:pointer;transition:transform .15s ease,filter .15s ease}',
+        '.goal-save:hover{transform:translateY(-1px);filter:brightness(1.06)}',
+        '.goal-clear{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease}',
+        '.goal-clear:hover{color:var(--ink);border-color:var(--brass)}',
+        '.goal.reached .goal-fill{background:var(--ok)}',
+        '.goal.reached .goal-text{color:var(--ok)}',
+        '.ball .gball{background:rgba(0,0,0,.2);border-radius:99px;padding:2px 7px;font:700 11px ui-monospace,monospace}',
+        '.ball .gball[hidden]{display:none}',
+        '.ptsline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);line-height:1.4}',
         '.autoday{width:calc(100% - 28px);margin:9px 14px 0;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;',
         'padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;',
         'transition:border-color .16s ease,color .16s ease,transform .16s ease}',
@@ -1470,8 +1910,8 @@
         '.autoday.on .dot{background:var(--ok)}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
-        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:none}.uimode{transition:none}}'
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.goal-fill,.goal-edit,.goal-save,.goal-clear,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
+        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form{animation:none}.uimode{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -1639,10 +2079,29 @@
             icon('flag', 15), ctaLabel, el('span', { text: '→' })
         );
 
+        // ---- 2.10.0: goal box (in Simple and Advanced) ----
+        const goalName = el('span', { class: 'goal-name-text', text: 'no goal set' });
+        const goalBtnEdit = el('button', { class: 'goal-edit', type: 'button', text: 'set goal', title: 'Pick a reward from your live redemption catalog or set your own goal' });
+        const goalFill = el('div', { class: 'goal-fill' });
+        const goalRail = el('div', { class: 'goal-rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Progress toward the goal', hidden: true }, goalFill);
+        const goalText = el('div', { class: 'goal-text', text: 'reading live points…' });
+        const goalClaim = el('div', { class: 'goal-claim', hidden: true, text: '' });
+        const goalSelect = el('select', { class: 'goal-select', 'aria-label': 'Reward from your live catalog' });
+        const goalCustomName = el('input', { class: 'goal-cname', type: 'text', placeholder: 'custom goal name', maxlength: '40', 'aria-label': 'Custom goal name' });
+        const goalCustomPts = el('input', { class: 'goal-cpts', type: 'number', min: '1', step: '50', placeholder: 'points', 'aria-label': 'Custom goal points' });
+        const goalCustom = el('div', { class: 'goal-custom', hidden: true }, goalCustomName, goalCustomPts);
+        const goalSave = el('button', { class: 'goal-save', type: 'button', text: 'save goal' });
+        const goalClear = el('button', { class: 'goal-clear', type: 'button', text: 'clear', title: 'Remove the goal' });
+        const goalForm = el('div', { class: 'goal-form', hidden: true }, goalSelect, goalCustom, el('div', { class: 'goal-actions' }, goalSave, goalClear));
+        const goalBox = el('section', { class: 'goal', 'aria-label': 'Rewards goal' },
+            el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'goal' }), goalName, goalBtnEdit),
+            goalRail, goalText, goalClaim, goalForm);
+
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
         const weekNoteNode = el('div', { class: 'weeknote' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
+        const ptsLineNode = el('div', { class: 'ptsline', 'data-signed': 'in' });
         const autoDayLabel = el('span', { text: 'auto every day' });
         const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), autoDayLabel);
@@ -1665,18 +2124,19 @@
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, statsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
+            head, goalBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
+        const ballGoal = el('span', { class: 'gball', hidden: true, text: '' });
         const ball = el('button', { class: 'ball', type: 'button', title: 'Open Rewards Automator', 'aria-label': 'Open Rewards Automator' },
-            icon('trophy', 18), el('span', { text: 'Rewards' }), ballBadge);
+            icon('trophy', 18), el('span', { text: 'Rewards' }), ballBadge, ballGoal);
 
         wrap.appendChild(card);
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -1717,6 +2177,52 @@
                 input.value = String(state[key]);
                 render();
             });
+        });
+
+        goalBtnEdit.addEventListener('click', function () {
+            const form = refs.goalForm;
+            const wasOpen = !form.hidden;
+            form.hidden = wasOpen;
+            if (!wasOpen) {
+                goalSelSig = '';
+                paintGoal();
+                if (goalState && goalState.kind === 'custom') {
+                    refs.goalCName.value = goalState.title;
+                    refs.goalCPts.value = goalState.points != null ? String(goalState.points) : '';
+                    refs.goalCName.focus();
+                } else if (refs.goalSelect.focus) {
+                    try { refs.goalSelect.focus(); } catch (e) { /* ignore */ }
+                }
+            }
+        });
+        goalSelect.addEventListener('change', function () {
+            const isCustom = goalSelect.value === 'custom' || !goalSelect.value;
+            if (refs.goalCustom) refs.goalCustom.hidden = !isCustom;
+            if (isCustom && refs.goalCPts) { try { refs.goalCPts.focus(); } catch (e) { /* ignore */ } }
+        });
+        goalSave.addEventListener('click', function () {
+            const v = goalSelect.value;
+            if (v === 'custom' || !v) {
+                const title = String(goalCustomName.value || '').trim().slice(0, 40) || 'my goal';
+                const pts = clampInt(goalCustomPts.value, 0, 10000000, 0);
+                if (!(pts > 0)) { goalText.textContent = 'Enter the goal in points.'; try { goalCustomPts.focus(); } catch (e) { /* ignore */ } return; }
+                goalState = { kind: 'custom', id: '', title: title, points: pts };
+            } else {
+                const id = v.slice(2);
+                const hit = catalog.find(function (it) { return it.id === id; });
+                goalState = { kind: 'reward', id: id, title: hit ? hit.title : id, points: hit ? hit.points : null };
+            }
+            writeGoal(goalState);
+            goalForm.hidden = true;
+            goalSelSig = '';
+            render();
+        });
+        goalClear.addEventListener('click', function () {
+            goalState = null;
+            writeGoal(null);
+            goalForm.hidden = true;
+            goalSelSig = '';
+            render();
         });
 
         cta.addEventListener('click', function () {
@@ -1943,6 +2449,7 @@
             const b = node.querySelector('b');
             if (b) b.textContent = got + '/' + lim;
         });
+        paintGoal();
         paintUpdate();
         paintStats();
         paintWeek();
