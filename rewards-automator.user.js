@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.10.0
+// @version      2.11.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.10.0';
+    const VERSION = '2.11.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -509,21 +509,24 @@
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
             workTabHandle = null;
         }
-        if (typeof GM_openInTab === 'function') {
-            // 2.9.0: the one work tab runs in the BACKGROUND (active:false). It
-            // never steals focus and never sits on top of the dashboard or of
-            // anything else on screen; the same tab is reused for every step.
+        // 2.11.0: the work tab is a separate OFF-SCREEN popup window (not a tab
+        // in the tab strip): left/top far outside the screen, no focus, the
+        // dashboard window keeps the focus. Reused by name for the whole run.
+        try {
+            handle = window.open(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000');
+            if (handle) {
+                opened = true;
+                workTabHandle = handle;
+                try { handle.blur(); } catch (e) { /* ignore */ }
+                try { window.focus(); } catch (e) { /* ignore */ }
+            }
+        } catch (e) { opened = false; handle = null; }
+        if (!opened && typeof GM_openInTab === 'function') {
+            // Fallback when the popup is blocked: a background tab, reused.
             try {
                 workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true });
                 if (workTabHandle) opened = true;
             } catch (e) { opened = false; workTabHandle = null; }
-        }
-        if (!opened) {
-            // Fallback when GM_openInTab is missing: a named window, reused by name.
-            try {
-                handle = window.open(url, WORK_NAME, 'popup=yes,width=1100,height=760');
-                if (handle) { opened = true; workTabHandle = handle; }
-            } catch (e) { opened = false; handle = null; }
         }
         return opened;
     }
@@ -1083,6 +1086,7 @@
     let catalogTriedAt = 0;
     let claimBusy = false;
     let claimTriedAt = 0;
+    let claimNote = '';
     let goalSelSig = '';
     try {
         goalState = readGoal();
@@ -1117,8 +1121,9 @@
     function catalogItemsFrom(data) {
         const out = [];
         if (!data || typeof data !== 'object') return out;
-        const cat = data.catalog && typeof data.catalog === 'object' ? data.catalog : null;
-        const items = cat && Array.isArray(cat.catalogItems) ? cat.catalogItems : (Array.isArray(data.catalogItems) ? data.catalogItems : []);
+        const dash = data.dashboard && typeof data.dashboard === 'object' ? data.dashboard : null;
+        const cat = data.catalog && typeof data.catalog === 'object' ? data.catalog : (dash && dash.catalog && typeof dash.catalog === 'object' ? dash.catalog : null);
+        const items = cat && Array.isArray(cat.catalogItems) ? cat.catalogItems : (Array.isArray(data.catalogItems) ? data.catalogItems : (dash && Array.isArray(dash.catalogItems) ? dash.catalogItems : []));
         const seen = {};
         for (let i = 0; i < items.length && out.length < 80; i += 1) {
             const it = items[i] || {};
@@ -1167,6 +1172,7 @@
                     catalog = items;
                     catalogAt = Date.now();
                     writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                    autoPickGoal();
                     render();
                 }
             } catch (e) { /* page changed */ }
@@ -1285,6 +1291,22 @@
         }
         return goal.points != null && goal.points > 0 ? goal.points : null;
     }
+    // 2.11.0: with no saved goal, pick one from the live catalog so the panel
+    // never sits on "no goal yet" when the catalog is there: the cheapest reward
+    // that is not yet affordable, else the cheapest one. Persisted like a pick.
+    function autoPickGoal() {
+        if (goalState || !catalog.length) return false;
+        const have = stats.points != null ? Number(stats.points) : 0;
+        let pick = null;
+        for (let i = 0; i < catalog.length; i += 1) {
+            if (catalog[i].points > have) { pick = catalog[i]; break; }
+        }
+        if (!pick) pick = catalog[catalog.length - 1];
+        if (!pick) return false;
+        goalState = { kind: 'reward', id: pick.id, title: pick.title, points: pick.points };
+        writeGoal(goalState);
+        return true;
+    }
     function hasSignInPrompt() {
         try {
             if (document.querySelector('a[href*="login.live.com"], a[href*="login.microsoftonline"], a[href*="/auth/login"], a[href*="signin"], button[data-testid*="signin" i]')) return true;
@@ -1294,17 +1316,42 @@
     }
     // The "Ready to claim" card: the label varies by locale, the points sit in
     // the title1 number and the CTA is the card's bg-rewardsBgAlpha1 button.
-    function claimCardInfo(doc) {
+    // 2.11.0: the CTA can also live in the side panel that opens after clicking
+    // the "Ready to claim" box, so the finder looks for any visible Claim button
+    // in the document once the panel is open.
+    function claimLabelNode(doc) {
         const d = doc || document;
         try {
             const nodes = d.querySelectorAll('p, span, div, h2, h3, button');
-            let label = null;
             for (let i = 0; i < nodes.length && i < 4000; i += 1) {
                 const node = nodes[i];
                 if (node.children && node.children.length > 1) continue;
                 const text = (node.textContent || '').trim();
-                if (text && text.length <= 60 && CLAIM_LABEL.test(text)) { label = node; break; }
+                if (text && text.length <= 60 && CLAIM_LABEL.test(text)) return node;
             }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    function claimCtaNode(doc) {
+        const d = doc || document;
+        try {
+            const all = d.querySelectorAll('button, [role="button"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"]');
+            for (let i = 0; i < all.length && i < 4000; i += 1) {
+                const node = all[i];
+                const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                if (!text || text.length > 40 || !CLAIM_CTA.test(text)) continue;
+                if (node.disabled) continue;
+                const r = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+                if (r && (r.width === 0 || r.height === 0)) continue;
+                return node;
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    function claimCardInfo(doc) {
+        const d = doc || document;
+        try {
+            const label = claimLabelNode(d);
             if (!label) return null;
             let box = label;
             let points = null;
@@ -1316,10 +1363,10 @@
                     if (m) points = parseInt(m[1], 10);
                 }
                 const btn = box.querySelector && box.querySelector('[class*="bg-rewardsBgAlpha1"]');
-                if (btn && CLAIM_CTA.test((btn.textContent || '').trim())) return { points: points, button: btn };
+                if (btn && CLAIM_CTA.test((btn.textContent || '').trim())) return { points: points, button: btn, label: label };
                 box = box.parentElement;
             }
-            return { points: points, button: null };
+            return { points: points, button: claimCtaNode(d), label: label };
         } catch (e) { return null; }
     }
     function readClaimableFromPage() {
@@ -1338,32 +1385,57 @@
     function maybeClaim() {
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
-        if (!info || !info.button) return;
-        if (info.points != null && info.points <= 0) return;
+        const claimable = stats.claimable != null ? Number(stats.claimable) : null;
+        if (!info) return;
+        if (claimable != null && claimable <= 0 && !(info.points > 0)) return;
         const now = Date.now();
         if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
         claimTriedAt = now;
         claimBusy = true;
         const before = stats.points != null ? stats.points : null;
-        try { info.button.click(); } catch (e) { claimBusy = false; return; }
-        const rec = { at: now, points: info.points != null ? info.points : null, before: before, after: null, ok: false };
+        const pts = info && info.points != null ? info.points : (claimable > 0 ? claimable : null);
+        const rec = { at: now, points: pts, before: before, after: null, ok: false };
         const list = readClaims();
         list.push(rec);
         writeClaims(list);
+        claimNote = 'claiming…';
         render();
+        const clickCta = function () {
+            const cta = claimCtaNode();
+            if (cta) { try { cta.click(); } catch (e) { /* ignore */ } return true; }
+            return false;
+        };
+        if (info && info.button) {
+            try { info.button.click(); } catch (e) { /* ignore */ }
+        } else if (info && info.label) {
+            // open the side panel first, then click the Claim button inside it
+            const opener = (info.label.closest && info.label.closest('button, [role="button"], [aria-expanded]')) || info.label;
+            try { opener.click(); } catch (e) { /* ignore */ }
+            setTimeout(function () {
+                if (!clickCta()) {
+                    const again = claimCardInfo();
+                    if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } }
+                }
+            }, 1500);
+        } else if (!clickCta()) {
+            claimNote = 'no claim button found';
+            claimBusy = false;
+            render();
+            return;
+        }
         setTimeout(function () { claimBusy = false; fetchStatsApi(true); }, 4000);
         setTimeout(function () {
             const after = stats.points;
-            if (after == null) return;
             const l2 = readClaims();
             for (let i = l2.length - 1; i >= 0; i -= 1) {
                 if (l2[i].at === rec.at) {
                     l2[i].after = after;
-                    l2[i].ok = rec.before != null ? after > rec.before : true;
+                    l2[i].ok = rec.before != null && after != null ? after > rec.before : (stats.claimable === 0);
                     writeClaims(l2);
                     break;
                 }
             }
+            claimNote = '';
             render();
         }, 8000);
     }
@@ -1535,6 +1607,7 @@
                     catalog = items;
                     catalogAt = Date.now();
                     writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                    autoPickGoal();
                 }
                 mergeStats(out, 'api');
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
@@ -1646,6 +1719,7 @@
     // missing, percent, days at the real pace, plus the last claim record.
     function paintGoal() {
         if (!refs.goalBox) return;
+        if (!goalState && catalog.length) autoPickGoal();
         const goal = goalState;
         const signedOut = stats.signedIn === false;
         let reached = null;
@@ -1669,12 +1743,17 @@
             else refs.goalText.textContent = fmtPts(stats.points) + ' pts available · pick a reward to see what is missing';
         }
         const last = readClaims().slice(-1)[0];
-        refs.goalClaim.hidden = !(last && last.at);
-        if (last && last.at) {
+        let claimTxt = '';
+        if (claimNote) claimTxt = claimNote;
+        else if (last && last.at) {
             const pts = last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent';
             const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
-            refs.goalClaim.textContent = pts + ' at ' + formatTime(last.at) + bal;
+            claimTxt = pts + ' at ' + formatTime(last.at) + bal;
+        } else if (stats.claimable != null && stats.claimable > 0) {
+            claimTxt = fmtPts(stats.claimable) + ' pts ready to claim';
         }
+        refs.goalClaim.hidden = !claimTxt;
+        if (claimTxt) refs.goalClaim.textContent = claimTxt;
         paintGoalSelect();
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
@@ -1834,7 +1913,7 @@
         '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
         '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
         '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
-        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .goal-claim,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
+        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
         '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
         '.card[data-ui="simple"] .status{min-height:0}',
         '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
@@ -1883,7 +1962,7 @@
         '.goal-edit:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
         '.goal-rail{height:5px;border-radius:99px;background:#12110c;overflow:hidden;border:1px solid var(--line);margin:7px 0 6px}',
         '.goal-fill{height:100%;width:0%;border-radius:99px;background:var(--brass);transition:width .4s cubic-bezier(.22,1,.36,1)}',
-        '.goal-text{font-size:11.5px;font-weight:700;line-height:1.35;color:var(--ink)}',
+        '.goal-text{font-size:13px;font-weight:800;line-height:1.35;color:var(--ink)}',
         '.goal-claim{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--ok)}',
         '.goal-form{margin-top:8px;display:flex;flex-direction:column;gap:6px;animation:ra-reveal .16s ease both}',
         '.goal-form[hidden]{display:none}',
@@ -1921,7 +2000,7 @@
     let userExpandedOnResults = false;
     let dragMoved = false;
     const UPDATE_URL = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
-    let updateState = { state: 'idle', latest: '', url: '', notes: '' };
+    let updateState = { state: 'idle', latest: '', url: '', asset: '', notes: '' };
     let updateCheckedAt = 0;
 
     function compareVersions(a, b) {
@@ -1953,7 +2032,7 @@
             if (ok && data && data.tag_name) {
                 const latest = String(data.tag_name).replace(/^v/i, '');
                 const newer = compareVersions(VERSION, latest) < 0;
-                updateState = { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', notes: newer ? shortNotes(data.body) : '' };
+                updateState = { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', asset: 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js', notes: newer ? shortNotes(data.body) : '' };
             } else {
                 updateState = { state: 'error', latest: '', url: '', notes: '' };
             }
@@ -2007,7 +2086,7 @@
         if (!show) return;
         const shortNote = shortNoteOf(updateState.notes);
         refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
-        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.url, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: 'download & install →' }));
+        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.asset || updateState.url, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: 'download & install →' }));
     }
 
     function buildPanel() {
@@ -2153,7 +2232,7 @@
             // Only shown when a newer release exists: open it (the userscript
             // install/reinstall button lives on that release page).
             if (updateState.state === 'newer' && updateState.url) {
-                window.open(updateState.url, '_blank', 'noopener,noreferrer');
+                window.open(updateState.asset || updateState.url, '_blank', 'noopener,noreferrer');
             }
         });
         uiBtn.addEventListener('click', function () {

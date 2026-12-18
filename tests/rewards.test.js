@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.10.0', () => {
+test('the userscript parses and its metadata is 2.11.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.10\.0/);
-  assert.match(source, /const VERSION = '2\.10\.0';/);
+  assert.match(source, /@version\s+2\.11\.0/);
+  assert.match(source, /const VERSION = '2\.11\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -274,15 +274,17 @@ test('2.9.0: the update button and changelog are hidden unless a real newer rele
   assert.match(source, /\.upd\[hidden\]\{display:none\}/);
   // the button starts hidden in the markup too
   assert.match(source, /class: 'upd', type: 'button', 'data-state': 'idle', hidden: true/);
-  // clicking only opens the release; there is no retry path on the visible button
-  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*window\.open\(updateState\.url/);
+  // clicking only opens the release asset; there is no retry path on the visible button
+  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*window\.open\(updateState\.asset \|\| updateState\.url/);
 });
 
 test('2.9.0: the one work tab opens in the background and keeps its role through navigations', () => {
-  // GM_openInTab with active:false is the primary path; window.open is only the fallback
-  const g = source.indexOf('workTabHandle = GM_openInTab(url');
+  // 2.11.0: an off-screen popup window is the primary path (no tab in the tab
+  // strip); GM_openInTab with active:false is the fallback when the popup is blocked.
   const w = source.indexOf('handle = window.open(url, WORK_NAME');
-  assert.ok(g > 0 && w > g, 'GM_openInTab comes before the window.open fallback');
+  const g = source.indexOf('workTabHandle = GM_openInTab(url');
+  assert.ok(w > 0 && g > w, 'the off-screen popup comes before the GM_openInTab fallback');
+  assert.match(source, /window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\)/);
   assert.match(source, /workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true \}\)/);
   // every work-tab URL keeps ra=work and the tab remembers itself in sessionStorage
   assert.match(source, /return 'https:\/\/www\.bing\.com\/search\?q=' \+ encodeURIComponent\(query\) \+ '&form=QBLH&ra=work';/);
@@ -471,10 +473,10 @@ test('2.10.0: claim clicks the page\'s own CTA once a minute, records points and
   assert.match(source, /if \(claimBusy \|\| !onRewardsHost\(\)\) return;/);
   assert.match(source, /if \(now - claimTriedAt < CLAIM_COOLDOWN_MS\) return;/);
   assert.match(source, /try \{ info\.button\.click\(\); \}/);
-  assert.match(source, /const rec = \{ at: now, points: info\.points != null \? info\.points : null, before: before, after: null, ok: false \};/);
+  assert.match(source, /const rec = \{ at: now, points: pts, before: before, after: null, ok: false \};/);
   assert.match(source, /setTimeout\(function \(\) \{ claimBusy = false; fetchStatsApi\(true\); \}, 4000\);/);
   assert.match(source, /l2\[i\]\.after = after;/);
-  assert.match(source, /l2\[i\]\.ok = rec\.before != null \? after > rec\.before : true;/);
+  assert.match(source, /l2\[i\]\.ok = rec\.before != null && after != null \? after > rec\.before : \(stats\.claimable === 0\);/);
   assert.match(source, /maybeClaim\(\);\s*render\(\);/);
 });
 
@@ -491,8 +493,9 @@ test('2.10.0: goal box and floating ball show the live goal, Simple keeps it and
   assert.match(source, /refs\.goalFill\.style\.width = reached\.percent \+ '%';/);
   assert.match(source, /refs\.goalRail\.setAttribute\('aria-valuenow', String\(Math\.round\(reached\.percent\)\)\);/);
   assert.match(source, /const ballTxt = reached \? \(reached\.reached \? 'goal reached' : 'goal ' \+ reached\.percent \+ '%'\) : '';/);
-  assert.match(source, /refs\.goalClaim\.textContent = pts \+ ' at ' \+ formatTime\(last\.at\) \+ bal;/);
-  assert.match(source, /\.card\[data-ui="simple"\] \.goal-claim/);
+  assert.match(source, /claimTxt = pts \+ ' at ' \+ formatTime\(last\.at\) \+ bal;/);
+  assert.match(source, /refs\.goalClaim\.hidden = !claimTxt;/);
+  assert.doesNotMatch(source, /\.card\[data-ui="simple"\] \.goal-claim/, 'the claim status stays visible in Simple');
   assert.match(source, /\.goal\{margin:10px 14px 0/);
   assert.match(source, /\.goal\.reached \.goal-fill\{background:var\(--ok\)\}/);
   assert.match(source, /\.goal-fill\{height:100%;width:0%;border-radius:99px;background:var\(--brass\);transition:width \.4s/);
@@ -518,4 +521,65 @@ test('2.10.0: signed-out account shows a clear message and invents no numbers', 
   assert.match(source, /pageData\.claimable == null && hasSignInPrompt\(\)\) stats\.signedIn = false;/);
   assert.match(source, /else if \(stats\.points == null\) refs\.goalText\.textContent = 'reading live points…';/);
   assert.match(source, /if \(stats\.points != null\) stats\.signedIn = true;/);
+});
+
+// ---- 2.11.0: goal auto-pick, real auto claim, off-screen work window, update asset
+
+test('2.11.0: autoPickGoal picks the cheapest reward not yet affordable, else the cheapest', () => {
+  const f = fnOf(['autoPickGoal']);
+  const run = (have, catalog) => {
+    let saved = null;
+    const stats = { points: have };
+    const fn = new Function('goalState', 'stats', 'catalog', 'writeGoal', f.src + '\nreturn autoPickGoal();');
+    const out = fn(null, stats, catalog, (g) => { saved = g; });
+    return { out, saved };
+  };
+  const cat = [{ id: 'gc5', title: '$5 gift card', points: 6500 }, { id: 'x10', title: '$10 Xbox', points: 12000 }, { id: 'gp1', title: 'Game Pass', points: 15000 }];
+  const a = run(9546, cat);
+  assert.equal(a.out, true);
+  assert.equal(a.saved.id, 'x10', 'the cheapest reward above the balance');
+  assert.equal(a.saved.points, 12000);
+  const b = run(20000, cat);
+  assert.equal(b.saved.id, 'gp1', 'when everything is affordable, the cheapest one');
+  assert.equal(run(9546, []).out, false, 'no catalog, no pick');
+  assert.match(source, /if \(!goalState && catalog\.length\) autoPickGoal\(\);/);
+  assert.match(source, /autoPickGoal\(\);\s*\}\s*mergeStats\(out, 'api'\);/);
+});
+
+test('2.11.0: the claim opens the Ready to claim panel first and then clicks the Claim button', () => {
+  assert.match(source, /function claimLabelNode\(doc\)/);
+  assert.match(source, /function claimCtaNode\(doc\)/);
+  assert.match(source, /const opener = \(info\.label\.closest && info\.label\.closest\('button, \[role="button"\], \[aria-expanded\]'\)\) \|\| info\.label;/);
+  assert.match(source, /setTimeout\(function \(\) \{\s*if \(!clickCta\(\)\) \{/);
+  assert.match(source, /claimNote = 'claiming…';/);
+  assert.match(source, /claimNote = 'no claim button found';/);
+  assert.match(source, /claimTxt = fmtPts\(stats\.claimable\) \+ ' pts ready to claim';/);
+  assert.match(source, /else if \(stats\.claimable != null && stats\.claimable > 0\)/);
+});
+
+test('2.11.0: the work window is an off-screen popup, not a tab in the tab strip', () => {
+  assert.match(source, /window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\)/);
+  assert.match(source, /try \{ handle\.blur\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}/);
+  assert.match(source, /try \{ window\.focus\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}/);
+  assert.match(source, /if \(!opened && typeof GM_openInTab === 'function'\)/);
+});
+
+test('2.11.0: the update button downloads the release asset and only shows for a newer version', () => {
+  const f = fnOf(['compareVersions']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  assert.equal(fn('2.9.0', '2.11.0'), -1, '2.9.0 sees 2.11.0 as newer');
+  assert.equal(fn('2.11.0', '2.11.0'), 0);
+  assert.equal(fn('2.11.0', '2.10.0'), 1);
+  assert.equal(fn('2.10.0', '2.11.0'), -1);
+  assert.match(source, /asset: 'https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js'/);
+  assert.match(source, /href: updateState\.asset \|\| updateState\.url/);
+  assert.match(source, /window\.open\(updateState\.asset \|\| updateState\.url/);
+});
+
+test('2.11.0: catalogItemsFrom also reads the catalog under dashboard', () => {
+  const f = fnOf(['catalogItemsFrom']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const items = fn({ dashboard: { catalog: { catalogItems: [{ offerId: 'a', title: 'A', price: 500 }] } } });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, 'A');
 });

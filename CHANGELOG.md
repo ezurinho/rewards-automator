@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.11.0 - 2026-12-18
+
+- **Goal never empty (2.11.0).** With no saved goal and a loaded catalog, `autoPickGoal()` picks the cheapest reward above the current balance (else the cheapest one) and saves it in `ra_goal_v1`; the goal box no longer shows `no goal yet` when the catalog is there. `catalogItemsFrom` also reads the catalog under `dashboard.catalog`. The goal line is larger and the claim status stays visible in Simple.
+- **Real auto claim (2.11.0).** `maybeClaim()` runs on open and on every stats refresh. It clicks the card's own CTA when present; otherwise it clicks the "Ready to claim" box to open the side panel, waits 1.5 s and clicks the visible Claim button (`claimCtaNode`). The status line shows `N pts ready to claim`, `claiming…`, `no claim button found` or `claimed +N at HH:MM · balance before → after`; after 4 s it re-reads the balance and marks the record `ok` when the balance went up (or the claimable count reached 0).
+- **Off-screen work window (2.11.0).** The work tab is now a separate off-screen popup window (`window.open(url, 'rewards_automator_work', 'popup=yes,width=900,height=700,left=-32000,top=-32000')`), not a tab in the tab strip; it blurs itself and returns focus to the dashboard. `GM_openInTab` with `active:false` is only the fallback when the popup is blocked. A popup window may still show a taskbar button; a userscript cannot hide that.
+- **Update downloads the asset (2.11.0).** The update button and the changelog link point to `releases/latest/download/rewards-automator.user.js` so Tampermonkey installs the new version; the button still shows only when GitHub reports a newer release.
+- `tests/rewards.test.js` runs 42 checks (5 new for 2.11.0: auto-pick, claim flow, off-screen window, update asset and version compare, dashboard catalog); `tools/render.mjs` renders 1920/1440/390 and checks the goal, claim status, off-screen window and update visibility. Not live-tested against a signed-in rewards.bing.com account: Brave was running and held its cookie database, so the live session could not be copied for a headless check.
+
 ## 2.10.0 - 2026-12-18
 
 - **Account-based goal, live.** A goal box now sits at the top of the card (Simple and Advanced). You pick a real reward from your live redemption catalog (`catalog.catalogItems` from the signed-in dashboard payload, with the redeem page as fallback) or set a custom name and points. It shows points you have, points you need, how many are missing, the percent with a bar, and the days left at your real daily pace (`9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days`). The cost follows the live catalog price; no number is hardcoded. The choice is remembered in `ra_goal_v1`.

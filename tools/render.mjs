@@ -133,7 +133,7 @@ async function pageFor(w, h, opts = {}) {
       return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror());
     };
     window.GM_openInTab = (url, o) => { const h = { url: url, opts: o || null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
-    window.open = (url, name) => { const h = { url: url, name: name, opts: null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
+    window.open = (url, name, features) => { const h = { url: url, name: name, features: features || '', opts: null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     const realFetch = window.fetch.bind(window);
     window.fetch = (u, init) => { if (String(u).includes('api.github.com')) return realFetch(String(u), init); return Promise.reject(new Error('offline in render')); };
   }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true });
@@ -226,7 +226,7 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(300);
   const first = await page.evaluate(() => ({
     href: location.href, before: window.__before,
-    open: window.__ra.openCalls.map((h) => ({ url: h.url, closed: h.closed, active: h.opts && h.opts.active })),
+    open: window.__ra.openCalls.map((h) => ({ url: h.url, closed: h.closed, features: h.features || '', active: h.opts && h.opts.active })),
     status: document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent,
     running: JSON.parse(window.__ra.store.ra_state_v1 || '{}').running
   }));
@@ -235,7 +235,7 @@ for (const kind of ['same', 'error']) {
   const afterStop = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
   await page.waitForTimeout(300);
-  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.url), active: window.__ra.openCalls.map((h) => !!(h.opts && h.opts.active === false)), closedBeforeNext: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
+  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.url), active: window.__ra.openCalls.map((h) => /left=-32000/.test(h.features || '') && /popup=yes/.test(h.features || '')), closedBeforeNext: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
   result.tab = { first, afterStop, again };
   await page.screenshot({ path: path.join(outDir, 'panel-1440x900-running.png') });
   await ctx.close();
@@ -247,7 +247,7 @@ for (const kind of ['same', 'error']) {
   const state = JSON.stringify({ running: true, workTab: false, mode: 'desktop', desktopCount: 2, mobileCount: 0, minMs: 8000, maxMs: 16000, autoDaily: true, progress: { desktop: 0, mobile: 0 }, pending: null, nextAt: 0, breakUntil: 0, paused: '', used: { date: '', queries: [] }, collapsed: false });
   const { ctx, page } = await pageFor(1440, 900, { work: true, state: state, wait: 300 });
   let dailySnap = null;
-  for (let i = 0; i < 45; i += 1) {
+  for (let i = 0; i < 110; i += 1) {
     try {
       const snap = await page.evaluate(() => { try { const s = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}'); return s.dailySet || null; } catch (e) { return null; } });
       if (snap && snap.current) { dailySnap = snap; break; }
@@ -337,12 +337,12 @@ const views = Object.values(result.views);
 const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%' && v.simple.goalRailShown
-      && !v.simple.ptsLineShown && v.simple.goalClaimHidden)
+      && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && v.simple.goalClaim === '423 pts ready to claim')
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
-      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && v.advanced.goalClaimHidden)
+      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && v.advanced.goalClaim === '423 pts ready to claim')
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
-  && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && result.tab.first.open[0].active === false
+  && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && /popup=yes/.test(result.tab.first.open[0].features) && /left=-32000/.test(result.tab.first.open[0].features) && /top=-32000/.test(result.tab.first.open[0].features)
   && result.tab.first.href === result.tab.first.before && result.tab.first.running === true
   && result.tab.afterStop.open[0] === true
   && result.tab.again.open.length === 2 && result.tab.again.open.every((u) => u === 'https://www.bing.com/?ra=work') && result.tab.again.active.every(Boolean)
