@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.9.0', () => {
+test('the userscript parses and its metadata is 2.10.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.9\.0/);
-  assert.match(source, /const VERSION = '2\.9\.0';/);
+  assert.match(source, /@version\s+2\.10\.0/);
+  assert.match(source, /const VERSION = '2\.10\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -135,7 +135,7 @@ test('2.5.0: live Rewards stats are read from the page with fallbacks and from t
   assert.match(source, /function readRewardsFromPage\(\)/);
   assert.match(source, /function readPointsByLabel\(labelRe\)/);
   assert.match(source, /function readSearchCounter\(\)/);
-  assert.match(source, /function fetchStatsApi\(\)/);
+  assert.match(source, /function fetchStatsApi\(/);
   assert.match(source, /rewards\.bing\.com\/api\/getuserinfo/);
   assert.match(source, /function statsLine\(st\)/);
   assert.match(source, /class: 'statsline'/);
@@ -143,7 +143,8 @@ test('2.5.0: live Rewards stats are read from the page with fallbacks and from t
   assert.match(source, /puntos disponibles/);
   assert.match(source, /puntos de hoy/);
   // the page is read before the API
-  assert.match(source, /mergeStats\(readRewardsFromPage\(\), 'page'\)/);
+  assert.match(source, /const pageData = readRewardsFromPage\(\);/);
+  assert.match(source, /mergeStats\(pageData, 'page'\);/);
 });
 
 test('2.5.0: the panel defaults to 5 searches, 8-16 s, auto every day', () => {
@@ -355,4 +356,166 @@ test('2.9.0: Simple/Advanced toggle is visible, Simple by default and remembered
   assert.match(source, /@keyframes ra-reveal\{from\{opacity:0;transform:translateY\(-3px\)\}to\{opacity:1;transform:none\}\}/);
   assert.match(source, /animation:ra-reveal \.16s ease both/);
   assert.match(source, /\.card\[data-ui="advanced"\] \.grid[^}]*\{animation:none\}\.uimode\{transition:none\}/);
+});
+
+// ---- 2.10.0: account-based goal, live points, claim --------------------------
+
+const fnOf = (names) => {
+  const parts = names.map((name) => {
+    const m = source.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n    \\}'));
+    assert.ok(m, 'function ' + name + ' is in the userscript');
+    return m[0];
+  });
+  return { src: parts.join('\n'), last: names[names.length - 1] };
+};
+
+test('2.10.0: goalMath gives have, need, missing, percent (1 decimal) and days from the pace', () => {
+  const f = fnOf(['goalMath']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  assert.deepEqual(fn(9346, 15000, 120), { have: 9346, need: 15000, missing: 5654, percent: 62.3, days: 48, reached: false });
+  assert.deepEqual(fn(6500, 6500, 120), { have: 6500, need: 6500, missing: 0, percent: 100, days: 0, reached: true });
+  assert.deepEqual(fn(7000, 6500, 120), { have: 7000, need: 6500, missing: 0, percent: 100, days: 0, reached: true });
+  const noPace = fn(100, 500, null);
+  assert.equal(noPace.missing, 400);
+  assert.equal(noPace.days, null);
+  assert.equal(noPace.percent, 20);
+  assert.equal(fn(null, 500, 100), null);
+  assert.equal(fn(100, 0, 100), null, 'a goal without points is not a goal');
+  assert.equal(fn(100, 500, 0).days, null, 'zero pace does not divide');
+});
+
+test('2.10.0: goalLine shows points I have, need, missing, percent and days', () => {
+  const f = fnOf(['fmtPts', 'goalMath', 'goalLine']);
+  const fn = new Function(f.src + '\nreturn { goalMath: goalMath, goalLine: goalLine };')();
+  const g = fn.goalMath(9346, 15000, 120);
+  assert.equal(fn.goalLine(g, ''), '9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days');
+  assert.equal(fn.goalLine(g, '$10 Xbox'), '$10 Xbox · 9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days');
+  assert.equal(fn.goalLine(fn.goalMath(6500, 6500, 120), ''), 'goal reached · 6,500 pts');
+  assert.match(fn.goalLine({ have: 100, need: 200, missing: 100, percent: 50, days: 1, reached: false }, ''), /~1 day$/);
+  assert.match(fn.goalLine({ have: 100, need: 500, missing: 400, percent: 20, days: null, reached: false }, ''), /days need a daily pace$/);
+});
+
+test('2.10.0: paceOf uses today\'s real points first, else the average of positive day gains', () => {
+  const f = fnOf(['paceOf']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const hist = { '2026-12-14': { points: 1000 }, '2026-12-15': { points: 1120 }, '2026-12-16': { points: 1300 }, '2026-12-17': { points: 1280 } };
+  assert.equal(fn(hist, 95, '2026-12-17'), 95, 'today points win when present');
+  assert.equal(fn(hist, 0, '2026-12-17'), 150, 'today 0 is ignored: average of +120 and +180');
+  assert.equal(fn(hist, null, '2026-12-17'), 150);
+  assert.equal(fn({}, null, '2026-12-17'), null, 'no history means no pace');
+  assert.equal(fn({ '2026-12-16': { points: 1300 }, '2026-12-17': { points: 1280 } }, null, '2026-12-17'), null, 'spending is not a pace');
+});
+
+test('2.10.0: periodTotals adds month and year earned from the recorded days only', () => {
+  const f = fnOf(['periodTotals']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const hist = {
+    '2025-12-31': { points: 900, lifetime: 40000, today: 50 },
+    '2026-11-30': { points: 2000, lifetime: 45000, today: 70 },
+    '2026-12-16': { points: 2100, lifetime: 45120, today: 90 },
+    '2026-12-17': { points: 2300, lifetime: 45320, today: 120 }
+  };
+  const t = fn(hist, '2026-12-17');
+  assert.equal(t.month, 210);
+  assert.equal(t.year, 70 + 90 + 120);
+  assert.equal(t.since, '2025-12-31');
+  // a day without its own figure falls back to the lifetime gain
+  const withNext = Object.assign({}, hist, { '2026-12-18': { points: 2300, lifetime: 45500 } });
+  const t2 = fn(withNext, '2026-12-18');
+  assert.equal(t2.month, 210 + 180);
+  assert.equal(t2.year, 280 + 180);
+  assert.deepEqual(fn({}, '2026-12-17'), { month: null, year: null, since: '' });
+});
+
+test('2.10.0: catalogItemsFrom keeps titled priced items, drops disabled, dedupes and sorts by price', () => {
+  const f = fnOf(['catalogItemsFrom']);
+  const fn = new Function(f.src + '\nreturn ' + f.last + ';')();
+  const data = { catalog: { catalogItems: [
+    { offerId: 'gp1', title: '1 month Game Pass Ultimate', price: 15000 },
+    { offerId: 'gc5', title: '$5 gift card', price: 6500 },
+    { offerId: 'off', title: 'Disabled item', price: 100, disabled: true },
+    { offerId: 'zero', title: 'Free', price: 0 },
+    { name: 'No price' },
+    { offerId: 'gc5', title: '$5 gift card duplicate', price: 6500 }
+  ] } };
+  const items = fn(data);
+  assert.deepEqual(items.map((x) => x.title), ['$5 gift card', '1 month Game Pass Ultimate']);
+  assert.equal(items[0].points, 6500);
+  assert.equal(items[0].id, 'gc5');
+  assert.deepEqual(fn(null), []);
+  assert.deepEqual(fn({}), []);
+});
+
+test('2.10.0: live account sources feed the goal and the stats (nothing hardcoded)', () => {
+  assert.match(source, /const GOAL_KEY = 'ra_goal_v1';/);
+  assert.match(source, /const PTS_KEY = 'ra_pts_v1';/);
+  assert.match(source, /const CLAIMS_KEY = 'ra_claims_v1';/);
+  assert.match(source, /const CATALOG_KEY = 'ra_catalog_v1';/);
+  assert.match(source, /if \(us\.lifetimePoints != null\) out\.lifetime = Number\(us\.lifetimePoints\);/);
+  assert.match(source, /dash\.pointClaimBannerPromotion \|\| dash\.promotionalItem/);
+  assert.match(source, /bAttrs\.claimable_points/);
+  assert.match(source, /const items = catalogItemsFrom\(data\);/);
+  assert.match(source, /recordPointsSnapshot\(stats\.points, stats\.lifetime, stats\.today\);/);
+  assert.match(source, /function goalPointsLive\(goal\)/);
+  assert.match(source, /const hit = catalog\.find\(function \(it\) \{ return it\.id === goal\.id; \}\);/);
+  assert.match(source, /catalogItemsFromPage\(new DOMParser\(\)\.parseFromString\(html, 'text\/html'\)\)/);
+  assert.match(source, /const totals = periodTotals\(readPtsHistory\(\), todayKey\(\)\);/);
+});
+
+test('2.10.0: claim clicks the page\'s own CTA once a minute, records points and balance', () => {
+  assert.match(source, /const CLAIM_COOLDOWN_MS = 60000;/);
+  assert.match(source, /const CLAIM_LABEL = \/\(ready to claim/);
+  assert.match(source, /const CLAIM_CTA = \/\^\(claim\|reclamar/);
+  assert.match(source, /function claimCardInfo\(doc\)/);
+  assert.match(source, /bg-rewardsBgAlpha1/);
+  assert.match(source, /if \(claimBusy \|\| !onRewardsHost\(\)\) return;/);
+  assert.match(source, /if \(now - claimTriedAt < CLAIM_COOLDOWN_MS\) return;/);
+  assert.match(source, /try \{ info\.button\.click\(\); \}/);
+  assert.match(source, /const rec = \{ at: now, points: info\.points != null \? info\.points : null, before: before, after: null, ok: false \};/);
+  assert.match(source, /setTimeout\(function \(\) \{ claimBusy = false; fetchStatsApi\(true\); \}, 4000\);/);
+  assert.match(source, /l2\[i\]\.after = after;/);
+  assert.match(source, /l2\[i\]\.ok = rec\.before != null \? after > rec\.before : true;/);
+  assert.match(source, /maybeClaim\(\);\s*render\(\);/);
+});
+
+test('2.10.0: goal box and floating ball show the live goal, Simple keeps it and hides the claim log', () => {
+  assert.match(source, /class: 'goal', 'aria-label': 'Rewards goal'/);
+  assert.match(source, /class: 'goal-name-text'/);
+  assert.match(source, /class: 'goal-rail', role: 'progressbar'/);
+  assert.match(source, /class: 'goal-text'/);
+  assert.match(source, /class: 'goal-claim'/);
+  assert.match(source, /class: 'goal-form'/);
+  assert.match(source, /class: 'goal-cname'/);
+  assert.match(source, /class: 'goal-cpts'/);
+  assert.match(source, /class: 'gball'/);
+  assert.match(source, /refs\.goalFill\.style\.width = reached\.percent \+ '%';/);
+  assert.match(source, /refs\.goalRail\.setAttribute\('aria-valuenow', String\(Math\.round\(reached\.percent\)\)\);/);
+  assert.match(source, /const ballTxt = reached \? \(reached\.reached \? 'goal reached' : 'goal ' \+ reached\.percent \+ '%'\) : '';/);
+  assert.match(source, /refs\.goalClaim\.textContent = pts \+ ' at ' \+ formatTime\(last\.at\) \+ bal;/);
+  assert.match(source, /\.card\[data-ui="simple"\] \.goal-claim/);
+  assert.match(source, /\.goal\{margin:10px 14px 0/);
+  assert.match(source, /\.goal\.reached \.goal-fill\{background:var\(--ok\)\}/);
+  assert.match(source, /\.goal-fill\{height:100%;width:0%;border-radius:99px;background:var\(--brass\);transition:width \.4s/);
+  assert.match(source, /@media \(prefers-reduced-motion:reduce\)\{\.card,\.mode,\.cta,\.fill,\.goal-fill/);
+  assert.match(source, /paintGoal\(\);\s*paintUpdate\(\);/);
+});
+
+test('2.10.0: saving a goal stores the picked reward or the custom goal, clearing removes it', () => {
+  assert.match(source, /goalState = \{ kind: 'custom', id: '', title: title, points: pts \};/);
+  assert.match(source, /goalState = \{ kind: 'reward', id: id, title: hit \? hit\.title : id, points: hit \? hit\.points : null \};/);
+  assert.match(source, /writeGoal\(goalState\);\s*goalForm\.hidden = true;/);
+  assert.match(source, /goalState = null;\s*writeGoal\(null\);/);
+  assert.match(source, /writeJsonKey\(GOAL_KEY, goal\);/);
+  assert.match(source, /goalState = readGoal\(\);/);
+  assert.match(source, /if \(goalState && goalState\.kind === 'custom'\) copt\.selected = true;/);
+  assert.match(source, /option', \{ value: 'r:' \+ it\.id, text: it\.title \+ ' · ' \+ fmtPts\(it\.points\) \+ ' pts' \}/);
+});
+
+test('2.10.0: signed-out account shows a clear message and invents no numbers', () => {
+  assert.match(source, /refs\.goalText\.textContent = 'Sign in to Microsoft Rewards to see your points and goal\.';/);
+  assert.match(source, /refs\.ptsLine\.textContent = stats\.signedIn === false \? 'Not signed in: no points data\.' : parts\.join\(' · '\);/);
+  assert.match(source, /if \(us\.isRewardsUser === false\) stats\.signedIn = false;/);
+  assert.match(source, /pageData\.claimable == null && hasSignInPrompt\(\)\) stats\.signedIn = false;/);
+  assert.match(source, /else if \(stats\.points == null\) refs\.goalText\.textContent = 'reading live points…';/);
+  assert.match(source, /if \(stats\.points != null\) stats\.signedIn = true;/);
 });

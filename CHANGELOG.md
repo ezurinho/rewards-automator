@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.0 - 2026-12-18
+
+- **Account-based goal, live.** A goal box now sits at the top of the card (Simple and Advanced). You pick a real reward from your live redemption catalog (`catalog.catalogItems` from the signed-in dashboard payload, with the redeem page as fallback) or set a custom name and points. It shows points you have, points you need, how many are missing, the percent with a bar, and the days left at your real daily pace (`9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days`). The cost follows the live catalog price; no number is hardcoded. The choice is remembered in `ra_goal_v1`.
+- **Real daily pace and period totals.** `ra_pts_v1` keeps one real snapshot per day (available, lifetime, today; 60 days). The pace uses today's own points when above zero, else the average of the positive day-over-day gains; without a basis the line says `days need a daily pace`. Advanced adds `today · month · year tracked · lifetime` (`periodTotals`).
+- **Auto claim.** When the dashboard shows a "Ready to claim" card, the panel clicks the page's own Claim button (label, `text-title1` number, `bg-rewardsBgAlpha1` CTA; English and the main locales), at most once a minute. `ra_claims_v1` records the points, the balance before and the balance after the next refresh (`claimed +423 at 14:02 · balance 9,346 → 9,769`); no claim button found -> nothing happens, nothing is faked.
+- **Signed out.** With no Rewards session (API says not a user or the page shows a sign-in prompt and no points) the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
+- **Floating ball.** While collapsed it carries the goal percent (`goal 62.3%` or `goal reached`) and the full goal line in its tooltip.
+- `tests/rewards.test.js` runs 37 checks (10 new: `goalMath`, `goalLine`, `paceOf`, `periodTotals`, `catalogItemsFrom`, the live-source contract, the claim flow, the goal markup and ball, goal saving, the signed-out message). `tools/render.mjs` proves the goal at 1920/1440/390, the catalog/custom goal, the claim click and balance change, the signed-out state and the collapsed ball.
+- Not live-tested against a signed-in rewards.bing.com account: the goal, the claim and the signed-out state are proven on local stand-in pages and in the unit checks.
+
 ## 2.9.0 - 2026-12-17
 
 - **Daily set first.** The work tab opens the Rewards dashboard, finds the cards (`Upcoming sporting events +10`, `Warpspeed quiz +30`, `Daily poll +10` and any other card present, by title or inside the Daily set box), clicks one, waits a human dwell and returns to the dashboard in the same reused tab. A card counts as done after its click and dwell even when it credits nothing, so a dead activity never stalls the run. The Advanced view shows `daily set · N done`.

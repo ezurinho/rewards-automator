@@ -1,13 +1,15 @@
 // Headless render check for the Rewards Automator panel, 1920/1440/390.
-// 2.9.0 checks:
-// - Simple is the default view; the toggle switches to Advanced and back, the
-//   choice is saved in GM storage (ra_ui_mode_v1);
-// - the update button + short changelog are visible ONLY when a newer release
-//   exists: hidden on "up to date" and on a failed check (no "retry update");
+// 2.10.0 checks:
+// - live account data (getuserinfo stub) feeds the stats, the goal box and its
+//   bar: have / need / missing / percent / days at the real daily pace; Advanced
+//   also shows today / month / year (tracked days) / lifetime;
+// - the claim flow: a "Ready to claim" card in the page is clicked once, recorded
+//   in ra_claims_v1 with the balance before and after, and the goal text moves;
+// - picking a custom goal is stored in ra_goal_v1 and reaches the goal;
+// - signed out: clear message and no invented numbers;
+// - the floating ball shows the goal percent; update button hidden unless newer;
 // - Start opens ONE background work tab through GM_openInTab({active:false}) and
-//   the dashboard never navigates;
-// - the work tab on the rewards dashboard finds the Daily set cards, waits a
-//   human delay and opens the first card in the SAME tab with ra=work.
+//   the work tab on the rewards dashboard finds the Daily set cards.
 // Writes PNGs to docs/renders and prints a JSON summary.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,9 +31,16 @@ const NEWER = {
   html_url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v9.9.9',
   body: '- Daily set cards run first, then the searches in one background tab.\n'
 };
-const SAME = { tag_name: 'v2.9.0', html_url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v2.9.0', body: '- old' };
+const SAME = { tag_name: 'v2.10.0', html_url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v2.10.0', body: '- old' };
+const GOAL = { kind: 'reward', id: 'gp1', title: '1 month Game Pass Ultimate', points: 15000 };
+const CATALOG = [
+  { offerId: 'gc5', title: '$5 gift card', price: 6500 },
+  { offerId: 'xbox10', title: '$10 Xbox gift card', price: 12000 },
+  { offerId: 'gp1', title: '1 month Game Pass Ultimate', price: 15000 }
+];
+const GOAL_TEXT = '9,346 / 15,000 pts · 5,654 to go · 62.3% · ~48 days';
 
-function rewardsHtml(withDaily) {
+function rewardsHtml(withDaily, signedOut, claim) {
   const daily = withDaily
     ? '<section id="dailyset"><h2>Daily set</h2>'
       + '<a href="/quiz/warpspeed"><div><p>Warpspeed quiz</p><p>+30 pts</p></div></a>'
@@ -39,12 +48,36 @@ function rewardsHtml(withDaily) {
       + '<a href="/events/sporting"><div><p>Upcoming sporting events</p><p>+10 pts</p></div></a>'
       + '</section>'
     : '';
+  const claimCard = claim
+    ? '<div id="claimcard" style="margin:24px 0"><p class="text-body1Strong">Ready to claim</p>'
+      + '<p class="text-title1 font-semibold">423</p>'
+      + '<div class="items-center justify-center bg-rewardsBgAlpha1 px-4 py-2 text-center font-semibold">Claim</div></div>'
+    : '';
+  const account = signedOut
+    ? '<a href="https://login.live.com/oauth20_authorize.srf">Sign in</a>'
+    : '<a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">9,346</p></a>\n'
+      + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">120</p></button>\n'
+      + '<div role="progressbar" aria-label="Bing search" aria-valuenow="10" aria-valuemax="200"></div>\n'
+      + '<section id="offers"><div class="min-h-22"><p>Bing search bonus</p><p>110 pts</p></div></section>\n'
+      + claimCard;
   return `<!doctype html><html><head><meta charset="utf-8"><title>rewards</title></head><body style="margin:0;background:#efe7d6;font-family:system-ui"><div style="padding:60px 40px;color:#6b5a2a">rewards dashboard (local stand-in)</div>
- <a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">9,346</p></a>
- <button aria-expanded="false"><p>Today's points</p><p class="text-title1 font-semibold">120</p></button>
- <div role="progressbar" aria-label="Bing search" aria-valuenow="10" aria-valuemax="200"></div>
- <section id="offers"><div class="min-h-22"><p>Bing search bonus</p><p>110 pts</p></div></section>
- ${daily}</body></html>`;
+${account}
+${daily}
+<script>
+document.addEventListener('click', function (e) {
+  var t = e.target && e.target.closest ? e.target.closest('.bg-rewardsBgAlpha1') : null;
+  if (!t) return;
+  e.preventDefault();
+  var ra = window.__ra = window.__ra || {};
+  ra.clicks = (ra.clicks || 0) + 1;
+  ra.claimable = 0;
+  ra.points = (Number(ra.points) || 0) + (Number(ra.claimPoints) || 0);
+  var card = document.getElementById('claimcard');
+  if (card) card.remove();
+  var avail = document.querySelector('a[href*="/redeem"] p.text-title1');
+  if (avail) avail.textContent = String(ra.points);
+}, true);
+</script></body></html>`;
 }
 
 const searchHtml = '<!doctype html><html><head><title>search</title></head><body><div id="b_results"><ol id="b_results"><li class="b_algo"><h2>result</h2></li></ol></div></body></html>';
@@ -56,29 +89,54 @@ async function pageFor(w, h, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
   const release = opts.release === 'same' ? SAME : NEWER;
   const releaseStatus = opts.release === 'error' ? 500 : 200;
+  const signedOut = opts.signedOut === true;
   await ctx.route('https://api.github.com/**', (route) => route.fulfill({ status: releaseStatus, contentType: 'application/json', body: JSON.stringify(release) }));
-  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: rewardsHtml(opts.daily !== false) }));
+  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: rewardsHtml(opts.daily !== false, signedOut, opts.claim === true) }));
   await ctx.route('https://www.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: searchHtml }));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate((seed) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
+    if (goal) store['ra_goal_v1'] = JSON.stringify(goal);
     if (seed) store['ra_state_v1'] = seed;
-    window.__ra = { openCalls: [], store: store };
+    if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { collapsed: true }));
+    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : 423, claimable: out ? 0 : 423, clicks: 0, apiCalls: 0 };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
     window.GM_registerMenuCommand = () => {};
     window.GM_notification = () => {};
-    window.GM_xmlhttpRequest = (o) => { if (String(o.url).includes('getuserinfo')) { return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({ dashboard: { userStatus: { availablePoints: 9346, counters: { pcSearch: [{ pointProgress: 1, pointProgressMax: 20 }] } } } }) }), 20); } return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror()); };
+    window.GM_xmlhttpRequest = (o) => {
+      if (String(o.url).includes('getuserinfo')) {
+        window.__ra.apiCalls += 1;
+        if (out) return setTimeout(() => o.onload && o.onload({ status: 401, responseText: '{}' }), 20);
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({
+          dashboard: {
+            userStatus: {
+              availablePoints: window.__ra.points,
+              lifetimePoints: 50120 - 9346 + window.__ra.points,
+              isRewardsUser: true,
+              counters: { pcSearch: [{ pointProgress: 1, pointProgressMax: 20 }], mobileSearch: [], activityAndQuiz: [], dailyPoint: [] }
+            },
+            pointClaimBannerPromotion: { attributes: { claimable_points: String(window.__ra.claimable) } }
+          },
+          catalog: { availablePoints: window.__ra.points, catalogItems: [
+            { offerId: 'gc5', title: '$5 gift card', price: 6500 },
+            { offerId: 'xbox10', title: '$10 Xbox gift card', price: 12000 },
+            { offerId: 'gp1', title: '1 month Game Pass Ultimate', price: 15000 }
+          ] }
+        }) }), 20);
+      }
+      return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror());
+    };
     window.GM_openInTab = (url, o) => { const h = { url: url, opts: o || null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     window.open = (url, name) => { const h = { url: url, name: name, opts: null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     const realFetch = window.fetch.bind(window);
     window.fetch = (u, init) => { if (String(u).includes('api.github.com')) return realFetch(String(u), init); return Promise.reject(new Error('offline in render')); };
-  }, opts.state || null);
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -92,10 +150,19 @@ async function metrics(page) {
     const upd = sh && sh.querySelector('.upd');
     const changelog = sh && sh.querySelector('.changelog');
     const grid = sh && sh.querySelector('.grid');
+    const goal = sh && sh.querySelector('.goal');
+    const goalText = sh && sh.querySelector('.goal-text');
+    const goalClaim = sh && sh.querySelector('.goal-claim');
+    const ptsLine = sh && sh.querySelector('.ptsline');
+    const stats = sh && sh.querySelector('.statsline');
+    const ball = sh && sh.querySelector('.ball');
+    const gball = sh && sh.querySelector('.gball');
     const r = card && card.getBoundingClientRect();
     const u = upd && upd.getBoundingClientRect();
+    const g = goal && goal.getBoundingClientRect();
     const vw = window.innerWidth;
     const overflow = card ? card.scrollWidth - card.clientWidth : -1;
+    const shown = (node) => !!node && getComputedStyle(node).display !== 'none' && !node.hidden;
     return {
       card: r && { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
       vw,
@@ -103,8 +170,8 @@ async function metrics(page) {
       overflow,
       ui: card && card.getAttribute('data-ui'),
       uiBtn: sh && sh.querySelector('.uimode') && sh.querySelector('.uimode').textContent,
-      gridShown: !!grid && getComputedStyle(grid).display !== 'none',
-      weekNoteShown: !!sh.querySelector('.weeknote') && getComputedStyle(sh.querySelector('.weeknote')).display !== 'none',
+      gridShown: shown(grid),
+      weekNoteShown: shown(sh.querySelector('.weeknote')),
       updText: upd && upd.textContent,
       updHidden: !upd || upd.hidden || getComputedStyle(upd).display === 'none' || !u || u.width === 0,
       changelogText: changelog && changelog.textContent,
@@ -112,14 +179,28 @@ async function metrics(page) {
       dailyText: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').textContent,
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
       weekNote: sh.querySelector('.weeknote') && sh.querySelector('.weeknote').textContent,
+      goalShown: shown(goal),
+      goalInside: !!g && g.left >= 0 && g.right <= vw + 1,
+      goalName: sh.querySelector('.goal-name-text') && sh.querySelector('.goal-name-text').textContent,
+      goalText: goalText && goalText.textContent,
+      goalFill: sh.querySelector('.goal-fill') && sh.querySelector('.goal-fill').style.width,
+      goalRailShown: shown(sh.querySelector('.goal-rail')),
+      goalClaim: goalClaim && goalClaim.textContent,
+      goalClaimHidden: !goalClaim || goalClaim.hidden || getComputedStyle(goalClaim).display === 'none',
+      ptsLine: ptsLine && ptsLine.textContent,
+      ptsLineShown: shown(ptsLine),
+      statsHidden: !stats || stats.hidden || getComputedStyle(stats).display === 'none',
+      ballShown: shown(ball),
+      gball: gball && gball.textContent,
+      gballHidden: !gball || gball.hidden || getComputedStyle(gball).display === 'none',
       text: sh.textContent
     };
   });
 }
 
-// 1) Simple (default) and Advanced renders at the three sizes, update available.
+// 1) Simple (default) and Advanced renders at the three sizes, live goal + update available.
 for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
-  const { ctx, page } = await pageFor(w, h);
+  const { ctx, page } = await pageFor(w, h, { goal: GOAL });
   const simple = await metrics(page);
   await page.screenshot({ path: path.join(outDir, `panel-${w}x${h}.png`) });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
@@ -181,11 +262,84 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 5) Claim flow: the page shows "Ready to claim 423"; the panel clicks it once,
+// records the points and the balance, then re-reads the balance (9,346 -> 9,769).
+{
+  const { ctx, page } = await pageFor(1440, 900, { claim: true, goal: GOAL, wait: 2200 });
+  const early = await page.evaluate(() => {
+    const ra = window.__ra;
+    let claims = [];
+    try { claims = JSON.parse(ra.store.ra_claims_v1 || '[]'); } catch (e) { /* none */ }
+    return { clicks: ra.clicks, claims, points: ra.points, claimable: ra.claimable };
+  });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(7500);
+  const late = await page.evaluate(() => {
+    const ra = window.__ra;
+    let claims = [];
+    try { claims = JSON.parse(ra.store.ra_claims_v1 || '[]'); } catch (e) { /* none */ }
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const claim = sh.querySelector('.goal-claim');
+    return {
+      clicks: ra.clicks, claims, apiCalls: ra.apiCalls,
+      goalText: sh.querySelector('.goal-text').textContent,
+      goalClaim: claim && claim.textContent,
+      goalClaimHidden: !claim || claim.hidden || getComputedStyle(claim).display === 'none',
+      fill: sh.querySelector('.goal-fill').style.width
+    };
+  });
+  result.claim = { early, late };
+  await page.screenshot({ path: path.join(outDir, 'panel-claim-1440x900.png') });
+  await ctx.close();
+}
+
+// 6) Custom goal: open the form, pick "custom goal", type the name and points, save.
+{
+  const { ctx, page } = await pageFor(1440, 900, { wait: 1600 });
+  await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    sh.querySelector('.goal-edit').click();
+    const sel = sh.querySelector('.goal-select');
+    sel.value = 'custom';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sh.querySelector('.goal-cname').value = 'My goal';
+    sh.querySelector('.goal-cpts').value = '8000';
+    sh.querySelector('.goal-save').click();
+  });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_goal_v1 || '{}'); } catch (e) { return {}; } });
+  const formHidden = await page.evaluate(() => document.querySelector('#ra-host').shadowRoot.querySelector('.goal-form').hidden);
+  result.custom = { stored, goalText: m.goalText, goalFill: m.goalFill, goalName: m.goalName, formHidden };
+  await ctx.close();
+}
+
+// 7) Signed out: clear message, no numbers.
+{
+  const { ctx, page } = await pageFor(1440, 900, { signedOut: true, wait: 1600 });
+  const m = await metrics(page);
+  const stored = await page.evaluate(() => ({ pts: window.__ra.store.ra_pts_v1 || null, claims: window.__ra.store.ra_claims_v1 || null }));
+  result.signedOut = { goalText: m.goalText, goalFill: m.goalFill, statsHidden: m.statsHidden, ptsLine: m.ptsLine, stored };
+  await ctx.close();
+}
+
+// 8) Floating ball while collapsed: it carries the goal percent.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, collapsed: true, wait: 1600 });
+  const m = await metrics(page);
+  result.ball = { gball: m.gball, gballHidden: m.gballHidden, ballShown: m.ballShown, cardInside: m.inside };
+  await page.screenshot({ path: path.join(outDir, 'panel-ball-1440x900.png') });
+  await ctx.close();
+}
+
 await browser.close();
 const views = Object.values(result.views);
 const ok = result.errors.length === 0
-  && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown)
-  && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || '')))
+  && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
+      && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%' && v.simple.goalRailShown
+      && !v.simple.ptsLineShown && v.simple.goalClaimHidden)
+  && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
+      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && v.advanced.goalClaimHidden)
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
   && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && result.tab.first.open[0].active === false
@@ -193,7 +347,17 @@ const ok = result.errors.length === 0
   && result.tab.afterStop.open[0] === true
   && result.tab.again.open.length === 2 && result.tab.again.open.every((u) => u === 'https://www.bing.com/?ra=work') && result.tab.again.active.every(Boolean)
   && result.tab.again.href === result.tab.first.before
-  && /^https:\/\/rewards\.bing\.com\/quiz\/warpspeed\?ra=work$/.test(result.daily.href);
+  && /^https:\/\/rewards\.bing\.com\/quiz\/warpspeed\?ra=work$/.test(result.daily.href)
+  && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
+  && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true
+  && result.claim.late.goalText === '9,769 / 15,000 pts · 5,231 to go · 65.1% · ~44 days' && result.claim.late.fill === '65.1%'
+  && /claimed \+423 at \d\d:\d\d · balance 9,346 → 9,769/.test(result.claim.late.goalClaim) && result.claim.late.goalClaimHidden === false
+  && result.claim.late.apiCalls >= 2
+  && result.custom.stored.kind === 'custom' && result.custom.stored.title === 'My goal' && result.custom.stored.points === 8000
+  && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
+  && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
+  && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
+  && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
