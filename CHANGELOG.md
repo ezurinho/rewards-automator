@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.0 - 2026-12-18
+
+- **Update check with fallback (2.16.0).** The release API (`api.github.com`, CORS `*`) is read first for the tag, the short body, the asset URL and `SHA256SUMS.txt`; when it fails (rate limit, offline) the raw `main` script is read and its `@version` compared (`updateFromMeta`). The badge stays hidden unless the tag is newer.
+- **Verified download with retries (2.16.0).** `update vX.Y.Z` and the changelog link fetch the asset with `GM_xmlhttpRequest` (3 tries, progress percent), fetch `SHA256SUMS.txt` (3 tries), compare the SHA-256 with `crypto.subtle` and only then navigate to the asset so Tampermonkey opens its install page. On failure or mismatch the panel shows `download failed · retry →` / `checksum mismatch · download again` and never leaves the page.
+- **Searches left today (2.16.0).** `searchesLeft()` reads the real `pcSearch` / `mobileSearch` counters and `statsLine()` appends `19 searches left` (nothing when no counters have arrived).
+- `tests/rewards.test.js` runs 69 checks (7 new for 2.16.0); `_rel/` is synced with the release file.
+
 ## 2.15.0 - 2026-12-18
 
 - **Claim actually claims (2.15.0).** The old finder clicked the "Ready to claim" disclosure trigger as if it were the Claim button (it also carries "Claim" text and aria-expanded), so the panel opened and closed again with nothing claimed and was left open. `claimCtaNodes()` now skips every node with `aria-expanded`, nodes inside a claim-card trigger and nodes that hold the claim label image, reads the CTA text or `value` or `aria-label` (claim / reclamar / canjear / cobrar), checks visibility with `getClientRects()`, and `claimClickStep()` clicks each new Claim button once per attempt across up to 9 rounds. `claimClosePanel()` collapses the panel when the attempt ends so it never stays open. The claim is confirmed when the balance goes up OR the ready counter drops (or reaches 0).
