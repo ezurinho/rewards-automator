@@ -38,7 +38,7 @@ const CATALOG = [
   { offerId: 'xbox10', title: '$10 Xbox gift card', price: 12000 },
   { offerId: 'gp1', title: '1 month Game Pass Ultimate', price: 15000 }
 ];
-const GOAL_TEXT = '5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day';
+const GOAL_TEXT = '5,654 pts to go · 9,346 of 15,000 pts · 62.3% · ~48 days at 120/day';
 
 function rewardsHtml(withDaily, signedOut, claim) {
   const daily = withDaily
@@ -478,7 +478,7 @@ const ok = result.errors.length === 0
   && /^https:\/\/rewards\.bing\.com\/quiz\/warpspeed\?ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
   && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true
-  && result.claim.late.goalText === '5,231 pts to go · 9,769 of 15,000 pts (65.1%) · ~44 days at 120/day' && result.claim.late.fill === '65.1%'
+  && result.claim.late.goalText === '5,231 pts to go · 9,769 of 15,000 pts · 65.1% · ~44 days at 120/day' && result.claim.late.fill === '65.1%'
   && result.claim.late.panelClosed === true && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(result.claim.late.goalDrop || '')
   && result.autoDaily.opens.length === 1 && result.autoDaily.opens[0].url === 'https://www.bing.com/?ra=work' && /popup=yes/.test(result.autoDaily.opens[0].features) && /left=-32000/.test(result.autoDaily.opens[0].features)
   && result.autoDaily.dailyOnly === true && result.autoDaily.running === false

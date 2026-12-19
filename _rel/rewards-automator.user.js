@@ -1271,7 +1271,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, activities: [], signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -1477,8 +1477,54 @@
         if (avail != null && avail >= 0) out.points = avail;
         const life = lastNum(/"lifetimeEarn"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
         if (life != null && life >= 0) out.lifetime = life;
+        const today = lastNum(/"todayPoints"\s*:\s*"?(\d+)"?(?=\s*[,}])/g) ?? lastNum(/"pointsEarnedToday"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (today != null && today >= 0) out.today = today;
+        const streak = lastNum(/"dailyStreak"\s*:\s*"?(\d+)"?(?=\s*[,}])/g) ?? lastNum(/"streakCount"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (streak != null && streak >= 0) out.streak = streak;
+        const month = lastNum(/"pointsEarnedThisMonth"\s*:\s*"?(\d+)"?(?=\s*[,}])/g) ?? lastNum(/"monthlyPoints"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (month != null && month >= 0) out.month = month;
+        const year = lastNum(/"pointsEarnedThisYear"\s*:\s*"?(\d+)"?(?=\s*[,}])/g) ?? lastNum(/"yearlyPoints"\s*:\s*"?(\d+)"?(?=\s*[,}])/g);
+        if (year != null && year >= 0) out.year = year;
         const claim = claimableFromText(text);
         if (claim != null && claim >= 0) out.claimable = claim;
+        // counters block: search progress and daily set come as JSON arrays
+        const countersBlock = jsonBlockAt(text, 'counters');
+        if (countersBlock) {
+            try {
+                const c = JSON.parse(countersBlock);
+                const sumPc = function (list) {
+                    if (!Array.isArray(list) || !list.length) return null;
+                    let a = 0; let b = 0;
+                    list.forEach(function (x) { a += Number(x.pointProgress) || 0; b += Number(x.pointProgressMax || x.pointMax) || 0; });
+                    return b > 0 ? { done: a, max: b } : null;
+                };
+                const pc = sumPc(c.pcSearch);
+                const mob = sumPc(c.mobileSearch);
+                if (pc) { out.desktop = pc.done; out.desktopMax = pc.max; }
+                if (mob) { out.mobile = mob.done; out.mobileMax = mob.max; }
+                const ds = Array.isArray(c.dailySet) ? c.dailySet : null;
+                if (ds && ds.length) {
+                    let done = 0;
+                    ds.forEach(function (x) {
+                        if (x && (x.completed === true || x.isCompleted === true || (x.pointProgress != null && Number(x.pointProgress) > 0 && Number(x.pointProgress) >= Number(x.pointProgressMax || x.pointMax || 1)))) done += 1;
+                    });
+                    out.dailySetDone = done;
+                    out.dailySetMax = ds.length;
+                }
+            } catch (e) { /* counters not parseable */ }
+        }
+        // pending activities: activity cards that are not completed
+        const acts = [];
+        try {
+            const actRe = /"(?:title|name|activityTitle)"\s*:\s*"([^"]{3,60})"[^{}]{0,400}?"(?:completed|isCompleted)"\s*:\s*false/g;
+            let am;
+            while ((am = actRe.exec(text)) && acts.length < 5) {
+                let title = am[1].trim();
+                try { title = JSON.parse('"' + title + '"'); } catch (e) { /* raw */ }
+                if (title && acts.indexOf(title) < 0 && /activity|quiz|explore|search|level|points|earn|play/i.test(title)) acts.push(title);
+            }
+        } catch (e) { /* ignore */ }
+        if (acts.length) out.activities = acts;
         return out;
     }
     function catalogFromFlight(html) {
@@ -1519,7 +1565,7 @@
                 writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
                 autoPickGoal();
             }
-            if (out.points != null || out.lifetime != null || out.claimable != null) {
+            if (out.points != null || out.lifetime != null || out.claimable != null || out.month != null || out.year != null || out.streak != null || out.today != null) {
                 mergeStats(out, 'flight');
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                 maybeClaim();
@@ -1731,7 +1777,9 @@
         if (g.reached) return head + 'goal reached · ' + fmtPts(g.have) + ' pts';
         const left = g.days == null ? 'days need a daily pace' : '~' + g.days + (g.days === 1 ? ' day' : ' days');
         const pace = g.pace ? ' at ' + fmtPts(g.pace) + '/day' : '';
-        return head + fmtPts(g.missing) + ' pts to go · ' + fmtPts(g.have) + ' of ' + fmtPts(g.need) + ' pts (' + g.percent + '%) · ' + left + pace;
+        const step = left + pace;
+        const tail = g.percent < 100 ? g.percent + '% · ' + step : step;
+        return head + fmtPts(g.missing) + ' pts to go · ' + fmtPts(g.have) + ' of ' + fmtPts(g.need) + ' pts · ' + tail;
     }
     function goalPointsLive(goal) {
         if (!goal) return null;
@@ -2331,6 +2379,8 @@
         if (sm) {
             out.desktop = parseInt(sm[1], 10);
             out.desktopMax = parseInt(sm[2], 10);
+            out.desktopPoints = parseInt(sm[1], 10);
+            out.desktopPointsMax = parseInt(sm[2], 10);
             if (sm[3] != null && sm[4] != null) { out.searches = parseInt(sm[3], 10); out.searchesMax = parseInt(sm[4], 10); }
         }
         const mm = raw.match(/mobile search[^\d]{0,20}(\d{1,4})\s*\/\s*(\d{1,4})(?:[\s\S]{0,30}?\(?\s*(\d{1,3})\s*(?:of|de|\/)\s*(\d{1,3})\s*\)?)?/i);
@@ -2341,7 +2391,7 @@
         }
         // Daily set x/y: the label and the ring value, or "Daily set 3/3"
         const ds = raw.match(/daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/i);
-        if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); }
+        if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); out.dailySetDone = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); }
         // Pending special activities: label present with Pending / not started nearby
         const near = function (re) {
             const m = re.exec(raw);
@@ -2351,6 +2401,22 @@
         };
         out.explore = near(/explore on bing/i);
         out.levelUp = near(/level up activities|level up/i);
+        // 2.19.0: keep the activity names as a list too (for the breakdown line)
+        const acts = [];
+        const pushAct = function (name, re) {
+            for (let i = 0; i < lines.length && i < 600; i += 1) {
+                if (!re.test(lines[i])) continue;
+                const after = lines[i].slice(lines[i].search(re) + lines[i].match(re)[0].length).replace(/^[\s:\-]+/, '');
+                const nx = lines[i + 1] || '';
+                if (/^pending|^not started|^earn \d+|^to do|^available/i.test(after) || /^earn \d+|^pending/i.test(nx) || after === '') {
+                    if (acts.indexOf(name) < 0) acts.push(name);
+                }
+                break;
+            }
+        };
+        pushAct('Explore on Bing', /explore on bing/i);
+        pushAct('Level up activities', /level up activities/i);
+        out.activities = acts;
         return out;
     }
     function readRewardsFromPage() {
@@ -2395,7 +2461,7 @@
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'explore', 'levelUp'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'dailySetDone', 'activities', 'explore', 'levelUp'];
         for (const k of keys) {
             if (src[k] == null) continue;
             if (from !== 'page' && src[k] !== stats[k] && pageStats && pageStats[k] != null && Date.now() - pageStatsAt < 15000 && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
@@ -2443,6 +2509,22 @@
                     });
                 });
                 if (stats.today == null && dayN > 0) out.today = daySum;
+                const numOf = function (v) { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n) : null; };
+                const mth = numOf(us.pointsEarnedThisMonth != null ? us.pointsEarnedThisMonth : (us.monthlyPoints != null ? us.monthlyPoints : us.pointsEarnedMonth));
+                if (mth != null) out.month = mth;
+                const yr = numOf(us.pointsEarnedThisYear != null ? us.pointsEarnedThisYear : (us.yearlyPoints != null ? us.yearlyPoints : us.pointsEarnedYear));
+                if (yr != null) out.year = yr;
+                const sk = numOf(us.dailyStreak != null ? us.dailyStreak : us.streakCount);
+                if (sk != null) out.streak = sk;
+                const dsList = Array.isArray(c.dailySet) ? c.dailySet : null;
+                if (dsList && dsList.length) {
+                    let dsd = 0;
+                    dsList.forEach(function (x) {
+                        if (x && (x.completed === true || x.isCompleted === true || (x.pointProgress != null && Number(x.pointProgress) > 0 && Number(x.pointProgress) >= Number(x.pointProgressMax || x.pointMax || 1)))) dsd += 1;
+                    });
+                    out.dailySetDone = dsd;
+                    out.dailySetMax = dsList.length;
+                }
                 // 2.10.0: claimable points from the dashboard's claim banner.
                 const banner = dash.pointClaimBannerPromotion || dash.promotionalItem || null;
                 const bAttrs = banner && banner.attributes ? banner.attributes : null;
@@ -2565,6 +2647,47 @@
         }
     }
 
+    // 2.19.0: live numbers exactly as the Rewards dashboard shows them: a head
+    // line (points, today, streak, ready to claim) and a breakdown line (search
+    // progress, daily set, month, year, lifetime, pending activities). Nothing
+    // hardcoded: fields the page did not provide stay out.
+    function paintLive() {
+        const a = refs.live;
+        const b = refs.liveMore;
+        if (!a && !b) return;
+        if (stats.signedIn === false) {
+            if (a) { a.hidden = true; a.textContent = ''; }
+            if (b) { b.hidden = true; b.textContent = ''; }
+            return;
+        }
+        const head = [];
+        if (stats.points != null) head.push(fmtPts(stats.points) + ' pts');
+        if (stats.today != null) head.push('today ' + fmtPts(stats.today));
+        if (stats.streak != null) head.push('streak ' + stats.streak + ' days');
+        if (stats.claimable != null) head.push('ready to claim ' + fmtPts(stats.claimable));
+        if (a) {
+            a.hidden = !head.length;
+            a.textContent = head.length ? 'live · ' + head.join(' · ') : '';
+            a.title = stats.at ? 'Read live from your Rewards page at ' + formatTime(stats.at) : '';
+            a.setAttribute('data-source', stats.source || '');
+        }
+        const more = [];
+        if (stats.desktop != null && stats.desktopMax != null) {
+            const pts = stats.desktopPoints != null && stats.desktopPointsMax != null ? ' (' + stats.desktopPoints + '/' + stats.desktopPointsMax + ' pts)' : '';
+            more.push('Bing search ' + stats.desktop + '/' + stats.desktopMax + pts);
+        }
+        if (stats.dailySetDone != null && stats.dailySetMax != null) more.push('Daily set ' + stats.dailySetDone + '/' + stats.dailySetMax);
+        else if (stats.dailySet != null && stats.dailySetMax != null) more.push('Daily set ' + stats.dailySet + '/' + stats.dailySetMax);
+        if (stats.month != null) more.push('this month ' + fmtPts(stats.month));
+        if (stats.year != null) more.push('this year ' + fmtPts(stats.year));
+        if (stats.lifetime != null) more.push('lifetime ' + fmtPts(stats.lifetime));
+        if (Array.isArray(stats.activities) && stats.activities.length) more.push('pending: ' + stats.activities.slice(0, 3).join(', '));
+        if (b) {
+            b.hidden = !more.length;
+            b.textContent = more.join(' · ');
+        }
+    }
+
     function paintStats() {
         if (!refs.statsLine) return;
         const line = statsLine(stats);
@@ -2597,6 +2720,7 @@
             refs.ptsLine.title = totals.since ? 'Month and year add up the days this script recorded since ' + totals.since : '';
             refs.ptsLine.setAttribute('data-signed', stats.signedIn === false ? 'out' : 'in');
         }
+        paintLive();
     }
 
     // 2.15.0: inline points-toward-goal chart (last 14 recorded days) inside the
@@ -2655,7 +2779,13 @@
             refs.goalRail.setAttribute('aria-valuenow', '0');
             if (signedOut) refs.goalText.textContent = 'Sign in to Microsoft Rewards to see your points and goal.';
             else if (stats.points == null) refs.goalText.textContent = 'reading live points…';
-            else refs.goalText.textContent = fmtPts(stats.points) + ' pts available · pick a reward to see what is missing';
+            else {
+                const bits = [fmtPts(stats.points) + ' pts available'];
+                if (stats.today != null) bits.push('today ' + fmtPts(stats.today));
+                if (stats.month != null) bits.push('this month ' + fmtPts(stats.month));
+                bits.push('pick a reward to see what is missing');
+                refs.goalText.textContent = bits.join(' · ');
+            }
         }
         const last = readClaims().slice(-1)[0];
         let claimTxt = '';
@@ -2885,6 +3015,9 @@
         '@keyframes ra-streak-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}',
 
         '.goal{margin:10px 14px 0;padding:9px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}',
+        '.livedata{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font:700 11px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);line-height:1.5;overflow-wrap:anywhere}',
+        '.livedata[hidden],.breakdown[hidden]{display:none}',
+        '.breakdown{margin-top:2px;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);line-height:1.45;overflow-wrap:anywhere}',
         '.goal-head{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;font-weight:800;letter-spacing:.3px;color:var(--dim);text-transform:uppercase}',
         '.goal-name-text{flex:1;min-width:0;color:var(--ink);text-transform:none;letter-spacing:0;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
         '.goal-edit{margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:7px;padding:2px 7px;font-size:10.5px;font-weight:800;cursor:pointer;text-transform:none;letter-spacing:0;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
@@ -3301,9 +3434,11 @@
         const goalSave = el('button', { class: 'goal-save', type: 'button', text: 'save goal' });
         const goalClear = el('button', { class: 'goal-clear', type: 'button', text: 'clear', title: 'Remove the goal' });
         const goalForm = el('div', { class: 'goal-form', hidden: true }, goalSelect, goalCustom, el('div', { class: 'goal-actions' }, goalSave, goalClear));
+        const liveNode = el('div', { class: 'livedata', hidden: true, role: 'status' });
+        const liveMoreNode = el('div', { class: 'breakdown', hidden: true });
         const goalBox = el('section', { class: 'goal', 'aria-label': 'Rewards goal' },
             el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'goal' }), goalName, goalBtnEdit),
-            goalRail, goalChart, goalText, goalClaim, goalRetry, goalDrop, goalForm);
+            goalRail, goalChart, goalText, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
@@ -3349,7 +3484,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, exportBtn: exportBtn, importBtn: importBtn });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, exportBtn: exportBtn, importBtn: importBtn });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
