@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.1 - 2026-12-18
+
+- **Stats pill wraps (2.16.1).** `19 searches left` was cut to `19 se…` by the nowrap ellipsis; the pill now wraps (`white-space:normal;overflow-wrap:anywhere`) so the new counter shows in full.
+
 ## 2.16.0 - 2026-12-18
 
 - **Update check with fallback (2.16.0).** The release API (`api.github.com`, CORS `*`) is read first for the tag, the short body, the asset URL and `SHA256SUMS.txt`; when it fails (rate limit, offline) the raw `main` script is read and its `@version` compared (`updateFromMeta`). The badge stays hidden unless the tag is newer.

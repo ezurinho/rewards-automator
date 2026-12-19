@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.16.0', () => {
+test('the userscript parses and its metadata is 2.16.1', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.16\.0/);
-  assert.match(source, /const VERSION = '2\.16\.0';/);
+  assert.match(source, /@version\s+2\.16\.1/);
+  assert.match(source, /const VERSION = '2\.16\.1';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -1118,4 +1118,9 @@ test('2.16.0: searchesLeft reads the real Bing counters and statsLine shows sear
   assert.equal(fn.statsLine({ points: 9346, today: 120, desktop: 1, desktopMax: 20, offers: 110 }), '9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left');
   assert.equal(fn.statsLine({ points: 9346, desktop: 20, desktopMax: 20 }), '9,346 pts · 20/20');
   assert.equal(fn.statsLine({ desktop: 0, desktopMax: 1 }), '0/1 · 1 search left');
+});
+
+test('2.16.1: the stats pill wraps instead of cutting searches left with an ellipsis', () => {
+  assert.match(source, /\.statsline\{[^}]*white-space:normal;overflow-wrap:anywhere\}/);
+  assert.doesNotMatch(source, /\.statsline\{[^}]*white-space:nowrap/);
 });
