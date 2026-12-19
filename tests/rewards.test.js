@@ -16,10 +16,11 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.18.0', () => {
+test('the userscript parses and its metadata is 2.19.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.18\.0/);
-  assert.match(source, /const VERSION = '2\.18\.0';/);
+  assert.match(source, /@version\s+2\.19\.0/);
+  assert.match(source, /const VERSION = '2\.19\.0';/);
+  assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -338,7 +339,7 @@ test('2.9.0: the Daily set clicks each card in the same reused tab and never sta
   assert.match(source, /ds\.nextClickAt = now \+ randInt\(900, 2200\);/);
   assert.match(source, /dwellMs: randInt\(2400, 4400\)/);
   assert.match(source, /if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);/);
-  assert.match(source, /if \(!onRewardsHost\(\)\) \{ try \{ location\.assign\(DAILY_URL\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
+  assert.match(source, /if \(!onRewardsHost\(\)\) \{ try \{ location\.assign\(rewardsBase\(\) \+ '\/\?ra=work'\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
   // a card clicked once is never clicked again today, and the set finishes even with zero credit
   assert.match(source, /const left = cards\.filter\(function \(c\) \{ return ds\.done\.indexOf\(c\.id\) < 0; \}\);/);
   assert.match(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
@@ -478,12 +479,12 @@ test('2.10.0: claim clicks the page\'s own CTA once a minute, records points and
   assert.match(source, /bg-rewardsBgAlpha1/);
   assert.match(source, /if \(claimBusy \|\| !onRewardsHost\(\)\) return;/);
   assert.match(source, /if \(now - claimTriedAt < CLAIM_COOLDOWN_MS\) return;/);
-  assert.match(source, /const step = claimClickStep\(document, clicked\);/);
+  assert.match(source, /const ctas = claimTargetNodes\(document\);/);
   assert.match(source, /const rec = \{ at: now, points: pts, before: before, after: null, ok: false, clicks: 0, cards: cards\.length \};/);
-  assert.match(source, /setTimeout\(function \(\) \{ claimBusy = false; fetchStatsApi\(true\); \}, 4000\);/);
-  assert.match(source, /claimNote = '';\s*render\(\);\s*\}, 8000\);/);
-  assert.match(source, /l2\[i\]\.after = after;/);
-  assert.match(source, /l2\[i\]\.ok = rec\.before != null && after != null \? \(after > rec\.before \|\| zero\) : zero;/);
+  assert.match(source, /claimTimer = setTimeout\(step, 800\);/);
+  assert.match(source, /claimNote = '';\s*render\(\);\s*\}, 900\);\s*\}, delay\);/);
+  assert.match(source, /l2\[i\]\.after = after != null \? after : rec\.after;/);
+  assert.match(source, /l2\[i\]\.ok = ok;/);
   assert.match(source, /maybeClaim\(\);\s*maybeDailySet\(\);/);
 });
 
@@ -558,9 +559,11 @@ test('2.11.0: the claim opens the Ready to claim panel first and then clicks the
   assert.match(source, /function claimCtaNode\(doc\)/);
   assert.match(source, /n\.closest\('button\[data-rac\]\[aria-expanded\]'\)/);
   assert.match(source, /function claimOpeners\(doc\)/);
-  assert.match(source, /setTimeout\(function \(\) \{ tick\(1, first\.clicked \? 0 : 0\); \}, 1100\);/);
+  assert.match(source, /claimTimer = setTimeout\(step, 300\);/);
+  assert.match(source, /function claimTargetNodes\(doc\)/);
+  assert.match(source, /function pressNode\(node\)/);
   assert.match(source, /claimNote = 'claiming\\u2026';/);
-  assert.match(source, /claimNote = 'no claim button found';/);
+  assert.match(source, /: 'no claim button found';/);
   assert.match(source, /claimTxt = fmtPts\(stats\.claimable\) \+ ' pts ready to claim';/);
   assert.match(source, /else if \(stats\.claimable != null && stats\.claimable > 0\)/);
 });
@@ -699,7 +702,7 @@ test('2.13.0: the claim finder reads the React Aria card: img alt, aria-label an
 });
 
 test('2.13.0: a missing CTA stops the claim with a clear note and an unconfirmed claim is not called claimed', () => {
-  assert.match(source, /else \{ claimNote = 'no claim button found'; claimBusy = false; \}/);
+  assert.match(source, /claimNote = clicked > 0 \? 'claiming\\u2026' : 'no claim button found';/);
   assert.match(source, /const pts = last\.ok === false \? 'claim not confirmed' : \(last\.points != null \? 'claimed \+' \+ fmtPts\(last\.points\) : 'claim sent'\);/);
   assert.match(source, /data-react-aria-pressable/);
 });
@@ -752,10 +755,10 @@ test('2.14.0: claimCtaNodes returns every visible claim button and skips off one
 
 test('2.14.0: maybeClaim clicks all cards in up to four rounds and the panel shows the pending count', () => {
   assert.match(source, /function claimCtaNodes\(doc\)/);
-  assert.match(source, /clicks \+= step\.clicked;/);
-  assert.match(source, /const done = round >= 9 \|\| \(clicks > 0 && idle >= 3\) \|\| \(clicks === 0 && round >= 5\);/);
-  assert.match(source, /setTimeout\(function \(\) \{ tick\(round \+ 1, step\.clicked \? 0 : idle \+ 1\); \}, 900\);/);
-  assert.match(source, /l3\[i\]\.clicks = clicks;/);
+  assert.match(source, /run\.clicks \+= 1;/);
+  assert.match(source, /if \(run\.rounds >= 22\) \{ finish\(run\.clicks\); return; \}/);
+  assert.match(source, /claimTimer = setTimeout\(step, 800\);/);
+  assert.match(source, /l\[i\]\.clicks = run\.clicks; writeClaims\(l\); break;/);
   assert.match(source, /const pend = pendingCards\(\);/);
   assert.match(source, /'pending: ' \+ pend \+ \(pend === 1 \? ' card' : ' cards'\)/);
   assert.match(source, /claimNote = cards\.length > 1 \? 'claiming ' \+ cards\.length \+ ' cards\\u2026' : 'claiming\\u2026';/);
@@ -837,10 +840,10 @@ test('2.15.0: claimClickStep clicks each new Claim button once per attempt', () 
 });
 
 test('2.15.0: maybeClaim collapses the panel, records the click count and confirms with the dropped counter', () => {
-  assert.match(source, /try \{ claimClosePanel\(document\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
+  assert.match(source, /try \{ if \(claimPanelOpen\(document\)\) claimClosePanel\(document\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
   assert.match(source, /function claimClosePanel\(doc\)/);
-  assert.match(source, /const zero = \(stats\.claimable === 0 && rec\.clicks > 0\) \|\| dropped === 0 \|\| \(rec\.points != null && rec\.points > 0 && dropped != null && dropped < rec\.points\);/);
-  assert.match(source, /if \(step\.clicked === 0 && clicks === 0\) openPanel\(\);/);
+  assert.match(source, /const zero = \(stats\.claimable === 0\) \|\| dropped === 0 \|\| \(rec\.points != null && rec\.points > 0 && dropped != null && dropped < rec\.points\);/);
+  assert.match(source, /claimOpeners\(document\)\.forEach\(function \(o\) \{ pressNode\(o\); \}\);/);
   assert.match(source, /goalRetry\.addEventListener\('click', function \(\) \{\s*claimTriedAt = 0;\s*claimNote = '';\s*render\(\);\s*maybeClaim\(\);\s*\}\);/);
   assert.match(source, /goalRetry\.hidden = !showRetry;/);
 });
@@ -1240,4 +1243,121 @@ test('2.17.0: searches left in the tab title is advanced-only, off by default, a
   assert.match(source, /replace\(\/\^\\d\+ · \/, ''\)/);
   // The toggle lives in the Advanced grid and is hidden in Simple via the .autoday rule.
   assert.match(source, /\.card\[data-ui="simple"\][^']*\.autoday/);
+});
+
+
+// ---- 2.19.0: rewards.microsoft.com host, live page numbers, modal claim ----
+
+test('2.19.0: every rewards host check accepts rewards.microsoft.com and follows the tab host', () => {
+  assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
+  assert.match(source, /@connect\s+rewards\.microsoft\.com/);
+  assert.match(source, /const REWARDS_HOST = \/\(\^\|\\\.\)\(rewards\\\.bing\\\.com\|rewards\\\.microsoft\\\.com\)\$\/i;/);
+  const f = fnOf(['onRewardsHost', 'rewardsBase', 'rewardsApiUrl']);
+  const fn = new Function('location', 'REWARDS_HOST', 'onRewardsHost', 'rewardsBase', 'rewardsApiUrl', f.src + '\nreturn { onRewardsHost: onRewardsHost, rewardsBase: rewardsBase, rewardsApiUrl: rewardsApiUrl };');
+  const api = fn({ hostname: 'rewards.microsoft.com' }, /(^|\.)(rewards\.bing\.com|rewards\.microsoft\.com)$/i);
+  assert.equal(api.onRewardsHost(), true);
+  assert.equal(api.rewardsBase(), 'https://rewards.microsoft.com');
+  assert.equal(api.rewardsApiUrl(), 'https://rewards.microsoft.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest');
+  const api2 = fn({ hostname: 'rewards.bing.com' }, /(^|\.)(rewards\.bing\.com|rewards\.microsoft\.com)$/i);
+  assert.equal(api2.rewardsBase(), 'https://rewards.bing.com');
+  assert.equal(fn({ hostname: 'www.bing.com' }, /(^|\.)(rewards\.bing\.com|rewards\.microsoft\.com)$/i).onRewardsHost(), false);
+  assert.doesNotMatch(source, /url: 'https:\/\/rewards\.bing\.com\/'/);
+  assert.doesNotMatch(source, /url: REWARDS_API/);
+});
+
+test('2.19.0: parseRewardsText reads Ezur\'s real dashboard numbers from the page text', () => {
+  const f = fnOf(['toInt', 'parseRewardsText']);
+  const fn = new Function(f.src + '\nreturn parseRewardsText;')();
+  const text = [
+    'Rewards', 'Available points', '4,736',
+    "Today's points", '125',
+    'Daily streak', '105 days',
+    'Bing search', '100/100', '(20 of 20)',
+    'Daily set', '3/3',
+    'Ready to claim', '10',
+    'This month', '4,736', 'This year', '42,530', 'Lifetime', '97,421',
+    'Explore on Bing', 'Pending', 'Level up activities', 'Pending'
+  ].join('\n');
+  assert.deepEqual(fn(text), {
+    points: 4736, today: 125, streak: 105, desktop: 100, desktopMax: 100, searches: 20, searchesMax: 20,
+    dailySet: 3, dailySetMax: 3, claimable: 10, month: 4736, year: 42530, lifetime: 97421, explore: true, levelUp: true
+  });
+  // inline layout: "Today's points 125" on one line, "Daily set 3/3", "Available points 8,671"
+  assert.deepEqual(fn("Available points 8,671\nToday's points 120\nDaily set 3/3\nBing search 60/100 (10 de 20)\nThis month 12,345\nThis year 98,765\nLifetime 123,456"), {
+    points: 8671, today: 120, dailySet: 3, dailySetMax: 3, desktop: 60, desktopMax: 100, searches: 10, searchesMax: 20, month: 12345, year: 98765, lifetime: 123456, explore: false, levelUp: false
+  });
+  // nothing on the page: nothing invented
+  assert.deepEqual(fn('nothing here'), { explore: false, levelUp: false });
+  assert.equal(fn('Daily streak 0 days').streak, 0);
+  assert.equal(fn('Ready to claim 0').claimable, 0);
+});
+
+test('2.19.0: claimTargetNodes finds the Claim points button inside the open modal, never the trigger', () => {
+  const f = fnOf(['claimTargetNodes', 'claimModalNode', 'isVisible', 'claimCtaNode']);
+  const buttons = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"], input[type="button"], input[type="submit"]';
+  const labelRe = /(ready to claim)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const modal = { getBoundingClientRect: () => ({ width: 400, height: 300 }), closest: () => null };
+  const el = (props) => Object.assign({ textContent: '', disabled: false, children: [], getAttribute: () => null, hasAttribute: () => false, getBoundingClientRect: () => ({ width: 100, height: 30 }), closest: () => null }, props);
+  const trigger = el({ tagName: 'BUTTON', textContent: 'Ready to claim 10', getAttribute: (k) => (k === 'aria-expanded' ? 'true' : null), hasAttribute: (k) => k === 'aria-expanded', closest: (sel) => (/aria-expanded|button|role|data-rac/.test(sel) ? trigger : null) });
+  const header = el({ textContent: 'Claim points', getAttribute: (k) => (k === 'aria-expanded' ? 'false' : null), hasAttribute: (k) => k === 'aria-expanded' });
+  const modalBtn = el({ tagName: 'BUTTON', textContent: 'Claim points', getAttribute: () => null, closest: (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? modal : null), contains: (n) => n === modalBtn });
+  modal.contains = (n) => n === modalBtn;
+  const labelHolder = el({ textContent: 'Claim', querySelector: (sel) => (sel === 'img[alt]' ? { getAttribute: () => 'Ready to claim' } : null) });
+  const offBtn = el({ textContent: 'Claim', disabled: true });
+  const doc = {
+    querySelectorAll: (sel) => {
+      if (sel === buttons) return [trigger, header, modalBtn, labelHolder, offBtn];
+      if (/role="dialog"/.test(sel)) return [modal];
+      if (sel === 'img[alt], [aria-label]') return [];
+      return [];
+    },
+  };
+  const api = new Function('CLAIM_LABEL', 'CLAIM_CTA', 'PRESSABLE', f.src + '\nreturn { claimTargetNodes: claimTargetNodes, claimModalNode: claimModalNode, isVisible: isVisible };')(labelRe, ctaRe, buttons);
+  assert.equal(api.claimModalNode(doc), modal);
+  assert.deepEqual(api.claimTargetNodes(doc), [modalBtn], 'only the modal Claim points button: the trigger, the card header, label holders and disabled buttons stay out');
+  // no modal: plain Claim button outside still found, trigger still skipped
+  const plain = el({ textContent: 'Claim' });
+  const doc2 = { querySelectorAll: (sel) => (sel === buttons ? [trigger, plain] : []) };
+  assert.deepEqual(api.claimTargetNodes(doc2), [plain]);
+});
+
+test('2.19.0: the claim waits for Pending to clear, retries the CTA and opens the panel only once', () => {
+  assert.match(source, /function pagePending\(doc\)/);
+  assert.match(source, /return \/\\bpending\\b\|\\bpendiente\\b\/i\.test\(txt\);/);
+  assert.match(source, /run\.rounds - run\.lastOpenRound >= 6/);
+  assert.match(source, /run\.rounds - run\.lastClickRound >= 3 \|\| run\.clicks === 0/);
+  assert.match(source, /run\.clicks < 6/);
+  assert.match(source, /if \(run\.clicks > 0 && !pend && nowReady === 0\) \{ finish\(run\.clicks\); return; \}/);
+  // setInterval refresh: stats are re-read every 5 s and on the first paint without pressing Start
+  assert.match(source, /statsTimer = setInterval\(function \(\) \{ refreshStats\(false\); \}, 5000\);/);
+  assert.match(source, /setTimeout\(function \(\) \{ refreshStats\(true\); \}, 800\);/);
+});
+
+test('2.19.0: live page numbers win over cached API values and the panel shows the real counter breakdown', () => {
+  const f0 = fnOf(['mergeStats', 'statsLine', 'searchesLeft']);
+  let now = 1000;
+  const api = new Function('stats', 'Date', 'pageStats', 'pageStatsAt', 'claimClickedAt', 'mergeStats', 'statsLine', 'searchesLeft', f0.src + '\nreturn { mergeStats: mergeStats, statsLine: statsLine, seeds: { s: stats, get pageStats(){ return pageStats; }, set pageStats(v){ pageStats = v; }, get pageStatsAt(){ return pageStatsAt; }, set pageStatsAt(v){ pageStatsAt = v; } } };');
+  const g = { pageStats: null, pageStatsAt: 0 };
+  const api2 = api({ points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' }, { now: () => now }, g, 0, -1000000);
+  api2.seeds.pageStats = null;
+  // simulate the page merge then a cached API answer with the old numbers
+  const st = api2.seeds.s;
+  const pg = { points: 4736, today: 125, streak: 105, desktop: 100, desktopMax: 100, dailySet: 3, dailySetMax: 3, searches: 20, searchesMax: 20, claimable: 10, month: 4736, year: 42530, lifetime: 97421 };
+  api2.mergeStats(pg, 'page');
+  api2.seeds.pageStats = pg;
+  api2.seeds.pageStatsAt = 1000;
+  assert.equal(st.points, 4736);
+  // a later API answer with stale points must not overwrite the page
+  api2.mergeStats({ points: 8671, claimable: 10, lifetime: 97421 }, 'api');
+  assert.equal(st.points, 4736, 'page value kept over stale API value');
+  assert.deepEqual(
+    { points: st.points, today: st.today, streak: st.streak, daily: st.dailySet + '/' + st.dailySetMax, searches: st.searches + ' of ' + st.searchesMax, ready: st.claimable, month: st.month, year: st.year, lifetime: st.lifetime },
+    { points: 4736, today: 125, streak: 105, daily: '3/3', searches: '20 of 20', ready: 10, month: 4736, year: 42530, lifetime: 97421 }
+  );
+  assert.match(api2.statsLine(st), /daily set 3\/3/);
+  assert.match(api2.statsLine(st), /streak 105/);
+  assert.match(api2.statsLine(st), /20 of 20 searches/);
+  assert.match(source, /if \(stats\.month != null\) parts\.push\('month ' \+ fmtPts\(stats\.month\)\);/);
+  assert.match(source, /if \(stats\.year != null\) parts\.push\('year ' \+ fmtPts\(stats\.year\)\);/);
 });

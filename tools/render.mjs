@@ -465,9 +465,9 @@ const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
   && v.simple.chartShown && v.simple.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.simple.goalDrop || '') && v.simple.goalRailShown
-      && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && v.simple.goalClaim === '423 pts ready to claim')
+      && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
-      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && v.advanced.goalClaim === '423 pts ready to claim')
+      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim))
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
   && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && /popup=yes/.test(result.tab.first.open[0].features) && /left=-32000/.test(result.tab.first.open[0].features) && /top=-32000/.test(result.tab.first.open[0].features)
