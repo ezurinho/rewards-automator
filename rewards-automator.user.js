@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.22.0
+// @version      2.23.0
 // @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.22.0';
+    const VERSION = '2.23.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -630,7 +630,9 @@
     function tickPing() {
         // 2.17.0: a paused or shut-down worker never pings again (no ghost ping
         // keeping the dashboard thinking a hidden window is still alive).
-        if (!state.running || state.paused || workerShut) return;
+        // 2.23.0: a daily-only worker (Daily set in the hidden popup) also pings,
+        // so the dashboard never thinks it died after 90 s and opens a second popup.
+        if ((!state.running && !state.dailyOnly) || state.paused || workerShut) return;
         const now = Date.now();
         if (!state.workTabPing || now - state.workTabPing > 10000) {
             state.workTabPing = now;
@@ -1057,7 +1059,7 @@
 
     function tick() {
         const now = Date.now();
-        if (state.running) tickPing();
+        if (state.running || (state.workTab && state.dailyOnly)) tickPing();
         if (state.running && !state.workTab) pull();
         if (state.workTab && !state.paused && (state.running || state.dailyOnly)) {
             pull();
@@ -2540,7 +2542,9 @@
     function autoStartDue(now, host) {
         if (!state.autoDaily || state.workTab || state.running || state.paused) return false;
         if (dailyDoneToday()) return false;
-        if (!/(^|\.)bing\.com$/i.test(String(host || location.hostname))) return false;
+        // 2.23.0: the saved auto setting starts today's run on a Bing tab AND on
+        // the Rewards dashboard (rewards.microsoft.com / rewards.bing.com).
+        if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return false;
         if (totalPlanned() <= 0) return false;
         if (state.autoDailyStarted === todayKey()) return false;
         if (totalDone() >= totalPlanned()) state.progress = { desktop: 0, mobile: 0 };
