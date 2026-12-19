@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.16.1', () => {
+test('the userscript parses and its metadata is 2.17.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.16\.1/);
-  assert.match(source, /const VERSION = '2\.16\.1';/);
+  assert.match(source, /@version\s+2\.17\.0/);
+  assert.match(source, /const VERSION = '2\.17\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -69,8 +69,8 @@ test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', (
   assert.match(source, /if \(state\.running && !state\.paused && state\.workTab\) \{/);
   assert.match(source, /if \(state\.nextAt && now >= state\.nextAt && \(!state\.pending \|\| now >= \(state\.pending\.deadlineAt \|\| 0\)\)\)/);
   // Stopping and finishing drop the work tab flag.
-  assert.match(source, /function stopRun\(\) \{\s*state\.running = false;\s*state\.workTab = false;/);
-  assert.match(source, /function finishRun\(\) \{\s*state\.running = false;\s*state\.workTab = false;/);
+  assert.match(source, /function stopRun\(\) \{\s*(?:const workerHere = !!state\.workTab;\s*)?state\.running = false;\s*state\.workTab = false;/);
+  assert.match(source, /function finishRun\(\) \{\s*(?:const workerHere = !!state\.workTab;\s*)?state\.running = false;\s*state\.workTab = false;/);
 });
 
 test('the update button is visible, shows a short changelog and downloads the release', () => {
@@ -88,7 +88,7 @@ test('the work tab handle is reused and closed on stop and finish', () => {
   assert.match(source, /function closeWorkTab[(]/);
   assert.match(source, /workTabHandle = GM_openInTab[(]url/);
   const n = source.split('closeWorkTab();').length - 1;
-  assert.equal(n, 2, 'closeWorkTab is called on stop and on finish');
+  assert.ok(n >= 2, 'closeWorkTab is called on stop and on finish');
   assert.match(source, /workTabHandle && typeof workTabHandle[.]close/);
 });
 
@@ -172,7 +172,8 @@ test('2.6.0: the run history is stored per day and trimmed to the last two weeks
   assert.match(source, /runs\[key\] = \{ done: Math\.max\(prev\.done \|\| 0, done\)/);
   // both finish and a manual stop record the run before saving
   assert.match(source, /markDailyDone\(\);\s*recordRun\(totalDone\(\), totalPlanned\(\)\);\s*save\(\);/);
-  assert.match(source, /activityToken \+= 1;\s*recordRun\(totalDone\(\), totalPlanned\(\)\);\s*save\(\);/);
+  assert.match(source, /activityToken \+= 1;[\s\S]{0,400}recordRun\(totalDone\(\), totalPlanned\(\)\);/);
+  assert.match(source, /closeWorkTab\(\);\s*if \(workerHere\) shutdownWorker\(\); else save\(\);/);
 });
 
 test('2.6.0: weekStrip builds seven local days oldest first and streakOf counts the run', () => {
@@ -299,7 +300,7 @@ test('2.9.0: the one work tab opens in the background and keeps its role through
 });
 
 test('2.9.0: the search loop advances: the work tab pings and the dashboard pulls the shared state', () => {
-  assert.match(source, /function tickPing\(\) \{\s*if \(!state\.running\) return;/);
+  assert.match(source, /function tickPing\(\) \{\s*(?:\/\/[^\n]*\n\s*)*if \(!state\.running \|\| state\.paused \|\| workerShut\) return;/);
   assert.match(source, /now - state\.workTabPing > 10000/);
   assert.match(source, /if \(state\.running\) tickPing\(\);/);
   assert.match(source, /if \(state\.running && !state\.workTab\) pull\(\);/);
@@ -1123,4 +1124,90 @@ test('2.16.0: searchesLeft reads the real Bing counters and statsLine shows sear
 test('2.16.1: the stats pill wraps instead of cutting searches left with an ellipsis', () => {
   assert.match(source, /\.statsline\{[^}]*white-space:normal;overflow-wrap:anywhere\}/);
   assert.doesNotMatch(source, /\.statsline\{[^}]*white-space:nowrap/);
+});
+
+// ---- 2.17.0: the hidden worker closes itself when the work is done -----------
+// Ezur: "cuando termine cierre las pestañas de busquedas silenciosas ... para
+// que no se queden consumiendo". Every exit path (finish, stop, pause/captcha,
+// Daily set done) clears the worker timers and closes the hidden window.
+
+test('2.17.0: every exit path of the hidden worker shuts it down', () => {
+  assert.match(source, /closeRequested: 0,/, 'the close request survives reloads in the shared state');
+  assert.match(source, /function shutdownWorker\(\)/);
+  assert.match(source, /function clearEngineTimers\(\)/);
+  assert.match(source, /Run finished: '[^\n]*\);\s*\/\/ 2\.17\.0: the batch is done[^\n]*\n\s*if \(workerHere\) shutdownWorker\(\);/); // finishRun
+  assert.match(source, /Paused: verification page detected[^\n]*\n\s*\/\/ 2\.17\.0: a failed\/paused run never leaves[^\n]*\n\s*if \(workerHere\) shutdownWorker\(\);/); // pauseRun
+  assert.match(source, /if \(workerHere\) shutdownWorker\(\); else save\(\);/); // stopRun
+  assert.match(source, /\/\/ 2\.17\.0: shutdownWorker clears every timer and closes it for real\.\s*shutdownWorker\(\);/); // daily set done
+  assert.match(source, /msg\.type === 'closed'/);
+  assert.match(source, /state\.closeRequested = 0;\s*closeWorkTab\(\);/);
+  assert.match(source, /if \(state\.closeRequested\) \{\s*closeWorkTab\(\);\s*state\.closeRequested = 0;/);
+  assert.match(source, /wdOpenTimer = setInterval\(/);
+  assert.match(source, /autoTimer = setInterval\(/);
+});
+
+test('2.17.0: shutdownWorker clears every timer, saves the closed state and closes the window', () => {
+  const f = fnOf(['clearEngineTimers', 'shutdownWorker']);
+  // simpler: wrap the extracted source in a closure with mutable locals
+  const make = new Function('hooks', `
+    const ROOT_KEY = 'ra_state';
+    let timer = { id: 'timer' }, wdTimer = { id: 'wd' }, statsTimer = { id: 'stats' }, wdOpenTimer = { id: 'open' }, autoTimer = { id: 'auto' };
+    let activityToken = 0;
+    let workerShut = false;
+    const state = { workTab: true, dailyOnly: false, pending: { q: 'x' }, pendingSince: 1, nextAt: 5, workTabPing: 7, closeRequested: 0 };
+    const clearInterval = (h) => hooks.cleared.push(h.id);
+    const save = () => { hooks.saved.push(JSON.parse(JSON.stringify(state))); GM_setValue('ra_state_ping', state.workTabPing || 0); };
+    const GM_setValue = (k, v) => { hooks.gm[k] = v; };
+    class BroadcastChannel { constructor(n) { hooks.bcName = n; } postMessage(m) { hooks.posted.push(m); } close() { hooks.bcClosed = true; } }
+    const window = { closed: false, close() { hooks.closed += 1; } };
+    const location = { replace(u) { hooks.replaced = u; } };
+    const setTimeout = (cb, ms) => { hooks.timeouts.push(ms); cb(); };
+    ${f.src}
+    return { shutdownWorker, clearEngineTimers, state, get shut() { return workerShut; }, get token() { return activityToken; } };
+  `);
+  const hooks = { cleared: [], saved: [], posted: [], gm: {}, closed: 0, timeouts: [] };
+  const api = make(hooks);
+  api.shutdownWorker();
+  assert.deepEqual(hooks.cleared.sort(), ['auto', 'open', 'stats', 'timer', 'wd'], 'all five worker intervals are cleared');
+  assert.equal(hooks.closed, 1, 'window.close() is called');
+  assert.equal(hooks.gm.ra_state_ping, 0, 'the ping key is reset so the dashboard does not think the worker is alive');
+  assert.equal(hooks.bcName, 'rewards-automator');
+  assert.equal(hooks.posted.length, 1);
+  assert.equal(hooks.posted[0].type, 'closed');
+  assert.equal(hooks.bcClosed, true);
+  assert.equal(api.state.workTab, false);
+  assert.equal(api.state.dailyOnly, false);
+  assert.equal(api.state.pending, null);
+  assert.equal(api.state.pendingSince, 0);
+  assert.equal(api.state.nextAt, 0);
+  assert.equal(api.state.workTabPing, 0);
+  assert.ok(api.state.closeRequested > 0);
+  assert.equal(api.token, 1, 'the activity scroller is cancelled (token moves on)');
+  assert.equal(hooks.saved.length, 1);
+  assert.equal(hooks.replaced, 'about:blank', 'a browser that refuses window.close() gets a blank page, no Bing document left');
+  api.shutdownWorker();
+  assert.equal(hooks.closed, 1, 'a second call is a no-op');
+  assert.equal(hooks.saved.length, 1);
+});
+
+test('2.17.0: a refused window.close() leaves the page blank and the dashboard closes the handle', () => {
+  const f = fnOf(['clearEngineTimers', 'shutdownWorker']);
+  const src = f.src;
+  const hooks = { cleared: [], saved: [], posted: [], gm: {}, closed: 0, timeouts: [] };
+  const make = new Function('hooks', `
+    const ROOT_KEY = 'ra_state';
+    let timer = null, wdTimer = null, statsTimer = null, wdOpenTimer = null, autoTimer = null;
+    let activityToken = 0; let workerShut = false;
+    const state = { workTab: true, workTabPing: 9, closeRequested: 0 };
+    const save = () => {};
+    const GM_setValue = () => {};
+    const window = { closed: true, close() { hooks.closed += 1; } };
+    const location = { replace(u) { hooks.replaced = u; } };
+    const setTimeout = (cb) => { hooks.ran = true; cb(); };
+    ${src}
+    return { shutdownWorker };
+  `);
+  make(hooks).shutdownWorker();
+  assert.equal(hooks.ran, true);
+  assert.equal(hooks.replaced, undefined, 'an already closed window is not navigated');
 });

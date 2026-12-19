@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.17.0 - 2026-12-18
+
+- **Hidden search window closes when the work is done (2.17.0).** `shutdownWorker()` clears the five worker timers, cancels the activity scroller, resets the ping, calls `window.close()` and falls back to `about:blank` + a `closeRequested` flag the dashboard closes by handle. Wired into `finishRun`, `stopRun`, `pauseRun` and the Daily-set-done branch; the chart/panel/dashboard tabs are untouched.
+- **Challenge page without results pauses (2.17.0).** `isChallenge()` runs before `searchInfo()`.
+- **Proof:** 73/73 tests; `tools/render.mjs` closes three real `window.open` popups (finish, captcha, daily-only) and checks no page remains. Renders refreshed (1920/1440/390, `v2.17.0`).
+
 ## 2.16.1 - 2026-12-18
 
 - **Stats pill wraps (2.16.1).** `19 searches left` was cut to `19 se…` by the nowrap ellipsis; the pill now wraps (`white-space:normal;overflow-wrap:anywhere`) so the new counter shows in full.
