@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.0 - 2026-12-18
+
+- **Merge release (2.18.0).** Combines the two 2.17.0 lines: hidden search window closes on finish/stop/pause/daily-done (`shutdownWorker`, challenge check before `searchInfo`) and the other line's export/import settings + searches left in the tab title. 75/75 tests, `tools/render.mjs` ok with the three real popups closing.
+
 ## 2.17.0 - 2026-12-18
 
 - **Hidden search window closes when the work is done (2.17.0).** `shutdownWorker()` clears the five worker timers, cancels the activity scroller, resets the ping, calls `window.close()` and falls back to `about:blank` + a `closeRequested` flag the dashboard closes by handle. Wired into `finishRun`, `stopRun`, `pauseRun` and the Daily-set-done branch; the chart/panel/dashboard tabs are untouched.

@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.17.0', () => {
+test('the userscript parses and its metadata is 2.18.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.17\.0/);
-  assert.match(source, /const VERSION = '2\.17\.0';/);
+  assert.match(source, /@version\s+2\.18\.0/);
+  assert.match(source, /const VERSION = '2\.18\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);

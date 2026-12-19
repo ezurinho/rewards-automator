@@ -75,6 +75,10 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.18.0 changes
+
+- **Merge release (2.18.0).** This release combines both 2.17.0 lines of work in one file: the hidden search window closing on finish, stop, captcha pause and Daily set done (with the challenge check before `searchInfo`), and the export/import settings buttons plus the searches-left-in-tab-title toggle. 75/75 tests pass.
+
 ## What 2.17.0 changes
 
 - **The hidden search window closes itself when the work is done (2.17.0).** Ezur: "cuando termine cierre las pestañas de busquedas silenciosas ... para que no se queden consumiendo". Before, a run that finished inside the off-screen popup only cleared its flags: the window stayed open on Bing. Now `shutdownWorker()` runs on every exit path — batch finished (`finishRun`), **Stop**, verification/captcha pause (`pauseRun`) and Daily set done — clears all five worker intervals (`timer`, `wdTimer`, `statsTimer`, `wdOpenTimer`, `autoTimer`), cancels the activity scroller, resets the ping key to 0, calls `window.close()` and, if the browser refuses (a background tab opened by the userscript manager), blanks the page (`about:blank`) and leaves `closeRequested` in the shared state so the dashboard closes the handle (`BroadcastChannel` `closed` message + 5 s check). A paused or shut worker never pings again. The next run opens a fresh window.
