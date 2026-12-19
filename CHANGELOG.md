@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.25.0 - 2026-12-19
+
+- **Zero visible windows (2.25.0).** The hidden worker is now opened as a BACKGROUND tab first: `GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true })`. Before, the off-screen `window.open(..., 'popup=yes,left=-32000,top=-32000')` popup came first, and Brave created a visible popup window that stole focus (Ezur's report: real Brave search windows kept opening). The popup is now only the last resort when the manager has no `GM_openInTab`, and the dashboard never calls `window.focus()`.
+- **One hidden worker, reused and closed.** The same handle is kept for the whole run and closed on stop, finish, captcha, Daily-set done and errors (`closeWorkTab` + `shutdownWorker`: timers cleared, ping 0, `window.close()`, BroadcastChannel `closed`, `about:blank` fallback). The next run opens the same single slot again.
+- **Tests:** 97 checks. The Chromium harness proves Start and the auto Daily set open one background tab (`active:false`, `loadInBackground:true`, no popup features), the handle closes on stop, the worker closes itself on finish/captcha/daily and one page is left. Real signed-in Bing run still blocked (Brave locks Cookies while open).
+
 ## 2.24.0 - 2026-12-19
 
 - **Ready to claim 0 never claims and never asks for Start (2.24.0).** Ezur's capture: the panel said `0/20 Press Start` and the log showed a claim attempt while the account had nothing to claim. New `claimDecision()`: when the live Ready to claim is known to be 0 the claim loop stops at once, any open claim panel / `?modal=pointsclaim` route is closed and the panel says `nothing to claim`. The idle status reads `nothing to claim · all done for today` (or `nothing to claim · waiting for new rewards`) instead of offering Start or a claim.

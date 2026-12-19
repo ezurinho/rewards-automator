@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.24.0', () => {
+test('the userscript parses and its metadata is 2.25.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.24\.0/);
-  assert.match(source, /const VERSION = '2\.24\.0';/);
+  assert.match(source, /@version\s+2\.25\.0/);
+  assert.match(source, /const VERSION = '2\.25\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -60,7 +60,7 @@ test('the update button checks the GitHub release and shows one short line', () 
 test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', () => {
   assert.match(source, /const url = 'https:\/\/www\.bing\.com\/\?ra=work';/);
   assert.match(source, /window\.open\(url, WORK_NAME,/);
-  assert.match(source, /GM_openInTab\(url, \{ active: false, insert: true, setParent: true \}\)/);
+  assert.match(source, /GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\)/);
   assert.match(source, /function isWorkTab\(\)/);
   assert.match(source, /function adoptWorkTab\(\)/);
   // The loop only navigates the work tab; the dashboard tab leaves the page alone.
@@ -287,13 +287,14 @@ test('2.9.0: the update button and changelog are hidden unless a real newer rele
 });
 
 test('2.9.0: the one work tab opens in the background and keeps its role through navigations', () => {
-  // 2.11.0: an off-screen popup window is the primary path (no tab in the tab
-  // strip); GM_openInTab with active:false is the fallback when the popup is blocked.
+  // 2.25.0: the hidden worker is a BACKGROUND tab opened with GM_openInTab
+  // (active:false, loadInBackground) FIRST: no popup window, no focus change.
+  // The off-screen window.open popup is only the last resort without GM_openInTab.
   const w = source.indexOf('handle = window.open(url, WORK_NAME');
   const g = source.indexOf('workTabHandle = GM_openInTab(url');
-  assert.ok(w > 0 && g > w, 'the off-screen popup comes before the GM_openInTab fallback');
+  assert.ok(g > 0 && w > g, 'the background tab (GM_openInTab) comes before the popup fallback');
+  assert.match(source, /workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\)/);
   assert.match(source, /window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\)/);
-  assert.match(source, /workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true \}\)/);
   // every work-tab URL keeps ra=work and the tab remembers itself in sessionStorage
   assert.match(source, /return 'https:\/\/www\.bing\.com\/search\?q=' \+ encodeURIComponent\(query\) \+ '&form=QBLH&ra=work';/);
   assert.match(source, /const DAILY_URL = 'https:\/\/rewards\.bing\.com\/\?ra=work';/);
@@ -570,11 +571,17 @@ test('2.11.0: the claim opens the Ready to claim panel first and then clicks the
   assert.match(source, /else if \(stats\.claimable != null && stats\.claimable > 0\)/);
 });
 
-test('2.11.0: the work window is an off-screen popup, not a tab in the tab strip', () => {
+test('2.25.0: zero visible windows — background tab first, popup only as last resort, no focus calls', () => {
+  // GM_openInTab with active:false and loadInBackground opens a hidden tab in
+  // the background; the script never calls window.focus() on the dashboard and
+  // only uses the off-screen popup when the manager has no GM_openInTab.
+  assert.match(source, /if \(typeof GM_openInTab === 'function'\) \{\s*try \{\s*workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\);/);
+  assert.match(source, /if \(!opened\) \{\s*try \{\s*handle = window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\);/);
   assert.match(source, /window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\)/);
   assert.match(source, /try \{ handle\.blur\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}/);
-  assert.match(source, /try \{ window\.focus\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}/);
-  assert.match(source, /if \(!opened && typeof GM_openInTab === 'function'\)/);
+  assert.doesNotMatch(source, /try \{ window\.focus\(\); \} catch/);
+  // The worker tab is never opened with active:true anywhere.
+  assert.doesNotMatch(source, /GM_openInTab\([^)]*active:\s*true/);
 });
 
 test('2.11.0: the update button downloads the release asset and only shows for a newer version', () => {
@@ -1713,4 +1720,19 @@ test('2.24.0: claim uses the reportClaimAllPoints server action first with the c
 test('2.23.0: the daily-only worker keeps pinging (no second hidden popup)', () => {
   assert.match(source, /if \(\(!state\.running && !state\.dailyOnly\) \|\| state\.paused \|\| workerShut\) return;/);
   assert.match(source, /if \(state\.running \|\| \(state\.workTab && state\.dailyOnly\)\) tickPing\(\);/);
+});
+
+test('2.25.0: the hidden worker is a background tab with loadInBackground; no focus stealing anywhere', () => {
+  assert.match(source, /GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\)/);
+  assert.match(source, /Allow background tabs for Bing to open the hidden search tab\./);
+  // The worker is closed by handle and by itself; the dashboard never opens a visible window.
+  assert.match(source, /function closeWorkTab\(\) \{[\s\S]*?workTabHandle\.close\(\)/);
+  assert.match(source, /function shutdownWorker\(\) \{[\s\S]*?window\.close\(\)/);
+  // No popup without the off-screen coordinates.
+  const lines = source.split(String.fromCharCode(10));
+  const workerPopups = lines.filter((l) => l.includes("window.open(") && l.includes("WORK_NAME") && !/^\s*\/\//.test(l));
+  assert.equal(workerPopups.length, 1, 'one worker window.open at most');
+  assert.match(workerPopups[0], /left=-32000,top=-32000/);
+  // Only the off-screen popup path touches blur(); the dashboard never calls focus().
+  assert.equal((source.match(/window\.focus\(\)/g) || []).length, 0);
 });

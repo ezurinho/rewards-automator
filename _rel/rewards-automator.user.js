@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.24.0
+// @version      2.25.0
 // @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.24.0';
+    const VERSION = '2.25.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -512,10 +512,11 @@
     // Every search runs inside ONE extra tab opened next to the Bing dashboard.
     // The dashboard tab only hosts the panel and the state; the work tab runs
     // the loop and is reused for the whole run, so no tab is ever spawned again.
-    // 2.5.0: the extra tab is opened with window.open(..., WORK_NAME). The tab
-    // remembers its name across every navigation of the run, so even if the
-    // dashboard tab is closed or reloaded, the next page of the run still knows
-    // it is the work tab and keeps going.
+    // 2.25.0: the work tab is opened as a BACKGROUND tab (GM_openInTab with
+    // active:false, loadInBackground) so nothing visible ever pops up and the
+    // dashboard keeps focus. The tab remembers its name across every navigation
+    // of the run, so even if the dashboard tab is closed or reloaded, the next
+    // page of the run still knows it is the work tab and keeps going.
     function workTabActive() {
         return !!state.workTab;
     }
@@ -532,24 +533,27 @@
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
             workTabHandle = null;
         }
-        // 2.11.0: the work tab is a separate OFF-SCREEN popup window (not a tab
-        // in the tab strip): left/top far outside the screen, no focus, the
-        // dashboard window keeps the focus. Reused by name for the whole run.
-        try {
-            handle = window.open(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000');
-            if (handle) {
-                opened = true;
-                workTabHandle = handle;
-                try { handle.blur(); } catch (e) { /* ignore */ }
-                try { window.focus(); } catch (e) { /* ignore */ }
-            }
-        } catch (e) { opened = false; handle = null; }
-        if (!opened && typeof GM_openInTab === 'function') {
-            // Fallback when the popup is blocked: a background tab, reused.
+        // 2.25.0: ZERO visible windows. The hidden worker is a BACKGROUND tab
+        // (GM_openInTab with active:false + loadInBackground): no popup window,
+        // no focus change, nothing covering the screen. This is tried FIRST;
+        // a window.open popup is only the last resort when the manager has no
+        // GM_openInTab. One handle is kept and closed on stop/finish; the next
+        // run opens the same single slot again (never two workers).
+        if (typeof GM_openInTab === 'function') {
             try {
-                workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true });
+                workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true });
                 if (workTabHandle) opened = true;
             } catch (e) { opened = false; workTabHandle = null; }
+        }
+        if (!opened) {
+            try {
+                handle = window.open(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000');
+                if (handle) {
+                    opened = true;
+                    workTabHandle = handle;
+                    try { handle.blur(); } catch (e) { /* ignore */ }
+                }
+            } catch (e) { opened = false; handle = null; }
         }
         return opened;
     }
@@ -1246,7 +1250,7 @@
         // tab that is reused for every search of the run.
         if (!state.workTab) {
             const opened = openWorkTab();
-            if (!opened) flashStatus('Allow pop-ups for Bing to open the search tab.');
+            if (!opened) flashStatus('Allow background tabs for Bing to open the hidden search tab.');
             render();
             return;
         }
