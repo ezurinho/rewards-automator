@@ -75,6 +75,11 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.17.0 changes
+
+- **Export / import settings (2.17.0).** Footer `export` copies a JSON code with the panel position, UI mode and goal; `import` reads it from the clipboard and applies it. Useful when you open the same account on a second browser profile.
+- **Searches left in tab title (2.17.0).** Advanced toggle `searches left in tab title` (off by default) puts `19 · ` in front of the page title while counters are known, and removes it when signed out or switched off.
+
 ## What 2.16.1 changes
 
 - **Stats pill wraps (2.16.1).** The pill no longer cuts `19 searches left` with an ellipsis: it wraps to a second line at 1440 and 390.

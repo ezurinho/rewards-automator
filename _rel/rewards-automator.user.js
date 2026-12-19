@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.16.1
+// @version      2.17.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -28,7 +28,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.16.1';
+    const VERSION = '2.17.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -72,6 +72,7 @@
         minMs: 8000,
         maxMs: 16000,
         autoDaily: true,     // next day: run again without pressing Start
+        tabTitle: false,     // 2.17.0: append the searches-left count to the browser tab title
         recovered: 0,        // successful retries in this run (diagnostics only)
         failStreak: 0,       // consecutive failed steps (diagnostics only)
         progress: { desktop: 0, mobile: 0 },
@@ -1252,6 +1253,40 @@
         if (!goal) { try { GM_setValue(GOAL_KEY, ''); } catch (e) { /* storage blocked */ } return; }
         writeJsonKey(GOAL_KEY, goal);
     }
+    // 2.17.0: portable panel settings (panel position, UI mode and goal) so a
+    // second browser profile starts from the same place. Pure helpers, no GM_*.
+    function settingsSnapshot(pos, mode, goal) {
+        const out = { v: 1, ui: mode === 'advanced' ? 'advanced' : 'simple', pos: null, goal: null };
+        if (pos && Number.isFinite(Number(pos.left)) && Number.isFinite(Number(pos.top))) {
+            out.pos = { left: Math.round(Number(pos.left)), top: Math.round(Number(pos.top)) };
+        }
+        if (goal && typeof goal === 'object') {
+            const title = String(goal.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            const cost = Number(goal.points);
+            if (title || cost > 0) {
+                out.goal = { kind: goal.kind === 'custom' ? 'custom' : 'reward', id: goal.id == null ? '' : String(goal.id).slice(0, 120), title: title || 'reward', points: cost > 0 ? Math.round(cost) : null };
+            }
+        }
+        return out;
+    }
+    function settingsFromJson(text) {
+        let raw = null;
+        try { raw = typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { return null; }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        const out = { ui: raw.ui === 'advanced' ? 'advanced' : 'simple', pos: null, goal: null };
+        if (raw.pos && typeof raw.pos === 'object' && Number.isFinite(Number(raw.pos.left)) && Number.isFinite(Number(raw.pos.top))) {
+            out.pos = { left: Math.round(Number(raw.pos.left)), top: Math.round(Number(raw.pos.top)) };
+        }
+        if (raw.goal && typeof raw.goal === 'object') {
+            const title = String(raw.goal.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            const cost = Number(raw.goal.points);
+            if (title || cost > 0) {
+                out.goal = { kind: raw.goal.kind === 'custom' ? 'custom' : 'reward', id: raw.goal.id == null ? '' : String(raw.goal.id).slice(0, 120), title: title || 'reward', points: cost > 0 ? Math.round(cost) : null };
+            }
+        }
+        return out;
+    }
+
     // Catalog items straight from the dashboard payload (catalog.catalogItems):
     // each has a title and a price in points. Pure so tests feed a fixture.
     function catalogItemsFrom(data) {
@@ -2238,6 +2273,18 @@
         node.hidden = !line;
         node.textContent = line;
         node.title = stats.at ? 'Live from rewards.bing.com (' + formatTime(stats.at) + ')' : '';
+        try {
+            if (state.tabTitle && stats.signedIn !== false) {
+                const left = searchesLeft(stats);
+                const base = String(document.title || '').replace(/^\d+ · /, '');
+                if (left != null) { if (left > 0) document.title = left + ' · ' + base; else if (/^\d+ · /.test(document.title)) document.title = base; }
+                else if (/^\d+ · /.test(document.title)) document.title = String(document.title).replace(/^\d+ · /, '');
+            } else if (state.tabTitle && stats.signedIn === false) {
+                document.title = String(document.title || '').replace(/^\d+ · /, '');
+            } else if (/^\d+ · /.test(String(document.title || ''))) {
+                document.title = String(document.title).replace(/^\d+ · /, '');
+            }
+        } catch (e) { /* document.title is read-only in some embeds */ }
         if (refs.ptsLine) {
             const totals = periodTotals(readPtsHistory(), todayKey());
             const parts = [];
@@ -2962,9 +3009,14 @@
         const weekNoteNode = el('div', { class: 'weeknote' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
         const ptsLineNode = el('div', { class: 'ptsline', 'data-signed': 'in' });
+        const exportBtn = el('button', { class: 'uimode', type: 'button', title: 'Copy a settings code (position, UI mode, goal) to paste in another browser' }, el('span', { text: 'export' }));
+        const importBtn = el('button', { class: 'uimode', type: 'button', title: 'Paste a settings code exported from another browser' }, el('span', { text: 'import' }));
         const autoDayLabel = el('span', { text: 'auto every day' });
         const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), autoDayLabel);
+        // 2.17.0: optional title tab counter, advanced only, off by default.
+        const tabTitleBtn = el('button', { class: 'autoday tabtitle', type: 'button', 'aria-pressed': 'false', title: 'Show the searches left today in the browser tab title' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'searches left in tab title' }));
 
         const status = el('div', { class: 'status', text: 'Ready.' });
 
@@ -2979,12 +3031,12 @@
             el('a', { class: 'social', href: 'https://www.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Bing' }, icon('bird', 14))
         );
         const foot = el('div', { class: 'foot' },
-            el('div', { class: 'foot-left' }, el('span', { class: 'ver', text: 'v' + VERSION }), upd),
+            el('div', { class: 'foot-left' }, el('span', { class: 'ver', text: 'v' + VERSION }), upd, exportBtn, importBtn),
             socials
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, goalBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, cta, status, changelog, foot);
+            head, goalBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -2996,7 +3048,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, exportBtn: exportBtn, importBtn: importBtn });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -3009,6 +3061,33 @@
             render();
         });
 
+        exportBtn.addEventListener('click', function () {
+            const snap = settingsSnapshot(state.pos, uiMode, readGoal());
+            const text = JSON.stringify(snap);
+            const done = function (ok) { flashStatus(ok ? 'settings copied: paste with import in the other browser.' : 'copy failed: settings code is ' + text.length + ' characters.'); };
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+                else done(false);
+            } catch (e) { done(false); }
+        });
+        importBtn.addEventListener('click', function () {
+            const apply = function (text) {
+                const next = settingsFromJson(text);
+                if (!next) { flashStatus('import failed: that is not a settings code.'); return; }
+                uiMode = next.ui;
+                try { if (typeof GM_setValue === 'function') GM_setValue(UI_MODE_KEY, uiMode); } catch (e) { /* storage blocked */ }
+                state.pos = next.pos;
+                save();
+                if (next.goal) writeGoal(next.goal);
+                applyPos();
+                render();
+                flashStatus('settings imported.');
+            };
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(apply, function () { flashStatus('import failed: clipboard is not readable, paste into the address bar is not needed; allow clipboard access.'); });
+                else flashStatus('import failed: clipboard is not readable.');
+            } catch (e) { flashStatus('import failed: clipboard is not readable.'); }
+        });
         upd.addEventListener('click', function () {
             // Only shown when a newer release exists. With GM_xmlhttpRequest the
             // file is downloaded with retries and checked against SHA256SUMS.txt
@@ -3107,6 +3186,12 @@
             state.autoDaily = !state.autoDaily;
             save();
             render();
+        });
+        tabTitleBtn.addEventListener('click', function () {
+            state.tabTitle = !state.tabTitle;
+            save();
+            render();
+            if (refs.tabTitleBtn) refs.tabTitleBtn.classList.toggle('on', !!state.tabTitle);
         });
 
         minBtn.addEventListener('click', function (ev) {
@@ -3331,6 +3416,10 @@
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
+        }
+        if (refs.tabTitleBtn) {
+            refs.tabTitleBtn.setAttribute('aria-pressed', state.tabTitle ? 'true' : 'false');
+            refs.tabTitleBtn.classList.toggle('on', !!state.tabTitle);
         }
         tickPing();
 
