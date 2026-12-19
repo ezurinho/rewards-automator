@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.21.0
-// @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
+// @version      2.22.0
+// @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.21.0';
+    const VERSION = '2.22.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1273,7 +1273,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, activities: [], signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, activities: [], goals: [], signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -1295,6 +1295,7 @@
     let goalSelSig = '';
     let priceDropNote = '';
     let chartSig = '';
+    let todayGoalsSig = '';
     try {
         goalState = readGoal();
         const cached = readJsonKey(CATALOG_KEY, null);
@@ -2081,6 +2082,7 @@
         const out = [];
         const seen = [];
         const badText = /\b(claimed|pending|close|cancel|not now|maybe later|terms|learn more|privacy|dismiss)\b/i;
+        const modalText = modal ? String(modal.textContent || '') : '';
         try {
             const all = d.querySelectorAll(PRESSABLE);
             for (let i = 0; i < all.length && i < 4000 && out.length < 16; i += 1) {
@@ -2114,6 +2116,8 @@
                 // label mentions claim is a target (e.g. "Claim points (+10)" or
                 // "Claim your points"), as long as it is not Pending/Claimed/Close.
                 if (inModal && !okText && !okAria && text && text.length <= 80 && /\bclaim\b/i.test(text) && !badText.test(text)) okText = true;
+                // 2.22.0: a short numeric or action label inside the claim dialog (e.g. "+10", "Get", "Collect") is the CTA when the dialog itself talks about claiming/pending and the label is not a close/terms word.
+                if (inModal && !okText && !okAria && text && text.length <= 40 && !badText.test(text) && !/^[×x✕]$/i.test(text) && /\bclaim|pending|points?|pts\b/i.test(modalText) && (/\d/.test(text) || /^(get|collect|redeem|open|go|start|continue|verify)$/i.test(text))) okText = true;
                 if (!okText && !okAria) continue;
                 if (node.disabled || (node.getAttribute && node.getAttribute('aria-disabled') === 'true')) continue;
                 if (!isVisible(node)) continue;
@@ -2383,6 +2387,166 @@
         } catch (e) { return null; }
     }
 
+    // ---- 2.22.0: every goal on the page, today's plan, Daily set items ------
+    // The dashboard shows goal cards beyond the Daily set: Bing Star, Monthly
+    // level-up, Default search, Explore on Bing, Level up activities... Each one
+    // is read from the card text: title, progress (x/y or x of y), reward points
+    // and status (pending, claim or done). Nothing is hardcoded: a goal that is
+    // not on the page is not shown.
+    const GOAL_DEFS = [
+        { id: 'bing-star', title: 'Bing Star', re: /bing star/i },
+        { id: 'monthly-level', title: 'Monthly level-up', re: /monthly level[- ]?up|monthly level|level \d+ (?:perk|bonus|reward)|level up activities/i },
+        { id: 'default-search', title: 'Default search', re: /default search|set (?:bing|microsoft) as (?:your )?default|bing as default/i },
+        { id: 'daily-set', title: 'Daily set', re: /daily set/i },
+        { id: 'explore-bing', title: 'Explore on Bing', re: /explore on bing/i },
+        { id: 'level-up', title: 'Level up activities', re: /level up activities/i },
+        { id: 'mobile-search', title: 'Mobile search', re: /mobile search/i }
+    ];
+    function goalStatusOf(text) {
+        const t = String(text || '');
+        if (/\bclaim(?:able)?\b|ready to claim/i.test(t)) return 'claim';
+        if (/\bcompleted\b|\bdone\b|\bearned\b|✔|✓/i.test(t)) return 'done';
+        if (/\bpending\b|\bto do\b|\bnot (?:yet )?(?:done|completed|started)\b|\bavailable\b|\bin progress\b|\bstart(?:ed)?\b/i.test(t)) return 'pending';
+        return '';
+    }
+    function goalFromCardText(text) {
+        const raw = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+        if (!raw || raw.length < 4 || raw.length > 320) return null;
+        let def = null;
+        for (let i = 0; i < GOAL_DEFS.length; i += 1) { if (GOAL_DEFS[i].re.test(raw)) { def = GOAL_DEFS[i]; break; } }
+        const ptsM = raw.match(/(?:earn\s+)?\+?\s*(\d{1,6})\s*(?:pts?|points?|puntos?)\b/i);
+        const progM = raw.match(/\b(\d{1,4})\s*(?:\/|of|de)\s*(\d{1,4})\b/i);
+        const status = goalStatusOf(raw);
+        if (!def && !status && !ptsM) return null;
+        if (!def && !progM && !ptsM) return null;
+        const title = def ? def.title : raw.replace(/(?:earn\s+)?\+?\s*\d{1,6}\s*(?:pts?|points?|puntos?)\b/ig, '').replace(/\b\d{1,4}\s*(?:\/|of|de)\s*\d{1,4}\b/ig, '').replace(/\b(pending|completed|done|claim|available|to do|in progress)\b/ig, '').replace(/[|·:]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48);
+        if (!title || title.length < 3) return null;
+        const id = def ? def.id : title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        if (!id) return null;
+        let st = status || 'pending';
+        if (progM && parseInt(progM[2], 10) > 0 && parseInt(progM[1], 10) >= parseInt(progM[2], 10) && st !== 'claim') st = 'done';
+        return {
+            id: id,
+            title: title,
+            points: ptsM ? parseInt(ptsM[1], 10) : null,
+            progress: progM ? { done: parseInt(progM[1], 10), max: parseInt(progM[2], 10) } : null,
+            status: st
+        };
+    }
+    function parseGoalsFromText(text) {
+        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ');
+        const lines = raw.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+        const out = [];
+        const seen = {};
+        for (let d = 0; d < GOAL_DEFS.length; d += 1) {
+            const def = GOAL_DEFS[d];
+            for (let i = 0; i < lines.length && i < 800; i += 1) {
+                if (!def.re.test(lines[i])) continue;
+                // Context: this line plus the next few lines until another goal starts.
+                const ctx = [lines[i]];
+                for (let k = 1; k <= 4 && i + k < lines.length; k += 1) {
+                    const nx = lines[i + k];
+                    if (GOAL_DEFS.some(function (g) { return g !== def && g.re.test(nx); })) break;
+                    if (/^(available points|today'?s points|daily streak|bing search|this month|this year|lifetime|ready to claim|mobile search)\b/i.test(nx)) break;
+                    ctx.push(nx);
+                }
+                const g = goalFromCardText(ctx.join(' '));
+                if (g && !seen[g.id]) { seen[g.id] = true; g.title = def.title; if (def.id === 'daily-set') g.points = null; out.push(g); }
+                break;
+            }
+        }
+        return out;
+    }
+    function readGoalsFromPage(doc) {
+        const d = doc || document;
+        const out = [];
+        const seen = {};
+        const add = function (g) { if (!g || !g.id || seen[g.id]) return; seen[g.id] = true; out.push(g); };
+        const sels = ['section#offers [class*="card" i]', 'section#offers .react-aria-Disclosure', '#moreactivities a[data-rac]', '#moreactivities [class*="card" i]', '[class*="goal" i][class*="card" i]', '[data-testid*="goal" i]', '[class*="earn" i] [class*="card" i]'];
+        let nodes = [];
+        try { nodes = d.querySelectorAll(sels.join(', ')); } catch (e) { nodes = []; }
+        for (let i = 0; i < nodes.length && i < 120; i += 1) {
+            const node = nodes[i];
+            if (node.closest && node.closest('#ra-host')) continue;
+            let nested = null;
+            try { nested = node.querySelector && node.querySelector('[class*="card" i], [data-testid*="card" i]'); } catch (e) { nested = null; }
+            if (nested) continue;
+            add(goalFromCardText(node.textContent || ''));
+        }
+        try {
+            const pageTxt = d.body && d.body.innerText ? d.body.innerText : '';
+            parseGoalsFromText(pageTxt).forEach(add);
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    // Goals shown in the panel: every goal read from the page plus the Daily set
+    // progress the counters know, without duplicates.
+    function goalsForDisplay(st) {
+        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { return { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending' }; }) : [];
+        const done = st && st.dailySetDone != null ? Number(st.dailySetDone) : (st && st.dailySet != null ? Number(st.dailySet) : null);
+        const max = st && st.dailySetMax != null ? Number(st.dailySetMax) : null;
+        if (max) {
+            const hit = list.find(function (g) { return g.id === 'daily-set'; });
+            if (hit) { hit.progress = { done: done || 0, max: max }; if (hit.status !== 'claim') hit.status = (done || 0) >= max ? 'done' : 'pending'; }
+            else list.unshift({ id: 'daily-set', title: 'Daily set', points: null, progress: { done: done || 0, max: max }, status: (done || 0) >= max ? 'done' : 'pending' });
+        }
+        return list;
+    }
+    // Today's plan: what is left today, computed only from live numbers.
+    function planActions(st) {
+        if (!st) return null;
+        const out = { searches: null, dailySet: null, claim: null, steps: [] };
+        const left = searchesLeft(st);
+        if (left != null && left > 0) out.searches = left;
+        const dsd = st.dailySetDone != null ? Number(st.dailySetDone) : (st.dailySet != null ? Number(st.dailySet) : null);
+        if (st.dailySetMax != null && dsd != null) out.dailySet = Math.max(0, Number(st.dailySetMax) - dsd);
+        if (st.claimable != null && Number(st.claimable) > 0) out.claim = Number(st.claimable);
+        if (out.searches) out.steps.push(out.searches + (out.searches === 1 ? ' search' : ' searches'));
+        if (out.dailySet) out.steps.push(out.dailySet + ' daily set ' + (out.dailySet === 1 ? 'card' : 'cards'));
+        if (out.claim) out.steps.push('claim ' + fmtPts(out.claim) + ' pts');
+        const pend = goalsForDisplay(st).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set'; });
+        if (pend.length) out.steps.push(pend.slice(0, 3).map(function (g) { return g.title; }).join(', '));
+        if (st.signedIn === false) out.text = '';
+        else if (out.steps.length) out.text = out.steps.join(' · ');
+        else if (st.points == null) out.text = 'reading live numbers…';
+        else out.text = 'all done for today';
+        return out;
+    }
+    // Daily set items: the cards found on the page joined with today's done list.
+    function dailySetItems(cards, doneIds) {
+        const done = Array.isArray(doneIds) ? doneIds : [];
+        const out = [];
+        const seen = {};
+        (Array.isArray(cards) ? cards : []).forEach(function (c) {
+            if (!c || !c.id || seen[c.id] || out.length >= 6) return;
+            seen[c.id] = true;
+            out.push({ id: c.id, title: c.title || c.id, points: c.points != null ? c.points : null, done: done.indexOf(c.id) >= 0 });
+        });
+        return out;
+    }
+    // Saved settings are in force at open: the stored values are copied into the
+    // live state (mode, counts, delays, autoDaily, tabTitle) without a Start
+    // press; the UI mode and position were already restored from storage.
+    function applySavedSettings(st) {
+        if (!st) return null;
+        const saved = loadState();
+        st.mode = saved.mode; st.desktopCount = saved.desktopCount; st.mobileCount = saved.mobileCount;
+        st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle;
+        return st;
+    }
+    // The saved auto setting starts the run by itself once a day: on a Bing tab,
+    // when autoDaily is on and today has no run yet. Never on the work tab, never
+    // after today's run finished, never when there is nothing planned.
+    function autoStartDue(now, host) {
+        if (!state.autoDaily || state.workTab || state.running || state.paused) return false;
+        if (dailyDoneToday()) return false;
+        if (!/(^|\.)bing\.com$/i.test(String(host || location.hostname))) return false;
+        if (totalPlanned() <= 0) return false;
+        if (state.autoDailyStarted === todayKey()) return false;
+        if (totalDone() >= totalPlanned()) state.progress = { desktop: 0, mobile: 0 };
+        return true;
+    }
+
     // 2.19.0: pure text parser for the dashboard as it renders today (Ezur's
     // 2026-12 capture): Today's points 125, Daily streak 105, Bing search 100/100
     // (20 of 20), Daily set 3/3, This month 4,736, This year 42,530, Lifetime
@@ -2474,7 +2638,7 @@
         return out;
     }
     function readRewardsFromPage() {
-        const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null };
+        const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, goals: null };
         if (!onRewardsHost() && !/(^|\.)bing\.com$/i.test(location.hostname)) return out;
         try {
             const pageTxt = (document.body && document.body.innerText) ? document.body.innerText : '';
@@ -2501,6 +2665,7 @@
             const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
             if (st) out.streak = parseInt(st[1], 10);
             out.offers = readOffers();
+            try { const gl = readGoalsFromPage(document); if (gl.length) out.goals = gl; } catch (e) { /* page mid-render */ }
             const cardClaim = readClaimableFromPage();
             if (cardClaim != null) out.claimable = cardClaim;
             if (out.explore === true || out.levelUp === true) { /* pending activities detected */ }
@@ -2515,9 +2680,10 @@
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'dailySetDone', 'activities', 'explore', 'levelUp'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'dailySetDone', 'activities', 'explore', 'levelUp', 'goals'];
         for (const k of keys) {
             if (src[k] == null) continue;
+            if (k === 'goals' && Array.isArray(src[k]) && !src[k].length) continue;
             if (from !== 'page' && src[k] !== stats[k] && pageStats && pageStats[k] != null && Date.now() - pageStatsAt < 15000 && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
             if (src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
         }
@@ -2739,6 +2905,54 @@
         if (b) {
             b.hidden = !more.length;
             b.textContent = more.join(' · ');
+        }
+    }
+
+    // 2.22.0: live "today" section: plan computed from the real numbers, the
+    // Daily set items (3 cards) and every goal card the page shows.
+    function paintToday() {
+        if (!refs.today) return;
+        const signedOut = stats.signedIn === false;
+        const plan = planActions(stats);
+        if (refs.planLine) {
+            refs.planLine.textContent = signedOut ? 'Sign in to see today’s plan.' : (plan ? plan.text : '');
+        }
+        const dayKey = todayKey();
+        if (refs.dailyItems) {
+            const ds = state.dailySet && state.dailySet.date === dayKey ? state.dailySet : null;
+            const doneIds = ds && Array.isArray(ds.done) ? ds.done.slice() : [];
+            let cards = [];
+            try { if (typeof document !== 'undefined' && document.querySelectorAll && (onRewardsHost() || /(^|\.)bing\.com$/i.test(location.hostname))) cards = dailySetCollect(document); } catch (e) { cards = []; }
+            const items = dailySetItems(cards, doneIds);
+            refs.dailyItems.hidden = !items.length || signedOut;
+            refs.dailyItems.textContent = '';
+            items.forEach(function (it) {
+                const chip = el('span', { class: 'di' + (it.done ? ' done' : ''), role: 'listitem', title: it.title + (it.points != null ? ' · +' + it.points + ' pts' : '') + (it.done ? ' · done' : ' · to do') },
+                    el('b', { text: it.done ? '✓' : '○' }),
+                    el('span', { text: it.title })
+                );
+                refs.dailyItems.appendChild(chip);
+            });
+        }
+        if (refs.goalItems) {
+            const goals = signedOut ? [] : goalsForDisplay(stats);
+            const sig = JSON.stringify(goals);
+            refs.goalItems.hidden = !goals.length;
+            if (sig !== todayGoalsSig) {
+                todayGoalsSig = sig;
+                refs.goalItems.textContent = '';
+                goals.forEach(function (g) {
+                    const meta = [];
+                    if (g.progress && g.progress.max) meta.push(g.progress.done + '/' + g.progress.max);
+                    if (g.points != null) meta.push(fmtPts(g.points) + ' pts');
+                    if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
+                    const row = el('div', { class: 'gitem', role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id },
+                        el('span', { class: 'gt', text: g.title }),
+                        el('span', { class: 'gm', text: meta.join(' · ') || '—' })
+                    );
+                    refs.goalItems.appendChild(row);
+                });
+            }
         }
     }
 
@@ -3113,7 +3327,26 @@
         '.autoday .dot{width:6px;height:6px;border-radius:50%;background:var(--dim);display:inline-block}',
         '.autoday.on{border-color:var(--brass);color:var(--ink)}',
         '.autoday.on .dot{background:var(--ok)}',
-        '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
+        '.today{margin:10px 14px 0;padding-top:9px;border-top:1px solid var(--line)}',
+        '.today-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}',
+        '.today-title{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--brass);text-transform:uppercase}',
+        '.plan-line{font-size:12px;font-weight:600;color:var(--ink);line-height:1.35}',
+        '.daily-items{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}',
+        '.daily-items[hidden]{display:none}',
+        '.di{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:99px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--dim);background:var(--panel);transition:transform .16s ease,border-color .16s ease,color .16s ease}',
+        '.di b{font-weight:800;color:var(--dim)}',
+        '.di.done{border-color:rgba(127,191,122,.55);color:var(--ink)}',
+        '.di.done b{color:var(--ok)}',
+        '.goals-list{display:flex;flex-direction:column;gap:4px;margin-top:8px}',
+        '.goals-list[hidden]{display:none}',
+        '.gitem{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.35;padding:4px 7px;border-radius:8px;background:var(--panel);border:1px solid var(--line);animation:ra-reveal .18s ease both}',
+        '.gitem .gt{font-weight:700;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gitem .gm{color:var(--dim);font-weight:600;white-space:nowrap}',
+        '.gitem[data-status="pending"] .gm{color:var(--warn)}',
+        '.gitem[data-status="claim"] .gm{color:var(--brass)}',
+        '.gitem[data-status="done"] .gm{color:var(--ok)}',
+        '@media (prefers-reduced-motion:reduce){.di,.gitem{transition:none;animation:none}}',
+        '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
         '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.goal-fill,.goal-edit,.goal-save,.goal-clear,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
         '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form,.goal-chart svg{animation:none}.uimode{transition:none}}'
@@ -3513,13 +3746,18 @@
             el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'goal' }), goalName, goalBtnEdit),
             goalRail, goalChart, goalText, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm);
 
+        const todayTitle = el('span', { class: 'today-title', text: 'today' });
+        const planLine = el('span', { class: 'plan-line', text: '' });
+        const dailyItems = el('div', { class: 'daily-items', role: 'list', 'aria-label': 'Daily set items' });
+        const goalItems = el('div', { class: 'goals-list', role: 'list', 'aria-label': 'Rewards goals' });
+        const todayBox = el('section', { class: 'today', 'aria-label': 'Today' },
+            el('div', { class: 'today-head' }, todayTitle, planLine), dailyItems, goalItems);
+
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
         const weekNoteNode = el('div', { class: 'weeknote' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
         const ptsLineNode = el('div', { class: 'ptsline', 'data-signed': 'in' });
-        const exportBtn = el('button', { class: 'uimode', type: 'button', title: 'Copy a settings code (position, UI mode, goal) to paste in another browser' }, el('span', { text: 'export' }));
-        const importBtn = el('button', { class: 'uimode', type: 'button', title: 'Paste a settings code exported from another browser' }, el('span', { text: 'import' }));
         const autoDayLabel = el('span', { text: 'auto every day' });
         const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), autoDayLabel);
@@ -3534,18 +3772,15 @@
         upd.insertBefore(updDot, upd.firstChild);
         const changelog = el('div', { class: 'changelog', hidden: true, role: 'status' });
 
-        const socials = el('div', { class: 'socials' },
-            el('a', { class: 'social', href: 'https://github.com/ezurinho/rewards-automator', target: '_blank', rel: 'noreferrer noopener', title: 'Source' }, icon('code', 14)),
-            el('a', { class: 'social', href: 'https://rewards.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Rewards dashboard' }, icon('globe', 14)),
-            el('a', { class: 'social', href: 'https://www.bing.com/', target: '_blank', rel: 'noreferrer noopener', title: 'Bing' }, icon('bird', 14))
-        );
+        // 2.22.0: one clean footer: version and the update pill (only when a newer
+        // release exists). No export/import codes, no icon row.
         const foot = el('div', { class: 'foot' },
-            el('div', { class: 'foot-left' }, el('span', { class: 'ver', text: 'v' + VERSION }), upd, exportBtn, importBtn),
-            socials
+            el('span', { class: 'ver', text: 'v' + VERSION }),
+            upd
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, goalBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
+            head, goalBox, todayBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -3557,7 +3792,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, exportBtn: exportBtn, importBtn: importBtn });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -3570,33 +3805,6 @@
             render();
         });
 
-        exportBtn.addEventListener('click', function () {
-            const snap = settingsSnapshot(state.pos, uiMode, readGoal());
-            const text = JSON.stringify(snap);
-            const done = function (ok) { flashStatus(ok ? 'settings copied: paste with import in the other browser.' : 'copy failed: settings code is ' + text.length + ' characters.'); };
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-                else done(false);
-            } catch (e) { done(false); }
-        });
-        importBtn.addEventListener('click', function () {
-            const apply = function (text) {
-                const next = settingsFromJson(text);
-                if (!next) { flashStatus('import failed: that is not a settings code.'); return; }
-                uiMode = next.ui;
-                try { if (typeof GM_setValue === 'function') GM_setValue(UI_MODE_KEY, uiMode); } catch (e) { /* storage blocked */ }
-                state.pos = next.pos;
-                save();
-                if (next.goal) writeGoal(next.goal);
-                applyPos();
-                render();
-                flashStatus('settings imported.');
-            };
-            try {
-                if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(apply, function () { flashStatus('import failed: clipboard is not readable, paste into the address bar is not needed; allow clipboard access.'); });
-                else flashStatus('import failed: clipboard is not readable.');
-            } catch (e) { flashStatus('import failed: clipboard is not readable.'); }
-        });
         upd.addEventListener('click', function () {
             // Only shown when a newer release exists. With GM_xmlhttpRequest the
             // file is downloaded with retries and checked against SHA256SUMS.txt
@@ -3917,6 +4125,7 @@
             const b = node.querySelector('b');
             if (b) b.textContent = got + '/' + lim;
         });
+        paintToday();
         paintGoal();
         paintUpdate();
         paintStats();
@@ -3987,6 +4196,10 @@
     function boot() {
         if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
+        // 2.22.0: saved settings take effect at open, without pressing anything.
+        applySavedSettings(state);
+        applyPos();
+        render();
         try {
             if (typeof window.BroadcastChannel === 'function') {
                 const ch = new BroadcastChannel('rewards-automator');
@@ -4040,17 +4253,11 @@
         // Next day: the daily run starts again by itself (no click) on any Bing
         // or Rewards page, once per day, when autoDaily is on.
         autoTimer = setInterval(function () {
-            if (!state.autoDaily || state.workTab || state.running) return;
-            if (dailyDoneToday()) return;
-            if (!/(^|\.)bing\.com$/i.test(location.hostname)) return;
-            if (totalPlanned() <= 0) return;
-            if (totalDone() >= totalPlanned()) {
-                state.progress = { desktop: 0, mobile: 0 };
-                state.autoDailyStarted = todayKey();
-                try { if (typeof GM_setValue === 'function') GM_setValue('ra_autostart_v1', todayKey()); } catch (e) { /* ignore */ }
-                startRun();
-            }
+            if (autoStartDue(Date.now())) startRun();
         }, 10000);
+        setTimeout(function () {
+            if (autoStartDue(Date.now())) startRun();
+        }, 2500);
         tick();
         if (timer) clearInterval(timer);
         timer = setInterval(tick, 1000);

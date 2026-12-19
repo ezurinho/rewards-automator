@@ -1,1 +1,1 @@
-e90d256eca3c320669e335a19bf02cd52b8989baa14e580f9b60e8025897bd77 *rewards-automator.user.js
+b0d20ff794613d8cce90f3320a475954efa2d0c79cd4dcbcba2e84dd042def3f *rewards-automator.user.js

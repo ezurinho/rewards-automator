@@ -75,12 +75,22 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.22.0 changes
+
+- **All goals, not just the Daily set.** `parseGoalsFromText()` / `readGoalsFromPage()` read every goal card on the page (Bing Star, Monthly level-up, Default search, Daily set, Explore on Bing, Level up activities, Mobile search, plus any card with points/progress) with progress, reward points and status (`pending` / `claim` / `done`); the panel lists them all in a new **today** section, in Simple and Advanced.
+- **Today's plan from live numbers.** `planActions()` shows what is left today (`5 searches · 2 daily set cards · claim 10 pts · Bing Star, Default search`) or `all done for today`; nothing is fixed.
+- **Daily set items** appear as chips with done/to-do state; the hidden window still clicks each card and closes itself at the end.
+- **Saved settings apply at open** (`applySavedSettings`) and the run starts by itself once a day on a Bing tab when `autoDaily` is on (`autoStartDue`).
+- **Claim in the real dialog:** a short numeric/action CTA (`+10`, `Get`, `Collect`) inside a claim dialog is clicked when the dialog talks about claiming/pending.
+- **Cleaner panel:** no export/import buttons, no icon row; footer = version + update pill. Card scrolls inside 390 px.
+- **Tests:** 91 checks (5 new for 2.22.0).
+
 ## What 2.21.0 changes
 
 - **Claim works inside the open claim dialog.** Any visible enabled pressable inside the dialog whose label mentions "claim" is clicked (`Claim points (+10)`, `Claim your points`); `Pending`/`Claimed`/`Close`/disabled are skipped. The route-modal fallback runs after two failed openers even when openers exist, the claim polls up to 44 rounds while the dialog is open or Pending shows, and the note says `claim pending…` instead of `no claim button found` if Pending is still there.
 - **No more "download failed (network error)".** `@connect objects.githubusercontent.com` and `@connect release-assets.githubusercontent.com` were missing (GitHub asset redirects). The download now falls back to raw `main` and the checksum to raw `SHA256SUMS.txt` if the release asset still fails.
 - **Automatic update check.** On start, every 10 minutes, on focus and on visibility; badge and short changelog only when the tag is newer.
-- **Tests:** 86 checks (3 new for 2.21.0).
+- **Tests:** 91 checks (3 new for 2.21.0).
 
 ## What 2.20.0 changes
 
@@ -117,7 +127,7 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Update check that survives the GitHub asset CORS block.** `github.com/.../releases/latest/download/...` never sends `Access-Control-Allow-Origin`, so the browser fetch fails. 2.16.0 reads the release API first (CORS `*`: tag, short body, real asset URL, `SHA256SUMS.txt` URL) and falls back to the raw `main` script and its `@version` (`updateFromMeta`). The badge stays hidden unless the tag is newer than `VERSION`.
 - **Verified download with retries.** Pressing **update vX.Y.Z** (or the changelog link) downloads the `.user.js` with `GM_xmlhttpRequest` (3 tries, 1 s apart, progress in the link: `downloading… 42%`), reads `SHA256SUMS.txt` (3 tries) and compares the SHA-256 before anything is installed. Only a matching file is handed to Tampermonkey (`checksum OK · sha256 …`); a failure shows `download failed · retry →` or `checksum mismatch · download again` and the page stays where it is.
 - **Searches left today from real Bing counters.** `searchesLeft()` adds the remaining `pcSearch` and `mobileSearch` points from `userStatus.counters` (max minus progress, never negative) and the stats pill reads e.g. `9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left`. With no counters yet it shows nothing (no invented number).
-- `tests/rewards.test.js` runs 86 checks (3 new for 2.21.0: dialog Claim control fallback, download/checksum raw fallbacks, automatic update schedule; 3 for 2.20.0); `_rel/` and `SHA256SUMS.txt` (LF) are synced with the release file.
+- `tests/rewards.test.js` runs 91 checks (5 new for 2.22.0: goals parser, plan/Daily set items, saved settings at open, numeric CTA in the dialog, clean footer/auto start; 3 for 2.21.0: dialog Claim control fallback, download/checksum raw fallbacks, automatic update schedule; 3 for 2.20.0); `_rel/` and `SHA256SUMS.txt` (LF) are synced with the release file.
 
 ## What 2.15.0 changes
 
@@ -137,7 +147,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (86 checks): the script parses, metadata is 2.21.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (91 checks): the script parses, metadata is 2.22.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
