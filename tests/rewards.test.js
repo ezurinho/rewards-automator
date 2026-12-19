@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.23.0', () => {
+test('the userscript parses and its metadata is 2.24.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.23\.0/);
-  assert.match(source, /const VERSION = '2\.23\.0';/);
+  assert.match(source, /@version\s+2\.24\.0/);
+  assert.match(source, /const VERSION = '2\.24\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1609,7 +1609,7 @@ test('2.22.0: clean footer without export/import or icon row, live today section
   assert.match(source, /applySavedSettings\(state\);/);
   assert.match(source, /function autoStartDue\(now, host\)/);
   assert.match(source, /if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);/);
-  assert.match(source, /if \(state\.autoDailyStarted === todayKey\(\)\) return false;/);
+  assert.match(source, /function autoStartPlan\(now, host, live, st\)/);
   assert.match(source, /const foot = el\('div', \{ class: 'foot' \},\s*el\('span', \{ class: 'ver', text: 'v' \+ VERSION \}\),\s*upd\s*\);/);
   assert.doesNotMatch(source, /exportBtn|importBtn/);
   assert.doesNotMatch(source, /class: 'social'/);
@@ -1619,24 +1619,95 @@ test('2.22.0: clean footer without export/import or icon row, live today section
 });
 
 test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.bing.com, rewards.microsoft.com)', () => {
-  const start = source.indexOf('function autoStartDue(now, host) {');
+  const start = source.indexOf('function autoStartPlan(now, host, live, st) {');
   assert.ok(start > 0);
   let i = source.indexOf('{', start), depth = 0, end = -1;
   for (; i < source.length; i += 1) {
     if (source[i] === '{') depth += 1;
     else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
   }
-  const fsrc = source.slice(start, end);
-  const make = new Function('state', 'dailyDoneToday', 'totalPlanned', 'totalDone', 'todayKey', 'location', fsrc + '\nreturn autoStartDue;');
-  const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', progress: { desktop: 0, mobile: 0 } };
-  const due = make(fresh, () => false, () => 5, () => 0, () => '2026-12-19', { hostname: 'rewards.bing.com' });
-  assert.equal(due(Date.now(), 'rewards.microsoft.com'), true, 'auto start on rewards.microsoft.com');
-  assert.equal(due(Date.now(), 'rewards.bing.com'), true, 'auto start on rewards.bing.com');
-  assert.equal(due(Date.now(), 'www.bing.com'), true, 'auto start on bing.com');
-  assert.equal(due(Date.now(), 'evil-bing.com'), false, 'not a bing host');
-  assert.equal(due(Date.now(), 'example.com'), false, 'other host');
-  fresh.autoDailyStarted = '2026-12-19';
-  assert.equal(due(Date.now(), 'rewards.microsoft.com'), false, 'once a day only');
+  const make = new Function('state', source.slice(start, end) + '\nreturn autoStartPlan;');
+  const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', autoCooldownUntil: 0, progress: { desktop: 0, mobile: 0 } };
+  const due = make(fresh);
+  const live = { at: Date.now(), left: 5, desktopLeft: 5, mobileLeft: 0 };
+  assert.deepEqual(due(Date.now(), 'rewards.microsoft.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
+  assert.deepEqual(due(Date.now(), 'rewards.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
+  assert.deepEqual(due(Date.now(), 'www.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
+  assert.equal(due(Date.now(), 'evil-bing.com', live, fresh), null, 'not a bing host');
+  assert.equal(due(Date.now(), 'example.com', live, fresh), null, 'other host');
+  assert.equal(due(Date.now(), 'rewards.microsoft.com', { at: 0, left: 5, desktopLeft: 5, mobileLeft: 0 }, fresh), null, 'no live numbers: waits for stats.at');
+});
+
+function extractFn(name) {
+  const start = source.indexOf('function ' + name + '(');
+  assert.ok(start > 0, name + ' exists');
+  let i = source.indexOf('{', start), depth = 0, end = -1;
+  for (; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+  }
+  return source.slice(start, end);
+}
+
+test('2.24.0: auto start uses the live counters and runs only the missing searches', () => {
+  const due = new Function('state', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true });
+  const now = 1000000;
+  const st = { autoDaily: true, workTab: false, running: false, paused: '', autoCooldownUntil: 0, autoPlan: null };
+  const make = new Function('state', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
+  const call = make(st);
+  const live = { at: now - 1000, left: 9, desktopLeft: 9, mobileLeft: 0, claimable: 0 };
+  assert.deepEqual(call(now, 'rewards.microsoft.com', live, st), { searches: 9, desktop: 9, mobile: 0 }, 'only the 9 missing searches (Bing search 90/300)');
+  assert.equal(call(now, 'rewards.microsoft.com', { at: now - 1000, left: 0, desktopLeft: 0, mobileLeft: 0 }, st), null, 'nothing left: no start');
+  assert.equal(call(now, 'bing.com', { at: 0, left: 9, desktopLeft: 9, mobileLeft: 0 }, st), null, 'no live numbers yet: waits');
+  assert.equal(call(now, 'evil-bing.com', live, st), null, 'other host');
+  assert.equal(call(now, 'bing.com', live, Object.assign({}, st, { autoDaily: false })), null, 'auto off');
+  assert.equal(call(now, 'bing.com', live, Object.assign({}, st, { autoCooldownUntil: now + 5000 })), null, 'cooldown');
+  assert.equal(call(now, 'bing.com', live, Object.assign({}, st, { paused: 'captcha' })), null, 'paused');
+  assert.equal(typeof due, 'function');
+  const st2 = { mode: 'both', desktopCount: 5, mobileCount: 3, progress: { desktop: 4, mobile: 1 }, autoPlan: { searches: 9, desktop: 9, mobile: 0 } };
+  const apply = new Function('state', extractFn('applyAutoPlan') + '\nreturn applyAutoPlan;')(st2);
+  assert.equal(apply(st2.autoPlan, st2), true);
+  assert.equal(st2.desktopCount, 9); assert.equal(st2.mobileCount, 0);
+  assert.deepEqual(st2.progress, { desktop: 0, mobile: 0 }); assert.equal(st2.autoPlan, null);
+  assert.equal(apply({ searches: 0 }, st2), false, 'never plans zero searches');
+  assert.match(source, /if \(state\.autoPlan\) applyAutoPlan\(state\.autoPlan\);/);
+  assert.match(source, /const plan = autoStartPlan\(now, host, livePlanFromStats\(stats\), state\);/);
+  assert.match(source, /function livePlanFromStats\(st\)/);
+});
+
+test('2.24.0: Ready to claim 0 never triggers a claim and says nothing to claim', () => {
+  const decide = new Function(extractFn('claimDecision') + '\nreturn claimDecision;')();
+  assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 0, cards: 0, info: false, modalOpen: true, pending: false }), 'none', '0 ready: nothing to claim even with a stale modal');
+  assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 9, cards: 1, info: true }), 'none', 'live 0 wins over a stale page number');
+  assert.equal(decide({ claimableKnown: true, claimable: 10, readyPage: 10, cards: 1, info: true }), 'claim');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 9, cards: 1, info: true, modalOpen: true }), 'claim', 'unknown numbers: try the modal');
+  assert.equal(decide({ claimableKnown: true, claimable: null, readyPage: null, cards: 0, info: false, modalOpen: false }), 'idle');
+  assert.equal(decide({ claimableKnown: true, claimable: 10, pending: true }), 'pending');
+  assert.match(source, /if \(decision === 'none'\) \{/);
+  assert.match(source, /claimNote = 'nothing to claim'; render\(\); \}/);
+  assert.match(source, /if \(left === 0 && dailyDone && claimable === 0\) return 'nothing to claim · all done for today';/);
+  assert.match(source, /if \(left === 0\) return 'nothing to claim · waiting for new rewards';/);
+});
+
+test('2.24.0: claim uses the reportClaimAllPoints server action first with the click modal as fallback', () => {
+  assert.match(source, /const CLAIM_ACTION_NAME = 'reportClaimAllPoints';/);
+  assert.match(source, /function nextRouterStateTree\(seg\)/);
+  assert.match(source, /'Next-Action': actionId/);
+  assert.match(source, /'Next-Router-State-Tree': tree/);
+  assert.match(source, /Accept: 'text\/x-component'/);
+  assert.match(source, /body: '\[\]'/);
+  const parseId = new Function('CLAIM_ACTION_NAME', extractFn('parseClaimActionId') + '\nreturn parseClaimActionId;')('reportClaimAllPoints');
+  const hex = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+  assert.equal(parseId('(0,a.createServerReference)("' + hex + '",a.callServer,void 0,a.createServerReference,"reportClaimAllPoints")'), hex);
+  assert.equal(parseId('createServerReference("' + hex + '", callServer, void 0, x, "reportActivity")'), '', 'other action is not the claim');
+  const treeFn = new Function(extractFn('nextRouterStateTree') + '\nreturn nextRouterStateTree;')();
+  const tree = treeFn('dashboard');
+  assert.match(decodeURIComponent(tree), /"dashboard".*"__PAGE__"/);
+  const ack = new Function(extractFn('parseServerActionAck') + '\nreturn parseServerActionAck;')();
+  assert.equal(ack('1:{"availablePoints":9769,"acknowledged":true}').availablePoints, 9769);
+  assert.equal(ack('Failed to find Server Action "x"').ok, false);
+  assert.match(source, /if \(run\.clicks === 0 && !run\.routeClaim && onRewardsHost\(\)\) \{/);
+  assert.match(source, /postClaimServerAction\(\)\.then\(function \(r\) \{/);
 });
 
 test('2.23.0: the daily-only worker keeps pinging (no second hidden popup)', () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.23.0
+// @version      2.24.0
 // @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.23.0';
+    const VERSION = '2.24.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -91,6 +91,8 @@
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
         closeRequested: 0,   // 2.17.0: a finished worker asks the dashboard to close it by handle
+        autoCooldownUntil: 0, // 2.24.0: no auto start again until this time (ms)
+        autoPlan: null,        // 2.24.0: searches the live counters still miss, set by autoStartDue
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -675,6 +677,7 @@
         state.breakUntil = 0;
         state.paused = '';
         state.failStreak = 0;
+        state.autoCooldownUntil = Date.now() + 300000;
         markDailyDone();
         recordRun(totalDone(), totalPlanned());
         save();
@@ -1217,6 +1220,7 @@
     }
 
     function startRun() {
+        if (state.autoPlan) applyAutoPlan(state.autoPlan);
         if (totalPlanned() <= 0) {
             flashStatus('Set at least one search first');
             return;
@@ -1224,6 +1228,7 @@
         if (totalDone() >= totalPlanned()) {
             state.progress = { desktop: 0, mobile: 0 };
         }
+        state.autoCooldownUntil = Date.now() + 120000;
         state.running = true;
         state.dailyOnly = false;
         state.paused = '';
@@ -2208,6 +2213,124 @@
         const info = claimCardInfo();
         return info && info.points != null ? info.points : null;
     }
+    // 2.24.0: what to do about claiming, from the live numbers only.
+    //   'none'    -> Ready to claim is known to be 0: nothing to claim, stop.
+    //   'pending' -> the page is still submitting a claim.
+    //   'claim'   -> there is something to claim (or the numbers are unknown and
+    //                a claim card / modal is visible: try it).
+    function claimDecision(s) {
+        if (!s) return 'idle';
+        if (s.claimableKnown && s.claimable != null && Number(s.claimable) === 0) return 'none';
+        if (s.pending) return 'pending';
+        if ((s.claimable != null && Number(s.claimable) > 0) || (s.readyPage != null && Number(s.readyPage) > 0) || Number(s.cards) > 0 || s.info || s.modalOpen) return 'claim';
+        return 'idle';
+    }
+    // 2.24.0: the dashboard's claim is a Next.js server action named
+    // reportClaimAllPoints: POST the dashboard URL with the Next-Action header
+    // (the id is discovered in the site's JS chunks) and an empty JSON array.
+    // Reference: TheNetsky/Microsoft-Rewards-Script (ClaimBonusPoints.ts,
+    // ServerActions.ts, ActionMetadata.ts). Clicking the modal button made the
+    // site's own request fail with network errors; the direct action, with a
+    // fresh id for the current build, is the primary path and the click flow
+    // stays as the fallback.
+    const CLAIM_ACTION_NAME = 'reportClaimAllPoints';
+    const CLAIM_ACTION_KEY = ROOT_KEY + '_claim_action_v1';
+    function nextRouterStateTree(seg) {
+        const tree = ['', { children: ['(nav)', { children: [seg, { children: ['__PAGE__', {}, null, null, 0] }, null, null, 0] }, null, null, 0] }, null, null, 16];
+        return encodeURIComponent(JSON.stringify(tree));
+    }
+    function parseClaimActionId(jsText) {
+        const text = String(jsText || '');
+        const HEX = '[a-f0-9]{40,64}';
+        const nameRe = new RegExp('\\b' + CLAIM_ACTION_NAME + '\\b');
+        const re = new RegExp('(?:create|register)ServerReference\\s*\\)?\\s*\\(\\s*(?:"(' + HEX + ')"|[^,]{1,80},\\s*"(' + HEX + ')")([\\s\\S]{0,800}?)\\)', 'g');
+        let m;
+        while ((m = re.exec(text))) {
+            const id = m[1] || m[2];
+            if (id && nameRe.test(m[3] || '')) return id;
+        }
+        const near = new RegExp('(' + HEX + ')[^\\n]{0,300}' + CLAIM_ACTION_NAME + '|' + CLAIM_ACTION_NAME + '[^\\n]{0,300}?(' + HEX + ')');
+        const m2 = text.match(near);
+        return m2 ? (m2[1] || m2[2] || '') : '';
+    }
+    function parseBuildId(html) {
+        const t = String(html || '');
+        let m = t.match(/"buildId"\s*:\s*"([^"]{4,80})"/);
+        if (m) return m[1];
+        m = t.match(/\/_next\/static\/([^\/"']+)\/_buildManifest\.js/);
+        return m ? m[1] : '';
+    }
+    function parseServerActionAck(text) {
+        const t = String(text || '');
+        const bad = /failed to find server action|\bHTTP 4\d\d\b/i.test(t);
+        const pts = t.match(/availablePoints\\?"\s*:\s*(\d+)/) || t.match(/availablePoints["']?\s*[:=]\s*(\d+)/);
+        return { ok: !bad && t.length > 0, availablePoints: pts ? parseInt(pts[1], 10) : null };
+    }
+    let claimActionMem = null;
+    async function discoverClaimActionId(force) {
+        if (!claimActionMem || force) {
+            try { claimActionMem = readJsonKey(CLAIM_ACTION_KEY, null) || null; } catch (e) { claimActionMem = null; }
+        }
+        try {
+            if (typeof fetch !== 'function' || !onRewardsHost()) return null;
+            const base = rewardsBase();
+            const res = await fetch(base + '/dashboard', { credentials: 'include', headers: { Accept: 'text/html' } });
+            if (!res || !res.ok) return null;
+            const html = await res.text();
+            const build = parseBuildId(html);
+            if (!force && claimActionMem && claimActionMem.id && (!build || claimActionMem.build === build)) return claimActionMem.id;
+            const paths = [];
+            const seen = {};
+            const re = /(?:\/_next\/)?(static\/(?:chunks|immutable|media)\/[\w\-./()]+?\.js)/g;
+            let m;
+            while ((m = re.exec(html)) && paths.length < 80) {
+                const p = '/_next/' + m[1];
+                if (!seen[p]) { seen[p] = true; paths.push(p); }
+            }
+            for (let i = 0; i < paths.length; i += 1) {
+                try {
+                    const r = await fetch(base + paths[i], { credentials: 'include' });
+                    if (!r || !r.ok) continue;
+                    const js = await r.text();
+                    const id = parseClaimActionId(js);
+                    if (id) {
+                        claimActionMem = { id: id, build: build, at: Date.now() };
+                        writeJsonKey(CLAIM_ACTION_KEY, claimActionMem);
+                        return id;
+                    }
+                } catch (e) { /* next chunk */ }
+            }
+        } catch (e) { /* offline or blocked */ }
+        return null;
+    }
+    async function postClaimServerAction() {
+        if (typeof fetch !== 'function' || !onRewardsHost()) return { ok: false, reason: 'no-host' };
+        const url = rewardsBase() + '/dashboard';
+        const tree = nextRouterStateTree('dashboard');
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const actionId = attempt === 0 ? await discoverClaimActionId(false) : await discoverClaimActionId(true);
+            if (!actionId) return { ok: false, reason: 'no-action-id' };
+            try {
+                const r = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                        Accept: 'text/x-component',
+                        'Content-Type': 'text/plain;charset=UTF-8',
+                        'Next-Action': actionId,
+                        'Next-Router-State-Tree': tree
+                    },
+                    body: '[]'
+                });
+                const text = await r.text();
+                const ack = parseServerActionAck(text);
+                if (r && r.ok && ack.ok) return { ok: true, status: r.status, availablePoints: ack.availablePoints };
+                if (r && r.status >= 400 && r.status < 500 && attempt === 0) continue; // stale action id: rediscover once
+                return { ok: false, reason: 'http ' + (r ? r.status : '?') };
+            } catch (e) { return { ok: false, reason: 'network' }; }
+        }
+        return { ok: false, reason: 'http' };
+    }
     let claimTimer = null;
     function stopClaimTimer() { try { if (claimTimer) clearTimeout(claimTimer); } catch (e) { /* ignore */ } claimTimer = null; }
     function maybeClaim() {
@@ -2216,8 +2339,19 @@
         const cards = claimCards();
         const claimable = stats.claimable != null ? Number(stats.claimable) : null;
         const readyPage = readReadyFromPage();
-        const wanted = (claimable != null && claimable > 0) || (readyPage != null && readyPage > 0) || cards.length > 0 || !!info || claimPanelOpen(document);
-        if (!wanted) return;
+        // 2.24.0: with Ready to claim known to be 0, never try to claim and never
+        // leave a claim panel / route modal open: say there is nothing to claim.
+        const decision = claimDecision({ claimableKnown: claimable != null, claimable: claimable, readyPage: readyPage, cards: cards.length, info: !!info, modalOpen: claimPanelOpen(document), pending: pagePending(document) });
+        if (decision === 'none') {
+            try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
+            try { cleanClaimRoute(); } catch (e) { /* optional */ }
+            const lastOk = readClaims().slice(-1)[0];
+            const justClaimed = !!(lastOk && lastOk.ok && (Date.now() - lastOk.at) < 600000);
+            if (!justClaimed && claimNote !== 'nothing to claim') { claimNote = 'nothing to claim'; render(); }
+            return;
+        }
+        if (decision === 'idle') return;
+        const wanted = true;
         const now = Date.now();
         if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
         claimTriedAt = now;
@@ -2280,6 +2414,34 @@
         const step = function () {
             if (run.done) return;
             run.rounds += 1;
+            // 2.24.0: the claim is a Next.js server action. It runs first while the
+            // claim is being submitted; the modal clicks below stay as fallback.
+            if (run.claiming) {
+                if (run.rounds >= 44) { finish(0); return; }
+                claimTimer = setTimeout(step, 800);
+                return;
+            }
+            if (run.clicks === 0 && !run.routeClaim && onRewardsHost()) {
+                run.routeClaim = true;
+                run.claiming = true;
+                postClaimServerAction().then(function (r) {
+                    if (run.done) return;
+                    run.claiming = false;
+                    if (r && r.ok) {
+                        run.clicks = 1;
+                        run.lastClickRound = run.rounds;
+                        claimClickedAt = Date.now();
+                        saveClicks();
+                        claimNote = 'claiming\u2026';
+                        render();
+                        setTimeout(function () {
+                            fetchStatsApi(true);
+                            setTimeout(function () { fetchStatsApi(true); setTimeout(function () { finish(run.clicks); }, 1600); }, 1200);
+                        }, 900);
+                    }
+                    // failed: the click flow below keeps running on the next tick
+                });
+            }
             const ctas = claimTargetNodes(document);
             const nowReady = readReadyFromPage();
             const pend = pagePending(document);
@@ -2539,15 +2701,50 @@
     // The saved auto setting starts the run by itself once a day: on a Bing tab,
     // when autoDaily is on and today has no run yet. Never on the work tab, never
     // after today's run finished, never when there is nothing planned.
+    // 2.24.0: live plan from the real counters, so an auto start runs ONLY the
+    // searches the account still misses (e.g. Bing search 90/300 -> only the
+    // remaining pcSearch/mobileSearch points). null until the live numbers arrive:
+    // the panel waits for real data instead of starting a hardcoded plan.
+    function livePlanFromStats(st) {
+        if (!st || !st.at) return null;
+        const left = searchesLeft(st);
+        let desktopLeft = null;
+        let mobileLeft = null;
+        if (st.desktop != null && st.desktopMax != null) desktopLeft = Math.max(0, Number(st.desktopMax) - Number(st.desktop));
+        if (st.mobile != null && st.mobileMax != null) mobileLeft = Math.max(0, Number(st.mobileMax) - Number(st.mobile));
+        const dsLeft = (st.dailySetDone != null && st.dailySetMax != null) ? Math.max(0, Number(st.dailySetMax) - Number(st.dailySetDone)) : null;
+        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null };
+    }
+    // Pure decision: may the saved auto setting start a search run right now?
+    // Returns the plan to apply (only the missing searches) or null.
+    function autoStartPlan(now, host, live, st) {
+        st = st || state;
+        if (!st.autoDaily || st.workTab || st.running || st.paused) return null;
+        if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return null;
+        if (!live || !live.at) return null;                       // wait for live numbers
+        if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
+        const left = live.left;
+        if (left == null || Number(left) <= 0) return null;       // nothing missing: never start
+        const desktopLeft = live.desktopLeft != null ? Number(live.desktopLeft) : Number(left);
+        const mobileLeft = live.mobileLeft != null ? Number(live.mobileLeft) : 0;
+        return { searches: Number(left), desktop: Math.max(0, desktopLeft), mobile: Math.max(0, mobileLeft) };
+    }
     function autoStartDue(now, host) {
-        if (!state.autoDaily || state.workTab || state.running || state.paused) return false;
-        if (dailyDoneToday()) return false;
-        // 2.23.0: the saved auto setting starts today's run on a Bing tab AND on
-        // the Rewards dashboard (rewards.microsoft.com / rewards.bing.com).
-        if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return false;
-        if (totalPlanned() <= 0) return false;
-        if (state.autoDailyStarted === todayKey()) return false;
-        if (totalDone() >= totalPlanned()) state.progress = { desktop: 0, mobile: 0 };
+        const plan = autoStartPlan(now, host, livePlanFromStats(stats), state);
+        if (!plan) return false;
+        state.autoPlan = plan;
+        return true;
+    }
+    // Put the live plan in force: only the missing searches, from zero progress.
+    function applyAutoPlan(plan, st) {
+        st = st || state;
+        if (!plan || !(Number(plan.searches) > 0)) return false;
+        st.mode = 'both';
+        st.desktopCount = Math.max(0, Number(plan.desktop) || 0);
+        st.mobileCount = Math.max(0, Number(plan.mobile) || 0);
+        if (st.desktopCount + st.mobileCount <= 0) { st.desktopCount = Number(plan.searches) || 0; st.mobileCount = 0; }
+        st.progress = { desktop: 0, mobile: 0 };
+        st.autoPlan = null;
         return true;
     }
 
@@ -4053,10 +4250,22 @@
         const done = totalDone();
         const total = totalPlanned();
         if (!state.running) {
-            if (total === 0) return 'Set at least one search to start.';
             if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it, then press Start.';
-            if (done >= total && total > 0) return 'Done for this run (' + done + '/' + total + '). Press Start to run again.';
+            const left = searchesLeft(stats);
+            const dsLeft = stats.dailySetDone != null && stats.dailySetMax != null ? Math.max(0, Number(stats.dailySetMax) - Number(stats.dailySetDone)) : null;
+            const claimable = stats.claimable != null ? Number(stats.claimable) : null;
+            const dailyDone = dsLeft === null || dsLeft === 0;
+            // 2.24.0: Ready to claim 0 with nothing left: never ask for Start, never
+            // offer a claim. Just say there is nothing to claim and wait.
+            if (left === 0 && dailyDone && claimable === 0) return 'nothing to claim · all done for today';
+            if (left != null && left > 0) {
+                const n = left === 1 ? '1 search left' : left + ' searches left';
+                return state.autoDaily ? 'Starting automatically: ' + n + '.' : 'Ready. Press Start: ' + n + '.';
+            }
+            if (total === 0) return 'Set at least one search to start.';
+            if (done >= total && total > 0) return left === 0 ? 'nothing to claim · all done for today' : 'Done for this run (' + done + '/' + total + '). Press Start to run again.';
             if (done > 0) return 'Stopped at ' + done + '/' + total + '. Press Start to continue.';
+            if (left === 0) return 'nothing to claim · waiting for new rewards';
             return 'Ready. Press Start: one extra Bing tab runs every search.';
         }
         if (state.paused) return 'Paused: verification page detected. Clear it, then press Start again.';
