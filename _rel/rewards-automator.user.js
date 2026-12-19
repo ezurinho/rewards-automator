@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.18.0
+// @version      2.19.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
 // @match        https://rewards.bing.com/*
+// @match        https://rewards.microsoft.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -17,6 +18,8 @@
 // @grant        GM_addStyle
 // @grant        unsafeWindow
 // @connect      api.bing.com
+// @connect      rewards.microsoft.com
+// @connect      rewards.bing.com
 // @connect      api.github.com
 // @connect      github.com
 // @connect      raw.githubusercontent.com
@@ -28,7 +31,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.18.0';
+    const VERSION = '2.19.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -458,7 +461,16 @@
             return false;
         } catch (e) { return false; }
     }
-    function onRewardsHost() { return /(^|\.)rewards\.bing\.com$/i.test(location.hostname); }
+    // 2.19.0: the dashboard is served from rewards.bing.com AND rewards.microsoft.com
+    // (the page Ezur sees is rewards.microsoft.com). Every host check accepts both,
+    // and every same-origin API/HTML call follows the host the tab is on.
+    const REWARDS_HOST = /(^|\.)(rewards\.bing\.com|rewards\.microsoft\.com)$/i;
+    function onRewardsHost() { return REWARDS_HOST.test(location.hostname); }
+    function rewardsBase() {
+        try { if (onRewardsHost()) return 'https://' + location.hostname; } catch (e) { /* no location */ }
+        return 'https://rewards.bing.com';
+    }
+    function rewardsApiUrl() { return rewardsBase() + '/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest'; }
     function withWorkMarker(href) {
         try {
             const u = new URL(href, location.href);
@@ -900,12 +912,12 @@
             save();
             // Back to the dashboard in the SAME reused tab, even when the activity
             // did not credit anything.
-            if (!onRewardsHost()) { try { location.assign(DAILY_URL); } catch (e) { /* next tick retries */ } }
+            if (!onRewardsHost()) { try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ } }
             return true;
         }
         if (!onRewardsHost()) {
             // The work tab landed on the Bing start page: open the dashboard for the cards.
-            try { location.assign(DAILY_URL); } catch (e) { /* next tick retries */ }
+            try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ }
             return true;
         }
         const cards = dailySetCollect(document);
@@ -1277,6 +1289,7 @@
     let claimBusy = false;
     let claimTriedAt = 0;
     let claimNote = '';
+    let claimClickedAt = 0; // 2.19.0: the live API claimable counter wins right after a claim click
     let goalSelSig = '';
     let priceDropNote = '';
     let chartSig = '';
@@ -1516,13 +1529,13 @@
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: 'https://rewards.bing.com/', timeout: 8000,
+                    method: 'GET', url: rewardsBase() + '/', timeout: 8000,
                     onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); },
                     onerror: function () { done(false, null); },
                     ontimeout: function () { done(false, null); }
                 });
             } else if (typeof fetch === 'function') {
-                fetch('https://rewards.bing.com/', { credentials: 'include', cache: 'no-store' })
+                fetch(rewardsBase() + '/', { credentials: 'include', cache: 'no-store' })
                     .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
                     .then(function (t) { done(true, t); })
                     .catch(function () { done(false, null); });
@@ -1552,13 +1565,13 @@
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: 'https://rewards.bing.com/redeem', timeout: 8000,
+                    method: 'GET', url: rewardsBase() + '/redeem', timeout: 8000,
                     onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); },
                     onerror: function () { done(false, null); },
                     ontimeout: function () { done(false, null); }
                 });
             } else if (typeof fetch === 'function') {
-                fetch('https://rewards.bing.com/redeem', { credentials: 'include', cache: 'no-store' })
+                fetch(rewardsBase() + '/redeem', { credentials: 'include', cache: 'no-store' })
                     .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
                     .then(function (t) { done(true, t); })
                     .catch(function () { done(false, null); });
@@ -1975,80 +1988,222 @@
     // trigger carries aria-expanded; clicking it closed the panel again), and
     // always collapses the Claim panel when it finishes so it never stays open
     // over the dashboard.
+    // ---- 2.19.0: claim flow that really claims --------------------------------
+    // Ezur's 2026-12 capture: "Ready to claim 10" card -> modal "Claim points"
+    // (badge Pending, activity "First search of the day - December 2026") ->
+    // the panel said "no claim button found" and the 10 points stayed unclaimed.
+    // Two bugs in the 2.15 flow: openPanel() ran again on a later tick and
+    // TOGGLED the panel closed, and the finder skipped any node under an
+    // [aria-expanded] ancestor (the modal can live inside the disclosure) and
+    // clicked with .click() only (React Aria pressables want pointer events).
+    const PRESSABLE = 'button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"], input[type="button"], input[type="submit"]';
+    function isVisible(node) {
+        try {
+            if (node.getClientRects) return node.getClientRects().length > 0;
+            if (node.getBoundingClientRect) { const r = node.getBoundingClientRect(); return !(r.width === 0 || r.height === 0); }
+        } catch (e) { /* assume visible */ }
+        return true;
+    }
+    function claimModalNode(doc) {
+        const d = doc || document;
+        try {
+            const mods = d.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]');
+            for (let i = 0; i < mods.length && i < 20; i += 1) {
+                const m = mods[i];
+                if (m.closest && m.closest('#ra-host')) continue;
+                if (isVisible(m)) return m;
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    // Every visible, enabled real Claim button. The trigger itself (it carries
+    // aria-expanded) and any node holding the "Ready to claim" label image are
+    // never clicked; a Claim button inside a dialog is ALWAYS a target.
+    function claimTargetNodes(doc) {
+        const d = doc || document;
+        const modal = claimModalNode(d);
+        const out = [];
+        try {
+            const all = d.querySelectorAll(PRESSABLE);
+            for (let i = 0; i < all.length && i < 4000 && out.length < 16; i += 1) {
+                const node = all[i];
+                if (node.closest && node.closest('#ra-host')) continue;
+                if (node.getAttribute && node.getAttribute('aria-expanded') != null) continue;
+                if (node.hasAttribute && node.hasAttribute('aria-expanded')) continue;
+                let holdsLabel = false;
+                try {
+                    const im = node.querySelector ? node.querySelector('img[alt]') : null;
+                    const al = String((im && im.getAttribute && im.getAttribute('alt')) || '');
+                    if (al && CLAIM_LABEL.test(al)) holdsLabel = true;
+                } catch (e) { holdsLabel = false; }
+                if (holdsLabel) continue;
+                const text = (node.textContent || '').replace(/\s+/g, ' ').trim() || String(node.value || '').trim();
+                const aria = String((node.getAttribute && node.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim();
+                if (CLAIM_LABEL.test(text) && !CLAIM_CTA.test(text)) continue;
+                const okText = text && text.length <= 60 && CLAIM_CTA.test(text);
+                const okAria = aria && aria.length <= 60 && CLAIM_CTA.test(aria);
+                if (!okText && !okAria) continue;
+                if (node.disabled || (node.getAttribute && node.getAttribute('aria-disabled') === 'true')) continue;
+                if (!isVisible(node)) continue;
+                const inModal = !!(modal && modal.contains && modal.contains(node));
+                if (inModal) out.unshift(node); else if (out.indexOf(node) < 0) out.push(node);
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    // Click like a person: pointer + mouse sequence (React Aria pressables), and
+    // a plain click() when the node is not a pressable.
+    function pressNode(node) {
+        if (!node) return false;
+        try {
+            if (typeof node.click !== 'function') return false;
+            const pressable = node.hasAttribute && (node.hasAttribute('data-react-aria-pressable') || node.hasAttribute('data-rac') || node.getAttribute('role') === 'button');
+            if (pressable && typeof node.dispatchEvent === 'function' && typeof window !== 'undefined' && typeof window.PointerEvent === 'function') {
+                const r = node.getBoundingClientRect ? node.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+                const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+                const mk = function (type, Ctor) {
+                    try { return new Ctor(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, view: window }); } catch (e) { return null; }
+                };
+                const pd = mk('pointerdown', window.PointerEvent) || mk('pointerdown', window.MouseEvent);
+                const md = mk('mousedown', window.MouseEvent);
+                const pu = mk('pointerup', window.PointerEvent) || mk('pointerup', window.MouseEvent);
+                const mu = mk('mouseup', window.MouseEvent);
+                if (pd) node.dispatchEvent(pd);
+                if (md) node.dispatchEvent(md);
+                if (pu) node.dispatchEvent(pu);
+                if (mu) node.dispatchEvent(mu);
+                // a plain click() after the pointer sequence: React Aria pressables
+                // take onPress from pointerup, plain buttons listen to click
+                node.click();
+                return true;
+            }
+            node.click();
+            return true;
+        } catch (e) { return false; }
+    }
+    function claimPanelOpen(doc) {
+        if (claimModalNode(doc)) return true;
+        try {
+            const trg = claimOpeners(doc || document);
+            for (let i = 0; i < trg.length; i += 1) {
+                if (trg[i] && trg[i].getAttribute && trg[i].getAttribute('aria-expanded') === 'true') return true;
+            }
+        } catch (e) { /* ignore */ }
+        return false;
+    }
+    function pagePending(doc) {
+        const d = doc || document;
+        try {
+            const modal = claimModalNode(d);
+            const scope = modal || d.body || d;
+            const txt = String(scope.innerText || scope.textContent || '');
+            return /\bpending\b|\bpendiente\b/i.test(txt);
+        } catch (e) { return false; }
+    }
+    function readReadyFromPage() {
+        try {
+            const txt = (document.body && document.body.innerText) ? document.body.innerText : '';
+            const p = parseRewardsText(txt);
+            if (p.claimable != null) return p.claimable;
+        } catch (e) { /* ignore */ }
+        const info = claimCardInfo();
+        return info && info.points != null ? info.points : null;
+    }
+    let claimTimer = null;
+    function stopClaimTimer() { try { if (claimTimer) clearTimeout(claimTimer); } catch (e) { /* ignore */ } claimTimer = null; }
     function maybeClaim() {
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
         const cards = claimCards();
         const claimable = stats.claimable != null ? Number(stats.claimable) : null;
-        if (!info && !cards.length) return;
-        if (claimable != null && claimable <= 0 && !(info && info.points > 0)) return;
+        const readyPage = readReadyFromPage();
+        const wanted = (claimable != null && claimable > 0) || (readyPage != null && readyPage > 0) || cards.length > 0 || !!info || claimPanelOpen(document);
+        if (!wanted) return;
         const now = Date.now();
         if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
         claimTriedAt = now;
         claimBusy = true;
         const before = stats.points != null ? stats.points : null;
-        const pts = info && info.points != null ? info.points : (claimable > 0 ? claimable : null);
+        const pts = info && info.points != null ? info.points : (claimable > 0 ? claimable : (readyPage != null && readyPage > 0 ? readyPage : null));
         const rec = { at: now, points: pts, before: before, after: null, ok: false, clicks: 0, cards: cards.length };
         const list = readClaims();
         list.push(rec);
         writeClaims(list);
         claimNote = cards.length > 1 ? 'claiming ' + cards.length + ' cards\u2026' : 'claiming\u2026';
         render();
-        const clicked = [];
-        let clicks = 0;
-        let opens = 0;
-        const clickAll = function () {
-            const step = claimClickStep(document, clicked);
-            clicks += step.clicked;
-            return step;
-        };
-        const openPanel = function () {
-            if (opens >= 2) return 0;
-            opens += 1;
-            const openers = claimOpeners(document);
-            let n = 0;
-            openers.forEach(function (o) { try { o.click(); n += 1; } catch (e) { /* ignore */ } });
-            return n;
-        };
-        const finishClicks = function () {
-            // collapse the Claim panel so it never stays open on the page
-            try { claimClosePanel(document); } catch (e) { /* optional */ }
-            const l3 = readClaims();
-            for (let i = l3.length - 1; i >= 0; i -= 1) {
-                if (l3[i].at === rec.at) { l3[i].clicks = clicks; writeClaims(l3); break; }
+        const run = { clicks: 0, rounds: 0, lastClickRound: -9, lastOpenRound: -9, opens: 0, done: false };
+        const saveClicks = function () {
+            const l = readClaims();
+            for (let i = l.length - 1; i >= 0; i -= 1) {
+                if (l[i].at === rec.at) { l[i].clicks = run.clicks; writeClaims(l); break; }
             }
-            if (clicks > 0) claimNote = 'claiming\u2026';
-            else { claimNote = 'no claim button found'; claimBusy = false; }
+        };
+        const finish = function (clicked) {
+            if (run.done) return;
+            run.done = true;
+            stopClaimTimer();
+            try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
+            saveClicks();
+            claimBusy = false;
+            claimNote = clicked > 0 ? 'claiming\u2026' : 'no claim button found';
             render();
+            if (clicked <= 0) return;
+            const confirmAt = function (delay, last) {
+                setTimeout(function () {
+                    fetchStatsApi(true);
+                    // the API answer is async: read the numbers once it had time to land
+                    setTimeout(function () {
+                    const after = stats.points;
+                    const dropped = readReadyFromPage();
+                    const zero = (stats.claimable === 0) || dropped === 0 || (rec.points != null && rec.points > 0 && dropped != null && dropped < rec.points);
+                    const grew = rec.before != null && after != null && after > rec.before;
+                    const ok = grew || zero;
+                    if (!ok && !last) { confirmAt(5000, true); return; }
+                    const l2 = readClaims();
+                    for (let i = l2.length - 1; i >= 0; i -= 1) {
+                        if (l2[i].at === rec.at) {
+                            l2[i].after = after != null ? after : rec.after;
+                            l2[i].ok = ok;
+                            writeClaims(l2);
+                            break;
+                        }
+                    }
+                    claimNote = '';
+                    render();
+                    }, 900);
+                }, delay);
+            };
+            confirmAt(1800, false);
         };
-        const tick = function (round, idle) {
-            const step = clickAll();
-            if (step.clicked === 0 && clicks === 0) openPanel();
-            const done = round >= 9 || (clicks > 0 && idle >= 3) || (clicks === 0 && round >= 5);
-            if (!done) { setTimeout(function () { tick(round + 1, step.clicked ? 0 : idle + 1); }, 900); return; }
-            finishClicks();
-        };
-        const first = clickAll();
-        if (!first.clicked) openPanel();
-        setTimeout(function () { tick(1, first.clicked ? 0 : 0); }, 1100);
-        setTimeout(function () { claimBusy = false; fetchStatsApi(true); }, 4000);
-        setTimeout(function () {
-            const after = stats.points;
-            let dropped = null;
-            try { dropped = readClaimableFromPage(); } catch (e) { dropped = null; }
-            const l2 = readClaims();
-            for (let i = l2.length - 1; i >= 0; i -= 1) {
-                if (l2[i].at === rec.at) {
-                    l2[i].after = after;
-                    const zero = (stats.claimable === 0 && rec.clicks > 0) || dropped === 0 || (rec.points != null && rec.points > 0 && dropped != null && dropped < rec.points);
-                    l2[i].ok = rec.before != null && after != null ? (after > rec.before || zero) : zero;
-                    writeClaims(l2);
-                    break;
-                }
+        const step = function () {
+            if (run.done) return;
+            run.rounds += 1;
+            const ctas = claimTargetNodes(document);
+            const nowReady = readReadyFromPage();
+            const pend = pagePending(document);
+            if (run.clicks > 0 && !pend && nowReady === 0) { finish(run.clicks); return; }
+            if (run.clicks > 0 && !pend && stats.claimable === 0) { finish(run.clicks); return; }
+            if (run.clicks > 0 && rec.before != null && stats.points != null && stats.points > rec.before) { finish(run.clicks); return; }
+            // one forced live refresh two ticks after the click, so the balance /
+            // claimable counter confirms the claim without waiting the 5 s timer
+            if (run.clicks > 0 && !ctas.length && run.rounds - run.lastClickRound === 2) fetchStatsApi(true);
+            if (ctas.length && (run.rounds - run.lastClickRound >= 3 || run.clicks === 0) && run.clicks < 6) {
+                pressNode(ctas[0]);
+                run.clicks += 1;
+                run.lastClickRound = run.rounds;
+                claimClickedAt = Date.now();
+                saveClicks();
+                claimNote = 'claiming\u2026';
+            } else if (!ctas.length && !claimPanelOpen(document) && run.opens < 3 && run.rounds - run.lastOpenRound >= 6) {
+                // open the card panel once; never click the opener while it is open
+                run.opens += 1;
+                run.lastOpenRound = run.rounds;
+                claimOpeners(document).forEach(function (o) { pressNode(o); });
             }
-            claimNote = '';
-            render();
-        }, 8000);
+            if (run.rounds >= 22) { finish(run.clicks); return; }
+            claimTimer = setTimeout(step, 800);
+        };
+        claimTimer = setTimeout(step, 300);
     }
     function toInt(text) {
         const m = String(text == null ? '' : text).replace(/[\u00a0\u202f,.\s]/g, '').match(/-?\d+/);
@@ -2126,14 +2281,90 @@
         } catch (e) { return null; }
     }
 
+    // 2.19.0: pure text parser for the dashboard as it renders today (Ezur's
+    // 2026-12 capture): Today's points 125, Daily streak 105, Bing search 100/100
+    // (20 of 20), Daily set 3/3, This month 4,736, This year 42,530, Lifetime
+    // 97,421, Available points, Ready to claim 10, Explore on Bing / Level up
+    // activities pending. Reads live text only; returns only what is present.
+    function parseRewardsText(text) {
+        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ');
+        const lines = raw.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+        const out = {};
+        const firstNum = function (t) {
+            const m = String(t == null ? '' : t).match(/-?\d[\d,.]*/);
+            if (!m) return null;
+            const n = toInt(m[0]);
+            return n != null && Number.isFinite(n) ? n : null;
+        };
+        const labelNum = function (re) {
+            for (let i = 0; i < lines.length && i < 600; i += 1) {
+                const line = lines[i];
+                const m = re.exec(line);
+                if (!m) continue;
+                const after = line.slice(m.index + m[0].length).replace(/^[\s:·-]+/, '');
+                if (/^\d/.test(after)) { const n = firstNum(after); if (n != null) return n; }
+                for (let k = 1; k <= 2 && i + k < lines.length; k += 1) {
+                    const nx = lines[i + k];
+                    if (/^[\d][\d,.]*\s*(?:days?|días?|pts?|points?|puntos?)?$/i.test(nx)) { const n = firstNum(nx); if (n != null) return n; }
+                    if (labelReAny(nx)) break;
+                }
+            }
+            return null;
+        };
+        const labelReAny = function (t) { return /(available points|today'?s points|daily streak|bing search|daily set|this month|this year|lifetime|ready to claim)/i.test(t); };
+        const avail = labelNum(/available points|puntos disponibles|points disponibles/i);
+        if (avail != null) out.points = avail;
+        const today = labelNum(/today'?s points|points earned today|puntos de hoy/i);
+        if (today != null) out.today = today;
+        const streak = labelNum(/daily streak|racha diaria|day streak/i);
+        if (streak != null) out.streak = streak;
+        const month = labelNum(/this month|este mes/i);
+        if (month != null) out.month = month;
+        const year = labelNum(/this year|este año/i);
+        if (year != null) out.year = year;
+        const life = labelNum(/^lifetime\b|lifetime points|total de por vida/i);
+        if (life != null) out.lifetime = life;
+        const ready = labelNum(/ready to claim|listo para reclamar/i);
+        if (ready != null) out.claimable = ready;
+        // Bing search: "Bing search 100/100" then "(20 of 20)" = searches done/max
+        const sm = raw.match(/bing search[^\d]{0,20}(\d{1,4})\s*\/\s*(\d{1,4})(?:[\s\S]{0,30}?\(?\s*(\d{1,3})\s*(?:of|de|\/)\s*(\d{1,3})\s*\)?)?/i);
+        if (sm) {
+            out.desktop = parseInt(sm[1], 10);
+            out.desktopMax = parseInt(sm[2], 10);
+            if (sm[3] != null && sm[4] != null) { out.searches = parseInt(sm[3], 10); out.searchesMax = parseInt(sm[4], 10); }
+        }
+        const mm = raw.match(/mobile search[^\d]{0,20}(\d{1,4})\s*\/\s*(\d{1,4})(?:[\s\S]{0,30}?\(?\s*(\d{1,3})\s*(?:of|de|\/)\s*(\d{1,3})\s*\)?)?/i);
+        if (mm) {
+            out.mobile = parseInt(mm[1], 10);
+            out.mobileMax = parseInt(mm[2], 10);
+            if (mm[3] != null && mm[4] != null) { out.searches = (out.searches || 0) + parseInt(mm[3], 10); out.searchesMax = (out.searchesMax || 0) + parseInt(mm[4], 10); }
+        }
+        // Daily set x/y: the label and the ring value, or "Daily set 3/3"
+        const ds = raw.match(/daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/i);
+        if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); }
+        // Pending special activities: label present with Pending / not started nearby
+        const near = function (re) {
+            const m = re.exec(raw);
+            if (!m) return false;
+            const around = raw.slice(Math.max(0, m.index - 80), m.index + m[0].length + 200);
+            return /\bpending\b|\bnot (?:yet )?(?:done|completed|started)\b|\bto do\b|\bin progress\b|\bavailable\b/i.test(around);
+        };
+        out.explore = near(/explore on bing/i);
+        out.levelUp = near(/level up activities|level up/i);
+        return out;
+    }
     function readRewardsFromPage() {
         const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null };
-        if (!/(^|\.)rewards\.bing\.com$/i.test(location.hostname) && !/(^|\.)bing\.com$/i.test(location.hostname)) return out;
+        if (!onRewardsHost() && !/(^|\.)bing\.com$/i.test(location.hostname)) return out;
         try {
+            const pageTxt = (document.body && document.body.innerText) ? document.body.innerText : '';
+            const parsed = parseRewardsText(pageTxt);
+            Object.keys(parsed).forEach(function (k) { if (parsed[k] != null && parsed[k] !== false) out[k] = parsed[k]; });
             // available points: the redeem card first, then labels, then the profile button
             const redeem = document.querySelector('a[href*="/redeem"] p.text-title1');
             if (redeem) out.points = toInt(redeem.textContent);
             if (out.points == null) out.points = readPointsByLabel(LBL_AVAILABLE);
+            if (out.points == null && parsed.points != null) out.points = parsed.points;
             if (out.points == null) {
                 const prof = document.querySelector('button[aria-label*="profile" i] p, button[aria-label*="profil" i] p, button[aria-label*="perfil" i] p');
                 if (prof) out.points = toInt(prof.textContent);
@@ -2150,17 +2381,25 @@
             const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
             if (st) out.streak = parseInt(st[1], 10);
             out.offers = readOffers();
-            out.claimable = readClaimableFromPage();
+            const cardClaim = readClaimableFromPage();
+            if (cardClaim != null) out.claimable = cardClaim;
+            if (out.explore === true || out.levelUp === true) { /* pending activities detected */ }
         } catch (e) { /* page mid-render */ }
         return out;
     }
 
+    // 2.19.0: values read from the rendered page win over API/flight values for
+    // 15 s, so a cached API answer can never overwrite the live numbers on screen.
+    let pageStats = null;
+    let pageStatsAt = 0;
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'explore', 'levelUp'];
         for (const k of keys) {
-            if (src[k] != null && src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
+            if (src[k] == null) continue;
+            if (from !== 'page' && src[k] !== stats[k] && pageStats && pageStats[k] != null && Date.now() - pageStatsAt < 15000 && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
+            if (src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
         }
         if (stats.points != null) stats.signedIn = true;
         if (changed || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
@@ -2230,13 +2469,13 @@
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: REWARDS_API, timeout: 8000, headers: { 'Accept': 'application/json' },
+                    method: 'GET', url: rewardsApiUrl(), timeout: 8000, headers: { 'Accept': 'application/json' },
                     onload: function (res) { try { done(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { done(false, null); } },
                     onerror: function () { done(false, null); },
                     ontimeout: function () { done(false, null); }
                 });
             } else if (typeof fetch === 'function') {
-                fetch(REWARDS_API, { credentials: 'include', cache: 'no-store' })
+                fetch(rewardsApiUrl(), { credentials: 'include', cache: 'no-store' })
                     .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
                     .then(function (d) { done(true, d); })
                     .catch(function () { done(false, null); });
@@ -2250,11 +2489,13 @@
         const pageData = readRewardsFromPage();
         if (onRewardsHost() && pageData.points == null && stats.points == null && pageData.claimable == null && hasSignInPrompt()) stats.signedIn = false;
         mergeStats(pageData, 'page');
+        pageStats = pageData;
+        pageStatsAt = Date.now();
         recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
         // On the dashboard tab the API gives the numbers even before the React
         // tree finishes painting; on other pages the same-origin fetch only works
         // on rewards.bing.com, so there the page text is used on bing.com.
-        if (/(^|\.)rewards\.bing\.com$/i.test(location.hostname)) {
+        if (onRewardsHost()) {
             fetchStatsApi(!!force);
             if (!catalog.length) fetchCatalog();
         }
@@ -2281,6 +2522,9 @@
         if (st.points != null) parts.push(fmt(st.points) + ' pts');
         if (st.today != null) parts.push('today ' + fmt(st.today));
         if (st.desktop != null && st.desktopMax != null) parts.push(st.desktop + '/' + st.desktopMax);
+        if (st.dailySet != null && st.dailySetMax != null) parts.push('daily set ' + st.dailySet + '/' + st.dailySetMax);
+        if (st.streak != null) parts.push('streak ' + st.streak);
+        if (st.searches != null && st.searchesMax != null) parts.push(st.searches + ' of ' + st.searchesMax + ' searches');
         if (st.offers != null) parts.push('offers ' + fmt(st.offers));
         const left = searchesLeft(st);
         if (left != null && left > 0) parts.push(left + (left === 1 ? ' search left' : ' searches left'));
@@ -2344,8 +2588,10 @@
             const totals = periodTotals(readPtsHistory(), todayKey());
             const parts = [];
             if (stats.today != null) parts.push('today ' + fmtPts(stats.today));
-            if (totals.month != null) parts.push('month ' + fmtPts(totals.month) + ' tracked');
-            if (totals.year != null) parts.push('year ' + fmtPts(totals.year) + ' tracked');
+            if (stats.month != null) parts.push('month ' + fmtPts(stats.month));
+            else if (totals.month != null) parts.push('month ' + fmtPts(totals.month) + ' tracked');
+            if (stats.year != null) parts.push('year ' + fmtPts(stats.year));
+            else if (totals.year != null) parts.push('year ' + fmtPts(totals.year) + ' tracked');
             if (stats.lifetime != null) parts.push('lifetime ' + fmtPts(stats.lifetime));
             refs.ptsLine.textContent = stats.signedIn === false ? 'Not signed in: no points data.' : parts.join(' · ');
             refs.ptsLine.title = totals.since ? 'Month and year add up the days this script recorded since ' + totals.since : '';
