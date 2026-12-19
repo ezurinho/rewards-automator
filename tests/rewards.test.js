@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.22.0', () => {
+test('the userscript parses and its metadata is 2.23.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.22\.0/);
-  assert.match(source, /const VERSION = '2\.22\.0';/);
+  assert.match(source, /@version\s+2\.23\.0/);
+  assert.match(source, /const VERSION = '2\.23\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -303,9 +303,9 @@ test('2.9.0: the one work tab opens in the background and keeps its role through
 });
 
 test('2.9.0: the search loop advances: the work tab pings and the dashboard pulls the shared state', () => {
-  assert.match(source, /function tickPing\(\) \{\s*(?:\/\/[^\n]*\n\s*)*if \(!state\.running \|\| state\.paused \|\| workerShut\) return;/);
+  assert.match(source, /function tickPing\(\) \{\s*(?:\/\/[^\n]*\n\s*)*if \(\(!state\.running && !state\.dailyOnly\) \|\| state\.paused \|\| workerShut\) return;/);
   assert.match(source, /now - state\.workTabPing > 10000/);
-  assert.match(source, /if \(state\.running\) tickPing\(\);/);
+  assert.match(source, /if \(state\.running \|\| \(state\.workTab && state\.dailyOnly\)\) tickPing\(\);/);
   assert.match(source, /if \(state\.running && !state\.workTab\) pull\(\);/);
   // the dashboard pulls before it re-opens a quiet work tab, so its stale copy never clobbers progress
   assert.match(source, /pull\(\);\s*const opened = openWorkTab\(\);/);
@@ -1616,4 +1616,30 @@ test('2.22.0: clean footer without export/import or icon row, live today section
   assert.match(source, /if \(gl\.length\) out\.goals = gl;/);
   assert.match(source, /if \(k === 'goals' && Array\.isArray\(src\[k\]\) && !src\[k\]\.length\) continue;/);
   assert.doesNotMatch(source, /\.card\[data-ui="simple"\][^}]*\.today/);
+});
+
+test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.bing.com, rewards.microsoft.com)', () => {
+  const start = source.indexOf('function autoStartDue(now, host) {');
+  assert.ok(start > 0);
+  let i = source.indexOf('{', start), depth = 0, end = -1;
+  for (; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+  }
+  const fsrc = source.slice(start, end);
+  const make = new Function('state', 'dailyDoneToday', 'totalPlanned', 'totalDone', 'todayKey', 'location', fsrc + '\nreturn autoStartDue;');
+  const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', progress: { desktop: 0, mobile: 0 } };
+  const due = make(fresh, () => false, () => 5, () => 0, () => '2026-12-19', { hostname: 'rewards.bing.com' });
+  assert.equal(due(Date.now(), 'rewards.microsoft.com'), true, 'auto start on rewards.microsoft.com');
+  assert.equal(due(Date.now(), 'rewards.bing.com'), true, 'auto start on rewards.bing.com');
+  assert.equal(due(Date.now(), 'www.bing.com'), true, 'auto start on bing.com');
+  assert.equal(due(Date.now(), 'evil-bing.com'), false, 'not a bing host');
+  assert.equal(due(Date.now(), 'example.com'), false, 'other host');
+  fresh.autoDailyStarted = '2026-12-19';
+  assert.equal(due(Date.now(), 'rewards.microsoft.com'), false, 'once a day only');
+});
+
+test('2.23.0: the daily-only worker keeps pinging (no second hidden popup)', () => {
+  assert.match(source, /if \(\(!state\.running && !state\.dailyOnly\) \|\| state\.paused \|\| workerShut\) return;/);
+  assert.match(source, /if \(state\.running \|\| \(state\.workTab && state\.dailyOnly\)\) tickPing\(\);/);
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.23.0 - 2026-12-19
+
+- **Auto start on the Rewards dashboard too (2.23.0).** Ezur's saved settings were ignored on `rewards.microsoft.com`: `autoStartDue()` only accepted `bing.com` hosts, so on the Rewards page the day's run never started by itself. Now `bing.com` AND `rewards.microsoft.com` (plus `rewards.bing.com`) qualify: when `autoDaily` is on and today has no run yet, the run starts once a day without pressing Start.
+- **One hidden worker only, even on a slow Daily set (2.23.0).** `tickPing()` only refreshed the heartbeat while a search run was active, so a daily-only worker (the hidden popup doing the Daily set) stopped pinging; after 90 s the dashboard thought it died and opened a SECOND popup. The daily-only worker now pings too, so the single reused hidden window is never duplicated; it still closes itself when the cards finish or the run stops or fails.
+- **Real Bing test tried this round:** Brave is open and locks `Default\Network\Cookies` (`Device or resource busy`); the only other Chromium profile on this PC (Chrome) is signed out (`Iniciar sesión` on rewards.microsoft.com). A signed-in live test is not possible without closing Ezur's Brave, so the real DOM of the claim modal and the Pending -> 0 transition still need Ezur's run.
+- **Tests:** 93 checks (2 new for 2.23.0).
+
 ## 2.22.0 - 2026-12-19
 
 - **Every goal on the page is read and shown (2.22.0).** Ezur's capture: "ni siquiera aparecen todas las goals". New `parseGoalsFromText()` / `readGoalsFromPage()` read every goal card from the live page: Bing Star, Monthly level-up, Default search, Daily set, Explore on Bing, Level up activities, Mobile search, plus any other card that carries points or progress (title, `x/y` progress, reward points, status pending / claim / done). The panel lists all of them with their real progress and status; a goal that is not on the page is not shown.
