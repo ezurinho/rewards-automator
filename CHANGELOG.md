@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.20.0 - 2026-12-19
+
+- **Claim modal found on the React Aria site (2.20.0).** `claimModalNode()` now also recognises `.react-aria-ModalOverlay`, `.react-aria-Popover[data-trigger="DialogTrigger"]` and `div[data-testid="underlay"]`, and resolves an overlay/underlay to the dialog inside it, so the `Claim points` button is still found when the modal is not a plain `[role=dialog]`.
+- **Route-modal fallback (2.20.0).** The new dashboard opens the claim dialog as a route modal: `/dashboard?modal=pointsclaim`. When clicking the "Ready to claim" card opener twice does not bring up a dialog, the claim flow navigates to that URL itself (`claimRouteUrl()`), claims, and strips the `modal=pointsclaim` param afterwards (`cleanClaimRoute()`) so a reload never reopens an empty modal.
+- **Pending wording (2.20.0).** `pagePending()` also waits on "claim in progress", "request in progress", "submitting" and "processing your" (the English strings of the `PointsClaim.claimInProgress` state), not only the `Pending` badge.
+- **Available points without the word "points" (2.20.0).** `parseRewardsText()` reads `Available 9,671` as well as `Available points 9,671`.
+- **Tests:** 83 checks (3 new for 2.20.0: overlay modal, route-modal fallback and URL cleanup, `Available 9,671` parsing).
+
 ## 2.19.0 - 2026-12-19
 
 - **Runs on rewards.microsoft.com too (2.19.0).** The dashboard is served from `rewards.microsoft.com` as well as `rewards.bing.com`. New `@match https://rewards.microsoft.com/*`, `@connect` for both hosts, and `onRewardsHost()` / `rewardsBase()` / `rewardsApiUrl()` accept both and follow the host of the tab for the userinfo API, the dashboard HTML fallback and the redeem catalog. This was why the panel on Ezur's page showed old numbers ("goal reached · 8,671 pts") and never noticed the new points.

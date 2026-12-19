@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.19.0
+// @version      2.20.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -31,7 +31,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.19.0';
+    const VERSION = '2.20.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2055,11 +2055,17 @@
     function claimModalNode(doc) {
         const d = doc || document;
         try {
-            const mods = d.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]');
-            for (let i = 0; i < mods.length && i < 20; i += 1) {
+            const mods = d.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], .react-aria-ModalOverlay, .react-aria-Popover[data-trigger="DialogTrigger"], div[data-testid="underlay"]');
+            for (let i = 0; i < mods.length && i < 30; i += 1) {
                 const m = mods[i];
                 if (m.closest && m.closest('#ra-host')) continue;
-                if (isVisible(m)) return m;
+                if (!isVisible(m)) continue;
+                // a react-aria overlay/underlay wraps the dialog: return the real dialog if it has one
+                if (m.matches && m.matches('.react-aria-ModalOverlay, [data-testid="underlay"]')) {
+                    const inner = m.querySelector('[role="dialog"], [aria-modal="true"], section');
+                    if (inner && isVisible(inner)) return inner;
+                }
+                return m;
             }
         } catch (e) { /* page mid-render */ }
         return null;
@@ -2129,6 +2135,27 @@
             return true;
         } catch (e) { return false; }
     }
+    // 2.20.0: the new React Aria site opens the claim modal as a route modal:
+    // /dashboard?modal=pointsclaim. When clicking the card opener does not bring
+    // up a dialog, go straight to that URL; after the claim, strip the param so a
+    // reload does not reopen an empty modal.
+    function claimRouteUrl(href) {
+        try {
+            const u = new URL(String(href || (typeof location !== 'undefined' ? location.href : '')));
+            u.searchParams.set('modal', 'pointsclaim');
+            return u.href;
+        } catch (e) { return ''; }
+    }
+    function cleanClaimRoute() {
+        try {
+            if (typeof history === 'undefined' || !history.replaceState) return false;
+            const u = new URL(location.href);
+            if (u.searchParams.get('modal') !== 'pointsclaim') return false;
+            u.searchParams.delete('modal');
+            history.replaceState(history.state, '', u.pathname + (u.search || '') + (u.hash || ''));
+            return true;
+        } catch (e) { return false; }
+    }
     function claimPanelOpen(doc) {
         if (claimModalNode(doc)) return true;
         try {
@@ -2145,7 +2172,7 @@
             const modal = claimModalNode(d);
             const scope = modal || d.body || d;
             const txt = String(scope.innerText || scope.textContent || '');
-            return /\bpending\b|\bpendiente\b/i.test(txt);
+            return /\bpending\b|\bpendiente\b|claim in progress|request in progress|submitting|processing your/i.test(txt);
         } catch (e) { return false; }
     }
     function readReadyFromPage() {
@@ -2191,6 +2218,7 @@
             run.done = true;
             stopClaimTimer();
             try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
+            try { cleanClaimRoute(); } catch (e) { /* optional */ }
             saveClicks();
             claimBusy = false;
             claimNote = clicked > 0 ? 'claiming\u2026' : 'no claim button found';
@@ -2246,7 +2274,13 @@
                 // open the card panel once; never click the opener while it is open
                 run.opens += 1;
                 run.lastOpenRound = run.rounds;
-                claimOpeners(document).forEach(function (o) { pressNode(o); });
+                const openers = claimOpeners(document);
+                openers.forEach(function (o) { pressNode(o); });
+                // second failed opener: the modal is a route modal (?modal=pointsclaim)
+                if (run.opens >= 2 && !openers.length && !run.routed && onRewardsHost()) {
+                    const target = claimRouteUrl(location.href);
+                    if (target && target !== location.href) { run.routed = true; claimNote = 'opening claim modal\u2026'; render(); location.assign(target); return; }
+                }
             }
             if (run.rounds >= 22) { finish(run.clicks); return; }
             claimTimer = setTimeout(step, 800);
@@ -2360,7 +2394,7 @@
             return null;
         };
         const labelReAny = function (t) { return /(available points|today'?s points|daily streak|bing search|daily set|this month|this year|lifetime|ready to claim)/i.test(t); };
-        const avail = labelNum(/available points|puntos disponibles|points disponibles/i);
+        const avail = labelNum(/available points|puntos disponibles|points disponibles|^available\b/i);
         if (avail != null) out.points = avail;
         const today = labelNum(/today'?s points|points earned today|puntos de hoy/i);
         if (today != null) out.today = today;

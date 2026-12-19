@@ -75,6 +75,13 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.20.0 changes
+
+- **Claim modal on the React Aria dashboard.** The modal is also found through `.react-aria-ModalOverlay`, `.react-aria-Popover[data-trigger="DialogTrigger"]` and `div[data-testid="underlay"]` (resolved to the dialog inside). If the card opener does not open a dialog after two tries, the script goes to the route modal `/dashboard?modal=pointsclaim` itself, claims, and removes the `modal=pointsclaim` param afterwards so a reload never reopens an empty modal.
+- **Pending wording.** Waits on `Pending`, `claim in progress`, `request in progress`, `submitting` and `processing your`.
+- **`Available 9,671`** is read without the word "points".
+- **Tests:** 83 checks (3 new for 2.20.0).
+
 ## What 2.19.0 changes
 
 - **rewards.microsoft.com support.** The script matches and reads `rewards.microsoft.com` as well as `rewards.bing.com`; the live stats API and HTML fallbacks follow the host of the tab.
@@ -103,7 +110,7 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Update check that survives the GitHub asset CORS block.** `github.com/.../releases/latest/download/...` never sends `Access-Control-Allow-Origin`, so the browser fetch fails. 2.16.0 reads the release API first (CORS `*`: tag, short body, real asset URL, `SHA256SUMS.txt` URL) and falls back to the raw `main` script and its `@version` (`updateFromMeta`). The badge stays hidden unless the tag is newer than `VERSION`.
 - **Verified download with retries.** Pressing **update vX.Y.Z** (or the changelog link) downloads the `.user.js` with `GM_xmlhttpRequest` (3 tries, 1 s apart, progress in the link: `downloading… 42%`), reads `SHA256SUMS.txt` (3 tries) and compares the SHA-256 before anything is installed. Only a matching file is handed to Tampermonkey (`checksum OK · sha256 …`); a failure shows `download failed · retry →` or `checksum mismatch · download again` and the page stays where it is.
 - **Searches left today from real Bing counters.** `searchesLeft()` adds the remaining `pcSearch` and `mobileSearch` points from `userStatus.counters` (max minus progress, never negative) and the stats pill reads e.g. `9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left`. With no counters yet it shows nothing (no invented number).
-- `tests/rewards.test.js` runs 80 checks (4 new for 2.19.0: live dashboard parser, Pending badge matching, live breakdown lines with the claim flow, rewards.microsoft.com host); `_rel/` and `SHA256SUMS.txt` (LF) are synced with the release file.
+- `tests/rewards.test.js` runs 83 checks (3 new for 2.20.0: overlay modal, route-modal fallback and URL cleanup, `Available 9,671` parsing; 4 for 2.19.0); `_rel/` and `SHA256SUMS.txt` (LF) are synced with the release file.
 
 ## What 2.15.0 changes
 
@@ -123,7 +130,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (80 checks): the script parses, metadata is 2.19.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (83 checks): the script parses, metadata is 2.20.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
