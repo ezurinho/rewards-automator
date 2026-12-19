@@ -274,7 +274,7 @@ for (const kind of ['same', 'error']) {
   const afterStop = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
   await page.waitForTimeout(300);
-  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.url), active: window.__ra.openCalls.map((h) => /left=-32000/.test(h.features || '') && /popup=yes/.test(h.features || '')), closedBeforeNext: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
+  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.url), active: window.__ra.openCalls.map((h) => (h.opts && h.opts.active === false) || (/left=-32000/.test(h.features || '') && /popup=yes/.test(h.features || ''))), closedBeforeNext: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
   result.tab = { first, afterStop, again };
   await page.screenshot({ path: path.join(outDir, 'panel-1440x900-running.png') });
   await ctx.close();
@@ -288,7 +288,7 @@ for (const kind of ['same', 'error']) {
   const auto = await page.evaluate(() => {
     const st = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}');
     return {
-      opens: window.__ra.openCalls.map((h) => ({ url: h.url, features: h.features || '' })),
+      opens: window.__ra.openCalls.map((h) => ({ url: h.url, features: h.features || '', active: h.opts ? h.opts.active : null, loadBg: h.opts ? !!h.opts.loadInBackground : false })),
       dailyOnly: st.dailyOnly === true,
       running: st.running === true,
       dailyLine: document.querySelector('#ra-host').shadowRoot.querySelector('.dailyline').textContent
@@ -478,7 +478,7 @@ const ok = result.errors.length === 0
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim))
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
-  && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && /popup=yes/.test(result.tab.first.open[0].features) && /left=-32000/.test(result.tab.first.open[0].features) && /top=-32000/.test(result.tab.first.open[0].features)
+  && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && result.tab.first.open[0].active === false && result.tab.first.open[0].features === ''
   && result.tab.first.href === result.tab.first.before && result.tab.first.running === true
   && result.tab.afterStop.open[0] === true
   && result.tab.again.open.length === 2 && result.tab.again.open.every((u) => u === 'https://www.bing.com/?ra=work') && result.tab.again.active.every(Boolean)
@@ -488,7 +488,7 @@ const ok = result.errors.length === 0
   && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true
   && result.claim.late.goalText === '5,231 pts to go · 9,769 of 15,000 pts · 65.1% · ~44 days at 120/day' && result.claim.late.fill === '65.1%'
   && result.claim.late.panelClosed === true && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(result.claim.late.goalDrop || '')
-  && result.autoDaily.opens.length === 1 && result.autoDaily.opens[0].url === 'https://www.bing.com/?ra=work' && /popup=yes/.test(result.autoDaily.opens[0].features) && /left=-32000/.test(result.autoDaily.opens[0].features)
+  && result.autoDaily.opens.length === 1 && result.autoDaily.opens[0].url === 'https://www.bing.com/?ra=work' && result.autoDaily.opens[0].active === false && result.autoDaily.opens[0].loadBg === true && result.autoDaily.opens[0].features === ''
   && result.autoDaily.dailyOnly === true && result.autoDaily.running === false
   && /claimed \+423 at \d\d:\d\d · balance 9,346 → 9,769/.test(result.claim.late.goalClaim) && result.claim.late.goalClaimHidden === false
   && result.claim.late.apiCalls >= 2

@@ -75,6 +75,12 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.25.0 changes
+
+- **Zero visible windows:** the hidden worker is a BACKGROUND tab (`GM_openInTab` with `active:false`, `loadInBackground:true`) first; the off-screen popup is only the fallback when the manager has no `GM_openInTab`, and nothing calls `window.focus()`.
+- **One single hidden worker:** the same handle is reused for the whole run and closed on stop, finish, captcha, Daily-set done and errors; the next run opens the same slot again.
+- **Tests:** 97 checks; the Chromium harness asserts the background-tab options, the close on stop and one page left after finish/captcha/daily.
+
 ## What 2.24.0 changes
 
 - **Nothing to claim means nothing to claim:** with Ready to claim 0 the script never tries to claim, closes any claim panel or `?modal=pointsclaim` route and reads `nothing to claim · all done for today` (no `0/20 Press Start`, no claim loop).
@@ -140,7 +146,7 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Update check that survives the GitHub asset CORS block.** `github.com/.../releases/latest/download/...` never sends `Access-Control-Allow-Origin`, so the browser fetch fails. 2.16.0 reads the release API first (CORS `*`: tag, short body, real asset URL, `SHA256SUMS.txt` URL) and falls back to the raw `main` script and its `@version` (`updateFromMeta`). The badge stays hidden unless the tag is newer than `VERSION`.
 - **Verified download with retries.** Pressing **update vX.Y.Z** (or the changelog link) downloads the `.user.js` with `GM_xmlhttpRequest` (3 tries, 1 s apart, progress in the link: `downloading… 42%`), reads `SHA256SUMS.txt` (3 tries) and compares the SHA-256 before anything is installed. Only a matching file is handed to Tampermonkey (`checksum OK · sha256 …`); a failure shows `download failed · retry →` or `checksum mismatch · download again` and the page stays where it is.
 - **Searches left today from real Bing counters.** `searchesLeft()` adds the remaining `pcSearch` and `mobileSearch` points from `userStatus.counters` (max minus progress, never negative) and the stats pill reads e.g. `9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left`. With no counters yet it shows nothing (no invented number).
-- `tests/rewards.test.js` runs 96 checks (3 new for 2.24.0, 2 for 2.23.0, 5 for 2.22.0: goals parser, plan/Daily set items, saved settings at open, numeric CTA in the dialog, clean footer/auto start; 3 for 2.21.0: dialog Claim control fallback, download/checksum raw fallbacks, automatic update schedule; 3 for 2.20.0); `_rel/` and `SHA256SUMS.txt` (LF) are synced with the release file.
+- `tests/rewards.test.js` runs 97 checks (1 new for 2.25.0, 3 for 2.24.0, 2 for 2.23.0, 5 for 2.22.0: goals parser, plan/Daily set items, saved settings at open, numeric CTA in the dialog, clean footer/auto start; 3 for 2.21.0: dialog Claim control fallback, download/checksum raw fallbacks, automatic update schedule; 3 for 2.20.0); `_rel/` and `SHA256SUMS.txt` (LF) are synced with the release file.
 
 ## What 2.15.0 changes
 
@@ -160,7 +166,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (96 checks): the script parses, metadata is 2.24.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (97 checks): the script parses, metadata is 2.25.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
