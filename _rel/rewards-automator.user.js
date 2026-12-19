@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.16.1
+// @version      2.17.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -28,7 +28,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.16.1';
+    const VERSION = '2.17.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -84,6 +84,7 @@
         collapsed: false,
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
+        closeRequested: 0,   // 2.17.0: a finished worker asks the dashboard to close it by handle
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -541,6 +542,50 @@
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
         }
         workTabHandle = null;
+        state.workTabPing = 0;
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', 0); } catch (e) { /* storage blocked */ }
+    }
+    // 2.17.0: the hidden worker must never linger. When the run finishes, the
+    // Daily set finishes, the run stops or pauses, the worker kills every timer
+    // and closes its own window; the dashboard also closes the handle it holds
+    // (BroadcastChannel 'closed' + closeRequested flag) so even a background
+    // tab opened by GM_openInTab goes away instead of staying on Bing.
+    let workerShut = false;
+    let wdOpenTimer = null;
+    let autoTimer = null;
+    function clearEngineTimers() {
+        activityToken += 1;
+        try { if (timer) clearInterval(timer); } catch (e) { /* ignore */ }
+        timer = null;
+        try { if (wdTimer) clearInterval(wdTimer); } catch (e) { /* ignore */ }
+        wdTimer = null;
+        try { if (statsTimer) clearInterval(statsTimer); } catch (e) { /* ignore */ }
+        statsTimer = null;
+        try { if (wdOpenTimer) clearInterval(wdOpenTimer); } catch (e) { /* ignore */ }
+        wdOpenTimer = null;
+        try { if (autoTimer) clearInterval(autoTimer); } catch (e) { /* ignore */ }
+        autoTimer = null;
+    }
+    function shutdownWorker() {
+        if (workerShut) return;
+        workerShut = true;
+        clearEngineTimers();
+        state.workTab = false;
+        state.dailyOnly = false;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = 0;
+        state.workTabPing = 0;
+        state.closeRequested = Date.now();
+        save();
+        try { if (typeof BroadcastChannel === 'function') { const bc = new BroadcastChannel('rewards-automator'); bc.postMessage({ type: 'closed', at: state.closeRequested }); bc.close(); } } catch (e) { /* no channel */ }
+        try { window.close(); } catch (e) { /* the browser closes it */ }
+        // If the browser refused window.close() (a background tab opened by the
+        // userscript manager), blank the page so no Bing document, timer or
+        // listener stays alive, and let the dashboard close the handle.
+        setTimeout(function () {
+            try { if (!window.closed) location.replace('about:blank'); } catch (e) { /* closing anyway */ }
+        }, 350);
     }
     function adoptWorkTab() {
         if (!isWorkTab()) return;
@@ -568,7 +613,9 @@
         render();
     }
     function tickPing() {
-        if (!state.running) return;
+        // 2.17.0: a paused or shut-down worker never pings again (no ghost ping
+        // keeping the dashboard thinking a hidden window is still alive).
+        if (!state.running || state.paused || workerShut) return;
         const now = Date.now();
         if (!state.workTabPing || now - state.workTabPing > 10000) {
             state.workTabPing = now;
@@ -601,6 +648,7 @@
     }
 
     function finishRun() {
+        const workerHere = !!state.workTab;
         state.running = false;
         state.workTab = false;
         state.dailyOnly = false;
@@ -614,15 +662,20 @@
         recordRun(totalDone(), totalPlanned());
         save();
         notify('Rewards Automator', 'Run finished: ' + totalDone() + '/' + totalPlanned() + ' searches.');
+        // 2.17.0: the batch is done: the hidden work window closes itself.
+        if (workerHere) shutdownWorker();
     }
 
     function pauseRun(reason) {
+        const workerHere = !!state.workTab;
         state.paused = reason || 'paused';
         state.nextAt = 0;
         state.pending = null;
         state.pendingSince = 0;
         save();
         notify('Rewards Automator', 'Paused: verification page detected. Open Bing, clear it and press Start.');
+        // 2.17.0: a failed/paused run never leaves a hidden Bing window behind.
+        if (workerHere) shutdownWorker();
     }
 
     // After a search is credited. 2.5.0: no forced 4th-search break here. A break
@@ -996,24 +1049,23 @@
             if (state.workTab && tickDailySet(now)) { render(); return; }
             if (state.workTab && state.dailyOnly) {
                 // 2.15.0: daily-only worker finished the cards: close the hidden window.
-                state.dailyOnly = false;
-                state.workTab = false;
-                state.pending = null;
-                state.nextAt = 0;
-                save();
-                try { window.close(); } catch (e) { /* the browser closes it */ }
+                // 2.17.0: shutdownWorker clears every timer and closes it for real.
+                shutdownWorker();
                 render();
                 return;
             }
         }
         const info = searchInfo();
 
+        // 2.17.0: a verification page does not always carry the results block
+        // (info is null), so check the challenge before anything else: pause and
+        // close the hidden worker on any challenge page it lands on.
+        if (state.running && state.workTab && isChallenge()) {
+            if (state.paused !== 'captcha') pauseRun('captcha');
+            render();
+            return;
+        }
         if (info) {
-            if (state.running && isChallenge()) {
-                if (state.paused !== 'captcha') pauseRun('captcha');
-                render();
-                return;
-            }
             // A search page of the work tab: credit it once it has results (or
             // once the accept deadline passed), then wait for the next slot.
             if (state.running && state.workTab) {
@@ -1181,10 +1233,10 @@
     }
 
     function stopRun() {
+        const workerHere = !!state.workTab;
         state.running = false;
         state.workTab = false;
         state.dailyOnly = false;
-        closeWorkTab();
         state.pending = null;
         state.pendingSince = 0;
         state.nextAt = 0;
@@ -1193,7 +1245,10 @@
         state.failStreak = 0;
         activityToken += 1;
         recordRun(totalDone(), totalPlanned());
-        save();
+        // 2.17.0: stopping from the dashboard closes the handle; stopping from
+        // inside the worker (menu command) shuts the worker itself down.
+        closeWorkTab();
+        if (workerHere) shutdownWorker(); else save();
         render();
     }
 
@@ -3399,6 +3454,13 @@
                         state.workTabPing = Date.now();
                         if (state.workTab) { state.running = true; state.nextAt = Date.now() + 400; save(); }
                         render();
+                    } else if (msg.type === 'closed') {
+                        // 2.17.0: the worker finished and closed itself; drop the
+                        // handle too so no hidden Bing window survives.
+                        state.closeRequested = 0;
+                        closeWorkTab();
+                        pull();
+                        render();
                     } else if (msg.type === 'state' && typeof msg.state === 'string') {
                         try { const next = JSON.parse(msg.state); if (next && typeof next === 'object') { state = Object.assign(loadState(), next); render(); } } catch (e) { /* keep */ }
                     }
@@ -3409,7 +3471,18 @@
         // run is still marked as running, the work tab died or was closed. The
         // dashboard cannot navigate itself, so it re-opens the ONE work tab,
         // which resumes the run from the shared state.
-        setInterval(function () {
+        wdOpenTimer = setInterval(function () {
+            // 2.17.0: a worker that could not close itself (background tab opened
+            // by the script manager) leaves closeRequested; close its handle now.
+            if (!state.workTab) {
+                pull();
+                if (state.closeRequested) {
+                    closeWorkTab();
+                    state.closeRequested = 0;
+                    save();
+                    render();
+                }
+            }
             if (!state.running || state.workTab || state.paused) return;
             const ping = state.workTabPing || 0;
             if (!ping || Date.now() - ping < 46000) return;
@@ -3423,7 +3496,7 @@
         }, 5000);
         // Next day: the daily run starts again by itself (no click) on any Bing
         // or Rewards page, once per day, when autoDaily is on.
-        setInterval(function () {
+        autoTimer = setInterval(function () {
             if (!state.autoDaily || state.workTab || state.running) return;
             if (dailyDoneToday()) return;
             if (!/(^|\.)bing\.com$/i.test(location.hostname)) return;

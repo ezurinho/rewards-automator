@@ -75,6 +75,12 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.17.0 changes
+
+- **The hidden search window closes itself when the work is done (2.17.0).** Ezur: "cuando termine cierre las pestañas de busquedas silenciosas ... para que no se queden consumiendo". Before, a run that finished inside the off-screen popup only cleared its flags: the window stayed open on Bing. Now `shutdownWorker()` runs on every exit path — batch finished (`finishRun`), **Stop**, verification/captcha pause (`pauseRun`) and Daily set done — clears all five worker intervals (`timer`, `wdTimer`, `statsTimer`, `wdOpenTimer`, `autoTimer`), cancels the activity scroller, resets the ping key to 0, calls `window.close()` and, if the browser refuses (a background tab opened by the userscript manager), blanks the page (`about:blank`) and leaves `closeRequested` in the shared state so the dashboard closes the handle (`BroadcastChannel` `closed` message + 5 s check). A paused or shut worker never pings again. The next run opens a fresh window.
+- **Challenge pages pause even without a results block (2.17.0).** `isChallenge()` is checked before `searchInfo()`, so a verification page on a non-search URL pauses the run and closes the hidden window instead of navigating away and retrying.
+- **Proof:** unit tests 73/73 (3 new: static exit paths, `shutdownWorker` VM run with timer/BC/window stubs, refused `window.close()` fallback); `tools/render.mjs` opens three real popups with `window.open` and asserts each one closes itself (last search credited → finish, captcha → paused, daily-only done) and no page is left in the context. Not tested with a signed-in Bing account (no session here).
+
 ## What 2.16.1 changes
 
 - **Stats pill wraps (2.16.1).** The pill no longer cuts `19 searches left` with an ellipsis: it wraps to a second line at 1440 and 390.
@@ -104,7 +110,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (70 checks): the script parses, metadata is 2.16.1, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (73 checks): the script parses, metadata is 2.17.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 

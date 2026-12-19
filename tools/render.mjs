@@ -95,7 +95,7 @@ document.addEventListener('click', function (e) {
 
 const searchHtml = '<!doctype html><html><head><title>search</title></head><body><div id="b_results"><ol id="b_results"><li class="b_algo"><h2>result</h2></li></ol></div></body></html>';
 
-const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, errors: [] };
+const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, workerClose: {}, errors: [] };
 const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
 
 async function pageFor(w, h, opts = {}) {
@@ -383,6 +383,82 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 3c) 2.17.0: the hidden worker really closes itself. Three real popups opened
+// with window.open (so window.close() is allowed, like in the browser):
+//   finish  — the last search is credited, the run finishes, the popup closes;
+//   captcha — a verification page pauses the run, the popup closes;
+//   daily   — the daily-only worker is done, the popup closes.
+// No Bing tab, timer or listener may stay behind.
+{
+  const challengeHtml = '<!doctype html><html><head><title>challenge</title></head><body><p>unusual traffic</p></body></html>';
+  const openerHtml = '<!doctype html><html><body>opener</body></html>';
+  // Popups do not get Playwright init scripts (about:blank first), so the GM
+  // stubs and the userscript are written into the popup HTML itself.
+  const stubs = `(function () {
+    var get = function (k, d) { try { var v = localStorage.getItem('gm:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+    var set = function (k, v) { try { localStorage.setItem('gm:' + k, JSON.stringify(v)); } catch (e) {} };
+    window.GM_getValue = get; window.GM_setValue = set; window.GM_deleteValue = function (k) { try { localStorage.removeItem('gm:' + k); } catch (e) {} };
+    window.GM_registerMenuCommand = function () {}; window.GM_notification = function () {};
+    window.GM_openInTab = function () { return { close: function () {} }; };
+    window.GM_xmlhttpRequest = function (o) { setTimeout(function () { o.onerror && o.onerror(); }, 5); };
+    window.fetch = function () { return Promise.reject(new Error('offline in render')); };
+  })();`;
+  const withWorker = (html) => html.replace('</head>', '<script>' + stubs + '</script><script>' + source.replace(/<\/script>/g, '<\/script>') + '</script></head>');
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+  const early = [];
+  ctx.on('page', (p) => { p.on('pageerror', (e) => early.push('pageerror: ' + e)); p.on('console', (m) => { if (m.type() === 'error') early.push('console: ' + m.text()); }); });
+  await ctx.route('https://www.bing.com/**', (route) => {
+    const u = route.request().url();
+    if (u.includes('/search') && /captcha/.test(u)) return route.fulfill({ status: 200, contentType: 'text/html', body: withWorker(challengeHtml) });
+    if (u.includes('/search')) return route.fulfill({ status: 200, contentType: 'text/html', body: withWorker(searchHtml) });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: openerHtml });
+  });
+  await ctx.route('https://rewards.bing.com/**', (route) => {
+    const u = route.request().url();
+    if (/[?&]ra=work/.test(u)) return route.fulfill({ status: 200, contentType: 'text/html', body: withWorker(rewardsHtml(false, false, false)) });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: openerHtml });
+  });
+  const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+  async function runCase(name, openerUrl, popupUrl, seed) {
+    const opener = await ctx.newPage();
+    await opener.goto(openerUrl, { waitUntil: 'domcontentloaded' });
+    await opener.evaluate((s) => {
+      const set = (k, v) => localStorage.setItem('gm:' + k, JSON.stringify(v));
+      set('ra_state_v1', JSON.stringify(s));
+      set('ra_state_ping', s.workTabPing || 0);
+    }, seed);
+    const pop = ctx.waitForEvent('page');
+    await opener.evaluate((u) => { window.open(u, 'rewards_automator_work', 'popup=yes,width=900,height=700,left=-32000,top=-32000'); }, popupUrl);
+    const popup = await pop;
+    const perrs = [];
+    popup.on('pageerror', (e) => perrs.push(String(e)));
+    popup.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') perrs.push(m.text()); });
+    let closed = false;
+    const closedP = new Promise((res) => {
+      popup.on('close', () => { closed = true; res(true); });
+      setTimeout(() => res(closed), 7000);
+    });
+    await Promise.race([closedP, popup.waitForLoadState('domcontentloaded').catch(() => {})]);
+    await closedP;
+    await opener.waitForTimeout(400);
+    let dbg = null;
+    try { dbg = await popup.evaluate(() => ({ gm: typeof window.GM_getValue, search: location.search, keys: Object.keys(localStorage), ra: typeof window.__raDbg })); } catch (e) { dbg = { err: String(e) }; }
+    dbg.early = early.slice(-4);
+    const st = await opener.evaluate(() => { let v = JSON.parse(localStorage.getItem('gm:ra_state_v1') || '{}'); if (typeof v === 'string') v = JSON.parse(v); return v || {}; });
+    const ping = await opener.evaluate(() => { let v = JSON.parse(localStorage.getItem('gm:ra_state_ping') || '0'); if (typeof v === 'string') v = JSON.parse(v); return Number(v) || 0; });
+    const pages = ctx.pages().length;
+    result.workerClose[name] = { closed, perrs, dbg, url: popup.url(), pages, running: st.running === true, workTab: st.workTab === true, dailyOnly: st.dailyOnly === true, workTabPing: ping, closeRequested: Number(st.closeRequested) || 0, pending: st.pending || null, paused: st.paused || '' };
+    await opener.close().catch(() => {});
+  }
+
+  const base = { mode: 'desktop', desktopCount: 1, mobileCount: 0, minMs: 8000, maxMs: 16000, autoDaily: false, progress: { desktop: 0, mobile: 0 }, nextAt: 0, breakUntil: 0, paused: '', used: { date: '', queries: [] }, collapsed: false, workTab: false, dailySet: { date: todayKey(), done: [], finished: true, current: null, nextClickAt: 0 } };
+  await runCase('finish', 'https://www.bing.com/', 'https://www.bing.com/search?q=weather%20today&form=QBLH&ra=work', Object.assign({}, base, { running: true, dailyOnly: false, pending: { query: 'weather today', phase: 'desktop', at: Date.now(), deadlineAt: Date.now() + 45000, credited: false, tries: 0 } }));
+  await runCase('captcha', 'https://www.bing.com/', 'https://www.bing.com/search?q=captcha%20check&form=QBLH&ra=work', Object.assign({}, base, { running: true, dailyOnly: false, pending: { query: 'captcha check', phase: 'desktop', at: Date.now(), deadlineAt: Date.now() + 45000, credited: false, tries: 0 } }));
+  await runCase('daily', 'https://rewards.bing.com/', 'https://rewards.bing.com/?ra=work', Object.assign({}, base, { running: false, dailyOnly: true, workTabPing: Date.now() }));
+  await ctx.close();
+}
+
 await browser.close();
 const views = Object.values(result.views);
 const ok = result.errors.length === 0
@@ -412,7 +488,10 @@ const ok = result.errors.length === 0
   && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
   && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
   && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
-  && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true;
+  && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true
+  && result.workerClose.finish.closed === true && result.workerClose.finish.running === false && result.workerClose.finish.workTab === false && result.workerClose.finish.workTabPing === 0 && result.workerClose.finish.closeRequested > 0 && result.workerClose.finish.pending === null && result.workerClose.finish.pages === 1
+  && result.workerClose.captcha.closed === true && result.workerClose.captcha.paused === 'captcha' && result.workerClose.captcha.workTabPing === 0 && result.workerClose.captcha.pages === 1
+  && result.workerClose.daily.closed === true && result.workerClose.daily.running === false && result.workerClose.daily.dailyOnly === false && result.workerClose.daily.workTabPing === 0 && result.workerClose.daily.pages === 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
