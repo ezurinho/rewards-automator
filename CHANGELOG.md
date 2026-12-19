@@ -4,7 +4,10 @@
 
 - **Hidden search window closes when the work is done (2.17.0).** `shutdownWorker()` clears the five worker timers, cancels the activity scroller, resets the ping, calls `window.close()` and falls back to `about:blank` + a `closeRequested` flag the dashboard closes by handle. Wired into `finishRun`, `stopRun`, `pauseRun` and the Daily-set-done branch; the chart/panel/dashboard tabs are untouched.
 - **Challenge page without results pauses (2.17.0).** `isChallenge()` runs before `searchInfo()`.
-- **Proof:** 73/73 tests; `tools/render.mjs` closes three real `window.open` popups (finish, captcha, daily-only) and checks no page remains. Renders refreshed (1920/1440/390, `v2.17.0`).
+- **Proof:** 75/75 tests; `tools/render.mjs` closes three real `window.open` popups (finish, captcha, daily-only) and checks no page remains. Renders refreshed (1920/1440/390, `v2.17.0`).
+- **Export / import panel settings.** Two footer buttons (`export`, `import`) copy and read a small JSON code with the panel position, Simple/Advanced mode and the goal (`settingsSnapshot`, `settingsFromJson`). Pasting it in another browser profile restores the same layout; garbage input is rejected with a short status line and never touches stored settings.
+- **Searches left in the tab title.** Advanced-only toggle `searches left in tab title` (off by default) prefixes the browser tab title with `19 · Rewards` while counters are known, drops the prefix when signed out or when the toggle is off, and never stacks old prefixes. The tab title itself stays out of the panel in Simple mode.
+- `tests/rewards.test.js` runs 75 checks (2 new for export/import and tab title, 3 new for the hidden window close); renders regenerated at 1920/1440/390 with `tools/render.mjs` (`ok: true`).
 
 ## 2.16.1 - 2026-12-18
 

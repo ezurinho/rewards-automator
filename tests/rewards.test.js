@@ -1211,3 +1211,33 @@ test('2.17.0: a refused window.close() leaves the page blank and the dashboard c
   assert.equal(hooks.ran, true);
   assert.equal(hooks.replaced, undefined, 'an already closed window is not navigated');
 });
+
+test('2.17.0: export/import of panel settings round-trips and rejects garbage', () => {
+  const grab = (name, params) => {
+    const m = source.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n    \\}'));
+    assert.ok(m, 'missing ' + name);
+    return new Function(m[0] + '\nreturn ' + name + ';')();
+  };
+  const settingsSnapshot = grab('settingsSnapshot');
+  const settingsFromJson = grab('settingsFromJson');
+  const snap = settingsSnapshot({ left: 12.6, top: -4 }, 'advanced', { kind: 'custom', id: 'x', title: '  Game  Pass  ', points: 15000.4 });
+  assert.deepEqual(snap, { v: 1, ui: 'advanced', pos: { left: 13, top: -4 }, goal: { kind: 'custom', id: 'x', title: 'Game Pass', points: 15000 } });
+  const back = settingsFromJson(JSON.stringify(snap));
+  assert.deepEqual(back, { ui: 'advanced', pos: { left: 13, top: -4 }, goal: { kind: 'custom', id: 'x', title: 'Game Pass', points: 15000 } });
+  assert.equal(settingsFromJson('not json'), null);
+  assert.equal(settingsFromJson('[1,2]'), null);
+  assert.equal(settingsFromJson('{"ui":"weird","pos":{"left":"x"}}').ui, 'simple');
+  assert.equal(settingsFromJson('{"ui":"weird","pos":{"left":"x"}}').pos, null);
+  assert.equal(settingsSnapshot(null, 'advanced', null).pos, null);
+  assert.match(source, /class: 'uimode', type: 'button', title: 'Copy a settings code/);
+  assert.match(source, /settingsFromJson/);
+});
+
+test('2.17.0: searches left in the tab title is advanced-only, off by default, and strips stale prefixes', () => {
+  assert.match(source, /tabTitle: false,     \/\/ 2\.17\.0/);
+  assert.match(source, /class: 'autoday tabtitle'/);
+  assert.match(source, /document\.title = left \+ ' · ' \+ base/);
+  assert.match(source, /replace\(\/\^\\d\+ · \/, ''\)/);
+  // The toggle lives in the Advanced grid and is hidden in Simple via the .autoday rule.
+  assert.match(source, /\.card\[data-ui="simple"\][^']*\.autoday/);
+});
