@@ -396,9 +396,9 @@ test('2.10.0: goalLine shows points I have, need, missing, percent and days', ()
   const f = fnOf(['fmtPts', 'goalMath', 'goalLine']);
   const fn = new Function(f.src + '\nreturn { goalMath: goalMath, goalLine: goalLine };')();
   const g = fn.goalMath(9346, 15000, 120);
-  assert.equal(fn.goalLine(g, ''), '5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day');
-  assert.equal(fn.goalLine(g, '$10 Xbox'), '$10 Xbox · 5,654 pts to go · 9,346 of 15,000 pts (62.3%) · ~48 days at 120/day');
-  assert.equal(fn.goalLine({ have: 500, need: 1000, missing: 500, percent: 50, days: null, pace: null, reached: false }, ''), '500 pts to go · 500 of 1,000 pts (50%) · days need a daily pace');
+  assert.equal(fn.goalLine(g, ''), '5,654 pts to go · 9,346 of 15,000 pts · 62.3% · ~48 days at 120/day');
+  assert.equal(fn.goalLine(g, '$10 Xbox'), '$10 Xbox · 5,654 pts to go · 9,346 of 15,000 pts · 62.3% · ~48 days at 120/day');
+  assert.equal(fn.goalLine({ have: 500, need: 1000, missing: 500, percent: 50, days: null, pace: null, reached: false }, ''), '500 pts to go · 500 of 1,000 pts · 50% · days need a daily pace');
   assert.equal(fn.goalLine(fn.goalMath(6500, 6500, 120), ''), 'goal reached · 6,500 pts');
   assert.match(fn.goalLine({ have: 100, need: 200, missing: 100, percent: 50, days: 1, reached: false }, ''), /~1 day$/);
   assert.match(fn.goalLine({ have: 100, need: 500, missing: 400, percent: 20, days: null, reached: false }, ''), /days need a daily pace$/);
@@ -1279,15 +1279,16 @@ test('2.19.0: parseRewardsText reads Ezur\'s real dashboard numbers from the pag
     'Explore on Bing', 'Pending', 'Level up activities', 'Pending'
   ].join('\n');
   assert.deepEqual(fn(text), {
-    points: 4736, today: 125, streak: 105, desktop: 100, desktopMax: 100, searches: 20, searchesMax: 20,
-    dailySet: 3, dailySetMax: 3, claimable: 10, month: 4736, year: 42530, lifetime: 97421, explore: true, levelUp: true
+    points: 4736, today: 125, streak: 105, desktop: 100, desktopMax: 100, desktopPoints: 100, desktopPointsMax: 100, searches: 20, searchesMax: 20,
+    dailySet: 3, dailySetMax: 3, dailySetDone: 3, claimable: 10, month: 4736, year: 42530, lifetime: 97421,
+    explore: true, levelUp: true, activities: ['Explore on Bing', 'Level up activities']
   });
   // inline layout: "Today's points 125" on one line, "Daily set 3/3", "Available points 8,671"
   assert.deepEqual(fn("Available points 8,671\nToday's points 120\nDaily set 3/3\nBing search 60/100 (10 de 20)\nThis month 12,345\nThis year 98,765\nLifetime 123,456"), {
-    points: 8671, today: 120, dailySet: 3, dailySetMax: 3, desktop: 60, desktopMax: 100, searches: 10, searchesMax: 20, month: 12345, year: 98765, lifetime: 123456, explore: false, levelUp: false
+    points: 8671, today: 120, dailySet: 3, dailySetMax: 3, dailySetDone: 3, desktop: 60, desktopMax: 100, desktopPoints: 60, desktopPointsMax: 100, searches: 10, searchesMax: 20, month: 12345, year: 98765, lifetime: 123456, explore: false, levelUp: false, activities: []
   });
   // nothing on the page: nothing invented
-  assert.deepEqual(fn('nothing here'), { explore: false, levelUp: false });
+  assert.deepEqual(fn('nothing here'), { explore: false, levelUp: false, activities: [] });
   assert.equal(fn('Daily streak 0 days').streak, 0);
   assert.equal(fn('Ready to claim 0').claimable, 0);
 });
