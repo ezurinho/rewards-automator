@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.19.0', () => {
+test('the userscript parses and its metadata is 2.20.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.19\.0/);
-  assert.match(source, /const VERSION = '2\.19\.0';/);
+  assert.match(source, /@version\s+2\.20\.0/);
+  assert.match(source, /const VERSION = '2\.20\.0';/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
@@ -843,7 +843,7 @@ test('2.15.0: maybeClaim collapses the panel, records the click count and confir
   assert.match(source, /try \{ if \(claimPanelOpen\(document\)\) claimClosePanel\(document\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
   assert.match(source, /function claimClosePanel\(doc\)/);
   assert.match(source, /const zero = \(stats\.claimable === 0\) \|\| dropped === 0 \|\| \(rec\.points != null && rec\.points > 0 && dropped != null && dropped < rec\.points\);/);
-  assert.match(source, /claimOpeners\(document\)\.forEach\(function \(o\) \{ pressNode\(o\); \}\);/);
+  assert.match(source, /const openers = claimOpeners\(document\);\s*openers\.forEach\(function \(o\) \{ pressNode\(o\); \}\);/);
   assert.match(source, /goalRetry\.addEventListener\('click', function \(\) \{\s*claimTriedAt = 0;\s*claimNote = '';\s*render\(\);\s*maybeClaim\(\);\s*\}\);/);
   assert.match(source, /goalRetry\.hidden = !showRetry;/);
 });
@@ -1325,7 +1325,7 @@ test('2.19.0: claimTargetNodes finds the Claim points button inside the open mod
 
 test('2.19.0: the claim waits for Pending to clear, retries the CTA and opens the panel only once', () => {
   assert.match(source, /function pagePending\(doc\)/);
-  assert.match(source, /return \/\\bpending\\b\|\\bpendiente\\b\/i\.test\(txt\);/);
+  assert.match(source, /return \/\\bpending\\b\|\\bpendiente\\b\|claim in progress\|request in progress\|submitting\|processing your\/i\.test\(txt\);/);
   assert.match(source, /run\.rounds - run\.lastOpenRound >= 6/);
   assert.match(source, /run\.rounds - run\.lastClickRound >= 3 \|\| run\.clicks === 0/);
   assert.match(source, /run\.clicks < 6/);
@@ -1361,4 +1361,72 @@ test('2.19.0: live page numbers win over cached API values and the panel shows t
   assert.match(api2.statsLine(st), /20 of 20 searches/);
   assert.match(source, /if \(stats\.month != null\) parts\.push\('month ' \+ fmtPts\(stats\.month\)\);/);
   assert.match(source, /if \(stats\.year != null\) parts\.push\('year ' \+ fmtPts\(stats\.year\)\);/);
+});
+
+// ---- 2.20.0: route-modal claim (?modal=pointsclaim) + React Aria overlay ----
+test('2.20.0: claim modal is found through React Aria overlay/underlay too and Pending covers "claim in progress"', () => {
+  const f = fnOf(['claimTargetNodes', 'claimModalNode', 'isVisible', 'claimCtaNode']);
+  const buttons = 'button';
+  const labelRe = /(ready to claim)/i;
+  const ctaRe = /^(claim|claim points)\b/i;
+  const innerDialog = { getBoundingClientRect: () => ({ width: 400, height: 300 }), matches: () => false, closest: () => null };
+  const overlay = {
+    getBoundingClientRect: () => ({ width: 1200, height: 800 }),
+    matches: (sel) => /react-aria-ModalOverlay/.test(sel),
+    querySelector: () => innerDialog,
+    closest: () => null,
+  };
+  const innerBtn = { textContent: 'Claim points', disabled: false, hasAttribute: () => false, getAttribute: () => null, getBoundingClientRect: () => ({ width: 120, height: 32 }), closest: (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? innerDialog : null), querySelector: () => null };
+  const doc = {
+    querySelectorAll: (sel) => {
+      if (sel === buttons) return [innerBtn];
+      if (/react-aria-ModalOverlay/.test(sel)) return [overlay];
+      return [];
+    },
+  };
+  const api = new Function('CLAIM_LABEL', 'CLAIM_CTA', 'PRESSABLE', f.src + '\nreturn { claimTargetNodes: claimTargetNodes, claimModalNode: claimModalNode, isVisible: isVisible };')(labelRe, ctaRe, buttons);
+  assert.equal(api.claimModalNode(doc), innerDialog, 'overlay resolves to the dialog inside it');
+  assert.deepEqual(api.claimTargetNodes(doc), [innerBtn]);
+  assert.match(source, /\.react-aria-ModalOverlay/);
+  assert.match(source, /\.react-aria-Popover\[data-trigger="DialogTrigger"\]/);
+  assert.match(source, /div\[data-testid="underlay"\]/);
+  assert.match(source, /claim in progress\|request in progress/);
+});
+
+test('2.20.0: route modal ?modal=pointsclaim is the fallback when the opener does not open a dialog, and is cleaned after the claim', () => {
+  const f = fnOf(['claimRouteUrl', 'cleanClaimRoute']);
+  let href = 'https://rewards.microsoft.com/dashboard?ref=abc#top';
+  let replaced = null;
+  const loc = { get href() { return href; }, set href(v) { href = v; } };
+  const hist = { state: { k: 1 }, replaceState: (st, t, url) => { replaced = url; } };
+  const api = new Function('URL', 'location', 'history', f.src + '\nreturn { claimRouteUrl: claimRouteUrl, cleanClaimRoute: cleanClaimRoute };')(URL, loc, hist);
+  assert.equal(api.claimRouteUrl(href), 'https://rewards.microsoft.com/dashboard?ref=abc&modal=pointsclaim#top');
+  assert.equal(api.claimRouteUrl('https://rewards.bing.com/'), 'https://rewards.bing.com/?modal=pointsclaim');
+  assert.equal(api.claimRouteUrl('not a url'), '');
+  href = 'https://rewards.microsoft.com/dashboard?ref=abc&modal=pointsclaim#top';
+  assert.equal(api.cleanClaimRoute(), true);
+  assert.equal(replaced, '/dashboard?ref=abc#top');
+  href = 'https://rewards.microsoft.com/dashboard';
+  assert.equal(api.cleanClaimRoute(), false, 'no route param, nothing to clean');
+  // the step() wires the fallback after a second failed opener and bails to the URL
+  assert.match(source, /if \(run\.opens >= 2 && !openers\.length && !run\.routed && onRewardsHost\(\)\) \{/);
+  assert.match(source, /run\.routed = true; claimNote = 'opening claim modal\\u2026'; render\(\); location\.assign\(target\); return;/);
+  assert.match(source, /try \{ cleanClaimRoute\(\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
+});
+
+test('2.20.0: parseRewardsText reads "Available 9,671" without the word points and keeps all live numbers', () => {
+  const f = fnOf(['toInt', 'parseRewardsText']);
+  const fn = new Function(f.src + '\nreturn parseRewardsText;')();
+  const t = "Available 9,671\nReady to claim 10\nToday's points 125\nDaily streak 105\nBing search 100/100\n(20 of 20)\nDaily set 3/3\nThis month 4,736\nThis year 42,530\nLifetime 97,421\nExplore on Bing\nEarn 10 points\nPending\nLevel up activities\nEarn 5 points";
+  const p = fn(t);
+  assert.equal(p.points, 9671);
+  assert.equal(p.claimable, 10);
+  assert.equal(p.today, 125);
+  assert.equal(p.streak, 105);
+  assert.equal(p.desktop, 100); assert.equal(p.desktopMax, 100);
+  assert.equal(p.searches, 20); assert.equal(p.searchesMax, 20);
+  assert.equal(p.dailySet, 3); assert.equal(p.dailySetMax, 3);
+  assert.equal(p.month, 4736); assert.equal(p.year, 42530); assert.equal(p.lifetime, 97421);
+  assert.equal(p.explore, true);
+  assert.equal(p.levelUp, true);
 });
