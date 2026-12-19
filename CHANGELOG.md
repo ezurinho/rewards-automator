@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.17.0 - 2026-12-18
+
+- **Export / import panel settings.** Two footer buttons (`export`, `import`) copy and read a small JSON code with the panel position, Simple/Advanced mode and the goal (`settingsSnapshot`, `settingsFromJson`). Pasting it in another browser profile restores the same layout; garbage input is rejected with a short status line and never touches stored settings.
+- **Searches left in the tab title.** Advanced-only toggle `searches left in tab title` (off by default) prefixes the browser tab title with `19 · Rewards` while counters are known, drops the prefix when signed out or when the toggle is off, and never stacks old prefixes. The tab title itself stays out of the panel in Simple mode.
+- `tests/rewards.test.js` runs 72 checks (2 new for 2.17.0); renders regenerated at 1920/1440/390 with `tools/render.mjs` (`ok: true`).
+
 ## 2.16.1 - 2026-12-18
 
 - **Stats pill wraps (2.16.1).** `19 searches left` was cut to `19 se…` by the nowrap ellipsis; the pill now wraps (`white-space:normal;overflow-wrap:anywhere`) so the new counter shows in full.
