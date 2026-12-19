@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.16.0
+// @version      2.16.1
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -28,7 +28,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.16.0';
+    const VERSION = '2.16.1';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2515,7 +2515,7 @@
         '.ball.show{display:flex}',
         '.ball .badge{background:rgba(0,0,0,.2);border-radius:99px;padding:2px 7px;font:700 11px ui-monospace,monospace}',
         '.statsline{margin:8px 14px 0;padding:6px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);',
-        'font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        'font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:normal;overflow-wrap:anywhere}',
         '.statsline[hidden]{display:none}',
         '.weekstrip{display:flex;gap:5px;align-items:center;margin:7px 14px 0;padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}',
         '.weekstrip .wk{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border-radius:6px;border:1px solid transparent;color:var(--dim);font-size:10px;line-height:1}',

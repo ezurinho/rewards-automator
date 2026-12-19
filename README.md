@@ -75,6 +75,10 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.16.1 changes
+
+- **Stats pill wraps (2.16.1).** The pill no longer cuts `19 searches left` with an ellipsis: it wraps to a second line at 1440 and 390.
+
 ## What 2.16.0 changes
 
 - **Update check that survives the GitHub asset CORS block.** `github.com/.../releases/latest/download/...` never sends `Access-Control-Allow-Origin`, so the browser fetch fails. 2.16.0 reads the release API first (CORS `*`: tag, short body, real asset URL, `SHA256SUMS.txt` URL) and falls back to the raw `main` script and its `@version` (`updateFromMeta`). The badge stays hidden unless the tag is newer than `VERSION`.
@@ -100,7 +104,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (69 checks): the script parses, metadata is 2.16.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (70 checks): the script parses, metadata is 2.16.1, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
