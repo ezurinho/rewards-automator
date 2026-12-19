@@ -16,10 +16,12 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.20.0', () => {
+test('the userscript parses and its metadata is 2.21.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.20\.0/);
-  assert.match(source, /const VERSION = '2\.20\.0';/);
+  assert.match(source, /@version\s+2\.21\.0/);
+  assert.match(source, /const VERSION = '2\.21\.0';/);
+  assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
+  assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
@@ -756,7 +758,7 @@ test('2.14.0: claimCtaNodes returns every visible claim button and skips off one
 test('2.14.0: maybeClaim clicks all cards in up to four rounds and the panel shows the pending count', () => {
   assert.match(source, /function claimCtaNodes\(doc\)/);
   assert.match(source, /run\.clicks \+= 1;/);
-  assert.match(source, /if \(run\.rounds >= 22\) \{ finish\(run\.clicks\); return; \}/);
+  assert.match(source, /if \(run\.rounds >= \(\(claimPanelOpen\(document\) \|\| pend\) \? 44 : 22\)\) \{ finish\(run\.clicks\); return; \}/);
   assert.match(source, /claimTimer = setTimeout\(step, 800\);/);
   assert.match(source, /l\[i\]\.clicks = run\.clicks; writeClaims\(l\); break;/);
   assert.match(source, /const pend = pendingCards\(\);/);
@@ -1092,7 +1094,9 @@ test('2.16.0: fetchTextRetry and fetchBufferRetry retry 3 times before failing',
 
 test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hands the file to Tampermonkey', () => {
   assert.match(source, /function startUpdateDownload\(\) \{/);
-  assert.match(source, /const want = ok \? parseShaSums\(text, 'rewards-automator\.user\.js'\) : '';/);
+  assert.match(source, /if \(ok\) \{ done\(parseShaSums\(text, 'rewards-automator\.user\.js'\)\); return; \}/);
+  assert.match(source, /fetchTextRetry\(UPDATE_SUMS_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(ok2, text2\)/);
+  assert.match(source, /fetchBufferRetry\(UPDATE_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(\) \{\}, function \(ok3, buf3\)/);
   assert.match(source, /fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
   assert.match(source, /if \(want && gotHex && gotHex !== want\) \{/);
   assert.match(source, /note: 'checksum mismatch · download again'/);
@@ -1409,7 +1413,7 @@ test('2.20.0: route modal ?modal=pointsclaim is the fallback when the opener doe
   href = 'https://rewards.microsoft.com/dashboard';
   assert.equal(api.cleanClaimRoute(), false, 'no route param, nothing to clean');
   // the step() wires the fallback after a second failed opener and bails to the URL
-  assert.match(source, /if \(run\.opens >= 2 && !openers\.length && !run\.routed && onRewardsHost\(\)\) \{/);
+  assert.match(source, /if \(run\.opens >= 2 && !run\.routed && onRewardsHost\(\)\) \{/);
   assert.match(source, /run\.routed = true; claimNote = 'opening claim modal\\u2026'; render\(\); location\.assign\(target\); return;/);
   assert.match(source, /try \{ cleanClaimRoute\(\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
 });
@@ -1429,4 +1433,56 @@ test('2.20.0: parseRewardsText reads "Available 9,671" without the word points a
   assert.equal(p.month, 4736); assert.equal(p.year, 42530); assert.equal(p.lifetime, 97421);
   assert.equal(p.explore, true);
   assert.equal(p.levelUp, true);
+});
+
+// ---- 2.21.0: any Claim control inside the open dialog, Pending wording, CORS-safe download fallbacks ----
+test('2.21.0: claimTargetNodes accepts a Claim control inside the dialog that does not start with "claim" (e.g. "Claim points (+10)") and skips Pending/Claimed/Close', () => {
+  const f = fnOf(['claimTargetNodes', 'claimModalNode', 'isVisible', 'claimCtaNode']);
+  const buttons = 'button, [role="button"], [data-rac]';
+  const labelRe = /(ready to claim)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const modal = { getBoundingClientRect: () => ({ width: 400, height: 300 }), closest: () => null };
+  const el = (props) => Object.assign({ textContent: '', disabled: false, children: [], getAttribute: () => null, hasAttribute: () => false, getBoundingClientRect: () => ({ width: 100, height: 30 }), closest: () => null }, props);
+  const wrap = el({ tagName: 'SPAN', textContent: 'Claim points (+10)', closest: (sel) => (/button/.test(sel) ? realBtn : /dialog|alertdialog|aria-modal/.test(sel) ? modal : null) });
+  const realBtn = el({ tagName: 'BUTTON', textContent: 'Claim points (+10)', getAttribute: (k) => (k === 'aria-expanded' ? 'false' : null), hasAttribute: (k) => k === 'aria-expanded', closest: (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? modal : null), contains: (n) => n === wrap });
+  const pending = el({ tagName: 'BUTTON', textContent: 'Pending', closest: (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? modal : null) });
+  const claimed = el({ tagName: 'BUTTON', textContent: 'Claimed', closest: (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? modal : null) });
+  const close = el({ tagName: 'BUTTON', textContent: 'Close', closest: (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? modal : null) });
+  modal.contains = (n) => [wrap, realBtn, pending, claimed, close].indexOf(n) >= 0;
+  const doc = {
+    querySelectorAll: (sel) => {
+      if (sel === buttons) return [wrap, pending, claimed, close];
+      if (/aria-modal|role="dialog"/.test(sel)) return [modal];
+      if (sel === 'img[alt], [aria-label]') return [];
+      return [];
+    },
+  };
+  const api = new Function('CLAIM_LABEL', 'CLAIM_CTA', 'PRESSABLE', f.src + '\nreturn { claimTargetNodes: claimTargetNodes };')(labelRe, ctaRe, buttons);
+  const got = api.claimTargetNodes(doc);
+  assert.equal(got.length, 1, 'only the real Claim control');
+  assert.equal(got[0], realBtn, 'a child span inside the dialog resolves up to its button');
+  assert.match(source, /const badText = \/\\b\(claimed\|pending\|close\|cancel\|not now\|maybe later\|terms\|learn more\|privacy\|dismiss\)\\b\/i;/);
+  assert.match(source, /const up = node\.closest\('button, \[role="button"\], \[data-rac\], a'\);/);
+  assert.match(source, /if \(clicked <= 0 && pendingAtFinish\) claimNote = 'claim pending\\u2026';/);
+  assert.match(source, /const pendingAtFinish = pagePending\(document\);/);
+});
+
+test('2.21.0: download falls back to raw.githubusercontent.com when the release asset fails, and checksums fall back to raw SHA256SUMS.txt', () => {
+  assert.match(source, /const UPDATE_SUMS_RAW = 'https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/SHA256SUMS\.txt';/);
+  const start = source.indexOf('function startUpdateDownload() {');
+  const block = source.slice(start, source.indexOf('function shortNoteOf(body) {', start));
+  assert.ok(block.indexOf('fetchTextRetry(sumsUrl, 3') > 0 && block.indexOf('fetchTextRetry(sumsUrl, 3') < block.indexOf('UPDATE_SUMS_RAW'));
+  assert.match(block, /const accept = function \(ok2, buf, err\) \{[\s\S]*fetchBufferRetry\(UPDATE_RAW[\s\S]*fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
+  assert.ok(block.indexOf('finalize(buf3, \'\')') > 0, 'raw fallback skips the release checksum (different file)');
+  assert.match(block, /if \(ok2 && buf\) \{ finalize\(buf, want\); return; \}/);
+  assert.match(block, /fetchBufferRetry\(UPDATE_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(\) \{\}, function \(ok3, buf3\) \{\s*if \(ok3 && buf3\) \{ finalize\(buf3, ''\); return; \}/);
+});
+
+test('2.21.0: update check runs by itself on open, every 10 minutes and on focus/visibility', () => {
+  assert.match(source, /const UPDATE_EVERY_MS = 10 \* 60 \* 1000;/);
+  assert.match(source, /now - updateCheckedAt < UPDATE_EVERY_MS\) return;/);
+  assert.match(source, /window\.addEventListener\('focus', function \(\) \{ checkUpdate\(false\); \}\);/);
+  assert.match(source, /if \(!document\.hidden\) \{ tick\(\); refreshStats\(false\); checkUpdate\(false\); \}/);
+  assert.match(source, /updateTimer = setInterval\(function \(\) \{ checkUpdate\(false\); \}, UPDATE_EVERY_MS\);/);
+  assert.match(source, /setTimeout\(function \(\) \{ checkUpdate\(false\); \}, 1500\);/);
 });
