@@ -64,6 +64,11 @@ function rewardsHtml(withDaily, signedOut, claim) {
       + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">120</p></button>\n'
       + '<div role="progressbar" aria-label="Bing search" aria-valuenow="10" aria-valuemax="200"></div>\n'
       + '<section id="offers"><div class="min-h-22"><p>Bing search bonus</p><p>110 pts</p></div></section>\n'
+      // 2.22.0: goal cards on the page (read by parseGoalsFromText / readGoalsFromPage)
+      + '<section id="goals"><div class="goal-card"><p>Bing Star</p><p>Earn 50 pts</p><p>1/3</p><p>Pending</p></div>'
+      + '<div class="goal-card"><p>Monthly level-up</p><p>Level 2</p><p>Earn 100 pts</p><p>0/1</p><p>Pending</p></div>'
+      + '<div class="goal-card"><p>Default search</p><p>+100 pts</p><p>Pending</p></div>'
+      + '<div class="goal-card"><p>Explore on Bing</p><p>+15 pts</p><p>Pending</p></div></section>\n'
       + claimCard;
   return `<!doctype html><html><head><meta charset="utf-8"><title>rewards</title></head><body style="margin:0;background:#efe7d6;font-family:system-ui"><div style="padding:60px 40px;color:#6b5a2a">rewards dashboard (local stand-in)</div>
 ${account}
@@ -206,6 +211,9 @@ async function metrics(page) {
       changelogShown: !!changelog && !changelog.hidden,
       dailyText: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').textContent,
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
+      plan: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
+      dailyItems: Array.from(sh.querySelectorAll('.daily-items .di')).map((n) => n.textContent),
+      goals: Array.from(sh.querySelectorAll('.goals-list .gitem')).map((n) => n.textContent),
       weekNote: sh.querySelector('.weeknote') && sh.querySelector('.weeknote').textContent,
       goalShown: shown(goal),
       goalInside: !!g && g.left >= 0 && g.right <= vw + 1,

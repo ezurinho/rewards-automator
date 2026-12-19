@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.22.0 - 2026-12-19
+
+- **Every goal on the page is read and shown (2.22.0).** Ezur's capture: "ni siquiera aparecen todas las goals". New `parseGoalsFromText()` / `readGoalsFromPage()` read every goal card from the live page: Bing Star, Monthly level-up, Default search, Daily set, Explore on Bing, Level up activities, Mobile search, plus any other card that carries points or progress (title, `x/y` progress, reward points, status pending / claim / done). The panel lists all of them with their real progress and status; a goal that is not on the page is not shown.
+- **Today's plan, computed from live numbers (2.22.0).** `planActions()` turns the real counters into what is left today: `N searches · N daily set cards · claim N pts · <pending goals>` (or `all done for today`). No fixed numbers: no counters, no plan.
+- **Daily set items visible (2.22.0).** The panel shows the Daily set cards found on the page as chips (`○ Warpspeed quiz` / `✓ Daily poll`) joined with today's done list; the existing hidden-window flow clicks each card and closes itself when done.
+- **Saved settings apply at open (2.22.0).** `applySavedSettings(state)` puts the stored mode, counts, delays, autoDaily and tabTitle in force on load without pressing anything; `autoStartDue()` starts the day's run once on a Bing tab when autoDaily is on and today has no run yet (never on the work tab, never after today's finish).
+- **Claim in the real dialog, more shapes (2.22.0).** Inside the claim dialog a short numeric or action label (`+10`, `Get`, `Collect`) is accepted as the CTA when the dialog text talks about claiming/pending and the label is not Close/Cancel/Terms/Pending.
+- **Cleaner panel (2.22.0).** The footer export/import buttons and the icon row are gone: the footer is just the version and the update pill (only when newer). New dark "today" section with the plan, Daily set chips and the goals list, visible in Simple and Advanced; the card scrolls inside the viewport at 390 px.
+- **Tests:** 91 checks (5 new for 2.22.0: goals parser, plan/goals/Daily set items, applySavedSettings, numeric CTA in the dialog, clean footer/auto start).
+
 ## 2.21.0 - 2026-12-19
 
 - **Claim inside the open dialog (2.21.0).** Ezur's capture: the modal was found ("Claim modal found through React Aria overlay/underlay, route-modal fallback") and the panel still said `no claim button found` with Ready to claim 9. `claimTargetNodes()` now, inside the open claim dialog, accepts any visible, enabled pressable whose label mentions "claim" (e.g. `Claim points (+10)` or `Claim your points`), resolves a child span up to its button, ignores the `aria-expanded` skip for nodes inside the dialog (the skip stays for the card trigger outside), and still rejects `Pending`, `Claimed`, `Close`, `Cancel`, `Terms`, `Learn more`, disabled buttons. The route-modal fallback (`?modal=pointsclaim`) now also runs after two failed openers even when openers exist. The claim keeps polling while the dialog is open or Pending is shown (up to 44 rounds); when it ends with Pending still visible the note reads `claim pending…` instead of `no claim button found`.

@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.21.0', () => {
+test('the userscript parses and its metadata is 2.22.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.21\.0/);
-  assert.match(source, /const VERSION = '2\.21\.0';/);
+  assert.match(source, /@version\s+2\.22\.0/);
+  assert.match(source, /const VERSION = '2\.22\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1236,7 +1236,9 @@ test('2.17.0: export/import of panel settings round-trips and rejects garbage', 
   assert.equal(settingsFromJson('{"ui":"weird","pos":{"left":"x"}}').ui, 'simple');
   assert.equal(settingsFromJson('{"ui":"weird","pos":{"left":"x"}}').pos, null);
   assert.equal(settingsSnapshot(null, 'advanced', null).pos, null);
-  assert.match(source, /class: 'uimode', type: 'button', title: 'Copy a settings code/);
+  // 2.22.0: the footer export/import buttons and the icon row are gone from the panel; the helpers stay for old codes.
+  assert.doesNotMatch(source, /title: 'Copy a settings code/);
+  assert.doesNotMatch(source, /class: 'socials'/);
   assert.match(source, /settingsFromJson/);
 });
 
@@ -1485,4 +1487,133 @@ test('2.21.0: update check runs by itself on open, every 10 minutes and on focus
   assert.match(source, /if \(!document\.hidden\) \{ tick\(\); refreshStats\(false\); checkUpdate\(false\); \}/);
   assert.match(source, /updateTimer = setInterval\(function \(\) \{ checkUpdate\(false\); \}, UPDATE_EVERY_MS\);/);
   assert.match(source, /setTimeout\(function \(\) \{ checkUpdate\(false\); \}, 1500\);/);
+});
+// ---- 2.22.0: every goal on the page, today's plan, Daily set items, clean panel, auto settings ----
+
+test('2.22.0: parseGoalsFromText reads every goal card on the dashboard with progress, points and status', () => {
+  const f = fnOf(['goalStatusOf', 'goalFromCardText', 'parseGoalsFromText']);
+  const defs = source.match(/const GOAL_DEFS = \[[\s\S]*?\];/)[0];
+  const fn = new Function(defs + '\n' + f.src + '\nreturn { parseGoalsFromText: parseGoalsFromText, goalFromCardText: goalFromCardText };')();
+  const text = [
+    "Available points", "9,671", "Today's points", "125", "Daily streak", "105",
+    "Bing search 100/100", "(20 of 20)", "Daily set 3/3", "This month 4,736", "This year 42,530", "Lifetime 97,421", "Ready to claim 10",
+    "Bing Star", "Earn 50 pts", "1/3", "Pending",
+    "Monthly level-up", "Level 2", "0/1", "Earn 100 pts", "Pending",
+    "Default search", "Set Bing as default", "Pending", "+100 pts",
+    "Explore on Bing", "Pending", "Earn 15 pts"
+  ].join('\n');
+  const goals = fn.parseGoalsFromText(text);
+  const by = Object.fromEntries(goals.map((g) => [g.id, g]));
+  assert.equal(goals.length, 5, 'Daily set, Bing Star, Monthly level-up, Default search, Explore on Bing');
+  assert.deepEqual(by['bing-star'], { id: 'bing-star', title: 'Bing Star', points: 50, progress: { done: 1, max: 3 }, status: 'pending' });
+  assert.deepEqual(by['monthly-level'].progress, { done: 0, max: 1 });
+  assert.equal(by['monthly-level'].points, 100);
+  assert.equal(by['default-search'].points, 100);
+  assert.equal(by['default-search'].status, 'pending');
+  assert.deepEqual(by['daily-set'].progress, { done: 3, max: 3 });
+  assert.equal(by['daily-set'].status, 'done', '3/3 is done even with the counters right after it in the page text');
+  assert.equal(by['explore-bing'].points, 15);
+  assert.equal(by['explore-bing'].status, 'pending');
+  const g = fn.goalFromCardText('Play a game Earn 30 pts 0/1 Pending');
+  assert.equal(g.id, 'play-a-game');
+  assert.equal(g.points, 30);
+  assert.deepEqual(g.progress, { done: 0, max: 1 });
+  assert.equal(g.status, 'pending');
+  assert.equal(fn.goalFromCardText('Complete 2 searches +10 pts 2/2 Completed').status, 'done');
+  assert.equal(fn.goalFromCardText('Available points'), null);
+  assert.equal(fn.goalFromCardText(''), null);
+});
+
+test('2.22.0: planActions computes today left from live numbers only and never invents a step', () => {
+  const f = fnOf(['searchesLeft', 'fmtPts', 'goalStatusOf', 'goalFromCardText', 'parseGoalsFromText', 'goalsForDisplay', 'planActions', 'dailySetItems']);
+  const defs = source.match(/const GOAL_DEFS = \[[\s\S]*?\];/)[0];
+  const fn = new Function(defs + '\n' + f.src + '\nreturn { planActions: planActions, goalsForDisplay: goalsForDisplay, dailySetItems: dailySetItems };')();
+  const goals = [
+    { id: 'bing-star', title: 'Bing Star', points: 50, progress: { done: 1, max: 3 }, status: 'pending' },
+    { id: 'default-search', title: 'Default search', points: 100, progress: null, status: 'pending' },
+    { id: 'daily-set', title: 'Daily set', points: null, progress: { done: 1, max: 3 }, status: 'pending' }
+  ];
+  const plan = fn.planActions({ signedIn: true, points: 9671, desktop: 15, desktopMax: 20, mobile: null, mobileMax: null, dailySetDone: 1, dailySetMax: 3, claimable: 10, goals: goals });
+  assert.equal(plan.searches, 5);
+  assert.equal(plan.dailySet, 2);
+  assert.equal(plan.claim, 10);
+  assert.equal(plan.text, '5 searches · 2 daily set cards · claim 10 pts · Bing Star, Default search');
+  const done = fn.planActions({ signedIn: true, points: 9671, desktop: 20, desktopMax: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: [] });
+  assert.equal(done.text, 'all done for today');
+  assert.deepEqual(done.steps, []);
+  assert.equal(fn.planActions({ signedIn: false }).text, '');
+  assert.equal(fn.planActions({ signedIn: null }).text, 'reading live numbers…');
+  const shown = fn.goalsForDisplay({ goals: [goals[0]], dailySetDone: 2, dailySetMax: 3 });
+  assert.equal(shown[0].id, 'daily-set');
+  assert.deepEqual(shown[0].progress, { done: 2, max: 3 });
+  assert.equal(shown[0].status, 'pending');
+  assert.equal(goals[0].progress.done, 1, 'input goal is not mutated');
+  assert.equal(fn.goalsForDisplay({ goals: [], dailySetDone: 3, dailySetMax: 3 })[0].status, 'done');
+  const items = fn.dailySetItems([{ id: 'warpspeed-quiz', title: 'Warpspeed quiz', points: 30 }, { id: 'daily-poll', title: 'Daily poll', points: 10 }, { id: 'daily-poll', title: 'dup' }], ['warpspeed-quiz']);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].done, true);
+  assert.equal(items[1].done, false);
+});
+
+test('2.22.0: applySavedSettings puts every stored setting in force at open', () => {
+  const f = fnOf(['applySavedSettings']);
+  const saved = { mode: 'mobile', desktopCount: 2, mobileCount: 3, minMs: 6000, maxMs: 9000, autoDaily: false, tabTitle: true };
+  const fn = new Function('loadState', f.src + '\nreturn applySavedSettings;')(() => JSON.parse(JSON.stringify(saved)));
+  const st = { mode: 'both', desktopCount: 5, mobileCount: 0, minMs: 8000, maxMs: 16000, autoDaily: true, tabTitle: false, running: false };
+  const out = fn(st);
+  assert.equal(out, st);
+  assert.equal(st.mode, 'mobile');
+  assert.equal(st.desktopCount, 2);
+  assert.equal(st.mobileCount, 3);
+  assert.equal(st.minMs, 6000);
+  assert.equal(st.maxMs, 9000);
+  assert.equal(st.autoDaily, false);
+  assert.equal(st.tabTitle, true);
+  assert.equal(st.running, false, 'applying settings never starts a run by itself');
+  assert.equal(fn(null), null);
+});
+
+test('2.22.0: claimTargetNodes accepts a numeric CTA inside the claim dialog and rejects Close/terms', () => {
+  const f = fnOf(['claimTargetNodes', 'claimModalNode', 'isVisible', 'claimCtaNode']);
+  const buttons = 'button, [role="button"], [data-rac]';
+  const labelRe = /(ready to claim)/i;
+  const ctaRe = /^(claim|reclamar|réclamer|claim points)\b/i;
+  const modal = { getBoundingClientRect: () => ({ width: 400, height: 300 }), closest: () => null, textContent: 'Claim points Pending First search of the day - December 2026' };
+  const el = (props) => Object.assign({ textContent: '', disabled: false, children: [], getAttribute: () => null, hasAttribute: () => false, getBoundingClientRect: () => ({ width: 100, height: 30 }), closest: () => null }, props);
+  const inModal = (sel) => (/dialog|alertdialog|aria-modal/.test(sel) ? modal : null);
+  const plus = el({ tagName: 'BUTTON', textContent: '+10', closest: inModal });
+  const details = el({ tagName: 'BUTTON', textContent: 'Details', closest: inModal });
+  const x = el({ tagName: 'BUTTON', textContent: '×', closest: inModal });
+  const terms = el({ tagName: 'BUTTON', textContent: 'Terms', closest: inModal });
+  const outsideClaim = el({ tagName: 'BUTTON', textContent: 'Claim', closest: () => null, getAttribute: (k) => (k === 'aria-expanded' ? 'false' : null), hasAttribute: (k) => k === 'aria-expanded' });
+  modal.contains = (n) => [plus, details, x, terms].indexOf(n) >= 0;
+  const doc = {
+    querySelectorAll: (sel) => {
+      if (sel === buttons) return [plus, details, x, terms, outsideClaim];
+      if (/aria-modal|role="dialog"/.test(sel)) return [modal];
+      return [];
+    },
+  };
+  const api = new Function('CLAIM_LABEL', 'CLAIM_CTA', 'PRESSABLE', f.src + '\nreturn { claimTargetNodes: claimTargetNodes };')(labelRe, ctaRe, buttons);
+  const got = api.claimTargetNodes(doc);
+  assert.deepEqual(got, [plus], 'only the numeric CTA inside the claim dialog');
+});
+
+test('2.22.0: clean footer without export/import or icon row, live today section, auto start once a day', () => {
+  assert.match(source, /class: 'today', 'aria-label': 'Today'/);
+  assert.match(source, /class: 'plan-line'/);
+  assert.match(source, /class: 'daily-items'/);
+  assert.match(source, /class: 'goals-list'/);
+  assert.match(source, /function paintToday\(\)/);
+  assert.match(source, /paintToday\(\);\s*paintGoal\(\);\s*paintUpdate\(\);/);
+  assert.match(source, /applySavedSettings\(state\);/);
+  assert.match(source, /function autoStartDue\(now, host\)/);
+  assert.match(source, /if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);/);
+  assert.match(source, /if \(state\.autoDailyStarted === todayKey\(\)\) return false;/);
+  assert.match(source, /const foot = el\('div', \{ class: 'foot' \},\s*el\('span', \{ class: 'ver', text: 'v' \+ VERSION \}\),\s*upd\s*\);/);
+  assert.doesNotMatch(source, /exportBtn|importBtn/);
+  assert.doesNotMatch(source, /class: 'social'/);
+  assert.match(source, /if \(gl\.length\) out\.goals = gl;/);
+  assert.match(source, /if \(k === 'goals' && Array\.isArray\(src\[k\]\) && !src\[k\]\.length\) continue;/);
+  assert.doesNotMatch(source, /\.card\[data-ui="simple"\][^}]*\.today/);
 });
