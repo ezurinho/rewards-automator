@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.20.0
+// @version      2.21.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -23,6 +23,8 @@
 // @connect      api.github.com
 // @connect      github.com
 // @connect      raw.githubusercontent.com
+// @connect      objects.githubusercontent.com
+// @connect      release-assets.githubusercontent.com
 // @run-at       document-idle
 // @noframes
 // ==/UserScript==
@@ -31,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.20.0';
+    const VERSION = '2.21.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2077,33 +2079,49 @@
         const d = doc || document;
         const modal = claimModalNode(d);
         const out = [];
+        const seen = [];
+        const badText = /\b(claimed|pending|close|cancel|not now|maybe later|terms|learn more|privacy|dismiss)\b/i;
         try {
             const all = d.querySelectorAll(PRESSABLE);
             for (let i = 0; i < all.length && i < 4000 && out.length < 16; i += 1) {
-                const node = all[i];
+                let node = all[i];
                 if (node.closest && node.closest('#ra-host')) continue;
-                if (node.getAttribute && node.getAttribute('aria-expanded') != null) continue;
-                if (node.hasAttribute && node.hasAttribute('aria-expanded')) continue;
+                const inModal = !!(modal && modal.contains && modal.contains(node));
+                if (inModal && node.closest) {
+                    // 2.21.0: React Aria can put the press handler on a wrapper
+                    // or a child span; always click the button inside the dialog
+                    const up = node.closest('button, [role="button"], [data-rac], a');
+                    if (up && modal.contains(up)) node = up;
+                }
+                if (seen.indexOf(node) >= 0) continue;
+                if (!inModal) {
+                    if (node.getAttribute && node.getAttribute('aria-expanded') != null) continue;
+                    if (node.hasAttribute && node.hasAttribute('aria-expanded')) continue;
+                }
                 let holdsLabel = false;
                 try {
                     const im = node.querySelector ? node.querySelector('img[alt]') : null;
                     const al = String((im && im.getAttribute && im.getAttribute('alt')) || '');
                     if (al && CLAIM_LABEL.test(al)) holdsLabel = true;
                 } catch (e) { holdsLabel = false; }
-                if (holdsLabel) continue;
+                if (holdsLabel && !inModal) continue;
                 const text = (node.textContent || '').replace(/\s+/g, ' ').trim() || String(node.value || '').trim();
                 const aria = String((node.getAttribute && node.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim();
-                if (CLAIM_LABEL.test(text) && !CLAIM_CTA.test(text)) continue;
-                const okText = text && text.length <= 60 && CLAIM_CTA.test(text);
-                const okAria = aria && aria.length <= 60 && CLAIM_CTA.test(aria);
+                if (!inModal && CLAIM_LABEL.test(text) && !CLAIM_CTA.test(text)) continue;
+                let okText = !!(text && text.length <= 60 && CLAIM_CTA.test(text));
+                let okAria = !!(aria && aria.length <= 60 && CLAIM_CTA.test(aria));
+                // 2.21.0: inside the open claim dialog any visible pressable whose
+                // label mentions claim is a target (e.g. "Claim points (+10)" or
+                // "Claim your points"), as long as it is not Pending/Claimed/Close.
+                if (inModal && !okText && !okAria && text && text.length <= 80 && /\bclaim\b/i.test(text) && !badText.test(text)) okText = true;
                 if (!okText && !okAria) continue;
                 if (node.disabled || (node.getAttribute && node.getAttribute('aria-disabled') === 'true')) continue;
                 if (!isVisible(node)) continue;
-                const inModal = !!(modal && modal.contains && modal.contains(node));
-                if (inModal) out.unshift(node); else if (out.indexOf(node) < 0) out.push(node);
+                if (inModal) out.unshift(node); else out.push(node);
+                seen.push(node);
             }
         } catch (e) { /* page mid-render */ }
-        return out;
+        return Array.from(new Set(out));
     }
     // Click like a person: pointer + mouse sequence (React Aria pressables), and
     // a plain click() when the node is not a pressable.
@@ -2217,11 +2235,13 @@
             if (run.done) return;
             run.done = true;
             stopClaimTimer();
+            const pendingAtFinish = pagePending(document);
             try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
             try { cleanClaimRoute(); } catch (e) { /* optional */ }
             saveClicks();
             claimBusy = false;
             claimNote = clicked > 0 ? 'claiming\u2026' : 'no claim button found';
+            if (clicked <= 0 && pendingAtFinish) claimNote = 'claim pending\u2026';
             render();
             if (clicked <= 0) return;
             const confirmAt = function (delay, last) {
@@ -2277,12 +2297,12 @@
                 const openers = claimOpeners(document);
                 openers.forEach(function (o) { pressNode(o); });
                 // second failed opener: the modal is a route modal (?modal=pointsclaim)
-                if (run.opens >= 2 && !openers.length && !run.routed && onRewardsHost()) {
+                if (run.opens >= 2 && !run.routed && onRewardsHost()) {
                     const target = claimRouteUrl(location.href);
                     if (target && target !== location.href) { run.routed = true; claimNote = 'opening claim modal\u2026'; render(); location.assign(target); return; }
                 }
             }
-            if (run.rounds >= 22) { finish(run.clicks); return; }
+            if (run.rounds >= ((claimPanelOpen(document) || pend) ? 44 : 22)) { finish(run.clicks); return; }
             claimTimer = setTimeout(step, 800);
         };
         claimTimer = setTimeout(step, 300);
@@ -3110,8 +3130,11 @@
     const UPDATE_TAG = 'https://github.com/ezurinho/rewards-automator/releases/tag/v';
     const UPDATE_ASSET = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js';
     const UPDATE_SUMS = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt';
+    const UPDATE_SUMS_RAW = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/SHA256SUMS.txt';
     let updateState = { state: 'idle', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
     let updateCheckedAt = 0;
+    let updateTimer = null;
+    const UPDATE_EVERY_MS = 10 * 60 * 1000; // 2.21.0: automatic check every 10 minutes
     let updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
 
     function compareVersions(a, b) {
@@ -3192,7 +3215,7 @@
     function checkUpdate(manual) {
         if (!refs.upd) return;
         const now = Date.now();
-        if (!manual && updateCheckedAt && now - updateCheckedAt < 6 * 3600 * 1000) return;
+        if (!manual && updateCheckedAt && now - updateCheckedAt < UPDATE_EVERY_MS) return;
         updateCheckedAt = now;
         updateState = { state: 'checking', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
         paintUpdate();
@@ -3311,32 +3334,48 @@
         const sumsUrl = updateState.sums || UPDATE_SUMS;
         updateDownload = { state: 'checking', got: 0, total: 0, note: '' };
         paintUpdate();
-        fetchTextRetry(sumsUrl, 3, function (ok, text) {
-            const want = ok ? parseShaSums(text, 'rewards-automator.user.js') : '';
-            updateDownload = { state: 'downloading', got: 0, total: 0, note: '' };
-            paintUpdate();
-            fetchBufferRetry(asset, 3, function (got, total) {
-                updateDownload.got = total ? Math.min(100, Math.round((got / total) * 100)) : updateDownload.got;
-                paintUpdate();
-            }, function (ok2, buf, err) {
-                if (!ok2 || !buf) {
-                    updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
+        const finalize = function (buf, want) {
+            const finish = function (gotHex) {
+                if (want && gotHex && gotHex !== want) {
+                    updateDownload = { state: 'error', got: 0, total: 0, note: 'checksum mismatch · download again' };
                     paintUpdate();
                     return;
                 }
-                const finish = function (gotHex) {
-                    if (want && gotHex && gotHex !== want) {
-                        updateDownload = { state: 'error', got: 0, total: 0, note: 'checksum mismatch · download again' };
-                        paintUpdate();
-                        return;
-                    }
-                    updateDownload = { state: 'ok', got: 100, total: 0, note: want && gotHex ? 'sha256 ' + gotHex.slice(0, 12) + '…' : 'checksum n/a' };
-                    paintUpdate();
-                    try { location.assign(asset); } catch (e) { window.open(asset, '_blank', 'noopener,noreferrer'); }
-                };
-                if (!want) { finish(''); return; }
-                sha256Hex(buf, finish);
+                updateDownload = { state: 'ok', got: 100, total: 0, note: want && gotHex ? 'sha256 ' + gotHex.slice(0, 12) + '…' : 'checksum n/a' };
+                paintUpdate();
+                try { location.assign(asset); } catch (e) { window.open(asset, '_blank', 'noopener,noreferrer'); }
+            };
+            if (!want) { finish(''); return; }
+            sha256Hex(buf, finish);
+        };
+        const getSums = function (done) {
+            fetchTextRetry(sumsUrl, 3, function (ok, text) {
+                if (ok) { done(parseShaSums(text, 'rewards-automator.user.js')); return; }
+                // 2.21.0: the release sums asset can fail behind GitHub's redirect;
+                // raw.githubusercontent.com carries the same SHA256SUMS.txt.
+                fetchTextRetry(UPDATE_SUMS_RAW + '?t=' + Date.now(), 2, function (ok2, text2) {
+                    done(ok2 && text2 ? parseShaSums(text2, 'rewards-automator.user.js') : '');
+                });
             });
+        };
+        getSums(function (want) {
+            updateDownload = { state: 'downloading', got: 0, total: 0, note: '' };
+            paintUpdate();
+            const accept = function (ok2, buf, err) {
+                if (ok2 && buf) { finalize(buf, want); return; }
+                // 2.21.0: "download failed (network error)" on the release asset:
+                // fall back to the raw main userscript (same code, CORS-open host);
+                // its checksum differs from the release sums, so skip the compare.
+                fetchBufferRetry(UPDATE_RAW + '?t=' + Date.now(), 2, function () {}, function (ok3, buf3) {
+                    if (ok3 && buf3) { finalize(buf3, ''); return; }
+                    updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
+                    paintUpdate();
+                });
+            };
+            fetchBufferRetry(asset, 3, function (got, total) {
+                updateDownload.got = total ? Math.min(100, Math.round((got / total) * 100)) : updateDownload.got;
+                paintUpdate();
+            }, accept);
         });
     }
 
@@ -4021,8 +4060,11 @@
         statsTimer = setInterval(function () { refreshStats(false); }, 5000);
         setTimeout(function () { refreshStats(true); }, 800);
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) { tick(); refreshStats(false); }
+            if (!document.hidden) { tick(); refreshStats(false); checkUpdate(false); }
         });
+        window.addEventListener('focus', function () { checkUpdate(false); });
+        if (updateTimer) clearInterval(updateTimer);
+        updateTimer = setInterval(function () { checkUpdate(false); }, UPDATE_EVERY_MS);
         setTimeout(function () { checkUpdate(false); }, 1500);
         window.addEventListener('resize', function () { applyPos(); render(); });
     }

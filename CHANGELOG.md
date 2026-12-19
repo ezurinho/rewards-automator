@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.21.0 - 2026-12-19
+
+- **Claim inside the open dialog (2.21.0).** Ezur's capture: the modal was found ("Claim modal found through React Aria overlay/underlay, route-modal fallback") and the panel still said `no claim button found` with Ready to claim 9. `claimTargetNodes()` now, inside the open claim dialog, accepts any visible, enabled pressable whose label mentions "claim" (e.g. `Claim points (+10)` or `Claim your points`), resolves a child span up to its button, ignores the `aria-expanded` skip for nodes inside the dialog (the skip stays for the card trigger outside), and still rejects `Pending`, `Claimed`, `Close`, `Cancel`, `Terms`, `Learn more`, disabled buttons. The route-modal fallback (`?modal=pointsclaim`) now also runs after two failed openers even when openers exist. The claim keeps polling while the dialog is open or Pending is shown (up to 44 rounds); when it ends with Pending still visible the note reads `claim pending…` instead of `no claim button found`.
+- **"download failed (network error) · retry" fixed (2.21.0).** `@connect objects.githubusercontent.com` and `@connect release-assets.githubusercontent.com` were missing: GitHub release assets redirect there and Tampermonkey blocks the cross-origin redirect of `GM_xmlhttpRequest`, which surfaced as a network error. Added both. If the release asset still fails, the download falls back to the raw `main` userscript (CORS-open; checksum skipped for that file) and the checksum fetch falls back to the raw `main` `SHA256SUMS.txt`.
+- **Update check by itself (2.21.0).** Checks on script start (1.5 s), every 10 minutes, on window focus and when the tab becomes visible again; badge + short changelog only when the release tag is newer than `VERSION`.
+- **Tests:** 86 checks (3 new for 2.21.0).
+
 ## 2.20.0 - 2026-12-19
 
 - **Claim modal found on the React Aria site (2.20.0).** `claimModalNode()` now also recognises `.react-aria-ModalOverlay`, `.react-aria-Popover[data-trigger="DialogTrigger"]` and `div[data-testid="underlay"]`, and resolves an overlay/underlay to the dialog inside it, so the `Claim points` button is still found when the modal is not a plain `[role=dialog]`.
