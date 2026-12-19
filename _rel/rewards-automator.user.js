@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.13.0
+// @version      2.16.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -17,6 +17,9 @@
 // @grant        GM_addStyle
 // @grant        unsafeWindow
 // @connect      api.bing.com
+// @connect      api.github.com
+// @connect      github.com
+// @connect      raw.githubusercontent.com
 // @run-at       document-idle
 // @noframes
 // ==/UserScript==
@@ -25,7 +28,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.13.0';
+    const VERSION = '2.16.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -56,9 +59,10 @@
     const PTS_KEY = 'ra_pts_v1';         // { 'YYYY-MM-DD': { points, lifetime, today } } last 60 days
     const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
+    const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
-    const CLAIM_CTA = /^(claim|reclamar|réclamer|claim points|reclamar puntos|einlösen|resgatar|claim now|reclamar ahora)\b/i;
+    const CLAIM_CTA = /^(claim|reclamar|réclamer|canjear|cobrar|obtener|claim points|reclamar puntos|canjear puntos|einlösen|resgatar|claim now|reclamar ahora|claim all)\b/i;
 
     const DEFAULTS = {
         running: false,
@@ -79,6 +83,7 @@
         pos: null,
         collapsed: false,
         workTab: false,      // true while the current tab is the dedicated search tab
+        dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -549,8 +554,10 @@
         pull();
         state.workTab = true;
         const ping = state.workTabPing || 0;
-        state.running = !!(state.running || ping);
-        if (!state.running) return;
+        // 2.15.0: a daily-only worker (hidden popup doing the Daily set) is not
+        // a search run; it keeps running=false so the dashboard shows no run.
+        if (!state.dailyOnly) state.running = !!(state.running || ping);
+        if (!state.running && !state.dailyOnly) return;
         // If this page is the results page of the pending search, keep the
         // pending search: the tick will credit it and move on. If this is the
         // start page (?ra=work) or any non-search page, the pending search (if
@@ -596,6 +603,7 @@
     function finishRun() {
         state.running = false;
         state.workTab = false;
+        state.dailyOnly = false;
         closeWorkTab();
         state.pending = null;
         state.nextAt = 0;
@@ -709,10 +717,79 @@
         }
         return false;
     }
+    function dailySetSlug(text) {
+        return String(text == null ? '' : text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+    // 2026-09 layout: section#dailyset > div.react-aria-Disclosure holds one link
+    // per card (a[data-rac][href]); the section starts collapsed.
+    function dailySetCardsFromLinks(doc) {
+        const out = [];
+        const seen = {};
+        let links = [];
+        try { links = doc.querySelectorAll('section#dailyset a[href], #dailyset a[href]'); } catch (e) { links = []; }
+        for (let i = 0; i < links.length && out.length < 12; i += 1) {
+            const a = links[i];
+            if (a.closest && a.closest('#ra-host')) continue;
+            let title = '';
+            try {
+                const t = a.querySelector('p[class*="line-clamp"], p[class*="text-body1Strong"], p[class*="text-body2"]') || a.querySelector('p');
+                title = String((t && t.textContent) || '').replace(/\s+/g, ' ').trim();
+            } catch (e) { title = ''; }
+            if (!title) {
+                const info = dailySetTitleOf(String(a.textContent || '').replace(/\s+/g, ' ').trim());
+                title = info ? info.title : '';
+            }
+            if (!title || title.length > 90) continue;
+            const id = dailySetSlug(title);
+            if (!id || seen[id]) continue;
+            let points = null;
+            try {
+                const badge = a.querySelector('[class*="text-caption1Stronger"], [class*="caption1"]');
+                const m = String((badge && badge.textContent) || a.textContent || '').match(/(\d{1,4})/);
+                if (m) points = parseInt(m[1], 10);
+            } catch (e) { points = null; }
+            let href = '';
+            try { href = a.getAttribute('href') || ''; } catch (e) { href = ''; }
+            if (!href) continue;
+            seen[id] = true;
+            out.push({ id: id, title: title.slice(0, 60), points: points, href: href, node: a });
+        }
+        return out;
+    }
+    // Progress ring of the Daily set section (aria-valuenow / aria-valuemax), null
+    // when the page has no such progress bar.
+    function dailySetProgress(doc) {
+        const d = doc || document;
+        try {
+            const bars = d.querySelectorAll('section#dailyset [role="progressbar"], #dailyset [role="progressbar"]');
+            for (let i = 0; i < bars.length && i < 6; i += 1) {
+                const now = toInt(bars[i].getAttribute('aria-valuenow'));
+                const max = toInt(bars[i].getAttribute('aria-valuemax'));
+                if (now != null && max != null && max > 0) return { done: now, max: max };
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
+    // the card links mount. Returns true when it clicked a collapsed trigger.
+    function dailySetExpand(doc) {
+        const d = doc || document;
+        try {
+            const triggers = d.querySelectorAll('section#dailyset button[slot="trigger"], section#dailyset button[aria-expanded="false"], #dailyset button[aria-expanded="false"]');
+            for (let i = 0; i < triggers.length && i < 4; i += 1) {
+                const node = triggers[i];
+                if (node.closest && node.closest('#ra-host')) continue;
+                try { node.click(); return true; } catch (e) { /* ignore */ }
+            }
+        } catch (e) { /* page mid-render */ }
+        return false;
+    }
     // DOM: every clickable Daily set card on the page, deduplicated by title.
     function dailySetCollect(doc) {
         const out = [];
         const seen = {};
+        const structured = dailySetCardsFromLinks(doc);
+        for (let s = 0; s < structured.length; s += 1) { seen[structured[s].id] = true; out.push(structured[s]); }
         let nodes = [];
         try { nodes = doc.querySelectorAll('a, button, [role="button"], [role="link"], [role="menuitem"], li, article, [class*="card" i], [class*="Card"]'); } catch (e) { nodes = []; }
         for (let i = 0; i < nodes.length && out.length < 12; i += 1) {
@@ -807,6 +884,48 @@
         return true;
     }
 
+    // 2.15.0: the Daily set is completed silently even without pressing Start.
+    // The dashboard tab opens the SAME off-screen work popup in daily-only mode
+    // (one hidden window, no focus, nothing in the tab strip); the work tab opens
+    // each pending card in that window, waits the dwell, returns to the dashboard
+    // and closes itself when the cards are done.
+    let dailyCheckAt = 0;
+    function maybeDailySet() {
+        if (!onRewardsHost() || state.workTab || state.running || state.paused) return;
+        if (!state.autoDaily) return;
+        const now = Date.now();
+        if (now - dailyCheckAt < 5000) return;
+        dailyCheckAt = now;
+        if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return;
+        if (state.dailyOnly && !state.workTabPing) state.dailyOnly = false;
+        const ds = dailySetToday();
+        if (ds.finished) return;
+        const prog = dailySetProgress(document);
+        if (prog && prog.done >= prog.max) {
+            ds.finished = true;
+            ds.done = dailySetCollect(document).map(function (c) { return c.id; });
+            save();
+            render();
+            return;
+        }
+        let cards = dailySetCollect(document);
+        if (!cards.length && dailySetExpand(document)) return;
+        if (!cards.length) return;
+        cards = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0; });
+        if (!cards.length) {
+            ds.finished = true;
+            save();
+            render();
+            return;
+        }
+        state.dailyOnly = true;
+        state.workTabPing = now;
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
+        save();
+        openWorkTab();
+        render();
+    }
+
     // Navigate the work tab to the next search page. The pending search is saved
     // BEFORE the navigation with its own deadline (deadlineAt), so the page that
     // loads after the navigation knows exactly what it is looking at and can
@@ -872,9 +991,20 @@
         const now = Date.now();
         if (state.running) tickPing();
         if (state.running && !state.workTab) pull();
-        if (state.running && state.workTab && !state.paused) {
+        if (state.workTab && !state.paused && (state.running || state.dailyOnly)) {
             pull();
             if (state.workTab && tickDailySet(now)) { render(); return; }
+            if (state.workTab && state.dailyOnly) {
+                // 2.15.0: daily-only worker finished the cards: close the hidden window.
+                state.dailyOnly = false;
+                state.workTab = false;
+                state.pending = null;
+                state.nextAt = 0;
+                save();
+                try { window.close(); } catch (e) { /* the browser closes it */ }
+                render();
+                return;
+            }
         }
         const info = searchInfo();
 
@@ -1026,6 +1156,7 @@
             state.progress = { desktop: 0, mobile: 0 };
         }
         state.running = true;
+        state.dailyOnly = false;
         state.paused = '';
         state.pending = null;
         state.pendingSince = 0;
@@ -1052,6 +1183,7 @@
     function stopRun() {
         state.running = false;
         state.workTab = false;
+        state.dailyOnly = false;
         closeWorkTab();
         state.pending = null;
         state.pendingSince = 0;
@@ -1090,6 +1222,8 @@
     let claimTriedAt = 0;
     let claimNote = '';
     let goalSelSig = '';
+    let priceDropNote = '';
+    let chartSig = '';
     try {
         goalState = readGoal();
         const cached = readJsonKey(CATALOG_KEY, null);
@@ -1276,6 +1410,7 @@
             const out = statsFromFlight(html);
             const items = catalogFromFlight(html);
             if (items.length && !catalog.length) {
+                noteCatalog(items);
                 catalog = items;
                 catalogAt = Date.now();
                 writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
@@ -1316,6 +1451,7 @@
             } catch (e) { items = []; }
             if (!items.length) items = catalogFromFlight(html);
             if (items.length) {
+                noteCatalog(items);
                 catalog = items;
                 catalogAt = Date.now();
                 writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
@@ -1402,6 +1538,70 @@
         }
         return { month: mSeen ? month : null, year: ySeen ? year : null, since: keys.length ? keys[0] : '' };
     }
+    // Inline SVG polyline for the last two weeks of recorded balances. Null with
+    // fewer than two days, so a fresh install shows no empty box.
+    function ptsSeries(history, limit) {
+        const h = history && typeof history === 'object' ? history : {};
+        const keys = Object.keys(h).filter(function (k) {
+            return h[k] && h[k].points != null && Number.isFinite(Number(h[k].points));
+        }).sort();
+        return keys.slice(-(limit || 14)).map(function (k) { return { key: k, points: Number(h[k].points) }; });
+    }
+    function ptsChart(history, w, h) {
+        const pts = ptsSeries(history, 14);
+        const W = w || 180; const H = h || 38;
+        if (pts.length < 2) return null;
+        let lo = pts[0].points; let hi = pts[0].points;
+        pts.forEach(function (p) { if (p.points < lo) lo = p.points; if (p.points > hi) hi = p.points; });
+        const span = Math.max(1, hi - lo);
+        const list = pts.map(function (p, i) {
+            const x = Math.round(((i / (pts.length - 1)) * (W - 4) + 2) * 10) / 10;
+            const y = Math.round((H - 5 - ((p.points - lo) / span) * (H - 10)) * 10) / 10;
+            return { key: p.key, points: p.points, x: x, y: y };
+        });
+        return { w: W, h: H, lo: lo, hi: hi, points: list, d: list.map(function (p, i) { return (i ? 'L' : 'M') + p.x + ' ' + p.y; }).join(' ') };
+    }
+    // Catalog price drop: any reward that costs fewer points than the previous
+    // catalog read. Pure so tests feed two item lists.
+    function priceDrops(prevItems, nextItems) {
+        const prev = {};
+        (Array.isArray(prevItems) ? prevItems : []).forEach(function (it) {
+            if (it && it.id && Number(it.points) > 0) prev[String(it.id)] = { title: it.title || String(it.id), points: Number(it.points) };
+        });
+        const out = [];
+        (Array.isArray(nextItems) ? nextItems : []).forEach(function (it) {
+            if (!it || !it.id || !(Number(it.points) > 0)) return;
+            const p = prev[String(it.id)];
+            if (p && Number(it.points) < p.points) out.push({ id: String(it.id), title: it.title || p.title, from: p.points, to: Number(it.points), drop: p.points - Number(it.points) });
+        });
+        return out;
+    }
+    function priceDropText(d) {
+        if (!d) return '';
+        return 'price drop · ' + d.title + ' ' + fmtPts(d.from) + ' → ' + fmtPts(d.to) + ' pts';
+    }
+    // Keep the last seen catalog and its 7-day drop alerts; notify when a reward
+    // gets cheaper than the previous read.
+    function noteCatalog(items) {
+        if (!Array.isArray(items) || !items.length) return;
+        const saved = readJsonKey(PRICE_KEY, null) || {};
+        const prevItems = Array.isArray(saved.items) && saved.items.length ? saved.items : catalog;
+        const drops = priceDrops(prevItems, items);
+        const recent = [];
+        (Array.isArray(saved.drops) ? saved.drops : []).forEach(function (d) {
+            if (d && d.id && Date.now() - (Number(d.at) || 0) < 7 * 24 * 3600 * 1000) recent.push(d);
+        });
+        drops.forEach(function (d) {
+            const hit = recent.find(function (x) { return x.id === d.id && x.to === d.to; });
+            if (hit) { hit.at = Date.now(); return; }
+            d.at = Date.now();
+            recent.push(d);
+            notify('Reward price drop', d.title + ' dropped ' + fmtPts(d.from) + ' → ' + fmtPts(d.to) + ' pts');
+        });
+        recent.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+        if (recent.length) priceDropNote = priceDropText(recent[0]);
+        writeJsonKey(PRICE_KEY, { at: Date.now(), items: items.slice(0, 80), drops: recent.slice(0, 10) });
+    }
     // Goal arithmetic: have and need in points, pace in points/day. The days
     // estimate is null when there is no real pace yet (the panel says so).
     function goalMath(have, need, pace) {
@@ -1414,20 +1614,21 @@
         const percent = Math.min(100, Math.round((haveN / needN) * 1000) / 10);
         const p = pace != null && Number(pace) > 0 ? Number(pace) : null;
         const days = missing === 0 ? 0 : (p ? Math.ceil(missing / p) : null);
-        return { have: haveN, need: needN, missing: missing, percent: percent, days: days, reached: missing === 0 };
+        return { have: haveN, need: needN, missing: missing, percent: percent, days: days, pace: p, reached: missing === 0 };
     }
     function fmtPts(n) {
         if (n == null || !Number.isFinite(Number(n))) return '—';
         return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     }
-    // One line under the goal bar: points I have, points I need, how many are
-    // missing, percent and days at the real daily pace.
+    // One line under the goal bar, in plain words: how many points are still
+    // missing, the have-of-need progress, percent and the days at the real pace.
     function goalLine(g, title) {
         if (!g) return '';
         const head = title ? title + ' · ' : '';
         if (g.reached) return head + 'goal reached · ' + fmtPts(g.have) + ' pts';
         const left = g.days == null ? 'days need a daily pace' : '~' + g.days + (g.days === 1 ? ' day' : ' days');
-        return head + fmtPts(g.have) + ' / ' + fmtPts(g.need) + ' pts · ' + fmtPts(g.missing) + ' to go · ' + g.percent + '% · ' + left;
+        const pace = g.pace ? ' at ' + fmtPts(g.pace) + '/day' : '';
+        return head + fmtPts(g.missing) + ' pts to go · ' + fmtPts(g.have) + ' of ' + fmtPts(g.need) + ' pts (' + g.percent + '%) · ' + left + pace;
     }
     function goalPointsLive(goal) {
         if (!goal) return null;
@@ -1509,6 +1710,142 @@
         } catch (e) { /* page mid-render */ }
         return null;
     }
+    // Every claim label node on the dashboard: several cards can sit under one
+    // "Ready to claim" header, each with its own opener and Claim button.
+    function claimCards(doc) {
+        const d = doc || document;
+        const out = [];
+        try {
+            const alts = d.querySelectorAll('img[alt], [aria-label]');
+            for (let i = 0; i < alts.length && i < 1500; i += 1) {
+                const node = alts[i];
+                const label = String(node.getAttribute('alt') || node.getAttribute('aria-label') || '').trim();
+                if (!label || label.length > 60 || !CLAIM_LABEL.test(label)) continue;
+                const holder = (node.closest && node.closest('button, [role="button"], [data-rac], [aria-expanded]')) || node;
+                if (out.indexOf(holder) < 0) out.push(holder);
+            }
+            if (!out.length) {
+                const nodes = d.querySelectorAll('p, span, div, h2, h3, button');
+                for (let i = 0; i < nodes.length && i < 4000; i += 1) {
+                    const node = nodes[i];
+                    if (node.children && node.children.length > 1) continue;
+                    const text = (node.textContent || '').trim();
+                    if (text && text.length <= 60 && CLAIM_LABEL.test(text) && out.indexOf(node) < 0) out.push(node);
+                }
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    function pendingCards(doc) {
+        try { return claimCards(doc).length; } catch (e) { return 0; }
+    }
+    // Every visible, enabled Claim button on the page (up to 12). 2.15.0: a
+    // button that carries aria-expanded is the claim card TRIGGER (clicking it
+    // opens the panel) and must never be clicked as the Claim CTA: that was why
+    // the panel opened and then closed again with nothing claimed. Nodes inside
+    // a claim card trigger, or holding the "Ready to claim" label image, are
+    // skipped the same way.
+    function claimCtaNodes(doc) {
+        const d = doc || document;
+        const out = [];
+        try {
+            const all = d.querySelectorAll('button, [role="button"], [data-rac], [data-react-aria-pressable="true"], div[class*="bg-rewardsBgAlpha1"], a[class*="bg-rewardsBgAlpha1"], input[type="button"], input[type="submit"]');
+            for (let i = 0; i < all.length && i < 4000 && out.length < 12; i += 1) {
+                const node = all[i];
+                if (node.getAttribute && node.getAttribute('aria-expanded') != null) continue;
+                if (node.hasAttribute && node.hasAttribute('aria-expanded')) continue;
+                let inTrigger = false;
+                try {
+                    const trg = node.closest ? node.closest('[aria-expanded]') : null;
+                    if (trg) {
+                        const trgAlt = trg.querySelector ? trg.querySelector('img[alt]') : null;
+                        const trgLabel = String((trgAlt && trgAlt.getAttribute && trgAlt.getAttribute('alt')) || '');
+                        if ((trgLabel && CLAIM_LABEL.test(trgLabel)) || CLAIM_LABEL.test(trg.textContent || '')) inTrigger = true;
+                    }
+                } catch (e) { inTrigger = false; }
+                if (inTrigger) continue;
+                let holdsLabel = false;
+                try {
+                    const im = node.querySelector ? node.querySelector('img[alt]') : null;
+                    const al = String((im && im.getAttribute && im.getAttribute('alt')) || '');
+                    if (al && CLAIM_LABEL.test(al)) holdsLabel = true;
+                } catch (e) { holdsLabel = false; }
+                if (holdsLabel) continue;
+                const text = (node.textContent || '').replace(/\s+/g, ' ').trim() || String((node.value || '')).trim();
+                const aria = String((node.getAttribute && node.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim();
+                const okText = text && text.length <= 40 && CLAIM_CTA.test(text);
+                const okAria = aria && aria.length <= 40 && CLAIM_CTA.test(aria);
+                if (!okText && !okAria) continue;
+                if (node.disabled) continue;
+                let visible = true;
+                try {
+                    if (node.getClientRects) visible = node.getClientRects().length > 0;
+                    else if (node.getBoundingClientRect) { const r = node.getBoundingClientRect(); visible = !(r.width === 0 || r.height === 0); }
+                } catch (e) { visible = true; }
+                if (!visible) continue;
+                if (out.indexOf(node) < 0) out.push(node);
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    // The disclosure trigger(s) of the "Ready to claim" card(s): clicking one
+    // opens the Claim panel where the Claim button lives.
+    function claimOpeners(doc) {
+        const d = doc || document;
+        const out = [];
+        try {
+            const cards = claimCards(d);
+            cards.forEach(function (n) {
+                let o = n;
+                try {
+                    o = (n && n.closest && (n.closest('button[data-rac][aria-expanded]') || n.closest('button[aria-expanded]') || n.closest('[role="button"][aria-expanded]') || n.closest('[aria-expanded]') || n.closest('button, [role="button"]'))) || n;
+                } catch (e) { o = n; }
+                if (o && out.indexOf(o) < 0) out.push(o);
+            });
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    // Collapse the Claim panel again after claiming so it never stays open on
+    // the dashboard. Clicks every open (aria-expanded="true") trigger that
+    // belongs to a claim card. Returns how many it collapsed.
+    function claimClosePanel(doc) {
+        const d = doc || document;
+        let closed = 0;
+        try {
+            const open = d.querySelectorAll('[aria-expanded="true"]');
+            for (let i = 0; i < open.length && i < 40; i += 1) {
+                const node = open[i];
+                if (node.closest && node.closest('#ra-host')) continue;
+                const text = String(node.textContent || '');
+                let label = '';
+                try {
+                    const im = node.querySelector ? node.querySelector('img[alt]') : null;
+                    label = String((im && im.getAttribute && im.getAttribute('alt')) || '');
+                } catch (e) { label = ''; }
+                const cls = typeof node.className === 'string' ? node.className : '';
+                if (!CLAIM_LABEL.test(text) && !(label && CLAIM_LABEL.test(label)) && !/pointClaim|claim/i.test(cls)) continue;
+                try { node.click(); closed += 1; } catch (e) { /* ignore */ }
+            }
+        } catch (e) { /* page mid-render */ }
+        return closed;
+    }
+    // One click pass: click every visible Claim button not clicked yet this
+    // attempt. `clicked` is the list of nodes already clicked (kept by the caller).
+    function claimClickStep(doc, clicked) {
+        const d = doc || document;
+        const out = { clicked: 0, visible: 0 };
+        const ctas = claimCtaNodes(d);
+        out.visible = ctas.length;
+        ctas.forEach(function (cta) {
+            if (clicked && clicked.indexOf(cta) >= 0) return;
+            try {
+                cta.click();
+                out.clicked += 1;
+                if (clicked) clicked.push(cta);
+            } catch (e) { /* ignore */ }
+        });
+        return out;
+    }
     function claimCardInfo(doc) {
         const d = doc || document;
         try {
@@ -1539,61 +1876,82 @@
         return Array.isArray(list) ? list.filter(function (x) { return x && typeof x === 'object' && x.at; }).slice(-20) : [];
     }
     function writeClaims(list) { writeJsonKey(CLAIMS_KEY, list.slice(-20)); }
-    // Claim the points the account shows in its "Ready to claim" card. It clicks
-    // the page's own CTA (the same request the dashboard sends), at most once a
-    // minute, records the points and the balance before, then re-reads the
-    // balance to confirm. Never called off rewards.bing.com.
+    // Claim the points the account shows in its "Ready to claim" cards. It
+    // clicks the page's own Claim buttons (the same request the dashboard
+    // sends), all of them across up to 9 rounds while the panel mounts, at most
+    // once a minute, records the points and the balance before, then re-reads
+    // the balance to confirm.
+    // 2.15.0: the flow never clicks the card header as the CTA (the disclosure
+    // trigger carries aria-expanded; clicking it closed the panel again), and
+    // always collapses the Claim panel when it finishes so it never stays open
+    // over the dashboard.
     function maybeClaim() {
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
+        const cards = claimCards();
         const claimable = stats.claimable != null ? Number(stats.claimable) : null;
-        if (!info) return;
-        if (claimable != null && claimable <= 0 && !(info.points > 0)) return;
+        if (!info && !cards.length) return;
+        if (claimable != null && claimable <= 0 && !(info && info.points > 0)) return;
         const now = Date.now();
         if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
         claimTriedAt = now;
         claimBusy = true;
         const before = stats.points != null ? stats.points : null;
         const pts = info && info.points != null ? info.points : (claimable > 0 ? claimable : null);
-        const rec = { at: now, points: pts, before: before, after: null, ok: false };
+        const rec = { at: now, points: pts, before: before, after: null, ok: false, clicks: 0, cards: cards.length };
         const list = readClaims();
         list.push(rec);
         writeClaims(list);
-        claimNote = 'claiming…';
+        claimNote = cards.length > 1 ? 'claiming ' + cards.length + ' cards\u2026' : 'claiming\u2026';
         render();
-        const clickCta = function () {
-            const cta = claimCtaNode();
-            if (cta) { try { cta.click(); } catch (e) { /* ignore */ } return true; }
-            return false;
+        const clicked = [];
+        let clicks = 0;
+        let opens = 0;
+        const clickAll = function () {
+            const step = claimClickStep(document, clicked);
+            clicks += step.clicked;
+            return step;
         };
-        if (info && info.button) {
-            try { info.button.click(); } catch (e) { /* ignore */ }
-        } else if (info && info.label) {
-            // open the side panel first, then click the Claim button inside it
-            const opener = (info.label.closest && info.label.closest('button, [role="button"], [aria-expanded]')) || info.label;
-            try { opener.click(); } catch (e) { /* ignore */ }
-            setTimeout(function () {
-                if (clickCta()) return;
-                const again = claimCardInfo();
-                if (again && again.button) { try { again.button.click(); } catch (e) { /* ignore */ } return; }
-                claimNote = 'no claim button found';
-                claimBusy = false;
-                render();
-            }, 1500);
-        } else if (!clickCta()) {
-            claimNote = 'no claim button found';
-            claimBusy = false;
+        const openPanel = function () {
+            if (opens >= 2) return 0;
+            opens += 1;
+            const openers = claimOpeners(document);
+            let n = 0;
+            openers.forEach(function (o) { try { o.click(); n += 1; } catch (e) { /* ignore */ } });
+            return n;
+        };
+        const finishClicks = function () {
+            // collapse the Claim panel so it never stays open on the page
+            try { claimClosePanel(document); } catch (e) { /* optional */ }
+            const l3 = readClaims();
+            for (let i = l3.length - 1; i >= 0; i -= 1) {
+                if (l3[i].at === rec.at) { l3[i].clicks = clicks; writeClaims(l3); break; }
+            }
+            if (clicks > 0) claimNote = 'claiming\u2026';
+            else { claimNote = 'no claim button found'; claimBusy = false; }
             render();
-            return;
-        }
+        };
+        const tick = function (round, idle) {
+            const step = clickAll();
+            if (step.clicked === 0 && clicks === 0) openPanel();
+            const done = round >= 9 || (clicks > 0 && idle >= 3) || (clicks === 0 && round >= 5);
+            if (!done) { setTimeout(function () { tick(round + 1, step.clicked ? 0 : idle + 1); }, 900); return; }
+            finishClicks();
+        };
+        const first = clickAll();
+        if (!first.clicked) openPanel();
+        setTimeout(function () { tick(1, first.clicked ? 0 : 0); }, 1100);
         setTimeout(function () { claimBusy = false; fetchStatsApi(true); }, 4000);
         setTimeout(function () {
             const after = stats.points;
+            let dropped = null;
+            try { dropped = readClaimableFromPage(); } catch (e) { dropped = null; }
             const l2 = readClaims();
             for (let i = l2.length - 1; i >= 0; i -= 1) {
                 if (l2[i].at === rec.at) {
                     l2[i].after = after;
-                    l2[i].ok = rec.before != null && after != null ? after > rec.before : (stats.claimable === 0);
+                    const zero = (stats.claimable === 0 && rec.clicks > 0) || dropped === 0 || (rec.points != null && rec.points > 0 && dropped != null && dropped < rec.points);
+                    l2[i].ok = rec.before != null && after != null ? (after > rec.before || zero) : zero;
                     writeClaims(l2);
                     break;
                 }
@@ -1602,7 +1960,6 @@
             render();
         }, 8000);
     }
-
     function toInt(text) {
         const m = String(text == null ? '' : text).replace(/[\u00a0\u202f,.\s]/g, '').match(/-?\d+/);
         return m ? parseInt(m[0], 10) : null;
@@ -1767,6 +2124,7 @@
                 // 2.10.0: the live redemption catalog from the same payload.
                 const items = catalogItemsFrom(data);
                 if (items.length) {
+                    noteCatalog(items);
                     catalog = items;
                     catalogAt = Date.now();
                     writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
@@ -1811,10 +2169,22 @@
             if (!catalog.length) fetchCatalog();
         }
         maybeClaim();
+        maybeDailySet();
         if (stats.at) render();
     }
 
-    // A small pill under the meter: "9,346 pts · today 120 · 10/200 · offers 110".
+    // 2.16.0: searches the account still has today, from the REAL Bing counters
+    // (pcSearch and mobileSearch pointProgress / pointProgressMax). null when
+    // the counters have not arrived yet: the panel never invents a number.
+    function searchesLeft(st) {
+        if (!st) return null;
+        let left = 0;
+        let known = false;
+        if (st.desktop != null && st.desktopMax != null) { left += Math.max(0, Number(st.desktopMax) - Number(st.desktop)); known = true; }
+        if (st.mobile != null && st.mobileMax != null) { left += Math.max(0, Number(st.mobileMax) - Number(st.mobile)); known = true; }
+        return known && Number.isFinite(left) ? left : null;
+    }
+    // A small pill under the meter: "9,346 pts · today 120 · 1/20 · 19 searches left · offers 110".
     function statsLine(st) {
         const parts = [];
         const fmt = function (n) { return n == null ? null : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
@@ -1822,6 +2192,8 @@
         if (st.today != null) parts.push('today ' + fmt(st.today));
         if (st.desktop != null && st.desktopMax != null) parts.push(st.desktop + '/' + st.desktopMax);
         if (st.offers != null) parts.push('offers ' + fmt(st.offers));
+        const left = searchesLeft(st);
+        if (left != null && left > 0) parts.push(left + (left === 1 ? ' search left' : ' searches left'));
         return parts.join(' · ');
     }
 
@@ -1879,6 +2251,37 @@
         }
     }
 
+    // 2.15.0: inline points-toward-goal chart (last 14 recorded days) inside the
+    // goal box. Rebuilt only when the recorded numbers change.
+    function paintGoalChart() {
+        const wrap = refs.goalChart;
+        if (!wrap) return;
+        if (typeof document.createElementNS !== 'function') { wrap.hidden = true; return; }
+        const ch = ptsChart(readPtsHistory(), 220, 38);
+        if (!ch) { wrap.hidden = true; wrap.textContent = ''; chartSig = ''; return; }
+        const sig = ch.points.map(function (p) { return p.key + ':' + p.points; }).join('|');
+        wrap.hidden = false;
+        if (sig === chartSig) return;
+        chartSig = sig;
+        wrap.textContent = '';
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + ch.w + ' ' + ch.h);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', 'Points over the last ' + ch.points.length + ' days: ' + fmtPts(ch.lo) + ' to ' + fmtPts(ch.hi) + ' pts');
+        const line = document.createElementNS(SVG_NS, 'polyline');
+        line.setAttribute('points', ch.points.map(function (p) { return p.x + ',' + p.y; }).join(' '));
+        svg.appendChild(line);
+        const lastPt = ch.points[ch.points.length - 1];
+        const dot = document.createElementNS(SVG_NS, 'circle');
+        dot.setAttribute('cx', String(lastPt.x));
+        dot.setAttribute('cy', String(lastPt.y));
+        dot.setAttribute('r', '2.6');
+        dot.setAttribute('class', 'goal-dot');
+        svg.appendChild(dot);
+        wrap.appendChild(svg);
+        wrap.title = 'Points recorded the last ' + ch.points.length + ' days: ' + fmtPts(ch.lo) + ' → ' + fmtPts(ch.hi) + ' pts';
+    }
     // 2.10.0: the goal box: live points, the reward picked (or own goal), what is
     // missing, percent, days at the real pace, plus the last claim record.
     function paintGoal() {
@@ -1916,8 +2319,19 @@
         } else if (stats.claimable != null && stats.claimable > 0) {
             claimTxt = fmtPts(stats.claimable) + ' pts ready to claim';
         }
+        const pend = pendingCards();
+        if (pend > 0 && !claimNote) claimTxt = (claimTxt ? claimTxt + ' \u00b7 ' : '') + 'pending: ' + pend + (pend === 1 ? ' card' : ' cards');
         refs.goalClaim.hidden = !claimTxt;
         if (claimTxt) refs.goalClaim.textContent = claimTxt;
+        // 2.15.0: retry-claim button, price-drop alert and the points chart.
+        const pds = readJsonKey(PRICE_KEY, null);
+        const drop = priceDropNote || (pds && Array.isArray(pds.drops) && pds.drops[0] && Date.now() - (Number(pds.drops[0].at) || 0) < 7 * 24 * 3600 * 1000 ? priceDropText(pds.drops[0]) : '');
+        if (refs.goalDrop) { refs.goalDrop.hidden = !drop; if (drop) refs.goalDrop.textContent = drop; }
+        if (refs.goalRetry) {
+            const showRetry = !signedOut && (pend > 0 || (last && last.ok === false && last.at && Date.now() - last.at < 24 * 3600 * 1000) || (stats.claimable != null && stats.claimable > 0));
+            refs.goalRetry.hidden = !showRetry;
+        }
+        paintGoalChart();
         paintGoalSelect();
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
@@ -2087,6 +2501,9 @@
         '.changelog[hidden]{display:none}',
         '.changelog{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;justify-content:space-between}',
         '.changelog a{color:var(--brass);font-weight:700;text-decoration:none}',
+        '.changelog a[data-dl="error"]{color:var(--warn)}',
+        '.changelog-dl{font-weight:700;color:var(--dim)}',
+        '.changelog-err{flex-basis:100%;font-size:10.5px;font-weight:700;color:var(--warn)}',
         '.socials{display:flex;gap:4px}',
         '.social{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;',
         'color:var(--dim);text-decoration:none;transition:color .12s ease,transform .12s ease}',
@@ -2128,6 +2545,16 @@
         '.goal-fill{height:100%;width:0%;border-radius:99px;background:var(--brass);transition:width .4s cubic-bezier(.22,1,.36,1)}',
         '.goal-text{font-size:13px;font-weight:800;line-height:1.35;color:var(--ink)}',
         '.goal-claim{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--ok)}',
+        '.goal-chart{margin:6px 0 2px;height:38px}',
+        '.goal-chart[hidden]{display:none}',
+        '.goal-chart svg{display:block;width:100%;height:38px;animation:ra-reveal .18s ease both}',
+        '.goal-chart polyline{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.95}',
+        '.goal-chart .goal-dot{fill:var(--brass)}',
+        '.goal-retry{margin-top:5px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:7px;padding:2px 8px;font-size:10.5px;font-weight:800;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '.goal-retry:hover{border-color:var(--brass);transform:translateY(-1px)}',
+        '.goal-retry[hidden]{display:none}',
+        '.goal-drop{margin-top:5px;font-size:10.5px;font-weight:800;color:var(--warn)}',
+        '.goal-drop[hidden]{display:none}',
         '.goal-form{margin-top:8px;display:flex;flex-direction:column;gap:6px;animation:ra-reveal .16s ease both}',
         '.goal-form[hidden]{display:none}',
         '.goal-select,.goal-cname,.goal-cpts{width:100%;background:#12110c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:600;outline:none;min-width:0}',
@@ -2154,7 +2581,7 @@
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
         '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.goal-fill,.goal-edit,.goal-save,.goal-clear,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
-        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form{animation:none}.uimode{transition:none}}'
+        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form,.goal-chart svg{animation:none}.uimode{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -2164,8 +2591,13 @@
     let userExpandedOnResults = false;
     let dragMoved = false;
     const UPDATE_URL = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
-    let updateState = { state: 'idle', latest: '', url: '', asset: '', notes: '' };
+    const UPDATE_RAW = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js';
+    const UPDATE_TAG = 'https://github.com/ezurinho/rewards-automator/releases/tag/v';
+    const UPDATE_ASSET = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js';
+    const UPDATE_SUMS = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt';
+    let updateState = { state: 'idle', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
     let updateCheckedAt = 0;
+    let updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
 
     function compareVersions(a, b) {
         const pa = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
@@ -2185,40 +2617,212 @@
         return text.length > 150 ? text.slice(0, 147).replace(/\s+\S*$/, '') + '…' : text;
     }
 
+    // 2.16.0: the release API is the primary source (it sends CORS * and gives
+    // the tag, the short body, the asset URL and SHA256SUMS.txt). When it fails
+    // (rate limit, offline proxy) the raw main script is the fallback: it sends
+    // CORS * too and carries @version. The release asset URL itself NEVER sends
+    // Access-Control-Allow-Origin, so it is only a download link, not a check.
+    function versionInMeta(text) {
+        const m = String(text || '').match(/@version\s+([0-9][0-9.]*)/);
+        return m ? m[1] : '';
+    }
+    function parseShaSums(text, name) {
+        const lines = String(text || '').split(/\r?\n/);
+        for (let i = 0; i < lines.length; i += 1) {
+            const m = lines[i].match(/^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/);
+            if (m && m[2] === name) return m[1].toLowerCase();
+        }
+        return '';
+    }
+    function hexOf(buf) {
+        const b = new Uint8Array(buf);
+        let s = '';
+        for (let i = 0; i < b.length; i += 1) s += (b[i] < 16 ? '0' : '') + b[i].toString(16);
+        return s;
+    }
+    function sha256Hex(buf, done) {
+        try {
+            if (typeof crypto !== 'undefined' && crypto.subtle && crypto.subtle.digest) {
+                crypto.subtle.digest('SHA-256', buf).then(function (d) { done(hexOf(d)); }, function () { done(''); });
+                return;
+            }
+        } catch (e) { /* no subtle */ }
+        done('');
+    }
+    function updateFromApi(data) {
+        if (!data || !data.tag_name) return null;
+        const latest = String(data.tag_name).replace(/^v/i, '');
+        const newer = compareVersions(VERSION, latest) < 0;
+        let asset = '';
+        let sums = '';
+        try {
+            const list = Array.isArray(data.assets) ? data.assets : [];
+            for (let i = 0; i < list.length; i += 1) {
+                const a = list[i];
+                if (!a || !a.browser_download_url) continue;
+                if (a.name === 'rewards-automator.user.js') asset = a.browser_download_url;
+                if (a.name === 'SHA256SUMS.txt') sums = a.browser_download_url;
+            }
+        } catch (e) { asset = ''; }
+        if (!asset) asset = UPDATE_ASSET;
+        if (!sums) sums = UPDATE_SUMS;
+        return { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', asset: asset, sums: sums, notes: newer ? shortNotes(data.body) : '', via: 'api' };
+    }
+    function updateFromMeta(text) {
+        const latest = versionInMeta(text);
+        if (!latest) return null;
+        const newer = compareVersions(VERSION, latest) < 0;
+        return { state: newer ? 'newer' : 'latest', latest: latest, url: UPDATE_TAG + latest, asset: UPDATE_ASSET, sums: UPDATE_SUMS, notes: '', via: 'raw' };
+    }
     function checkUpdate(manual) {
         if (!refs.upd) return;
         const now = Date.now();
         if (!manual && updateCheckedAt && now - updateCheckedAt < 6 * 3600 * 1000) return;
         updateCheckedAt = now;
-        updateState = { state: 'checking', latest: '', url: '', notes: '' };
+        updateState = { state: 'checking', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
         paintUpdate();
-        const done = function (ok, data) {
-            if (ok && data && data.tag_name) {
-                const latest = String(data.tag_name).replace(/^v/i, '');
-                const newer = compareVersions(VERSION, latest) < 0;
-                updateState = { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', asset: 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js', notes: newer ? shortNotes(data.body) : '' };
-            } else {
-                updateState = { state: 'error', latest: '', url: '', notes: '' };
-            }
+        const apply = function (next) {
+            updateState = next || { state: 'error', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
+            updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
             paintUpdate();
+        };
+        const viaRaw = function () {
+            const rawUrl = UPDATE_RAW + '?t=' + Date.now();
+            const onRaw = function (ok, text) {
+                const st = ok ? updateFromMeta(text) : null;
+                apply(st);
+            };
+            try {
+                if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: rawUrl, timeout: 8000, headers: { 'Cache-Control': 'no-cache' },
+                        onload: function (res) { onRaw(res.status >= 200 && res.status < 300, res.responseText); },
+                        onerror: function () { onRaw(false, ''); },
+                        ontimeout: function () { onRaw(false, ''); }
+                    });
+                } else if (typeof fetch === 'function') {
+                    fetch(rawUrl, { cache: 'no-store' })
+                        .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.text(); })
+                        .then(function (t) { onRaw(true, t); })
+                        .catch(function () { onRaw(false, ''); });
+                } else onRaw(false, '');
+            } catch (e) { onRaw(false, ''); }
+        };
+        const onApi = function (ok, data) {
+            const st = ok ? updateFromApi(data) : null;
+            if (st) { apply(st); return; }
+            viaRaw();
         };
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: UPDATE_URL, timeout: 6000, headers: { 'Accept': 'application/vnd.github+json' },
+                    method: 'GET', url: UPDATE_URL, timeout: 8000, headers: { 'Accept': 'application/vnd.github+json' },
                     onload: function (res) {
-                        try { done(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { done(false, null); }
+                        try { onApi(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { onApi(false, null); }
                     },
-                    onerror: function () { done(false, null); },
-                    ontimeout: function () { done(false, null); }
+                    onerror: function () { onApi(false, null); },
+                    ontimeout: function () { onApi(false, null); }
                 });
             } else if (typeof fetch === 'function') {
                 fetch(UPDATE_URL, { cache: 'no-store' })
                     .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.json(); })
-                    .then(function (d) { done(true, d); })
-                    .catch(function () { done(false, null); });
-            } else { done(false, null); }
-        } catch (e) { done(false, null); }
+                    .then(function (d) { onApi(true, d); })
+                    .catch(function () { onApi(false, null); });
+            } else onApi(false, null);
+        } catch (e) { onApi(false, null); }
+    }
+    // Small text GET with retries (checksum file, meta): 3 tries, 800 ms apart.
+    function fetchTextRetry(url, tries, done) {
+        let left = tries || 1;
+        const one = function () {
+            left -= 1;
+            const fail = function () { if (left > 0) setTimeout(one, 800); else done(false, ''); };
+            try {
+                if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: url, timeout: 10000,
+                        onload: function (res) { if (res.status >= 200 && res.status < 300 && res.responseText) done(true, res.responseText); else fail(); },
+                        onerror: fail, ontimeout: fail
+                    });
+                } else if (typeof fetch === 'function') {
+                    fetch(url, { cache: 'no-store' })
+                        .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.text(); })
+                        .then(function (t) { if (t) done(true, t); else fail(); })
+                        .catch(fail);
+                } else fail();
+            } catch (e) { fail(); }
+        };
+        one();
+    }
+    // Binary GET with retries: 3 tries, 1 s apart. GM_xmlhttpRequest is not
+    // bound by CORS, so it can read the release asset that a page fetch cannot.
+    function fetchBufferRetry(url, tries, onProgress, done) {
+        let left = tries || 1;
+        let lastErr = '';
+        const one = function () {
+            left -= 1;
+            const fail = function (why) { lastErr = why || lastErr || 'network error'; if (left > 0) setTimeout(one, 1000); else done(false, null, lastErr); };
+            try {
+                if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: url, responseType: 'arraybuffer', timeout: 60000,
+                        onprogress: function (ev) { if (onProgress && ev && ev.lengthComputable && ev.total) onProgress(ev.loaded, ev.total); },
+                        onload: function (res) {
+                            const buf = res.response;
+                            if (res.status >= 200 && res.status < 300 && buf && buf.byteLength) { done(true, buf, ''); return; }
+                            fail('HTTP ' + res.status);
+                        },
+                        onerror: function () { fail('network error'); },
+                        ontimeout: function () { fail('timeout'); }
+                    });
+                } else if (typeof fetch === 'function') {
+                    fetch(url, { cache: 'no-store' })
+                        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+                        .then(function (b) { done(true, b, ''); })
+                        .catch(function () { fail('network error'); });
+                } else fail('no transport');
+            } catch (e) { fail('no transport'); }
+        };
+        one();
+    }
+    // Download the newer release, check it against SHA256SUMS.txt, and only
+    // then hand it to Tampermonkey (navigating to the .user.js URL opens its
+    // install page). A failed or mismatched download stays on the panel with a
+    // retry state; the page never navigates on a bad file.
+    function startUpdateDownload() {
+        if (!updateShown()) return;
+        if (updateDownload.state === 'checking' || updateDownload.state === 'downloading' || updateDownload.state === 'ok') return;
+        const asset = updateState.asset || UPDATE_ASSET;
+        const sumsUrl = updateState.sums || UPDATE_SUMS;
+        updateDownload = { state: 'checking', got: 0, total: 0, note: '' };
+        paintUpdate();
+        fetchTextRetry(sumsUrl, 3, function (ok, text) {
+            const want = ok ? parseShaSums(text, 'rewards-automator.user.js') : '';
+            updateDownload = { state: 'downloading', got: 0, total: 0, note: '' };
+            paintUpdate();
+            fetchBufferRetry(asset, 3, function (got, total) {
+                updateDownload.got = total ? Math.min(100, Math.round((got / total) * 100)) : updateDownload.got;
+                paintUpdate();
+            }, function (ok2, buf, err) {
+                if (!ok2 || !buf) {
+                    updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
+                    paintUpdate();
+                    return;
+                }
+                const finish = function (gotHex) {
+                    if (want && gotHex && gotHex !== want) {
+                        updateDownload = { state: 'error', got: 0, total: 0, note: 'checksum mismatch · download again' };
+                        paintUpdate();
+                        return;
+                    }
+                    updateDownload = { state: 'ok', got: 100, total: 0, note: want && gotHex ? 'sha256 ' + gotHex.slice(0, 12) + '…' : 'checksum n/a' };
+                    paintUpdate();
+                    try { location.assign(asset); } catch (e) { window.open(asset, '_blank', 'noopener,noreferrer'); }
+                };
+                if (!want) { finish(''); return; }
+                sha256Hex(buf, finish);
+            });
+        });
     }
 
     function shortNoteOf(body) {
@@ -2249,8 +2853,18 @@
         refs.changelog.textContent = '';
         if (!show) return;
         const shortNote = shortNoteOf(updateState.notes);
-        refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
-        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.asset || updateState.url, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: 'download & install →' }));
+        if (shortNote) refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
+        const dl = updateDownload;
+        if (dl.state === 'checking') {
+            refs.changelog.appendChild(el('span', { class: 'changelog-dl', text: 'checking sha256…' }));
+            return;
+        }
+        const label = dl.state === 'downloading' ? ('downloading…' + (dl.got ? ' ' + dl.got + '%' : ''))
+            : dl.state === 'ok' ? ('checksum OK · ' + (dl.note || 'installing…'))
+            : dl.state === 'error' ? 'download failed · retry →'
+            : 'download & install →';
+        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.asset || updateState.url, 'data-dl': dl.state, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: label }));
+        if (dl.state === 'error' && dl.note) refs.changelog.appendChild(el('span', { class: 'changelog-err', text: dl.note }));
     }
 
     function buildPanel() {
@@ -2329,6 +2943,9 @@
         const goalRail = el('div', { class: 'goal-rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Progress toward the goal', hidden: true }, goalFill);
         const goalText = el('div', { class: 'goal-text', text: 'reading live points…' });
         const goalClaim = el('div', { class: 'goal-claim', hidden: true, text: '' });
+        const goalRetry = el('button', { class: 'goal-retry', type: 'button', hidden: true, text: 'retry claim', title: 'Try the claim again now' });
+        const goalDrop = el('div', { class: 'goal-drop', hidden: true, text: '' });
+        const goalChart = el('div', { class: 'goal-chart', hidden: true });
         const goalSelect = el('select', { class: 'goal-select', 'aria-label': 'Reward from your live catalog' });
         const goalCustomName = el('input', { class: 'goal-cname', type: 'text', placeholder: 'custom goal name', maxlength: '40', 'aria-label': 'Custom goal name' });
         const goalCustomPts = el('input', { class: 'goal-cpts', type: 'number', min: '1', step: '50', placeholder: 'points', 'aria-label': 'Custom goal points' });
@@ -2338,7 +2955,7 @@
         const goalForm = el('div', { class: 'goal-form', hidden: true }, goalSelect, goalCustom, el('div', { class: 'goal-actions' }, goalSave, goalClear));
         const goalBox = el('section', { class: 'goal', 'aria-label': 'Rewards goal' },
             el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'goal' }), goalName, goalBtnEdit),
-            goalRail, goalText, goalClaim, goalForm);
+            goalRail, goalChart, goalText, goalClaim, goalRetry, goalDrop, goalForm);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
@@ -2379,7 +2996,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -2393,11 +3010,19 @@
         });
 
         upd.addEventListener('click', function () {
-            // Only shown when a newer release exists: open it (the userscript
-            // install/reinstall button lives on that release page).
+            // Only shown when a newer release exists. With GM_xmlhttpRequest the
+            // file is downloaded with retries and checked against SHA256SUMS.txt
+            // before Tampermonkey installs it; without it, the release asset opens.
             if (updateState.state === 'newer' && updateState.url) {
+                if (typeof GM_xmlhttpRequest === 'function') { startUpdateDownload(); return; }
                 window.open(updateState.asset || updateState.url, '_blank', 'noopener,noreferrer');
             }
+        });
+        changelog.addEventListener('click', function (ev) {
+            const a = ev.target && ev.target.closest ? ev.target.closest('.changelog-link') : null;
+            if (!a || typeof GM_xmlhttpRequest !== 'function' || !updateShown()) return;
+            ev.preventDefault();
+            startUpdateDownload();
         });
         uiBtn.addEventListener('click', function () {
             uiMode = uiMode === 'simple' ? 'advanced' : 'simple';
@@ -2466,6 +3091,12 @@
             goalForm.hidden = true;
             goalSelSig = '';
             render();
+        });
+        goalRetry.addEventListener('click', function () {
+            claimTriedAt = 0;
+            claimNote = '';
+            render();
+            maybeClaim();
         });
 
         cta.addEventListener('click', function () {

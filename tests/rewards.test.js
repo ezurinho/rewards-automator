@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.15.0', () => {
+test('the userscript parses and its metadata is 2.16.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.15\.0/);
-  assert.match(source, /const VERSION = '2\.15\.0';/);
+  assert.match(source, /@version\s+2\.16\.0/);
+  assert.match(source, /const VERSION = '2\.16\.0';/);
   assert.match(source, /@grant\s+GM_openInTab/);
   assert.match(source, /@match\s+https:\/\/www\.bing\.com\/\*/);
   assert.match(source, /@match\s+https:\/\/rewards\.bing\.com\/\*/);
@@ -279,7 +279,7 @@ test('2.9.0: the update button and changelog are hidden unless a real newer rele
   // the button starts hidden in the markup too
   assert.match(source, /class: 'upd', type: 'button', 'data-state': 'idle', hidden: true/);
   // clicking only opens the release asset; there is no retry path on the visible button
-  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*window\.open\(updateState\.asset \|\| updateState\.url/);
+  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*if \(typeof GM_xmlhttpRequest === 'function'\) \{ startUpdateDownload\(\); return; \}\s*window\.open\(updateState\.asset \|\| updateState\.url/);
 });
 
 test('2.9.0: the one work tab opens in the background and keeps its role through navigations', () => {
@@ -578,8 +578,8 @@ test('2.11.0: the update button downloads the release asset and only shows for a
   assert.equal(fn('2.11.0', '2.11.0'), 0);
   assert.equal(fn('2.11.0', '2.10.0'), 1);
   assert.equal(fn('2.10.0', '2.11.0'), -1);
-  assert.match(source, /asset = 'https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js'/);
-  assert.match(source, /a\.name === 'rewards-automator\.user\.js' && a\.browser_download_url/);
+  assert.match(source, /const UPDATE_ASSET = 'https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js';/);
+  assert.match(source, /if \(a\.name === 'rewards-automator\.user\.js'\) asset = a\.browser_download_url;/);
   assert.match(source, /href: updateState\.asset \|\| updateState\.url/);
   assert.match(source, /window\.open\(updateState\.asset \|\| updateState\.url/);
 });
@@ -972,4 +972,150 @@ test('2.15.0: goal box shows the chart, the price drop line and a retry claim bu
   assert.match(source, /\.goal-retry\[hidden\]\{display:none\}/);
   assert.match(source, /paintGoalChart\(\);/);
   assert.match(source, /refs\.goalChart/);
+});
+
+// ---- 2.16.0: API first, raw fallback, verified download, searches left -------
+
+test('2.16.0: versionInMeta and parseShaSums read the real raw metadata and checksum file', () => {
+  const f = fnOf(['versionInMeta', 'parseShaSums']);
+  const fn = new Function(f.src + '\nreturn { versionInMeta: versionInMeta, parseShaSums: parseShaSums };')();
+  assert.equal(fn.versionInMeta('// ==UserScript==\n// @name Rewards Automator\n// @version      2.16.0\n// ==/UserScript=='), '2.16.0');
+  assert.equal(fn.versionInMeta('// @version 2.15.0'), '2.15.0');
+  assert.equal(fn.versionInMeta('no metadata here'), '');
+  assert.equal(fn.versionInMeta(null), '');
+  const sums = '501a0f7f82db20e2fbb7f8a48107fa07b5640dae45512edac193a495e2f00a4d *rewards-automator.user.js\n' +
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.zip\n';
+  assert.equal(fn.parseShaSums(sums, 'rewards-automator.user.js'), '501a0f7f82db20e2fbb7f8a48107fa07b5640dae45512edac193a495e2f00a4d');
+  assert.equal(fn.parseShaSums(sums, 'other.zip'), 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(fn.parseShaSums(sums, 'missing.user.js'), '');
+  assert.equal(fn.parseShaSums('', 'rewards-automator.user.js'), '');
+  assert.equal(fn.parseShaSums('not a checksum line', 'rewards-automator.user.js'), '');
+});
+
+test('2.16.0: updateFromApi reads tag, body note, asset and checksum URLs; falls back to the constant URLs', () => {
+  const f = fnOf(['compareVersions', 'shortNotes', 'updateFromApi']);
+  const fn = new Function('VERSION', 'UPDATE_ASSET', 'UPDATE_SUMS', f.src + '\nreturn updateFromApi;')(
+    '2.15.0',
+    'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js',
+    'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt'
+  );
+  const data = {
+    tag_name: 'v2.16.0',
+    html_url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v2.16.0',
+    body: '- Verified update download\n- Searches left today\n',
+    assets: [
+      { name: 'rewards-automator.user.js', browser_download_url: 'https://github.com/ezurinho/rewards-automator/releases/download/v2.16.0/rewards-automator.user.js' },
+      { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/ezurinho/rewards-automator/releases/download/v2.16.0/SHA256SUMS.txt' }
+    ]
+  };
+  const st = fn(data);
+  assert.equal(st.state, 'newer');
+  assert.equal(st.latest, '2.16.0');
+  assert.equal(st.via, 'api');
+  assert.equal(st.asset, 'https://github.com/ezurinho/rewards-automator/releases/download/v2.16.0/rewards-automator.user.js');
+  assert.equal(st.sums, 'https://github.com/ezurinho/rewards-automator/releases/download/v2.16.0/SHA256SUMS.txt');
+  assert.equal(st.notes, 'Verified update download');
+  const old = fn({ tag_name: 'v2.15.0', body: '- old' });
+  assert.equal(old.state, 'latest');
+  assert.equal(old.notes, '');
+  const noAssets = fn({ tag_name: 'v9.0.0' });
+  assert.equal(noAssets.asset, 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js');
+  assert.equal(noAssets.sums, 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt');
+  assert.equal(fn(null), null);
+  assert.equal(fn({}), null);
+  assert.equal(fn({ tag_name: '' }), null);
+});
+
+test('2.16.0: updateFromMeta reads @version from raw main as the fallback check', () => {
+  const f = fnOf(['compareVersions', 'versionInMeta', 'updateFromMeta']);
+  const fn = new Function('VERSION', 'UPDATE_TAG', 'UPDATE_ASSET', 'UPDATE_SUMS', f.src + '\nreturn updateFromMeta;')(
+    '2.15.0', 'https://github.com/ezurinho/rewards-automator/releases/tag/v',
+    'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js',
+    'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt'
+  );
+  const raw = '// ==UserScript==\n// @name Rewards Automator\n// @version      2.16.0\n// ==/UserScript==\n';
+  const st = fn(raw);
+  assert.equal(st.state, 'newer');
+  assert.equal(st.latest, '2.16.0');
+  assert.equal(st.via, 'raw');
+  assert.equal(st.url, 'https://github.com/ezurinho/rewards-automator/releases/tag/v2.16.0');
+  assert.equal(st.sums, 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt');
+  assert.equal(fn('// @version 2.15.0').state, 'latest');
+  assert.equal(fn('nothing'), null);
+});
+
+test('2.16.0: the check tries the API first, then raw main; the asset URL never sends CORS', () => {
+  assert.match(source, /const UPDATE_URL = 'https:\/\/api\.github\.com\/repos\/ezurinho\/rewards-automator\/releases\/latest';/);
+  assert.match(source, /const UPDATE_RAW = 'https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/rewards-automator\.user\.js';/);
+  assert.match(source, /const rawUrl = UPDATE_RAW \+ '\?t=' \+ Date\.now\(\);/);
+  assert.match(source, /const st = ok \? updateFromApi\(data\) : null;\s*if \(st\) \{ apply\(st\); return; \}\s*viaRaw\(\);/);
+  assert.match(source, /const st = ok \? updateFromMeta\(text\) : null;\s*apply\(st\);/);
+  assert.match(source, /if \(!asset\) asset = UPDATE_ASSET;/);
+  assert.match(source, /if \(!sums\) sums = UPDATE_SUMS;/);
+});
+
+test('2.16.0: fetchTextRetry and fetchBufferRetry retry 3 times before failing', () => {
+  const f = fnOf(['fetchTextRetry', 'fetchBufferRetry']);
+  let calls = 0;
+  let delays = 0;
+  const stub = (opts) => {
+    calls += 1;
+    if (calls === 1) return opts.onerror();
+    if (calls === 2) return opts.ontimeout();
+    if (opts.responseType === 'arraybuffer') return opts.onload({ status: 200, response: new Uint8Array([1, 2, 3]).buffer });
+    return opts.onload({ status: 200, responseText: 'ok-text' });
+  };
+  const fn = new Function('GM_xmlhttpRequest', 'setTimeout', f.src + '\nreturn { fetchTextRetry: fetchTextRetry, fetchBufferRetry: fetchBufferRetry };')(stub, (cb) => { delays += 1; cb(); });
+  let textRes = null;
+  fn.fetchTextRetry('https://example.test/sums', 3, (ok, text) => { textRes = { ok: ok, text: text }; });
+  assert.deepEqual(textRes, { ok: true, text: 'ok-text' });
+  assert.equal(calls, 3);
+  calls = 0;
+  let bufRes = null;
+  fn.fetchBufferRetry('https://example.test/asset', 3, () => {}, (ok, buf, err) => { bufRes = { ok: ok, buf: buf, err: err }; });
+  assert.equal(bufRes.ok, true);
+  assert.equal(bufRes.buf.byteLength, 3);
+  assert.equal(calls, 3);
+  assert.ok(delays >= 2);
+  const failStub = (opts) => { opts.onload({ status: 404, response: null }); };
+  const bad = new Function('GM_xmlhttpRequest', 'setTimeout', f.src + '\nreturn fetchBufferRetry;')(failStub, (cb) => cb());
+  let badRes = null;
+  bad('https://example.test/asset', 3, () => {}, (ok, buf, err) => { badRes = { ok: ok, buf: buf, err: err }; });
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.buf, null);
+  assert.match(badRes.err, /HTTP 404/);
+});
+
+test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hands the file to Tampermonkey', () => {
+  assert.match(source, /function startUpdateDownload\(\) \{/);
+  assert.match(source, /const want = ok \? parseShaSums\(text, 'rewards-automator\.user\.js'\) : '';/);
+  assert.match(source, /fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
+  assert.match(source, /if \(want && gotHex && gotHex !== want\) \{/);
+  assert.match(source, /note: 'checksum mismatch · download again'/);
+  assert.match(source, /if \(!want\) \{ finish\(''\); return; \}\s*sha256Hex\(buf, finish\);/);
+  const fin = source.slice(source.indexOf('const finish = function (gotHex) {'), source.indexOf("if (!want) { finish(''); return; }"));
+  assert.ok(fin.indexOf('checksum mismatch') > 0 && fin.indexOf('checksum mismatch') < fin.indexOf('location.assign(asset)'));
+  assert.match(source, /try \{ location\.assign\(asset\); \} catch \(e\) \{ window\.open\(asset, '_blank', 'noopener,noreferrer'\); \}/);
+  assert.match(source, /note: 'download failed \(' \+ \(err \|\| 'network'\) \+ '\) · retry'/);
+  assert.match(source, /if \(updateDownload\.state === 'checking' \|\| updateDownload\.state === 'downloading' \|\| updateDownload\.state === 'ok'\) return;/);
+  assert.match(source, /if \(typeof GM_xmlhttpRequest === 'function'\) \{ startUpdateDownload\(\); return; \}/);
+  assert.match(source, /changelog\.addEventListener\('click', function \(ev\) \{/);
+  assert.match(source, /ev\.preventDefault\(\);\s*startUpdateDownload\(\);/);
+  assert.match(source, /dl\.state === 'downloading' \? \('downloading…' \+ \(dl\.got \? ' ' \+ dl\.got \+ '%' : ''\)\)/);
+  assert.match(source, /dl\.state === 'ok' \? \('checksum OK · ' \+ \(dl\.note \|\| 'installing…'\)\)/);
+  assert.match(source, /dl\.state === 'error' \? 'download failed · retry →'/);
+});
+
+test('2.16.0: searchesLeft reads the real Bing counters and statsLine shows searches left today', () => {
+  const f = fnOf(['searchesLeft', 'statsLine']);
+  const fn = new Function(f.src + '\nreturn { searchesLeft: searchesLeft, statsLine: statsLine };')();
+  assert.equal(fn.searchesLeft({ desktop: 1, desktopMax: 20 }), 19);
+  assert.equal(fn.searchesLeft({ desktop: 1, desktopMax: 20, mobile: 2, mobileMax: 10 }), 27);
+  assert.equal(fn.searchesLeft({ desktop: 20, desktopMax: 20 }), 0);
+  assert.equal(fn.searchesLeft({ desktop: 25, desktopMax: 20 }), 0, 'never negative');
+  assert.equal(fn.searchesLeft({ points: 9346 }), null);
+  assert.equal(fn.searchesLeft(null), null);
+  assert.equal(fn.statsLine({ points: 9346, today: 120, desktop: 1, desktopMax: 20, offers: 110 }), '9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left');
+  assert.equal(fn.statsLine({ points: 9346, desktop: 20, desktopMax: 20 }), '9,346 pts · 20/20');
+  assert.equal(fn.statsLine({ desktop: 0, desktopMax: 1 }), '0/1 · 1 search left');
 });

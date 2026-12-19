@@ -75,6 +75,13 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.16.0 changes
+
+- **Update check that survives the GitHub asset CORS block.** `github.com/.../releases/latest/download/...` never sends `Access-Control-Allow-Origin`, so the browser fetch fails. 2.16.0 reads the release API first (CORS `*`: tag, short body, real asset URL, `SHA256SUMS.txt` URL) and falls back to the raw `main` script and its `@version` (`updateFromMeta`). The badge stays hidden unless the tag is newer than `VERSION`.
+- **Verified download with retries.** Pressing **update vX.Y.Z** (or the changelog link) downloads the `.user.js` with `GM_xmlhttpRequest` (3 tries, 1 s apart, progress in the link: `downloading… 42%`), reads `SHA256SUMS.txt` (3 tries) and compares the SHA-256 before anything is installed. Only a matching file is handed to Tampermonkey (`checksum OK · sha256 …`); a failure shows `download failed · retry →` or `checksum mismatch · download again` and the page stays where it is.
+- **Searches left today from real Bing counters.** `searchesLeft()` adds the remaining `pcSearch` and `mobileSearch` points from `userStatus.counters` (max minus progress, never negative) and the stats pill reads e.g. `9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left`. With no counters yet it shows nothing (no invented number).
+- `tests/rewards.test.js` runs 69 checks (7 new for 2.16.0); `_rel/` is synced with the release file again.
+
 ## What 2.15.0 changes
 
 - **Claim works on the 2026 card.** The "Ready to claim" box is a disclosure: its trigger carries `aria-expanded` and "Claim points" text, so the 2.14.0 finder clicked the trigger and closed the panel it had just opened. 2.15.0 never treats an `aria-expanded` node, a node inside the claim trigger or a node holding the claim label image as the Claim button; it clicks each visible Claim button once per attempt, collapses the panel at the end and confirms the claim when the balance rises or the ready counter drops to 0.
@@ -85,7 +92,7 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 
 ## Updates
 
-The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only when GitHub reports a newer release; up to date and failed checks stay hidden. It reads `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` with `GM_xmlhttpRequest` (or `fetch`). It does not install anything by itself: `update vX.Y.Z` opens the release page, where the `.user.js` and `SHA256SUMS.txt` live. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
+The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only when GitHub reports a newer release; up to date and failed checks stay hidden. Order of sources: `https://api.github.com/repos/ezurinho/rewards-automator/releases/latest` (CORS `*`), then `https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js` (CORS `*`, `@version` in the header), then nothing (failed checks stay hidden). The release asset URL is only used to download, never to check. Pressing the button or the download link fetches the `.user.js` with `GM_xmlhttpRequest` (3 tries) and `SHA256SUMS.txt` (3 tries), computes SHA-256 with `crypto.subtle`, and navigates to the asset (Tampermonkey's install page) only when the hash matches. Releases publish `rewards-automator.user.js` and `SHA256SUMS.txt` (LF, two spaces between hash and name).
 
 ## Tests
 
@@ -93,7 +100,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (62 checks): the script parses, metadata is 2.15.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (69 checks): the script parses, metadata is 2.16.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 

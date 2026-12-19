@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.15.0
+// @version      2.16.0
 // @description  Automated Bing searches for Microsoft Rewards: one reused tab, live Rewards stats, auto-recovery, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -28,7 +28,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.15.0';
+    const VERSION = '2.16.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2173,7 +2173,18 @@
         if (stats.at) render();
     }
 
-    // A small pill under the meter: "9,346 pts · today 120 · 10/200 · offers 110".
+    // 2.16.0: searches the account still has today, from the REAL Bing counters
+    // (pcSearch and mobileSearch pointProgress / pointProgressMax). null when
+    // the counters have not arrived yet: the panel never invents a number.
+    function searchesLeft(st) {
+        if (!st) return null;
+        let left = 0;
+        let known = false;
+        if (st.desktop != null && st.desktopMax != null) { left += Math.max(0, Number(st.desktopMax) - Number(st.desktop)); known = true; }
+        if (st.mobile != null && st.mobileMax != null) { left += Math.max(0, Number(st.mobileMax) - Number(st.mobile)); known = true; }
+        return known && Number.isFinite(left) ? left : null;
+    }
+    // A small pill under the meter: "9,346 pts · today 120 · 1/20 · 19 searches left · offers 110".
     function statsLine(st) {
         const parts = [];
         const fmt = function (n) { return n == null ? null : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
@@ -2181,6 +2192,8 @@
         if (st.today != null) parts.push('today ' + fmt(st.today));
         if (st.desktop != null && st.desktopMax != null) parts.push(st.desktop + '/' + st.desktopMax);
         if (st.offers != null) parts.push('offers ' + fmt(st.offers));
+        const left = searchesLeft(st);
+        if (left != null && left > 0) parts.push(left + (left === 1 ? ' search left' : ' searches left'));
         return parts.join(' · ');
     }
 
@@ -2488,6 +2501,9 @@
         '.changelog[hidden]{display:none}',
         '.changelog{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;justify-content:space-between}',
         '.changelog a{color:var(--brass);font-weight:700;text-decoration:none}',
+        '.changelog a[data-dl="error"]{color:var(--warn)}',
+        '.changelog-dl{font-weight:700;color:var(--dim)}',
+        '.changelog-err{flex-basis:100%;font-size:10.5px;font-weight:700;color:var(--warn)}',
         '.socials{display:flex;gap:4px}',
         '.social{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;',
         'color:var(--dim);text-decoration:none;transition:color .12s ease,transform .12s ease}',
@@ -2575,8 +2591,13 @@
     let userExpandedOnResults = false;
     let dragMoved = false;
     const UPDATE_URL = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
-    let updateState = { state: 'idle', latest: '', url: '', asset: '', notes: '' };
+    const UPDATE_RAW = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js';
+    const UPDATE_TAG = 'https://github.com/ezurinho/rewards-automator/releases/tag/v';
+    const UPDATE_ASSET = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js';
+    const UPDATE_SUMS = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt';
+    let updateState = { state: 'idle', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
     let updateCheckedAt = 0;
+    let updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
 
     function compareVersions(a, b) {
         const pa = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
@@ -2596,47 +2617,212 @@
         return text.length > 150 ? text.slice(0, 147).replace(/\s+\S*$/, '') + '…' : text;
     }
 
+    // 2.16.0: the release API is the primary source (it sends CORS * and gives
+    // the tag, the short body, the asset URL and SHA256SUMS.txt). When it fails
+    // (rate limit, offline proxy) the raw main script is the fallback: it sends
+    // CORS * too and carries @version. The release asset URL itself NEVER sends
+    // Access-Control-Allow-Origin, so it is only a download link, not a check.
+    function versionInMeta(text) {
+        const m = String(text || '').match(/@version\s+([0-9][0-9.]*)/);
+        return m ? m[1] : '';
+    }
+    function parseShaSums(text, name) {
+        const lines = String(text || '').split(/\r?\n/);
+        for (let i = 0; i < lines.length; i += 1) {
+            const m = lines[i].match(/^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/);
+            if (m && m[2] === name) return m[1].toLowerCase();
+        }
+        return '';
+    }
+    function hexOf(buf) {
+        const b = new Uint8Array(buf);
+        let s = '';
+        for (let i = 0; i < b.length; i += 1) s += (b[i] < 16 ? '0' : '') + b[i].toString(16);
+        return s;
+    }
+    function sha256Hex(buf, done) {
+        try {
+            if (typeof crypto !== 'undefined' && crypto.subtle && crypto.subtle.digest) {
+                crypto.subtle.digest('SHA-256', buf).then(function (d) { done(hexOf(d)); }, function () { done(''); });
+                return;
+            }
+        } catch (e) { /* no subtle */ }
+        done('');
+    }
+    function updateFromApi(data) {
+        if (!data || !data.tag_name) return null;
+        const latest = String(data.tag_name).replace(/^v/i, '');
+        const newer = compareVersions(VERSION, latest) < 0;
+        let asset = '';
+        let sums = '';
+        try {
+            const list = Array.isArray(data.assets) ? data.assets : [];
+            for (let i = 0; i < list.length; i += 1) {
+                const a = list[i];
+                if (!a || !a.browser_download_url) continue;
+                if (a.name === 'rewards-automator.user.js') asset = a.browser_download_url;
+                if (a.name === 'SHA256SUMS.txt') sums = a.browser_download_url;
+            }
+        } catch (e) { asset = ''; }
+        if (!asset) asset = UPDATE_ASSET;
+        if (!sums) sums = UPDATE_SUMS;
+        return { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', asset: asset, sums: sums, notes: newer ? shortNotes(data.body) : '', via: 'api' };
+    }
+    function updateFromMeta(text) {
+        const latest = versionInMeta(text);
+        if (!latest) return null;
+        const newer = compareVersions(VERSION, latest) < 0;
+        return { state: newer ? 'newer' : 'latest', latest: latest, url: UPDATE_TAG + latest, asset: UPDATE_ASSET, sums: UPDATE_SUMS, notes: '', via: 'raw' };
+    }
     function checkUpdate(manual) {
         if (!refs.upd) return;
         const now = Date.now();
         if (!manual && updateCheckedAt && now - updateCheckedAt < 6 * 3600 * 1000) return;
         updateCheckedAt = now;
-        updateState = { state: 'checking', latest: '', url: '', notes: '' };
+        updateState = { state: 'checking', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
         paintUpdate();
-        const done = function (ok, data) {
-            if (ok && data && data.tag_name) {
-                const latest = String(data.tag_name).replace(/^v/i, '');
-                const newer = compareVersions(VERSION, latest) < 0;
-                let asset = '';
-                try {
-                    const list = Array.isArray(data.assets) ? data.assets : [];
-                    const hit = list.find(function (a) { return a && a.name === 'rewards-automator.user.js' && a.browser_download_url; });
-                    if (hit) asset = hit.browser_download_url;
-                } catch (e) { asset = ''; }
-                if (!asset) asset = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js';
-                updateState = { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', asset: asset, notes: newer ? shortNotes(data.body) : '' };
-            } else {
-                updateState = { state: 'error', latest: '', url: '', notes: '' };
-            }
+        const apply = function (next) {
+            updateState = next || { state: 'error', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
+            updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
             paintUpdate();
+        };
+        const viaRaw = function () {
+            const rawUrl = UPDATE_RAW + '?t=' + Date.now();
+            const onRaw = function (ok, text) {
+                const st = ok ? updateFromMeta(text) : null;
+                apply(st);
+            };
+            try {
+                if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: rawUrl, timeout: 8000, headers: { 'Cache-Control': 'no-cache' },
+                        onload: function (res) { onRaw(res.status >= 200 && res.status < 300, res.responseText); },
+                        onerror: function () { onRaw(false, ''); },
+                        ontimeout: function () { onRaw(false, ''); }
+                    });
+                } else if (typeof fetch === 'function') {
+                    fetch(rawUrl, { cache: 'no-store' })
+                        .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.text(); })
+                        .then(function (t) { onRaw(true, t); })
+                        .catch(function () { onRaw(false, ''); });
+                } else onRaw(false, '');
+            } catch (e) { onRaw(false, ''); }
+        };
+        const onApi = function (ok, data) {
+            const st = ok ? updateFromApi(data) : null;
+            if (st) { apply(st); return; }
+            viaRaw();
         };
         try {
             if (typeof GM_xmlhttpRequest === 'function') {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: UPDATE_URL, timeout: 6000, headers: { 'Accept': 'application/vnd.github+json' },
+                    method: 'GET', url: UPDATE_URL, timeout: 8000, headers: { 'Accept': 'application/vnd.github+json' },
                     onload: function (res) {
-                        try { done(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { done(false, null); }
+                        try { onApi(res.status >= 200 && res.status < 300, JSON.parse(res.responseText)); } catch (e) { onApi(false, null); }
                     },
-                    onerror: function () { done(false, null); },
-                    ontimeout: function () { done(false, null); }
+                    onerror: function () { onApi(false, null); },
+                    ontimeout: function () { onApi(false, null); }
                 });
             } else if (typeof fetch === 'function') {
                 fetch(UPDATE_URL, { cache: 'no-store' })
                     .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.json(); })
-                    .then(function (d) { done(true, d); })
-                    .catch(function () { done(false, null); });
-            } else { done(false, null); }
-        } catch (e) { done(false, null); }
+                    .then(function (d) { onApi(true, d); })
+                    .catch(function () { onApi(false, null); });
+            } else onApi(false, null);
+        } catch (e) { onApi(false, null); }
+    }
+    // Small text GET with retries (checksum file, meta): 3 tries, 800 ms apart.
+    function fetchTextRetry(url, tries, done) {
+        let left = tries || 1;
+        const one = function () {
+            left -= 1;
+            const fail = function () { if (left > 0) setTimeout(one, 800); else done(false, ''); };
+            try {
+                if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: url, timeout: 10000,
+                        onload: function (res) { if (res.status >= 200 && res.status < 300 && res.responseText) done(true, res.responseText); else fail(); },
+                        onerror: fail, ontimeout: fail
+                    });
+                } else if (typeof fetch === 'function') {
+                    fetch(url, { cache: 'no-store' })
+                        .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.text(); })
+                        .then(function (t) { if (t) done(true, t); else fail(); })
+                        .catch(fail);
+                } else fail();
+            } catch (e) { fail(); }
+        };
+        one();
+    }
+    // Binary GET with retries: 3 tries, 1 s apart. GM_xmlhttpRequest is not
+    // bound by CORS, so it can read the release asset that a page fetch cannot.
+    function fetchBufferRetry(url, tries, onProgress, done) {
+        let left = tries || 1;
+        let lastErr = '';
+        const one = function () {
+            left -= 1;
+            const fail = function (why) { lastErr = why || lastErr || 'network error'; if (left > 0) setTimeout(one, 1000); else done(false, null, lastErr); };
+            try {
+                if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: url, responseType: 'arraybuffer', timeout: 60000,
+                        onprogress: function (ev) { if (onProgress && ev && ev.lengthComputable && ev.total) onProgress(ev.loaded, ev.total); },
+                        onload: function (res) {
+                            const buf = res.response;
+                            if (res.status >= 200 && res.status < 300 && buf && buf.byteLength) { done(true, buf, ''); return; }
+                            fail('HTTP ' + res.status);
+                        },
+                        onerror: function () { fail('network error'); },
+                        ontimeout: function () { fail('timeout'); }
+                    });
+                } else if (typeof fetch === 'function') {
+                    fetch(url, { cache: 'no-store' })
+                        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+                        .then(function (b) { done(true, b, ''); })
+                        .catch(function () { fail('network error'); });
+                } else fail('no transport');
+            } catch (e) { fail('no transport'); }
+        };
+        one();
+    }
+    // Download the newer release, check it against SHA256SUMS.txt, and only
+    // then hand it to Tampermonkey (navigating to the .user.js URL opens its
+    // install page). A failed or mismatched download stays on the panel with a
+    // retry state; the page never navigates on a bad file.
+    function startUpdateDownload() {
+        if (!updateShown()) return;
+        if (updateDownload.state === 'checking' || updateDownload.state === 'downloading' || updateDownload.state === 'ok') return;
+        const asset = updateState.asset || UPDATE_ASSET;
+        const sumsUrl = updateState.sums || UPDATE_SUMS;
+        updateDownload = { state: 'checking', got: 0, total: 0, note: '' };
+        paintUpdate();
+        fetchTextRetry(sumsUrl, 3, function (ok, text) {
+            const want = ok ? parseShaSums(text, 'rewards-automator.user.js') : '';
+            updateDownload = { state: 'downloading', got: 0, total: 0, note: '' };
+            paintUpdate();
+            fetchBufferRetry(asset, 3, function (got, total) {
+                updateDownload.got = total ? Math.min(100, Math.round((got / total) * 100)) : updateDownload.got;
+                paintUpdate();
+            }, function (ok2, buf, err) {
+                if (!ok2 || !buf) {
+                    updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
+                    paintUpdate();
+                    return;
+                }
+                const finish = function (gotHex) {
+                    if (want && gotHex && gotHex !== want) {
+                        updateDownload = { state: 'error', got: 0, total: 0, note: 'checksum mismatch · download again' };
+                        paintUpdate();
+                        return;
+                    }
+                    updateDownload = { state: 'ok', got: 100, total: 0, note: want && gotHex ? 'sha256 ' + gotHex.slice(0, 12) + '…' : 'checksum n/a' };
+                    paintUpdate();
+                    try { location.assign(asset); } catch (e) { window.open(asset, '_blank', 'noopener,noreferrer'); }
+                };
+                if (!want) { finish(''); return; }
+                sha256Hex(buf, finish);
+            });
+        });
     }
 
     function shortNoteOf(body) {
@@ -2667,8 +2853,18 @@
         refs.changelog.textContent = '';
         if (!show) return;
         const shortNote = shortNoteOf(updateState.notes);
-        refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
-        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.asset || updateState.url, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: 'download & install →' }));
+        if (shortNote) refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
+        const dl = updateDownload;
+        if (dl.state === 'checking') {
+            refs.changelog.appendChild(el('span', { class: 'changelog-dl', text: 'checking sha256…' }));
+            return;
+        }
+        const label = dl.state === 'downloading' ? ('downloading…' + (dl.got ? ' ' + dl.got + '%' : ''))
+            : dl.state === 'ok' ? ('checksum OK · ' + (dl.note || 'installing…'))
+            : dl.state === 'error' ? 'download failed · retry →'
+            : 'download & install →';
+        refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.asset || updateState.url, 'data-dl': dl.state, target: '_blank', rel: 'noreferrer noopener', download: 'rewards-automator.user.js', text: label }));
+        if (dl.state === 'error' && dl.note) refs.changelog.appendChild(el('span', { class: 'changelog-err', text: dl.note }));
     }
 
     function buildPanel() {
@@ -2814,11 +3010,19 @@
         });
 
         upd.addEventListener('click', function () {
-            // Only shown when a newer release exists: open it (the userscript
-            // install/reinstall button lives on that release page).
+            // Only shown when a newer release exists. With GM_xmlhttpRequest the
+            // file is downloaded with retries and checked against SHA256SUMS.txt
+            // before Tampermonkey installs it; without it, the release asset opens.
             if (updateState.state === 'newer' && updateState.url) {
+                if (typeof GM_xmlhttpRequest === 'function') { startUpdateDownload(); return; }
                 window.open(updateState.asset || updateState.url, '_blank', 'noopener,noreferrer');
             }
+        });
+        changelog.addEventListener('click', function (ev) {
+            const a = ev.target && ev.target.closest ? ev.target.closest('.changelog-link') : null;
+            if (!a || typeof GM_xmlhttpRequest !== 'function' || !updateShown()) return;
+            ev.preventDefault();
+            startUpdateDownload();
         });
         uiBtn.addEventListener('click', function () {
             uiMode = uiMode === 'simple' ? 'advanced' : 'simple';
