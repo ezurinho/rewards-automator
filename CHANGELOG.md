@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.32.0 - 2026-12-20
+
+- **The real Bing quiz is answered correctly (2.32.0).** Daily set quizzes are a widget on a bing.com/search page: options are `.btq_opt a[href*="WQCI"]` / `a[href*="WQSCORE"]` and the right answer is the link that carries `WQSCORE:"1"` (the others `"0"`). The solver clicks that option, then the Next button (`.btq_card.btq_ansP .btq_nxtQues button`), and on the last question the "View results" link (href with `WQOskey` / `WQId`). Before this version the search page was never recognised as an activity, so the quiz was never played. Older rq quizzes are handled too (`#rqStartQuiz`, `#rqAnswerOptionN[iscorrectoption="true"]`).
+- **The Daily poll is voted (2.32.0).** Poll options are the `#btoption0` / `#btoption1` anchors; one click credits the card.
+- **No more "Daily set 0/1" (2.32.0).** The 2026-12 API returns a single summary item for `counters.dailySet`, which the panel showed as 0/1. A one-item counter is now ignored: the cards on the page give the real total (`#daily_set_card a[href]` is read as well as `section#dailyset`) and the verified cards fill the goal row (`Daily set 0/3` → `Daily set 3/3 · 100% · done`).
+- **Verification without a dashboard counter (2.32.0).** A card counts as done when the live count rises, or when the account's points / today's points rise after its visit (the points are the second truth), or when the page says it was credited. The wait before reading is 6.5 s with a forced stats refresh; a card whose page lives on the rewards host returns to the dashboard instead of stalling there; a work tab that lands on the dashboard with cards and no readable counter starts the cards after 5 s instead of waiting forever.
+- **"Today" label fixed (2.32.0).** `LBL_TODAY` no longer matches a bare "today": the quiz card text "today's Bing homepage quiz" was read as today's points (+10).
+- **Default search (2.32.0).** A pending Default search goal without a percent also gets the one bounded 15-search push per day.
+- **Tests:** 128 checks (6 new in `tests/round232.test.js`: WQSCORE:1 scoring, quiz click/Next/View results, poll anchors + rq quiz, the 0/1 counter, panel merge, Default search push). New `tools/round232-check.mjs`: the real userscript in headless Chromium against a stateful local mock of the 2026-12 layout (no counter, one-item API summary) opens the 3 cards in the one hidden tab, answers the 3-question quiz, votes the poll and reaches `daily set · finished · 3 verified today` with `Daily set 3/3 · 100% · done`; screenshot `docs/renders/panel-3of3-1440x900.png`. Chromium harness `ok: true`, renders 1920/1440/390 with `v2.32.0`.
+
 ## 2.31.0 - 2026-12-20
 
 - **Quiz answers are looked up, not guessed (2.31.0).** On a quiz-style Daily set card the worker now picks the real answer: a page-marked correct option wins first (`quizHintIndex`), then the options are ranked against Bing results for the question + options (`rankQuizOptions`: token hits + verbatim phrase, searched in the same hidden tab with the signed-in cookies, `askQuizAnswer`, 6 s cap). Only when nothing is found does it fall back to the plain order.

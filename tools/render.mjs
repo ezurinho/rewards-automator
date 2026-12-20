@@ -41,16 +41,18 @@ const CATALOG = [
 const GOAL_TEXT = '5,654 pts to go · 9,346 of 15,000 pts · 62.3% · ~48 days at 120/day';
 
 function rewardsHtml(withDaily, signedOut, claim) {
-  // 2.30.0: the Daily set is the 2026-12 dashboard shape: a section with the
-  // "Daily set" heading and the live "Daily set 0/3" count, then three cards,
-  // each an anchor holding a title, a description and "+N" (like a CSS module
-  // card, not section#dailyset).
+  // 2.32.0: the Daily set is the real 2026-12 dashboard shape (owner capture):
+  // a #daily_set_card container with three anchors: the Bing search URLs
+  // (form=ML2G76 explore card, form=ML2BF1 quiz with WQOskey, form=dsetqu poll).
+  // The dashboard shows NO "Daily set x/y" text and the API only returns a
+  // one-item summary counter ("0/1"): the panel must read the 3 cards instead.
   const daily = withDaily
-    ? '<section class="dailySetSection_a1b2"><div class="dailySetHead_x"><h2>Daily set</h2><span>Daily set 0/3</span></div>'
-      + '<a href="/quiz/warpspeed"><div class="dailySetCard_x"><p class="line-clamp">Warpspeed quiz</p><p class="text-body2">Test your knowledge with the Bing homepage quiz</p><p>+30</p><svg aria-hidden="true"></svg></div></a>'
-      + '<a href="/poll/daily"><div class="dailySetCard_x"><p class="line-clamp">Daily poll</p><p class="text-body2">Pick your preference and see how you compare</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
-      + '<a href="/events/sporting"><div class="dailySetCard_x"><p class="line-clamp">Upcoming sporting events</p><p class="text-body2">Sail between pristine beaches</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
-      + '</section>'
+    ? '<section class="dailySetSection_a1b2"><div class="dailySetHead_x"><h2>Daily set</h2><span>Resets in 13h</span></div>'
+      + '<div id="daily_set_card">'
+      + '<a href="https://www.bing.com/search?q=Whitsunday+Islands+Azure&form=ML2G76&OCID=ML2G76&PUBL=RewardsDO&CREA=ML2G76&filters=BTEPOKey%3A%22REWARDSQUIZ_DailySet_UrlOffer%22"><div class="dailySetCard_x"><p class="line-clamp-2">Whitsunday Islands Azure</p><p class="text-body2">Sail between pristine beaches</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
+      + '<a href="https://www.bing.com/search?q=Bing+homepage+quiz&form=ML2BF1&filters=WQOskey%3A%22HPQuiz_20261220%22+WQId%3A%221%22"><div class="dailySetCard_x"><p class="line-clamp-2">A, B, or C?</p><p class="text-body2">Test your knowledge with today&#39;s Bing homepage quiz</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
+      + '<a href="https://www.bing.com/search?q=Daily+poll&form=dsetqu"><div class="dailySetCard_x"><p class="line-clamp-2">Daily poll</p><p class="text-body2">Pick your preference and see how you compare</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
+      + '</div></section>'
     : '';
   // 2.15.0: the 2026 claim card is a React Aria disclosure: the trigger carries
   // aria-expanded and the Claim button lives in the panel it opens. Clicking the
@@ -118,7 +120,7 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
@@ -140,7 +142,7 @@ async function pageFor(w, h, opts = {}) {
     if (seedObj.autoDaily === undefined) seedObj.autoDaily = autoDaily === true;
     store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { collapsed: true }));
-    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : 423, claimable: out ? 0 : 423, clicks: 0, apiCalls: 0 };
+    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0 };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
@@ -156,7 +158,7 @@ async function pageFor(w, h, opts = {}) {
               availablePoints: window.__ra.points,
               lifetimePoints: 50120 - 9346 + window.__ra.points,
               isRewardsUser: true,
-              counters: { pcSearch: [{ pointProgress: 1, pointProgressMax: 20 }], mobileSearch: [], activityAndQuiz: [], dailyPoint: [] }
+              counters: { pcSearch: [{ pointProgress: 1, pointProgressMax: 20 }], mobileSearch: [], activityAndQuiz: [], dailyPoint: [], dailySet: [{ pointProgress: 0, pointProgressMax: 1 }] }
             },
             pointClaimBannerPromotion: { attributes: { claimable_points: String(window.__ra.claimable) } }
           },
@@ -173,7 +175,7 @@ async function pageFor(w, h, opts = {}) {
     window.open = (url, name, features) => { const h = { url: url, name: name, features: features || '', opts: null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     const realFetch = window.fetch.bind(window);
     window.fetch = (u, init) => { if (String(u).includes('api.github.com')) return realFetch(String(u), init); return Promise.reject(new Error('offline in render')); };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -306,15 +308,15 @@ for (const kind of ['same', 'error']) {
 // human delay and opens the first one in the same tab with ra=work.
 {
   const state = JSON.stringify({ running: true, workTab: false, mode: 'desktop', desktopCount: 2, mobileCount: 0, minMs: 8000, maxMs: 16000, autoDaily: true, progress: { desktop: 0, mobile: 0 }, pending: null, nextAt: 0, breakUntil: 0, paused: '', used: { date: '', queries: [] }, collapsed: false });
-  const { ctx, page } = await pageFor(1440, 900, { work: true, state: state, wait: 300 });
+  const { ctx, page } = await pageFor(1440, 900, { work: true, state: state, wait: 300, noClaim: true });
   let dailySnap = null;
-  for (let i = 0; i < 110; i += 1) {
+  for (let i = 0; i < 300; i += 1) {
     try {
       const snap = await page.evaluate(() => { try { const s = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}'); return s.dailySet || null; } catch (e) { return null; } });
       if (snap && snap.current) { dailySnap = snap; break; }
       if (snap && (!dailySnap || snap.current)) dailySnap = snap;
     } catch (e) { /* the page navigated to the card */ }
-    if (/^https:\/\/rewards\.bing\.com\/(quiz|poll|events)\//.test(page.url())) break;
+    if (/^https:\/\/www\.bing\.com\/search\?q=/.test(page.url()) || /^https:\/\/rewards\.bing\.com\/(quiz|poll|events)\//.test(page.url())) break;
     await page.waitForTimeout(40);
   }
   let nav = '';
@@ -487,7 +489,7 @@ const ok = result.errors.length === 0
   && result.tab.afterStop.open[0] === true
   && result.tab.again.open.length === 2 && result.tab.again.open.every((u) => u === 'https://www.bing.com/?ra=work') && result.tab.again.active.every(Boolean)
   && result.tab.again.href === result.tab.first.before
-  && /^https:\/\/rewards\.bing\.com\/quiz\/warpspeed\?ra=work$/.test(result.daily.href)
+  && /^https:\/\/www\.bing\.com\/search\?q=Whitsunday\+Islands\+Azure.*[?&]ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
   && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true
   && result.claim.late.goalText === '5,231 pts to go · 9,769 of 15,000 pts · 65.1% · ~44 days at 120/day' && result.claim.late.fill === '65.1%'

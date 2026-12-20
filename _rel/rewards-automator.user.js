@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.31.0
+// @version      2.32.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.31.0';
+    const VERSION = '2.32.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -482,6 +482,19 @@
         return 'https://rewards.bing.com';
     }
     function rewardsApiUrl() { return rewardsBase() + '/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest'; }
+    // 2.32.0: the dashboard is the only page where the Daily set cards and the
+    // live count live. Any other page on the rewards host (a /search card page,
+    // a redirect) must go back to it instead of being verified there.
+    function onDashboardPage(doc) {
+        if (!onRewardsHost()) return false;
+        try {
+            const p = String(location.pathname || '/');
+            if (p === '' || p === '/' || p === '/dashboard' || p === '/dashboard/') return true;
+            const d = doc || document;
+            if (d.querySelector && d.querySelector('#dailyset, #daily_set_card, [id*="daily_set" i], [id*="dailySet" i]')) return true;
+        } catch (e) { /* no doc */ }
+        return false;
+    }
     function withWorkMarker(href) {
         try {
             const u = new URL(href, location.href);
@@ -848,7 +861,9 @@
         const out = [];
         const seen = {};
         let links = [];
-        try { links = doc.querySelectorAll('section#dailyset a[href], #dailyset a[href]'); } catch (e) { links = []; }
+        // 2.32.0: real containers seen in the wild: section#dailyset (2026-09 layout),
+        // #daily_set_card (newer dashboard), any id with daily_set / dailySet.
+        try { links = doc.querySelectorAll('section#dailyset a[href], #dailyset a[href], #daily_set_card a[href], [id*="daily_set" i] a[href], [id*="dailySet" i] a[href]'); } catch (e) { links = []; }
         for (let i = 0; i < links.length && out.length < 12; i += 1) {
             const a = links[i];
             if (a.closest && a.closest('#ra-host')) continue;
@@ -894,30 +909,46 @@
     }
     // 2.30.0: live progress straight from the dashboard text ("Daily set 0/3")
     // or its progress ring. null when the page does not show it.
+    // 2.32.0: a Daily set is always several cards (2-9). A source that says
+    // "0/1" is a summary counter (the 2026-12 API counter or a one-item ring),
+    // not the number of cards: it is ignored, and the cards on the page widen
+    // the total. The panel no longer shows "Daily set 0/1".
     function dailySetCount(doc) {
         const d = doc || document;
+        let out = null;
         const prog = dailySetProgress(d);
-        if (prog) return prog;
+        if (prog && prog.max >= 2 && prog.done >= 0 && prog.done <= prog.max && prog.max <= 9) out = { done: prog.done, max: prog.max };
+        if (!out) {
+            try {
+                const txt = String((d.body && (d.body.innerText || d.body.textContent)) || '').replace(/\u00a0/g, ' ');
+                const m = txt.match(/daily set[^\d\n]{0,24}(\d{1,2})\s*\/\s*(\d{1,2})/i) || txt.match(/conjunto diario[^\d\n]{0,24}(\d{1,2})\s*\/\s*(\d{1,2})/i);
+                if (m) {
+                    const done = parseInt(m[1], 10);
+                    const max = parseInt(m[2], 10);
+                    if (max >= 2 && max <= 9 && done >= 0 && done <= max) out = { done: done, max: max };
+                }
+            } catch (e) { /* page mid-render */ }
+        }
+        if (!out) {
+            // 2.30.0: same-origin API counters (getuserinfo -> counters.dailySet),
+            // accepted when fresh (under 30 s) and only when they describe a real
+            // multi-card set (max 2..9).
+            try {
+                if (typeof stats === 'object' && stats && stats.at && Date.now() - stats.at < 30000 && stats.dailySetDone != null && stats.dailySetMax != null && stats.dailySetLocal !== true) {
+                    const dn = Number(stats.dailySetDone);
+                    const mx = Number(stats.dailySetMax);
+                    if (mx >= 2 && mx <= 9 && dn >= 0 && dn <= mx) out = { done: dn, max: mx };
+                }
+            } catch (e) { /* stats not ready */ }
+        }
+        // The cards on the page are the truth for the total.
         try {
-            const txt = String((d.body && (d.body.innerText || d.body.textContent)) || '').replace(/\u00a0/g, ' ');
-            const m = txt.match(/daily set[^\d\n]{0,24}(\d{1,2})\s*\/\s*(\d{1,2})/i) || txt.match(/conjunto diario[^\d\n]{0,24}(\d{1,2})\s*\/\s*(\d{1,2})/i);
-            if (m) {
-                const done = parseInt(m[1], 10);
-                const max = parseInt(m[2], 10);
-                if (max > 0 && max <= 9 && done >= 0 && done <= max) return { done: done, max: max };
+            if (out) {
+                const cards = dailySetCollect(d);
+                if (cards.length > out.max) { out.max = cards.length; if (out.done > out.max) out.done = out.max; }
             }
         } catch (e) { /* page mid-render */ }
-        // 2.30.0: the dashboard may show no count text at all. The same-origin
-        // API counters (getuserinfo -> counters.dailySet) are the numbers the
-        // panel shows; they are accepted when fresh (under 30 s).
-        try {
-            if (typeof stats === 'object' && stats && stats.at && Date.now() - stats.at < 30000 && stats.dailySetDone != null && stats.dailySetMax != null) {
-                const dn = Number(stats.dailySetDone);
-                const mx = Number(stats.dailySetMax);
-                if (mx > 0 && mx <= 9 && dn >= 0 && dn <= mx) return { done: dn, max: mx };
-            }
-        } catch (e) { /* stats not ready */ }
-        return null;
+        return out;
     }
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
     // the card links mount. Returns true when it clicked a collapsed trigger.
@@ -985,10 +1016,75 @@
     // was not tried yet, press the Submit / Vote / Next button and watch for the
     // page's own success marker; when it shows, the card is done. Pure DOM
     // readers so the whole flow is testable without a browser.
+    // 2.32.0: the Bing quiz widget lives on a bing.com/search page. Each option
+    // is a link inside .btq_opt whose href carries WQCI / WQSCORE; the right
+    // answer has WQSCORE:"1" (wrong ones "0"). After an answer the panel
+    // .btq_card.btq_ansP holds the Next button (.btq_nxtQues button) or, on the
+    // last question, the "View results" link (href with WQId / WQOskey).
+    function bingQuizOptionScore(href) {
+        const h = String(href == null ? '' : href);
+        let d = h;
+        try { d = decodeURIComponent(h); } catch (e) { d = h; }
+        let m = /WQSCORE[:=]"?'?(\d+)/i.exec(d);
+        if (m) return parseInt(m[1], 10) || 0;
+        m = /WQSCORE%3A%22(\d+)%22/i.exec(h);
+        return m ? (parseInt(m[1], 10) || 0) : 0;
+    }
+    function bingQuizOptions(doc) {
+        const out = [];
+        try {
+            const nodes = doc.querySelectorAll('.btq_opt a[href*="WQCI"], .btq_opt a[href*="WQSCORE"], a[href*="WQCI"], a[href*="WQSCORE"]');
+            for (let i = 0; i < nodes.length && out.length < 12; i += 1) {
+                const n = nodes[i];
+                if (n.closest && n.closest('#ra-host')) continue;
+                const href = n.getAttribute ? (n.getAttribute('href') || '') : '';
+                out.push({ node: n, href: href, score: bingQuizOptionScore(href), text: activityOptionText(n) });
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    // The option whose link says WQSCORE:"1", or null when no option is marked.
+    function bingQuizBest(doc) {
+        const opts = bingQuizOptions(doc);
+        let best = null;
+        for (let i = 0; i < opts.length; i += 1) {
+            if (opts[i].score > 0 && (!best || opts[i].score > best.score)) best = opts[i];
+        }
+        return best;
+    }
+    // Answer panel controls: Next question button first, then View results link.
+    function bingQuizControl(doc) {
+        try {
+            const ans = doc.querySelector('.btq_card.btq_ansP') || doc;
+            const nb = ans.querySelector ? ans.querySelector('.btq_nxtQues button, .btq_nxtQues a') : null;
+            if (nb && !nb.disabled) return { kind: 'next', node: nb };
+            const links = ans.querySelectorAll ? ans.querySelectorAll('a[href*="WQId"], a[href*="WQOskey"]') : [];
+            for (let i = 0; i < links.length && i < 8; i += 1) {
+                const t = String(links[i].textContent || '').replace(/\s+/g, ' ').trim();
+                if (/view results|see results|see my (?:score|results)|results|ver resultados/i.test(t)) return { kind: 'results', node: links[i] };
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    // Older rq quiz: Start button, then #rqAnswerOptionN[iscorrectoption="true"].
+    function rqQuizStart(doc) {
+        try { return doc.querySelector('#rqStartQuiz'); } catch (e) { return null; }
+    }
+    function rqQuizCorrect(doc) {
+        try {
+            const nodes = doc.querySelectorAll('[id^="rqAnswerOption"]');
+            for (let i = 0; i < nodes.length && i < 12; i += 1) {
+                const n = nodes[i];
+                const ic = n.getAttribute ? String(n.getAttribute('iscorrectoption') || n.getAttribute('data-correct') || '') : '';
+                if (/^(true|1)$/i.test(ic)) return n;
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
     function activityOptions(doc) {
         const out = [];
         try {
-            const sels = 'input[type="radio"]:not([disabled]), [role="radio"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), .btoption:not([disabled]), a.btoption:not([disabled]), [data-option]:not([disabled]), button[class*="option" i]:not([disabled]), label[class*="option" i]:not([disabled]), label[class*="answer" i]:not([disabled]), label[class*="choice" i]:not([disabled]), [class*="answer" i][role="button"]:not([aria-disabled="true"]), [class*="choice" i][role="button"]:not([aria-disabled="true"]), [class*="quiz" i] button:not([disabled])';
+            const sels = 'input[type="radio"]:not([disabled]), [role="radio"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), .btoption:not([disabled]), a.btoption:not([disabled]), [data-option]:not([disabled]), [id^="btoption"]:not([disabled]), [id^="rqAnswerOption"]:not([disabled]), button[class*="option" i]:not([disabled]), label[class*="option" i]:not([disabled]), label[class*="answer" i]:not([disabled]), label[class*="choice" i]:not([disabled]), [class*="answer" i][role="button"]:not([aria-disabled="true"]), [class*="choice" i][role="button"]:not([aria-disabled="true"]), [class*="quiz" i] button:not([disabled])';
             const nodes = doc.querySelectorAll(sels);
             for (let i = 0; i < nodes.length && out.length < 16; i += 1) {
                 const node = nodes[i];
@@ -1124,6 +1220,10 @@
         try { path = String(location.pathname || ''); } catch (e) { path = ''; }
         if (/\/(quiz|poll|events|challenge|earn|activities)\b/i.test(path)) return true;
         try { if (activityOptions(doc).length) return true; } catch (e) { /* no doc */ }
+        // 2.32.0: the Daily set quiz and poll are widgets on a bing.com/search page.
+        try {
+            if (doc.querySelector('.btq_card, .btq_opt, #rqStartQuiz, [id^="rqAnswerOption"], [id^="btoption"]')) return true;
+        } catch (e) { /* no doc */ }
         return false;
     }
     // Works one activity step. Returns true while the page still needs work,
@@ -1132,12 +1232,53 @@
         if (!cur || !doc) return false;
         const q = activityQuestion(doc);
         if (cur.q !== q) { cur.q = q; cur.tried = 0; cur.phase = 'pick'; cur.waitAt = 0; cur.submits = 0; cur.order = null; cur.asked = 0; cur.pending = false; cur.hint = -1; }
+        // 2.32.0: Bing quiz widget (bing.com/search with .btq_card): the correct
+        // answer is the option whose link carries WQSCORE:"1". Clicking it loads
+        // the answer panel; Next question and View results move it on. This runs
+        // before the generic solver so a "that's right" line cannot end the quiz.
+        let bq = [];
+        try { bq = bingQuizOptions(doc); } catch (e) { bq = []; }
+        if (bq.length) {
+            if (cur.bqAt && now - cur.bqAt < 3200) return true; // wait for the answer page
+            const best = bingQuizBest(doc) || bq[0];
+            cur.bqAt = now;
+            cur.bqN = (cur.bqN || 0) + 1;
+            if (cur.bqN > 20) return false;
+            try { best.node.click(); } catch (e) { try { location.assign(best.href); } catch (e2) { /* next tick */ } }
+            return true;
+        }
+        let bqCtl = null;
+        try { bqCtl = bingQuizControl(doc); } catch (e) { bqCtl = null; }
+        if (bqCtl && bqCtl.node) {
+            if (cur.bqCtlAt && now - cur.bqCtlAt < 2600) return true; // wait for the next page
+            cur.bqCtlAt = now;
+            cur.bqCtlN = (cur.bqCtlN || 0) + 1;
+            if (cur.bqCtlN > 24) return false;
+            const href = bqCtl.node.getAttribute ? (bqCtl.node.getAttribute('href') || '') : '';
+            try { bqCtl.node.click(); } catch (e) { try { if (href) location.assign(href); } catch (e2) { /* next tick */ } }
+            return true;
+        }
+        // Older rq quiz: Start, then the option marked iscorrectoption="true".
+        try {
+            const start = rqQuizStart(doc);
+            if (start && !cur.rqStart) { cur.rqStart = 1; try { start.click(); } catch (e) { /* next tick */ } return true; }
+            const right = rqQuizCorrect(doc);
+            if (right) {
+                if (cur.rqAt && now - cur.rqAt < 2600) return true;
+                cur.rqAt = now;
+                cur.rqN = (cur.rqN || 0) + 1;
+                if (cur.rqN > 20) return false;
+                try { right.click(); } catch (e) { /* next tick */ }
+                return true;
+            }
+        } catch (e) { /* optional */ }
         if (activitySolved(doc)) return false;
         const options = activityOptions(doc);
         const submit = activitySubmit(doc);
         const startedAt = cur.at != null ? Number(cur.at) : now;
         // 2.30.0: a quiz with several questions needs more room than a poll.
-        const maxMs = Math.max(48000, (Number(cur.dwellMs) || 3500) * 10);
+        let maxMs = Math.max(48000, (Number(cur.dwellMs) || 3500) * 10);
+        try { if (bq.length || cur.bqN || cur.bqCtlN || cur.rqN) maxMs = Math.max(maxMs, 120000); } catch (e) { /* optional */ }
         if (now - startedAt > maxMs) return false;
         const order = cur.order && cur.order.length === options.length ? cur.order : options.map(function (_, i) { return i; });
         if (cur.phase === 'submit' || cur.phase === 'wait') {
@@ -1226,33 +1367,50 @@
             const dwell = Number(cur.dwellMs) || 3500;
             const onActivity = isActivityPage(document);
             if (cur.stage === 'verify') {
-                if (!onRewardsHost()) {
+                if (!onDashboardPage(document)) {
                     try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ }
                     return true;
                 }
                 // On the dashboard: give the page a moment, then read the live count.
-                if (!cur.verifyAt) { cur.verifyAt = now; save(); render(); return true; }
-                if (now - cur.verifyAt < 3200) { render(); return true; }
+                if (!cur.verifyAt) { cur.verifyAt = now; try { fetchStatsApi(true); } catch (e) { /* api optional */ } save(); render(); return true; }
+                if (now - cur.verifyAt < 6500) { render(); return true; }
                 const cnt = dailySetCount(document);
                 const before = cur.before != null ? Number(cur.before) : null;
+                const id = cur.id;
+                const cardsNow = dailySetCollect(document);
                 if (cnt && cnt.done >= cnt.max) {
-                    const id = cur.id;
                     if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
                     ds.finished = true;
                     ds.current = null;
                     ds.giveUpAt = 0;
+                    try { stats.dailySetDone = ds.done.length; stats.dailySetMax = cnt.max; stats.dailySetLocal = true; } catch (e) { /* optional */ }
                     save();
                     render();
                     return false;
                 }
-                const credited = cnt ? (before != null ? cnt.done > before : (cnt.done > ds.done.length || !!cur.proof)) : !!cur.proof;
-                const id = cur.id;
+                // 2.32.0: points are the second truth. A credited card adds its
+                // points to today / available balance even when the dashboard
+                // shows no usable "Daily set x/y" counter.
+                const stNow = (typeof stats === 'object' && stats) ? stats : {};
+                const ptsUp = (cur.beforePoints != null && stNow.points != null && Number(stNow.points) > Number(cur.beforePoints))
+                    || (cur.beforeToday != null && stNow.today != null && Number(stNow.today) > Number(cur.beforeToday));
+                let credited = false;
+                if (cnt && before != null) credited = cnt.done > before;
+                else credited = ptsUp || !!cur.proof || (cnt ? cnt.done > ds.done.length : false);
                 if (credited) {
                     if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
                 } else {
                     const key = cur.id || '';
                     tries[key] = (tries[key] || 0) + 1;
                 }
+                // Every card of today's page is verified done: the set is done
+                // even without a dashboard counter.
+                try {
+                    if (cardsNow.length && cardsNow.every(function (c) { return ds.done.indexOf(c.id) >= 0; })) {
+                        ds.finished = true;
+                        try { stats.dailySetDone = cardsNow.length; stats.dailySetMax = cardsNow.length; stats.dailySetLocal = true; } catch (e) { /* optional */ }
+                    }
+                } catch (e) { /* optional */ }
                 ds.current = null;
                 ds.nextClickAt = 0;
                 save();
@@ -1275,8 +1433,8 @@
             if (onActivity || !onRewardsHost()) { try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ } }
             return true;
         }
-        if (!onRewardsHost()) {
-            // The work tab landed on the Bing start page: open the dashboard for the cards.
+        if (!onDashboardPage(document)) {
+            // The work tab landed on a Bing start page or a card page: open the dashboard for the cards.
             try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ }
             return true;
         }
@@ -1308,7 +1466,12 @@
         // 2.30.0: the first card is only opened once the live count is known
         // (text, ring or the API counters), so the "before" number is real.
         // The wait is bounded: a dashboard without any readable count still runs.
-        if (!cntNow && (!ds.startedAt || now - ds.startedAt < 12000)) { render(); return true; }
+        // 2.32.0: with cards on the page and no readable counter, wait 5 s for
+        // one to appear, then go ahead: the points are the verification truth.
+        if (!cntNow) {
+            if (!ds.startedAt) { ds.startedAt = now; save(); render(); return true; }
+            if (now - ds.startedAt < 5000) { render(); return true; }
+        }
         const left = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0; });
         const left2 = left.filter(function (c) { return (tries[c.id] || 0) < 3; });
         if (!left2.length) {
@@ -1330,7 +1493,7 @@
         if (now < ds.nextClickAt) { render(); return true; }
         const card = left2[0];
         ds.nextClickAt = 0;
-        ds.current = { id: card.id, title: card.title, at: now, dwellMs: randInt(2400, 4400), stage: 'visit', before: cntNow ? cntNow.done : null, proof: false };
+        ds.current = { id: card.id, title: card.title, at: now, dwellMs: randInt(2400, 4400), stage: 'visit', before: cntNow ? cntNow.done : null, proof: false, beforePoints: (typeof stats === 'object' && stats && stats.points != null) ? Number(stats.points) : null, beforeToday: (typeof stats === 'object' && stats && stats.today != null) ? Number(stats.today) : null };
         save();
         try { if (card.node && card.node.scrollIntoView) card.node.scrollIntoView({ block: 'center' }); } catch (e) { /* optional */ }
         try {
@@ -2956,7 +3119,9 @@
     // Labels in the languages the dashboard ships: English, Spanish (the user's
     // account), French, German, Portuguese.
     const LBL_AVAILABLE = /(available points|puntos disponibles|points disponibles|verfügbare punkte|pontos disponíveis|available)/i;
-    const LBL_TODAY = /(today'?s points|points earned today|puntos de hoy|puntos ganados hoy|points du jour|punkte von heute|pontos de hoje|today)/i;
+    // 2.32.0: no bare "today": the Daily set quiz card says "today's Bing homepage
+    // quiz" and its +10 was read as today's points.
+    const LBL_TODAY = /(today'?s points|today points|points earned today|puntos de hoy|puntos ganados hoy|points du jour|punkte von heute|pontos de hoje)/i;
     const LBL_SEARCH = /(bing search|búsqueda de bing|buscar en bing|recherche bing|bing-suche|pesquisa do bing)/i;
 
     function readPointsByLabel(labelRe) {
@@ -3218,7 +3383,7 @@
         const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { return { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending' }; }) : [];
         const done = st && st.dailySetDone != null ? Number(st.dailySetDone) : (st && st.dailySet != null ? Number(st.dailySet) : null);
         const max = st && st.dailySetMax != null ? Number(st.dailySetMax) : null;
-        if (max) {
+        if (max && max >= 2) {
             const hit = list.find(function (g) { return g.id === 'daily-set'; });
             if (hit) { hit.progress = { done: done || 0, max: max }; if (hit.status !== 'claim') hit.status = (done || 0) >= max ? 'done' : 'pending'; }
             else list.unshift({ id: 'daily-set', title: 'Daily set', points: null, progress: { done: done || 0, max: max }, status: (done || 0) >= max ? 'done' : 'pending' });
@@ -3290,7 +3455,7 @@
             const def = gs.find(function (g) { return g.id === 'default-search'; });
             const exp = gs.find(function (g) { return g.id === 'explore-bing'; });
             if (st.points != null && st.signedIn !== false) {
-                if (def && def.status === 'pending' && def.progress && def.progress.max === 100 && def.progress.done < 100) goalSearches = 15;
+                if (def && def.status === 'pending' && (!def.progress || (def.progress.max === 100 && def.progress.done < 100))) goalSearches = 15;
                 else if (exp && exp.status === 'pending') goalSearches = 10;
             }
         } catch (e) { goalSearches = 0; }
@@ -3471,6 +3636,10 @@
         if (!src) return;
         let changed = false;
         const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'dailySetDone', 'activities', 'explore', 'levelUp', 'goals'];
+        // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
+        // cards: it must never replace the real total in the panel.
+        const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
+        if (skipDs) { src.dailySetDone = null; src.dailySetMax = null; src.dailySet = null; }
         for (const k of keys) {
             if (src[k] == null) continue;
             if (k === 'goals' && Array.isArray(src[k]) && !src[k].length) continue;
@@ -3478,6 +3647,7 @@
             if (src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
         }
         if (stats.points != null) stats.signedIn = true;
+        if (src.dailySetMax != null && Number(src.dailySetMax) >= 2) stats.dailySetLocal = false;
         if (changed || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
         if (Array.isArray(src.goals) && src.goals.length) { try { noteGoals(src.goals); } catch (e) { /* goal watch failed */ } }
     }
@@ -3584,6 +3754,23 @@
         mergeStats(pageData, 'page');
         pageStats = pageData;
         pageStatsAt = Date.now();
+        // 2.32.0: when the dashboard shows no usable "Daily set x/y" counter (the
+        // API only returns a 0/1 summary), today's verified cards fill the goal
+        // row: "Daily set 3/3" instead of "0/0" or "0/1".
+        try {
+            if (stats.signedIn !== false && onDashboardPage(document)) {
+                const cardsNow = dailySetCollect(document);
+                const dsT = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+                const verified = dsT && Array.isArray(dsT.done) ? dsT.done.length : 0;
+                const apiMax = stats.dailySetMax != null && Number(stats.dailySetMax) >= 2 ? Number(stats.dailySetMax) : 0;
+                const total = Math.max(cardsNow.length, verified, apiMax);
+                if (total >= 2 && apiMax === 0 && (cardsNow.length >= 2 || (dsT && dsT.finished))) {
+                    stats.dailySetMax = total;
+                    stats.dailySetDone = Math.min(Math.max(verified, stats.dailySetDone != null ? Number(stats.dailySetDone) : 0), total);
+                    stats.dailySetLocal = true; // derived from the cards + verified list, not a real counter
+                }
+            }
+        } catch (e) { /* page mid-render */ }
         recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
         // On the dashboard tab the API gives the numbers even before the React
         // tree finishes painting; on other pages the same-origin fetch only works

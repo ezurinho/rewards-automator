@@ -77,6 +77,14 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.32.0 changes
+
+- **Real Bing quiz + poll completed.** The Daily set quiz is a widget on a bing.com/search page: the worker clicks the option whose link carries `WQSCORE:"1"`, then Next / View results; the poll card votes a `#btoption` option. Both were unplayed before (the search page was not detected as an activity).
+- **No more "Daily set 0/1".** A one-item API summary counter is ignored; the three cards on the dashboard give the total, and verified cards fill the goal row (`Daily set 0/3` → `Daily set 3/3 · 100% · done`).
+- **Verified by points too.** A card is done when the live count rises, or when the account's points / today's points rise after its visit, or when the page confirms it. Verified end to end in headless Chromium against a mock of the 2026-12 layout (`tools/round232-check.mjs`, screenshot `docs/renders/panel-3of3-1440x900.png`).
+- **Fixed:** "today's Bing homepage quiz" (+10) was read as today's points; a pending Default search without a percent now gets its one bounded search push per day.
+- **Tests:** 128 checks (6 new), Chromium harness `ok: true`, renders 1920/1440/390 with `v2.32.0`.
+
 ## What 2.31.0 changes
 
 - **Quiz answers are looked up, not guessed.** A quiz card picks the real answer: a page-marked correct option first, else the options are ranked against Bing results for the question + options (same hidden tab, signed-in cookies, 6 s cap), and only then the plain order.
