@@ -222,7 +222,7 @@ test('2.31.0: the panel never hides pending Daily set or searches behind "nothin
   assert.match(source, /if \(state\.dailyOnly && !state\.workTab && !state\.running\) \{\s*const dsp = state\.workTabPing \|\| 0;\s*if \(dsp && Date\.now\(\) - dsp > 35000\) \{/);
   assert.match(source, /dsx\.tries\[dsx\.current\.id\] = \(dsx\.tries\[dsx\.current\.id\] \|\| 0\) \+ 1;/);
   // a silent worker is never reopened while the card is still being answered in time
-  const wd = source.slice(source.indexOf('// 2.31.0: a Daily set worker that went silent'), source.indexOf('if (!state.running || state.workTab || state.paused) return;', source.indexOf('// 2.31.0: a Daily set worker that went silent')));
+  const wd = source.slice(source.indexOf('// 2.30.0: a Daily set worker that went silent'), source.indexOf('if (!state.running || state.workTab || state.paused) return;', source.indexOf('// 2.30.0: a Daily set worker that went silent')));
   assert.ok(wd.length > 100);
 });
 
