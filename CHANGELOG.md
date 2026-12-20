@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.29.0 - 2026-12-20
+
+- **Live totals from the account (2.29.0).** `totalsFromStats()` / `totalsLine()` build the head line from what the account really returned: balance, today's points, goals done out of the goals read, ready to claim. The head line adds `goals done/total`.
+- **New-goal and new Daily set card watch (2.29.0).** `goalWatch()` keeps `ra_goals_seen_v1`; the first sighting is the baseline, any id never seen before is reported once (`state.goalNews`, `new` chip + brass border, `new goal · title · time` line, notification, status flash). Goals that vanish stay remembered.
+- **Claim verified by balance (2.29.0).** `claimBalanceCheck()` requires a positive balance delta; the claim record stores `verified`, `delta`, `check` and the panel reads `(verified +N)`.
+- **One hidden Bing tab through chrome.tabs (2.29.0).** `chrome.tabs.create({ url, active: false })` first, `GM_openInTab` fallback, tab removed with `chrome.tabs.remove` on stop/finish/nothing-to-claim.
+- **Tests:** 109 checks (7 new in `tests/round229.test.js`), Chromium harness `ok: true` (claim record `verified: true, delta: 423`), renders 1920/1440/390 show `v2.29.0`.
+
 ## 2.28.0 - 2026-12-20
 
 - **Daily set cards are worked, not just visited (2.28.0).** Each Daily set card can be a poll, a quiz or an activity page. On an activity page the hidden worker now picks the next answer control that was not tried yet (radio, option, `btoption`), presses the page's own Submit / Vote / Next button, waits for the success marker (`you earned`, `thanks for voting`, `correct answer` ...), tries the next answer when the page still shows the question, and returns to the dashboard in the same reused tab. Bounded by a time budget; a card with no controls is left to the normal dwell.
