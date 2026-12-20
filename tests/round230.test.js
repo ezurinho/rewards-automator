@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.30.0 checks (no browser, no network):
+// 2.31.0 checks (no browser, no network):
 // 1) the card title is read clean ("Whisunday Islands Azure", not the glued
 //    title + description) and the Daily set count is read live ("Daily set 0/3");
 // 2) a card counts as done only when the dashboard count goes up; a card that
@@ -26,7 +26,7 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('2.30.0: dailySetCardTitle reads the clean title and dailySetCount reads the live count', () => {
+test('2.31.0: dailySetCardTitle reads the clean title and dailySetCount reads the live count', () => {
   const fns = new Function(
     extractFn('dailySetTitleOf') + '\n' + extractFn('dailySetSlug') + '\n' + extractFn('dailySetCardTitle')
     + '\n' + extractFn('toInt') + '\n' + extractFn('dailySetProgress') + '\n' + extractFn('dailySetCount')
@@ -152,7 +152,7 @@ function harness() {
   return { world, state };
 }
 
-test('2.30.0: Daily set flow visits all 3 cards for real, verifies 3/3 on the dashboard and finishes', () => {
+test('2.31.0: Daily set flow visits all 3 cards for real, verifies 3/3 on the dashboard and finishes', () => {
   const { world, state } = harness();
   world.run(200000);
   const ds = state.dailySet;
@@ -171,7 +171,7 @@ test('2.30.0: Daily set flow visits all 3 cards for real, verifies 3/3 on the da
   assert.match(tick, /if \(now - cur\.verifyAt < 3200\) \{ render\(\); return true; \}/);
 });
 
-test('2.30.0: a card that credits nothing is retried (max 3) and the set is never marked finished', () => {
+test('2.31.0: a card that credits nothing is retried (max 3) and the set is never marked finished', () => {
   const { world, state } = harness();
   world.credit['a-b-or-c'] = 0; // the quiz page never credits
   world.run(200000);
@@ -188,7 +188,7 @@ test('2.30.0: a card that credits nothing is retried (max 3) and the set is neve
   assert.ok(world.visits.filter((v) => v === 'a-b-or-c').length > visitsBefore, 'retries after the rest window');
 });
 
-test('2.30.0: Default search 93% pending parses its percent and gets one bounded push per day', () => {
+test('2.31.0: Default search 93% pending parses its percent and gets one bounded push per day', () => {
   const defs = 'const GOAL_DEFS = [{ id: "explore-bing", title: "Explore on Bing", re: /explore on bing/i }, { id: "default-search", title: "Default search", re: /default search|bing as default/i }];';
   const fns = new Function(defs + '\n' + extractFn('goalStatusOf') + '\n' + extractFn('goalFromCardText') + '\nreturn { goalFromCardText };')();
   const g = fns.goalFromCardText('Default search 93% pending');
@@ -213,7 +213,7 @@ test('2.30.0: Default search 93% pending parses its percent and gets one bounded
   assert.match(source, /goalSearchDay: '',     \/\/ 2\.30\.0/);
 });
 
-test('2.30.0: the panel never hides pending Daily set or searches behind "nothing to claim"', () => {
+test('2.31.0: the panel never hides pending Daily set or searches behind "nothing to claim"', () => {
   const render = source;
   assert.match(render, /const workPendingN = \(searchesLeft\(stats\) \|\| 0\) > 0 \|\| !!state\.dailyOnly/);
   assert.match(render, /const dsPendingN = stats\.dailySetDone != null && stats\.dailySetMax != null \? Number\(stats\.dailySetDone\) < Number\(stats\.dailySetMax\)/);
@@ -222,11 +222,11 @@ test('2.30.0: the panel never hides pending Daily set or searches behind "nothin
   assert.match(source, /if \(state\.dailyOnly && !state\.workTab && !state\.running\) \{\s*const dsp = state\.workTabPing \|\| 0;\s*if \(dsp && Date\.now\(\) - dsp > 35000\) \{/);
   assert.match(source, /dsx\.tries\[dsx\.current\.id\] = \(dsx\.tries\[dsx\.current\.id\] \|\| 0\) \+ 1;/);
   // a silent worker is never reopened while the card is still being answered in time
-  const wd = source.slice(source.indexOf('// 2.30.0: a Daily set worker that went silent'), source.indexOf('if (!state.running || state.workTab || state.paused) return;', source.indexOf('// 2.30.0: a Daily set worker that went silent')));
+  const wd = source.slice(source.indexOf('// 2.31.0: a Daily set worker that went silent'), source.indexOf('if (!state.running || state.workTab || state.paused) return;', source.indexOf('// 2.31.0: a Daily set worker that went silent')));
   assert.ok(wd.length > 100);
 });
 
-test('2.30.0: maybeDailySet only closes a set on the live 3/3 count and rests otherwise', () => {
+test('2.31.0: maybeDailySet only closes a set on the live 3/3 count and rests otherwise', () => {
   const m = extractFn('maybeDailySet');
   assert.match(m, /const prog = dailySetCount\(document\);/);
   assert.match(m, /if \(ds\.giveUpAt && now < ds\.giveUpAt\) return;/);
