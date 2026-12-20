@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.29.0 checks (no browser, no network):
+// 2.30.0 checks (no browser, no network):
 // 1) live totals: balance, today, goals done/total, ready to claim;
 // 2) goal watch: only ids never seen before are "new", seen goals stay known;
 // 3) claim balance check: verified only on a real positive balance delta;
@@ -23,12 +23,12 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('2.29.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+2\.29\.0/);
-  assert.match(source, /const VERSION = '2\.29\.0';/);
+test('2.30.0: metadata and version pin', () => {
+  assert.match(source, /@version\s+2\.30\.0/);
+  assert.match(source, /const VERSION = '2\.30\.0';/);
 });
 
-test('2.29.0: totalsFromStats and totalsLine read live numbers only', () => {
+test('2.30.0: totalsFromStats and totalsLine read live numbers only', () => {
   const fns = new Function(
     extractFn('fmtPts') + '\n' + extractFn('goalsForDisplay') + '\n' + extractFn('totalsFromStats') + '\n' + extractFn('totalsLine')
     + '\nreturn { totalsFromStats, totalsLine };')();
@@ -58,7 +58,7 @@ test('2.29.0: totalsFromStats and totalsLine read live numbers only', () => {
   assert.equal(fns.totalsLine({ points: 0 }), 'balance 0');
 });
 
-test('2.29.0: goalWatch reports only goals never seen before as new', () => {
+test('2.30.0: goalWatch reports only goals never seen before as new', () => {
   const fn = new Function(extractFn('goalWatch') + '\nreturn goalWatch;')();
   const t1 = 1700000000000;
   const first = fn(null, [{ id: 'bing-star', title: 'Bing Star' }, { id: 'daily-set', title: 'Daily set' }], t1);
@@ -84,7 +84,7 @@ test('2.29.0: goalWatch reports only goals never seen before as new', () => {
   assert.equal(fifth.fresh.length, 0);
 });
 
-test('2.29.0: claimBalanceCheck verifies a claim only on a real positive balance delta', () => {
+test('2.30.0: claimBalanceCheck verifies a claim only on a real positive balance delta', () => {
   const fns = new Function(extractFn('fmtPts') + '\n' + extractFn('claimBalanceCheck') + '\nreturn claimBalanceCheck;')();
   const ok = fns(9000, 9030, 30);
   assert.equal(ok.verified, true);
@@ -118,7 +118,7 @@ test('2.29.0: claimBalanceCheck verifies a claim only on a real positive balance
   assert.equal(fns('9000', '9030', '30').verified, true, 'numeric strings accepted');
 });
 
-test('2.29.0: new goals and Daily set cards are watched and shown in the panel', () => {
+test('2.30.0: new goals and Daily set cards are watched and shown in the panel', () => {
   assert.match(source, /const GOALS_SEEN_KEY = 'ra_goals_seen_v1';/);
   assert.match(source, /goalNews: \[\],\s*\/\/ 2\.29\.0: goals first seen today/);
   assert.match(source, /out\.goalNews = Array\.isArray\(out\.goalNews\) \? out\.goalNews\.filter/);
@@ -141,7 +141,7 @@ test('2.29.0: new goals and Daily set cards are watched and shown in the panel',
   assert.match(source, /if \(tot && tot\.goalsTotal\) head\.push\('goals ' \+ tot\.goalsDone \+ '\/' \+ tot\.goalsTotal\);/);
 });
 
-test('2.29.0: claims store verified/delta and the panel marks verified claims', () => {
+test('2.30.0: claims store verified/delta and the panel marks verified claims', () => {
   assert.match(source, /const chk = claimBalanceCheck\(rec\.before, after, rec\.points\);/);
   assert.match(source, /const grew = chk\.verified;\s*const ok = grew \|\| zero;/);
   assert.match(source, /l2\[i\]\.verified = chk\.verified === true;/);
@@ -150,7 +150,7 @@ test('2.29.0: claims store verified/delta and the panel marks verified claims', 
   assert.match(source, /\(last\.verified \? ' \(verified \+' \+ fmtPts\(last\.after - last\.before\) \+ '\)' : ''\)/);
 });
 
-test('2.29.0: one hidden Bing tab through chrome.tabs (active:false), closed on stop', () => {
+test('2.30.0: one hidden Bing tab through chrome.tabs (active:false), closed on stop', () => {
   assert.match(source, /let workTabId = null;/);
   assert.match(source, /chrome\.tabs\.create\(\{ url: url, active: false \}, function \(tab\) \{ if \(tab && tab\.id != null\) workTabId = tab\.id; \}\);/);
   assert.match(source, /if \(workTabId != null && typeof chrome !== 'undefined' && chrome\.tabs && typeof chrome\.tabs\.remove === 'function'\) chrome\.tabs\.remove\(workTabId, function \(\) \{ \/\* closed \*\/ \}\);/);

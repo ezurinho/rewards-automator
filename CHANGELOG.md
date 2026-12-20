@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.30.0 - 2026-12-20
+
+- **A Daily set card only counts when the dashboard shows it (2.30.0).** Ezur's 2026-12 capture: the panel said `nothing to claim` while the Daily set sat at `0/3` with the three real cards (`Whisunday Islands Azure`, `A, B, or C?`, `Daily poll`). The old worker clicked a card, waited, marked it done even when nothing credited and never checked the live count. Now the worker opens each card itself (`location.assign`), answers it for real, comes back to the dashboard and reads the live `Daily set N/M` (page text, progress ring or the fresh API counters). A card is marked done only when that number goes up. A card that credits nothing is retried up to 3 visits, then the worker rests 5 minutes and starts a fresh round; the set is marked finished only when the live count reaches the total. A worker that goes silent (left Bing, stuck tab) is reopened by the dashboard and the card gets a failed try.
+
+- **Clean card titles (2.30.0).** The 2026-12 cards glue title and description in one text node (`Whisunday Islands AzureSail between pristine beaches+10`). `dailySetCardTitle()` reads the first short text block of the card, so the today list shows `Whisunday Islands Azure`, `A, B, or C?`, `Daily poll` and the card ids stay stable.
+
+- **Wider activity answering (2.30.0).** Option selectors now include `a.btoption`, `[data-option]`, answer/choice buttons; submit words include `Next question`, `Finish`, `See results`, `Play again`; success markers include `you've earned`, `that's right`, `well done`, `great job`; the time budget for a multi-question quiz is 48 s. Explore cards on a Bing search page get the dwell and are verified on the dashboard like any other card.
+
+- **`nothing to claim` no longer hides pending work (2.30.0).** The claim line is about claims only: while the Daily set or searches are pending, the panel shows the real status instead of `nothing to claim`.
+
+- **`Default search 93% pending` (2.30.0).** A goal that only reports a percent now gets `progress 93/100` with its bar (100% counts as done). When the daily counters are full but a search goal is still pending, one bounded push of 15 searches runs per day (`state.goalSearchDay`).
+
+- **Tests:** 115 checks (6 new in `tests/round230.test.js`: live count, clean title, the full 3-card verified flow with a browser-less state machine, a card that never credits, the 93% goal push, the panel claim line), Chromium harness `ok: true` with the 2026-12 card layout, renders 1920/1440/390 with `v2.30.0`.
+
+
 ## 2.29.0 - 2026-12-20
 
 - **Live totals from the account (2.29.0).** `totalsFromStats()` / `totalsLine()` build the head line from what the account really returned: balance, today's points, goals done out of the goals read, ready to claim. The head line adds `goals done/total`.

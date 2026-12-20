@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.29.0', () => {
+test('the userscript parses and its metadata is 2.30.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.29\.0/);
-  assert.match(source, /const VERSION = '2\.29\.0';/);
+  assert.match(source, /@version\s+2\.30\.0/);
+  assert.match(source, /const VERSION = '2\.30\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -343,9 +343,12 @@ test('2.9.0: the Daily set clicks each card in the same reused tab and never sta
   assert.match(source, /dwellMs: randInt\(2400, 4400\)/);
   assert.match(source, /if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);/);
   assert.match(source, /if \(onActivity \|\| !onRewardsHost\(\)\) \{ try \{ location\.assign\(rewardsBase\(\) \+ '\/\?ra=work'\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
-  // a card clicked once is never clicked again today, and the set finishes even with zero credit
+  // 2.30.0: a card counts as done only when the dashboard count goes up; the set
+  // finishes only when the live count reaches the total, never on zero credit
   assert.match(source, /const left = cards\.filter\(function \(c\) \{ return ds\.done\.indexOf\(c\.id\) < 0; \}\);/);
-  assert.match(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
+  assert.match(source, /const left2 = left\.filter\(function \(c\) \{ return \(tries\[c\.id\] \|\| 0\) < 3; \}\);/);
+  assert.doesNotMatch(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
+  assert.match(source, /if \(cnt && cnt\.done >= cnt\.max\) \{\s*const id = cur\.id;\s*if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);\s*ds\.finished = true;/);
   // the search watchdog stays out of the way while the cards run
   assert.match(source, /if \(state\.dailySet && state\.dailySet\.date === todayKey\(\) && !state\.dailySet\.finished\) return;/);
   // daily set state is remembered per day

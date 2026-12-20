@@ -41,11 +41,15 @@ const CATALOG = [
 const GOAL_TEXT = '5,654 pts to go · 9,346 of 15,000 pts · 62.3% · ~48 days at 120/day';
 
 function rewardsHtml(withDaily, signedOut, claim) {
+  // 2.30.0: the Daily set is the 2026-12 dashboard shape: a section with the
+  // "Daily set" heading and the live "Daily set 0/3" count, then three cards,
+  // each an anchor holding a title, a description and "+N" (like a CSS module
+  // card, not section#dailyset).
   const daily = withDaily
-    ? '<section id="dailyset"><h2>Daily set</h2>'
-      + '<a href="/quiz/warpspeed"><div><p>Warpspeed quiz</p><p>+30 pts</p></div></a>'
-      + '<a href="/poll/daily"><div><p>Daily poll</p><p>+10 pts</p></div></a>'
-      + '<a href="/events/sporting"><div><p>Upcoming sporting events</p><p>+10 pts</p></div></a>'
+    ? '<section class="dailySetSection_a1b2"><div class="dailySetHead_x"><h2>Daily set</h2><span>Daily set 0/3</span></div>'
+      + '<a href="/quiz/warpspeed"><div class="dailySetCard_x"><p class="line-clamp">Warpspeed quiz</p><p class="text-body2">Test your knowledge with the Bing homepage quiz</p><p>+30</p><svg aria-hidden="true"></svg></div></a>'
+      + '<a href="/poll/daily"><div class="dailySetCard_x"><p class="line-clamp">Daily poll</p><p class="text-body2">Pick your preference and see how you compare</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
+      + '<a href="/events/sporting"><div class="dailySetCard_x"><p class="line-clamp">Upcoming sporting events</p><p class="text-body2">Sail between pristine beaches</p><p>+10</p><svg aria-hidden="true"></svg></div></a>'
       + '</section>'
     : '';
   // 2.15.0: the 2026 claim card is a React Aria disclosure: the trigger carries
