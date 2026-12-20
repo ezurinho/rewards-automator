@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.28.0
-// @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
+// @version      2.29.0
+// @description  Microsoft Rewards automator: one hidden reused Bing tab, live totals, new-goal watch, verified claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.28.0';
+    const VERSION = '2.29.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -65,6 +65,7 @@
     const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
+    const GOALS_SEEN_KEY = 'ra_goals_seen_v1'; // 2.29.0: { items: { id: { title, firstSeen, lastSeen } } } goals and Daily set cards already seen
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
     const CLAIM_CTA = /^(claim|reclamar|réclamer|canjear|cobrar|obtener|claim points|reclamar puntos|canjear puntos|einlösen|resgatar|claim now|reclamar ahora|claim all)\b/i;
@@ -93,6 +94,7 @@
         closeRequested: 0,   // 2.17.0: a finished worker asks the dashboard to close it by handle
         autoCooldownUntil: 0, // 2.24.0: no auto start again until this time (ms)
         autoPlan: null,        // 2.24.0: searches the live counters still miss, set by autoStartDue
+        goalNews: [],          // 2.29.0: goals first seen today [{ id, title, at, day }]
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -137,6 +139,7 @@
                 nextClickAt: Number(s.dailySet.nextClickAt) || 0
             };
         }
+        out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.mode = ['desktop', 'mobile', 'both'].includes(out.mode) ? out.mode : 'both';
         out.desktopCount = clampInt(out.desktopCount, 0, MAX_COUNT, DEFAULTS.desktopCount);
@@ -533,13 +536,26 @@
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
             workTabHandle = null;
         }
+        // 2.29.0: a real background tab through chrome.tabs when the page context
+        // exposes it (active:false never focuses it). The tab id is kept so
+        // closeWorkTab removes it even if the worker page cannot close itself.
+        try {
+            if (workTabId != null && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') chrome.tabs.remove(workTabId, function () { /* old worker */ });
+        } catch (e) { /* already closed */ }
+        workTabId = null;
+        try {
+            if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.create === 'function') {
+                chrome.tabs.create({ url: url, active: false }, function (tab) { if (tab && tab.id != null) workTabId = tab.id; });
+                opened = true;
+            }
+        } catch (e) { opened = false; workTabId = null; }
         // 2.25.0: ZERO visible windows. The hidden worker is a BACKGROUND tab
         // (GM_openInTab with active:false + loadInBackground): no popup window,
-        // no focus change, nothing covering the screen. This is tried FIRST;
-        // a window.open popup is only the last resort when the manager has no
-        // GM_openInTab. One handle is kept and closed on stop/finish; the next
-        // run opens the same single slot again (never two workers).
-        if (typeof GM_openInTab === 'function') {
+        // no focus change, nothing covering the screen. Tried right after
+        // chrome.tabs; a window.open popup is only the last resort. One handle
+        // is kept and closed on stop/finish; the next run opens the same single
+        // slot again (never two workers).
+        if (!opened && typeof GM_openInTab === 'function') {
             try {
                 workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true });
                 if (workTabHandle) opened = true;
@@ -558,10 +574,16 @@
         return opened;
     }
     let workTabHandle = null;
+    let workTabId = null;
     function closeWorkTab() {
         if (workTabHandle && typeof workTabHandle.close === 'function') {
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
         }
+        // 2.29.0: also remove the background tab opened through chrome.tabs, if any.
+        try {
+            if (workTabId != null && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') chrome.tabs.remove(workTabId, function () { /* closed */ });
+        } catch (e) { /* already closed */ }
+        workTabId = null;
         workTabHandle = null;
         state.workTabPing = 0;
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', 0); } catch (e) { /* storage blocked */ }
@@ -2560,7 +2582,8 @@
                     const after = stats.points;
                     const dropped = readReadyFromPage();
                     const zero = (stats.claimable === 0) || dropped === 0 || (rec.points != null && rec.points > 0 && dropped != null && dropped < rec.points);
-                    const grew = rec.before != null && after != null && after > rec.before;
+                    const chk = claimBalanceCheck(rec.before, after, rec.points);
+                    const grew = chk.verified;
                     const ok = grew || zero;
                     if (!ok && !last) { confirmAt(5000, true); return; }
                     const l2 = readClaims();
@@ -2568,6 +2591,9 @@
                         if (l2[i].at === rec.at) {
                             l2[i].after = after != null ? after : rec.after;
                             l2[i].ok = ok;
+                            l2[i].verified = chk.verified === true;
+                            l2[i].delta = chk.delta;
+                            if (chk.verified) l2[i].check = chk.text;
                             writeClaims(l2);
                             break;
                         }
@@ -2824,6 +2850,98 @@
         } catch (e) { /* page mid-render */ }
         return out;
     }
+    // ---- 2.29.0: live totals, new-goal watch, claim balance check ----------
+    // Live totals the panel shows: balance, today's points, goals done out of
+    // the goals read, ready to claim. Only fields the account really provided.
+    function totalsFromStats(st) {
+        if (!st) return null;
+        const goals = goalsForDisplay(st);
+        const num = function (v) { const n = Number(v); return v != null && Number.isFinite(n) ? n : null; };
+        return {
+            balance: num(st.points),
+            today: num(st.today),
+            claimable: num(st.claimable),
+            goalsDone: goals.filter(function (g) { return g.status === 'done' || g.status === 'claim'; }).length,
+            goalsTotal: goals.length,
+            at: Number(st.at) || 0
+        };
+    }
+    function totalsLine(st) {
+        const t = totalsFromStats(st);
+        if (!t) return '';
+        const parts = [];
+        if (t.balance != null) parts.push('balance ' + fmtPts(t.balance));
+        if (t.today != null) parts.push('today ' + fmtPts(t.today));
+        if (t.goalsTotal) parts.push('goals ' + t.goalsDone + '/' + t.goalsTotal);
+        if (t.claimable != null) parts.push('ready ' + fmtPts(t.claimable));
+        return parts.join(' · ');
+    }
+    // Goal watch: the first time a goal id or Daily set card is seen it is
+    // remembered; any id never seen before is reported as new. Goals that
+    // vanish from the page stay remembered so they are not "new" twice.
+    function goalWatch(seen, goals, now) {
+        const prev = seen && typeof seen === 'object' && seen.items && typeof seen.items === 'object' ? seen.items : {};
+        const items = {};
+        const fresh = [];
+        (Array.isArray(goals) ? goals : []).forEach(function (g) {
+            if (!g || !g.id) return;
+            const id = String(g.id).slice(0, 80);
+            const old = prev[id];
+            const at = old && Number(old.firstSeen) > 0 ? Number(old.firstSeen) : now;
+            items[id] = { title: String(g.title || (old && old.title) || id).slice(0, 80), firstSeen: at, lastSeen: now };
+            if (!old) fresh.push({ id: id, title: items[id].title, at: now });
+        });
+        Object.keys(prev).forEach(function (id) { if (!items[id]) items[id] = prev[id]; });
+        const keys = Object.keys(items);
+        if (keys.length > 80) {
+            keys.sort(function (a, b) { return (Number(items[a].lastSeen) || 0) - (Number(items[b].lastSeen) || 0); });
+            keys.slice(0, keys.length - 80).forEach(function (id) { delete items[id]; });
+        }
+        return { seen: { items: items }, fresh: fresh };
+    }
+    let goalWatchBusy = false;
+    // First sighting is the baseline (no news). After that, every new goal id
+    // lands in state.goalNews for today and in the status line.
+    function noteGoals(goals, now) {
+        if (goalWatchBusy) return [];
+        const ts = now || Date.now();
+        let prev = null;
+        try { prev = readJsonKey(GOALS_SEEN_KEY, null); } catch (e) { prev = null; }
+        const res = goalWatch(prev, goals, ts);
+        goalWatchBusy = true;
+        try {
+            if (!prev) { writeJsonKey(GOALS_SEEN_KEY, res.seen); return []; }
+            if (!res.fresh.length) return [];
+            writeJsonKey(GOALS_SEEN_KEY, res.seen);
+            const day = todayKey();
+            const freshIds = {};
+            res.fresh.forEach(function (f) { freshIds[f.id] = true; });
+            const kept = (Array.isArray(state.goalNews) ? state.goalNews : []).filter(function (n) { return n && n.day === day && n.id && !freshIds[n.id]; });
+            res.fresh.forEach(function (f) { kept.unshift({ id: f.id, title: f.title, at: f.at, day: day }); });
+            state.goalNews = kept.slice(0, 5);
+            save();
+            const names = res.fresh.map(function (f) { return f.title; }).join(', ');
+            try { flashStatus('New goal: ' + names); } catch (e) { /* panel not ready */ }
+            try { notify('Rewards Automator', 'New goal detected: ' + names); } catch (e) { /* optional */ }
+            return res.fresh;
+        } finally {
+            goalWatchBusy = false;
+        }
+    }
+    // Claim balance check: a claim counts as verified only when the balance
+    // really went up; the delta is compared with the pending points when known.
+    function claimBalanceCheck(before, after, pendingPoints) {
+        const b = before != null && Number.isFinite(Number(before)) ? Number(before) : null;
+        const a = after != null && Number.isFinite(Number(after)) ? Number(after) : null;
+        const exp = pendingPoints != null && Number(pendingPoints) > 0 ? Number(pendingPoints) : null;
+        if (b == null || a == null) return { ok: false, verified: false, delta: null, expected: exp, exact: false, text: 'balance not read' };
+        const delta = a - b;
+        if (delta > 0) {
+            const exact = exp != null && delta === exp;
+            return { ok: true, verified: true, delta: delta, expected: exp, exact: exact, text: 'balance +' + fmtPts(delta) + (exp != null ? (exact ? ' · matches ' + fmtPts(exp) + ' pending' : ' · ' + fmtPts(exp) + ' was pending') : '') };
+        }
+        return { ok: false, verified: false, delta: delta, expected: exp, exact: false, text: delta === 0 ? 'balance unchanged' : 'balance ' + fmtPts(delta) };
+    }
     // Goals shown in the panel: every goal read from the page plus the Daily set
     // progress the counters know, without duplicates.
     function goalsForDisplay(st) {
@@ -3071,6 +3189,7 @@
         }
         if (stats.points != null) stats.signedIn = true;
         if (changed || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
+        if (Array.isArray(src.goals) && src.goals.length) { try { noteGoals(src.goals); } catch (e) { /* goal watch failed */ } }
     }
 
     // Ask the Rewards API (same origin as the dashboard, so cookies apply). The
@@ -3185,6 +3304,13 @@
         }
         maybeClaim();
         maybeDailySet();
+        // 2.29.0: new Daily set cards are watched like goals (once per card id).
+        try {
+            if (onRewardsHost() || /(^|\.)bing\.com$/i.test(location.hostname)) {
+                const cards = dailySetCollect(document);
+                if (cards.length) noteGoals(cards.map(function (c) { return { id: 'dset:' + c.id, title: 'Daily set · ' + (c.title || c.id) }; }));
+            }
+        } catch (e) { /* page mid-render */ }
         if (stats.at) render();
     }
 
@@ -3266,6 +3392,8 @@
         if (stats.points != null) head.push(fmtPts(stats.points) + ' pts');
         if (stats.today != null) head.push('today ' + fmtPts(stats.today));
         if (stats.streak != null) head.push('streak ' + stats.streak + ' days');
+        const tot = totalsFromStats(stats);
+        if (tot && tot.goalsTotal) head.push('goals ' + tot.goalsDone + '/' + tot.goalsTotal);
         if (stats.claimable != null) head.push('ready to claim ' + fmtPts(stats.claimable));
         if (a) {
             a.hidden = !head.length;
@@ -3323,8 +3451,11 @@
             if (sig !== todayGoalsSig) {
                 todayGoalsSig = sig;
                 refs.goalItems.textContent = '';
+                const freshIds = {};
+                (Array.isArray(state.goalNews) ? state.goalNews : []).forEach(function (n) { if (n && n.day === todayKey() && n.id) freshIds[n.id] = true; });
                 goals.forEach(function (g) {
                     const meta = [];
+                    if (freshIds[g.id]) meta.push('new');
                     let pct = null;
                     if (g.progress && g.progress.max) {
                         meta.push(g.progress.done + '/' + g.progress.max);
@@ -3333,7 +3464,7 @@
                     }
                     if (g.points != null) meta.push(fmtPts(g.points) + ' pts');
                     if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
-                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
+                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
                         el('span', { class: 'gt', text: g.title }),
                         el('span', { class: 'gm', text: meta.join(' · ') || '—' }),
                         pct != null ? el('span', { class: 'gbar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })) : null
@@ -3341,6 +3472,13 @@
                     refs.goalItems.appendChild(row);
                 });
             }
+        }
+        // 2.29.0: the newest goal detected today, with the time it was first seen.
+        if (refs.goalNews) {
+            const day = todayKey();
+            const news = (Array.isArray(state.goalNews) ? state.goalNews : []).filter(function (n) { return n && n.day === day && n.id; });
+            refs.goalNews.hidden = !news.length || signedOut;
+            refs.goalNews.textContent = news.length ? 'new goal · ' + news[0].title + ' · ' + formatTime(news[0].at) + (news.length > 1 ? ' (+' + (news.length - 1) + ' more)' : '') : '';
         }
     }
 
@@ -3449,7 +3587,7 @@
         if (claimNote && !(claimNote === 'nothing to claim' && stats.claimable != null && Number(stats.claimable) > 0)) claimTxt = claimNote;
         else if (last && last.at) {
             const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
-            const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
+            const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) + (last.verified ? ' (verified +' + fmtPts(last.after - last.before) + ')' : '') : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
         } else if (knownZero) {
             claimTxt = 'nothing to claim';
@@ -3733,6 +3871,9 @@
         '.goals-list{display:flex;flex-direction:column;gap:4px;margin-top:8px}',
         '.goals-list[hidden]{display:none}',
         '.gitem{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.35;padding:4px 7px;border-radius:8px;background:var(--panel);border:1px solid var(--line);animation:ra-reveal .18s ease both}',
+        '.gitem.fresh{border-color:var(--brass)}',
+        '.gitem.fresh .gt::after{content:"new";margin-left:6px;padding:0 5px;border-radius:99px;background:var(--brass);color:#16150f;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}',
+        '.goal-news{margin-top:5px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.4;overflow-wrap:anywhere}',
         '.gitem .gt{font-weight:700;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.gitem .gm{color:var(--dim);font-weight:600;white-space:nowrap}',
         '.gitem[data-status="pending"] .gm{color:var(--warn)}',
@@ -4148,8 +4289,9 @@
         const planLine = el('span', { class: 'plan-line', text: '' });
         const dailyItems = el('div', { class: 'daily-items', role: 'list', 'aria-label': 'Daily set items' });
         const goalItems = el('div', { class: 'goals-list', role: 'list', 'aria-label': 'Rewards goals' });
+        const goalNews = el('div', { class: 'goal-news', role: 'status', hidden: true, text: '' });
         const todayBox = el('section', { class: 'today', 'aria-label': 'Today' },
-            el('div', { class: 'today-head' }, todayTitle, planLine), dailyItems, goalItems);
+            el('div', { class: 'today-head' }, todayTitle, planLine), dailyItems, goalItems, goalNews);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
@@ -4190,7 +4332,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {

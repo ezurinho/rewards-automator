@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.28.0', () => {
+test('the userscript parses and its metadata is 2.29.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.28\.0/);
-  assert.match(source, /const VERSION = '2\.28\.0';/);
+  assert.match(source, /@version\s+2\.29\.0/);
+  assert.match(source, /const VERSION = '2\.29\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -575,7 +575,7 @@ test('2.25.0: zero visible windows — background tab first, popup only as last 
   // GM_openInTab with active:false and loadInBackground opens a hidden tab in
   // the background; the script never calls window.focus() on the dashboard and
   // only uses the off-screen popup when the manager has no GM_openInTab.
-  assert.match(source, /if \(typeof GM_openInTab === 'function'\) \{\s*try \{\s*workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\);/);
+  assert.match(source, /if \(!opened && typeof GM_openInTab === 'function'\) \{\s*try \{\s*workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\);/);
   assert.match(source, /if \(!opened\) \{\s*try \{\s*handle = window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\);/);
   assert.match(source, /window\.open\(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000'\)/);
   assert.match(source, /try \{ handle\.blur\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}/);

@@ -77,6 +77,14 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.29.0 changes
+
+- **Live totals in one line.** The head line under the goal reads from the account: `live · 9,346 pts · today 120 · streak 3 days · goals 2/4 · ready to claim 30`. `totalsFromStats()` and `totalsLine()` only include fields the API, the flight payload or the page really returned.
+- **New goals are detected by themselves.** `goalWatch()` remembers every goal id (and every Daily set card id) the first time it is seen in `ra_goals_seen_v1`. A goal that was never seen before is reported once: it gets a `new` chip and a brass border in the list, a line `new goal · <title> · <time>` under today, and a notification. A goal that disappears stays remembered, so it is never "new" twice.
+- **Claims are verified by balance.** `claimBalanceCheck()` compares the balance before and after the claim: a claim counts as verified only when the balance really went up. The record in `ra_claims_v1` stores `verified`, `delta` and `check` (`balance +423 · matches 423 pending`), and the panel reads `claimed +423 at 11:03 · balance 9,346 → 9,769 (verified +423)`.
+- **One hidden Bing tab.** When the page exposes `chrome.tabs`, the worker opens with `chrome.tabs.create({ url, active: false })` (a real background tab, never focused) and is removed with `chrome.tabs.remove(id)` on stop, finish or `nothing to claim`. `GM_openInTab({ active: false, loadInBackground: true })` stays as the fallback and the off-screen popup as the last resort. The worker tab never draws the panel.
+- **Tests:** 109 checks (7 new), Chromium harness `ok: true`, renders 1920/1440/390 with `v2.29.0`.
+
 ## What 2.28.0 changes
 
 - **Daily set cards are really done.** On a poll, quiz or activity page the hidden worker picks an answer, presses the page's Submit / Vote / Next button, waits for the page's own success text, tries the next answer if the question is still there, then returns to the dashboard in the same reused tab.
@@ -190,7 +198,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (102 checks): the script parses, metadata is 2.28.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (109 checks): the script parses, metadata is 2.29.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
