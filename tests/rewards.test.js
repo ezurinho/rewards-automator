@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.27.0', () => {
+test('the userscript parses and its metadata is 2.28.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.27\.0/);
-  assert.match(source, /const VERSION = '2\.27\.0';/);
+  assert.match(source, /@version\s+2\.28\.0/);
+  assert.match(source, /const VERSION = '2\.28\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -342,7 +342,7 @@ test('2.9.0: the Daily set clicks each card in the same reused tab and never sta
   assert.match(source, /ds\.nextClickAt = now \+ randInt\(900, 2200\);/);
   assert.match(source, /dwellMs: randInt\(2400, 4400\)/);
   assert.match(source, /if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);/);
-  assert.match(source, /if \(!onRewardsHost\(\)\) \{ try \{ location\.assign\(rewardsBase\(\) \+ '\/\?ra=work'\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
+  assert.match(source, /if \(onActivity \|\| !onRewardsHost\(\)\) \{ try \{ location\.assign\(rewardsBase\(\) \+ '\/\?ra=work'\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
   // a card clicked once is never clicked again today, and the set finishes even with zero credit
   assert.match(source, /const left = cards\.filter\(function \(c\) \{ return ds\.done\.indexOf\(c\.id\) < 0; \}\);/);
   assert.match(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
@@ -1788,4 +1788,94 @@ test('2.27.0: pending streak progress is never a claim; claim only on a positive
   const statusSrc = extractFn('statusText');
   assert.doesNotMatch(statusSrc, /nothing to claim ·/);
   assert.equal((statusSrc.match(/'nothing to claim'/g) || []).length, 3);
+});
+
+test('2.28.0: Daily set activities are answered (poll vote, quiz answer, submit) and return to the dashboard', () => {
+  const fns = new Function(
+    extractFn('activityOptions') + '\n' + extractFn('activitySubmit') + '\n' + extractFn('activitySolved') + '\n'
+    + extractFn('activityQuestion') + '\n' + extractFn('solveDailyActivity')
+    + '\nreturn { activityOptions, activitySubmit, activitySolved, activityQuestion, solveDailyActivity };')();
+  const mk = (name, text) => ({ name, textContent: text || '', value: '', clicks: 0, disabled: false, closest: () => null, getAttribute: () => null, click() { this.clicks += 1; } });
+  const o1 = mk('opt1'), o2 = mk('opt2'), sub = mk('submit', 'Submit');
+  let bodyText = '';
+  const doc = {
+    body: { get innerText() { return bodyText; }, get textContent() { return bodyText; } },
+    querySelectorAll(sel) {
+      if (/radio|role="radio"|btoption/.test(sel)) return [o1, o2];
+      if (/button|submit/.test(sel)) return [sub];
+      return [];
+    },
+    querySelector(sel) {
+      if (/h1|question|title/.test(sel)) return { textContent: 'Which planet is red?' };
+      return null;
+    }
+  };
+  assert.equal(fns.activityQuestion(doc), 'Which planet is red?');
+  assert.equal(fns.activityOptions(doc).length, 2);
+  assert.equal(fns.activitySubmit(doc), sub);
+  assert.equal(fns.activitySolved(doc), false);
+  // tick 1: pick the first option; tick 2: press Submit; then wait.
+  const cur = { at: 1000, dwellMs: 3000 };
+  assert.equal(fns.solveDailyActivity(doc, cur, 1100), true);
+  assert.equal(o1.clicks, 1, 'first answer option clicked');
+  assert.equal(cur.phase, 'submit');
+  assert.equal(fns.solveDailyActivity(doc, cur, 1200), true);
+  assert.equal(sub.clicks, 1, 'Submit pressed once');
+  assert.equal(cur.phase, 'wait');
+  assert.equal(fns.solveDailyActivity(doc, cur, 2000), true, 'still waiting for the page answer');
+  assert.equal(sub.clicks, 1, 'Submit is not spammed while waiting');
+  // the page still shows the question (wrong answer): after the wait, try the next option
+  assert.equal(fns.solveDailyActivity(doc, cur, 4000), true);
+  assert.equal(cur.phase, 'pick');
+  assert.equal(cur.tried, 1, 'second answer is next');
+  assert.equal(fns.solveDailyActivity(doc, cur, 4100), true);
+  assert.equal(o2.clicks, 1, 'second answer option clicked');
+  assert.equal(fns.solveDailyActivity(doc, cur, 4200), true);
+  assert.equal(sub.clicks, 2, 'Submit pressed again for the second answer');
+  // the page's own success marker ends the activity before the time budget
+  bodyText = 'Thanks for voting! You earned 10 points';
+  assert.equal(fns.activitySolved(doc), true);
+  assert.equal(fns.solveDailyActivity(doc, cur, 4300), false, 'credited page ends the activity');
+  // a page with no controls and no answer is left to the dwell timer
+  const blank = { body: { innerText: '' }, querySelectorAll: () => [], querySelector: () => null };
+  const cur2 = { at: 0, dwellMs: 3000 };
+  assert.equal(fns.solveDailyActivity(blank, cur2, 500), true);
+  assert.equal(fns.solveDailyActivity(blank, cur2, 200000), false, 'time budget bounds a dead page');
+  // wiring: the current activity is solved while on the activity page, and the
+  // work tab returns to the dashboard from an activity on the rewards host too
+  const tick = extractFn('tickDailySet');
+  assert.match(tick, /const onActivity = isActivityPage\(document\);/);
+  assert.match(tick, /if \(solveDailyActivity\(document, cur, now\)\) \{ save\(\); render\(\); return true; \}/);
+  assert.match(tick, /if \(onActivity \|\| !onRewardsHost\(\)\) \{ try \{ location\.assign\(rewardsBase\(\) \+ '\/\?ra=work'\); \}/);
+  assert.match(extractFn('isActivityPage'), /\\\/\(quiz\|poll\|events\|challenge\|earn\|activities\)/);
+});
+
+test('2.28.0: every Ready to claim item is claimed (extra passes while a positive amount remains)', () => {
+  assert.match(source, /let claimPasses = 0; \/\/ 2\.28\.0/);
+  assert.match(source, /if \(decision === 'none'\) \{\s*claimPasses = 0;/);
+  const confirm = source.slice(source.indexOf('if (ok && claimPasses < 2) {'), source.indexOf("claimNote = '';\n                    render();", source.indexOf('if (ok && claimPasses < 2) {')));
+  assert.ok(confirm.length > 100, 'multi-pass block exists');
+  assert.match(confirm, /stillReady = readReadyFromPage\(\)/);
+  assert.match(confirm, /claimPasses \+= 1;/);
+  assert.match(confirm, /claimTriedAt = 0;/);
+  assert.match(confirm, /setTimeout\(function \(\) \{ maybeClaim\(\); \}, 1500\);/);
+  assert.match(confirm, /\} else if \(!ok\) claimPasses = 0;/);
+});
+
+test('2.28.0: every goal shows its live progress text and a mini bar; nothing is a fixed number', () => {
+  assert.match(source, /meta\.push\(pct \+ '%'\);/);
+  assert.match(source, /class: 'gitem' \+ \(pct != null \? ' has-bar' : ''\)/);
+  assert.match(source, /'data-pct': pct != null \? String\(pct\) : null/);
+  assert.match(source, /el\('span', \{ class: 'gbar', 'aria-hidden': 'true' \}, el\('i', \{ style: 'width:' \+ pct \+ '%' \}\)\)/);
+  assert.match(source, /\.gitem\.has-bar\{flex-wrap:wrap;row-gap:5px\}/);
+  assert.match(source, /\.gitem \.gbar i\{display:block;height:100%;background:var\(--brass\);transition:width \.18s ease\}/);
+  assert.match(source, /@media \(prefers-reduced-motion:reduce\)\{\.gitem \.gbar i\{transition:none\}\}/);
+  // goals come from the live stats read, never from a constant list
+  const paint = extractFn('paintToday');
+  assert.match(paint, /const goals = signedOut \? \[\] : goalsForDisplay\(stats\);/);
+  // settings are applied only at open (boot), not on every paint
+  const boot = source.slice(source.indexOf('applySavedSettings(state);'));
+  assert.ok(source.indexOf('applySavedSettings(state);') > 0);
+  assert.equal((source.match(/applySavedSettings\(/g) || []).length, 2, 'definition + one call at boot only');
+  assert.ok(boot.length > 0);
 });

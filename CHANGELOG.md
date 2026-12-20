@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.28.0 - 2026-12-20
+
+- **Daily set cards are worked, not just visited (2.28.0).** Each Daily set card can be a poll, a quiz or an activity page. On an activity page the hidden worker now picks the next answer control that was not tried yet (radio, option, `btoption`), presses the page's own Submit / Vote / Next button, waits for the success marker (`you earned`, `thanks for voting`, `correct answer` ...), tries the next answer when the page still shows the question, and returns to the dashboard in the same reused tab. Bounded by a time budget; a card with no controls is left to the normal dwell.
+- **Every Ready to claim item is claimed (2.28.0).** When a claim lands and the page still shows a positive Ready to claim amount (a second card), the claim flow runs another pass (up to 3) instead of leaving the rest unclaimed.
+- **Every goal shows its progress bar (2.28.0).** Each goal row in the today section shows `done/max · N%` with a thin bar (180 ms fill, still under reduced motion); nothing is a fixed number, a goal without counters shows no bar.
+- **Tests:** 102 checks (3 new for 2.28.0: Daily set poll/quiz activity solver, extra claim passes, goal progress bars); the Chromium harness passes (`ok: true`, zero errors) and the 1920/1440/390 renders show `v2.28.0`.
+
 ## 2.27.0 - 2026-12-20
 
 - **Pending streak progress is never a claim (2.27.0).** `pagePending()` used to scan the whole dashboard for the word `pending`; a Pending badge on Bing Star, Monthly level-up, Default search or Explore on Bing could hold a real claim back. It now reads only the open claim dialog or a Ready to claim card, and a Pending badge anywhere else is ignored.
