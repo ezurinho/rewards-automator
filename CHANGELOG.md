@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.27.0 - 2026-12-20
+
+- **Pending streak progress is never a claim (2.27.0).** `pagePending()` used to scan the whole dashboard for the word `pending`; a Pending badge on Bing Star, Monthly level-up, Default search or Explore on Bing could hold a real claim back. It now reads only the open claim dialog or a Ready to claim card, and a Pending badge anywhere else is ignored.
+- **Claim only when Ready to claim is above 0 (2.27.0).** `claimDecision()` returns `claim` only for a positive value: live claimable above 0, page Ready to claim above 0, or a claim card value above 0. An unknown number returns `idle` and waits; a claim card value of 0 returns `none`.
+- **Nothing left = one line, hidden tab closed, stopped (2.27.0).** New `noWorkLeft()` (no searches left and Daily set complete) and `stopNothingToClaim()`: when Ready to claim is 0 and nothing is left today, the panel shows one line `nothing to claim`, the run stops and the hidden worker tab closes. No retry timer, no loop. The idle status is the plain line `nothing to claim`.
+- **Strict server action ack (2.27.0).** `parseServerActionAck()` accepts only a real acknowledgement (`1:true`, `"acknowledged":true` or an `availablePoints` payload) and rejects gateway error pages (`It's not you, it's us`, HTML).
+- **Tests:** 99 checks (1 new for 2.27.0); the Chromium harness passes (`ok: true`, zero errors) and the 1920/1440/390 renders show `v2.27.0`.
+
 ## 2.26.0 - 2026-12-19
 
 - **Ready to claim 0 with Daily set done = nothing to claim, once (2.26.0).** Ezur's capture: Ready to claim 0, Claim points 0, `No points to claim right now`, Daily set 3/3, but the panel kept saying `trying to claim` / `still trying`. Now the page's own `Ready to claim 0` is a known zero even when the API sent no `claimable` (`claimDecision` returns `none` for `readyPage === 0`), the claim loop never starts, any open claim panel is closed, and the goal box shows one line: `nothing to claim`. After an empty claim round on a page that reads 0, the next attempt waits 10 minutes instead of retrying every minute.

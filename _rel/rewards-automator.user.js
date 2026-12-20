@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.26.0
+// @version      2.27.0
 // @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.26.0';
+    const VERSION = '2.27.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2199,11 +2199,21 @@
         } catch (e) { /* ignore */ }
         return false;
     }
+    // 2.27.0: "Pending" on a streak or activity card (Bing Star, Monthly
+    // level-up, Explore on Bing) is progress, never a claim in flight. Only the
+    // open claim dialog or a Ready to claim card can be pending: a submission
+    // phrase or a Pending badge there. A Pending badge anywhere else is ignored
+    // and never blocks a real claim.
     function pagePending(doc) {
         const d = doc || document;
         try {
             const modal = claimModalNode(d);
-            const scope = modal || d.body || d;
+            let scope = modal;
+            if (!scope) {
+                const cards = claimCards(d);
+                scope = cards.length ? cards[0] : null;
+            }
+            if (!scope) return false;
             const txt = String(scope.innerText || scope.textContent || '');
             return /\bpending\b|\bpendiente\b|claim in progress|request in progress|submitting|processing your/i.test(txt);
         } catch (e) { return false; }
@@ -2223,15 +2233,17 @@
     // claim. Bing Star, Monthly level-up and Default search are streak cards,
     // never claims; only a real Ready to claim / Claim points value above 0 is.
     //   'none'    -> Ready to claim is known to be 0: nothing to claim, stop.
-    //   'pending' -> the page is still submitting a claim.
-    //   'claim'   -> there is something to claim (or the numbers are unknown and
-    //                a claim card / modal is visible: try it).
+    //   'pending' -> the claim dialog / claim card is still submitting.
+    //   'claim'   -> a real positive value is on screen (Ready to claim above 0
+    //                or a Claim card value above 0). 2.27.0: an unknown number
+    //                is not a claim: wait for the positive number.
     function claimDecision(s) {
         if (!s) return 'idle';
         if (s.claimableKnown && s.claimable != null && Number(s.claimable) === 0) return 'none';
         if (s.readyPage != null && s.readyPage !== '' && Number(s.readyPage) === 0) return 'none';
+        if (s.infoPoints != null && s.infoPoints !== '' && Number(s.infoPoints) === 0 && (s.claimable == null || s.claimable === '')) return 'none';
         if (s.pending) return 'pending';
-        if ((s.claimable != null && Number(s.claimable) > 0) || (s.readyPage != null && Number(s.readyPage) > 0) || Number(s.cards) > 0 || s.info || s.modalOpen) return 'claim';
+        if ((s.claimable != null && Number(s.claimable) > 0) || (s.readyPage != null && Number(s.readyPage) > 0) || (s.infoPoints != null && Number(s.infoPoints) > 0)) return 'claim';
         return 'idle';
     }
     // 2.24.0: the dashboard's claim is a Next.js server action named
@@ -2269,11 +2281,15 @@
         m = t.match(/\/_next\/static\/([^\/"']+)\/_buildManifest\.js/);
         return m ? m[1] : '';
     }
+    // 2.27.0: the server action ack needs a real acknowledgement: RSC `1:true`,
+    // `"acknowledged":true` or an `availablePoints` payload. A gateway error
+    // page or any random 200 HTML is not a claim.
     function parseServerActionAck(text) {
         const t = String(text || '');
-        const bad = /failed to find server action|\bHTTP 4\d\d\b/i.test(t);
+        const bad = /failed to find server action|\bHTTP 4\d\d\b|It's not you, it's us|<html/i.test(t);
         const pts = t.match(/availablePoints\\?"\s*:\s*(\d+)/) || t.match(/availablePoints["']?\s*[:=]\s*(\d+)/);
-        return { ok: !bad && t.length > 0, availablePoints: pts ? parseInt(pts[1], 10) : null };
+        const acked = /1:true\b/.test(t) || /"acknowledged"\s*:\s*true/.test(t) || !!pts;
+        return { ok: !bad && acked, availablePoints: pts ? parseInt(pts[1], 10) : null };
     }
     let claimActionMem = null;
     async function discoverClaimActionId(force) {
@@ -2342,6 +2358,34 @@
     }
     let claimTimer = null;
     function stopClaimTimer() { try { if (claimTimer) clearTimeout(claimTimer); } catch (e) { /* ignore */ } claimTimer = null; }
+    // 2.27.0: nothing left to do today: no searches left and the Daily set is done.
+    function noWorkLeft(st) {
+        const s = st || stats;
+        const left = searchesLeft(s);
+        if (left !== 0) return false;
+        if (s.dailySetDone != null && s.dailySetMax != null) return Number(s.dailySetDone) >= Number(s.dailySetMax);
+        return !!(state.dailySet && state.dailySet.date === todayKey() && state.dailySet.finished);
+    }
+    // 2.27.0: one line "nothing to claim", close the hidden tab and stop. No
+    // retry timer, no loop, no second attempt.
+    function stopNothingToClaim() {
+        const workerHere = !!state.workTab;
+        claimNote = 'nothing to claim';
+        stopClaimTimer();
+        state.running = false;
+        state.workTab = false;
+        state.dailyOnly = false;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = 0;
+        state.breakUntil = 0;
+        state.paused = '';
+        state.failStreak = 0;
+        activityToken += 1;
+        closeWorkTab();
+        if (workerHere) shutdownWorker(); else save();
+        render();
+    }
     function maybeClaim() {
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
@@ -2350,12 +2394,19 @@
         const readyPage = readReadyFromPage();
         // 2.24.0: with Ready to claim known to be 0, never try to claim and never
         // leave a claim panel / route modal open: say there is nothing to claim.
-        const decision = claimDecision({ claimableKnown: claimable != null || readyPage != null, claimable: claimable, readyPage: readyPage, cards: cards.length, info: !!info, modalOpen: claimPanelOpen(document), pending: pagePending(document) });
+        const infoPoints = info && info.points != null ? info.points : null;
+        const decision = claimDecision({ claimableKnown: claimable != null || readyPage != null, claimable: claimable, readyPage: readyPage, infoPoints: infoPoints, cards: cards.length, info: !!info, modalOpen: claimPanelOpen(document), pending: pagePending(document) });
         if (decision === 'none') {
             try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
             try { cleanClaimRoute(); } catch (e) { /* optional */ }
             const lastOk = readClaims().slice(-1)[0];
             const justClaimed = !!(lastOk && lastOk.ok && (Date.now() - lastOk.at) < 600000);
+            // 2.27.0: nothing to claim and nothing left today (no searches, Daily
+            // set done): one line, close the hidden tab, stop. No timer stays on.
+            if (!justClaimed && noWorkLeft(stats) && (state.running || state.dailyOnly || state.workTab)) {
+                stopNothingToClaim();
+                return;
+            }
             if (!justClaimed && claimNote !== 'nothing to claim') { claimNote = 'nothing to claim'; render(); }
             return;
         }
@@ -2394,6 +2445,9 @@
             // 2.26.0: nothing was clicked on a page that says Ready to claim 0:
             // say nothing to claim once and do not try again for 10 minutes.
             if (clicked <= 0 && !pendingAtFinish && readReadyFromPage() === 0) { claimNote = 'nothing to claim'; claimTriedAt = Date.now() + 600000; }
+            // 2.27.0: an empty claim round with nothing left today stops here and
+            // closes the hidden tab; no 10-minute timer keeps the worker alive.
+            if (clicked <= 0 && claimNote === 'nothing to claim' && noWorkLeft(stats) && (state.running || state.dailyOnly || state.workTab)) { stopNothingToClaim(); return; }
             render();
             if (clicked <= 0) return;
             const confirmAt = function (delay, last) {
@@ -4274,15 +4328,15 @@
             const dailyDone = dsLeft === null || dsLeft === 0;
             // 2.24.0: Ready to claim 0 with nothing left: never ask for Start, never
             // offer a claim. Just say there is nothing to claim and wait.
-            if (left === 0 && dailyDone && claimable === 0) return 'nothing to claim · all done for today';
+            if (left === 0 && dailyDone && claimable === 0) return 'nothing to claim';
             if (left != null && left > 0) {
                 const n = left === 1 ? '1 search left' : left + ' searches left';
                 return state.autoDaily ? 'Starting automatically: ' + n + '.' : 'Ready. Press Start: ' + n + '.';
             }
             if (total === 0) return 'Set at least one search to start.';
-            if (done >= total && total > 0) return left === 0 ? 'nothing to claim · all done for today' : 'Done for this run (' + done + '/' + total + '). Press Start to run again.';
+            if (done >= total && total > 0) return left === 0 ? 'nothing to claim' : 'Done for this run (' + done + '/' + total + '). Press Start to run again.';
             if (done > 0) return 'Stopped at ' + done + '/' + total + '. Press Start to continue.';
-            if (left === 0) return 'nothing to claim · waiting for new rewards';
+            if (left === 0) return 'nothing to claim';
             return 'Ready. Press Start: one extra Bing tab runs every search.';
         }
         if (state.paused) return 'Paused: verification page detected. Clear it, then press Start again.';
