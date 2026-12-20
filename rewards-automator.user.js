@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.29.0
-// @description  Microsoft Rewards automator: one hidden reused Bing tab, live totals, new-goal watch, verified claim, Daily set, clean panel.
+// @version      2.30.0
+// @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.29.0';
+    const VERSION = '2.30.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -95,6 +95,7 @@
         autoCooldownUntil: 0, // 2.24.0: no auto start again until this time (ms)
         autoPlan: null,        // 2.24.0: searches the live counters still miss, set by autoStartDue
         goalNews: [],          // 2.29.0: goals first seen today [{ id, title, at, day }]
+        goalSearchDay: '',     // 2.30.0: day the extra goal-only search push ran (Default search 93%)
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -136,7 +137,10 @@
                 done: Array.isArray(s.dailySet.done) ? s.dailySet.done.filter(x => typeof x === 'string').slice(0, 20) : [],
                 finished: !!s.dailySet.finished,
                 current: s.dailySet.current && typeof s.dailySet.current === 'object' ? s.dailySet.current : null,
-                nextClickAt: Number(s.dailySet.nextClickAt) || 0
+                nextClickAt: Number(s.dailySet.nextClickAt) || 0,
+                tries: s.dailySet.tries && typeof s.dailySet.tries === 'object' ? s.dailySet.tries : {},
+                startedAt: Number(s.dailySet.startedAt) || 0,
+                giveUpAt: Number(s.dailySet.giveUpAt) || 0
             };
         }
         out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
@@ -819,6 +823,25 @@
     function dailySetSlug(text) {
         return String(text == null ? '' : text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     }
+    // 2.30.0: the 2026-12 card text is "Title Description +10" glued together
+    // ("Whisunday Islands AzureSail between pristine beaches +10"). The title is
+    // the first short text block of the card; when there is none the full text
+    // is used as before.
+    function dailySetCardTitle(node, fullText) {
+        const full = String(fullText || '').replace(/\s+/g, ' ').trim();
+        try {
+            const kids = node && node.querySelectorAll ? node.querySelectorAll('p, h3, h4, strong, [class*="title" i], [class*="Title"]') : [];
+            for (let i = 0; i < kids.length && i < 24; i += 1) {
+                const t = String(kids[i].textContent || '').replace(/\s+/g, ' ').trim();
+                if (t.length < 4 || t.length > 60 || !/[a-z]{2,}/i.test(t)) continue;
+                if (/^[+·•|]?\s*\d{1,4}\s*(?:pts?|points?|puntos?)$/i.test(t)) continue;
+                if (!full || t === full || t.length >= full.length) continue;
+                if (full.indexOf(t) < 0) continue;
+                return t.replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '').slice(0, 60);
+            }
+        } catch (e) { /* page mid-render */ }
+        return '';
+    }
     // 2026-09 layout: section#dailyset > div.react-aria-Disclosure holds one link
     // per card (a[data-rac][href]); the section starts collapsed.
     function dailySetCardsFromLinks(doc) {
@@ -867,6 +890,33 @@
                 if (now != null && max != null && max > 0) return { done: now, max: max };
             }
         } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    // 2.30.0: live progress straight from the dashboard text ("Daily set 0/3")
+    // or its progress ring. null when the page does not show it.
+    function dailySetCount(doc) {
+        const d = doc || document;
+        const prog = dailySetProgress(d);
+        if (prog) return prog;
+        try {
+            const txt = String((d.body && (d.body.innerText || d.body.textContent)) || '').replace(/\u00a0/g, ' ');
+            const m = txt.match(/daily set[^\d\n]{0,24}(\d{1,2})\s*\/\s*(\d{1,2})/i) || txt.match(/conjunto diario[^\d\n]{0,24}(\d{1,2})\s*\/\s*(\d{1,2})/i);
+            if (m) {
+                const done = parseInt(m[1], 10);
+                const max = parseInt(m[2], 10);
+                if (max > 0 && max <= 9 && done >= 0 && done <= max) return { done: done, max: max };
+            }
+        } catch (e) { /* page mid-render */ }
+        // 2.30.0: the dashboard may show no count text at all. The same-origin
+        // API counters (getuserinfo -> counters.dailySet) are the numbers the
+        // panel shows; they are accepted when fresh (under 30 s).
+        try {
+            if (typeof stats === 'object' && stats && stats.at && Date.now() - stats.at < 30000 && stats.dailySetDone != null && stats.dailySetMax != null) {
+                const dn = Number(stats.dailySetDone);
+                const mx = Number(stats.dailySetMax);
+                if (mx > 0 && mx <= 9 && dn >= 0 && dn <= mx) return { done: dn, max: mx };
+            }
+        } catch (e) { /* stats not ready */ }
         return null;
     }
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
@@ -921,7 +971,12 @@
                 if (anchor && anchor.getAttribute) href = anchor.getAttribute('href') || '';
             } catch (e) { href = ''; }
             seen[info.id] = true;
-            out.push({ id: info.id, title: info.title, points: info.points, href: href, node: leaf });
+            const clean = dailySetCardTitle(leaf, text);
+            const title = clean || info.title;
+            const id = clean ? dailySetSlug(clean) : info.id;
+            if (!id || seen[id]) continue;
+            seen[id] = true;
+            out.push({ id: id, title: title, points: info.points, href: href, node: leaf });
         }
         return out;
     }
@@ -933,7 +988,7 @@
     function activityOptions(doc) {
         const out = [];
         try {
-            const sels = 'input[type="radio"]:not([disabled]), [role="radio"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), .btoption:not([disabled]), button[class*="option" i]:not([disabled]), label[class*="option" i]';
+            const sels = 'input[type="radio"]:not([disabled]), [role="radio"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), .btoption:not([disabled]), a.btoption:not([disabled]), [data-option]:not([disabled]), button[class*="option" i]:not([disabled]), label[class*="option" i]:not([disabled]), label[class*="answer" i]:not([disabled]), label[class*="choice" i]:not([disabled]), [class*="answer" i][role="button"]:not([aria-disabled="true"]), [class*="choice" i][role="button"]:not([aria-disabled="true"]), [class*="quiz" i] button:not([disabled])';
             const nodes = doc.querySelectorAll(sels);
             for (let i = 0; i < nodes.length && out.length < 16; i += 1) {
                 const node = nodes[i];
@@ -945,7 +1000,7 @@
         return out;
     }
     function activitySubmit(doc) {
-        const re = /^(submit|vote|next|check|check answer|answer|send|continue|siguiente|enviar|votar|comprobar|responder)$/i;
+        const re = /^(submit|vote|next|next question|check|check answer|answer|send|continue|finish|done|see results|see my score|view results|play again|siguiente|siguiente pregunta|enviar|votar|comprobar|responder|finalizar|ver resultados)$/i;
         try {
             const nodes = doc.querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]');
             for (let i = 0; i < nodes.length && i < 300; i += 1) {
@@ -961,7 +1016,7 @@
     function activitySolved(doc) {
         try {
             const txt = String((doc.body && (doc.body.innerText || doc.body.textContent)) || '');
-            return /(you earned|points earned|thanks for (voting|sharing|answering)|correct answer|you got it right|ya ganaste|gracias por votar|respuesta correcta)/i.test(txt);
+            return /(you earned|you'?ve earned|points earned|points added|reward earned|thanks for (voting|sharing|answering|playing)|correct answer|you got it right|that'?s right|well done|great job|nice work|ya ganaste|has ganado|gracias por votar|respuesta correcta)/i.test(txt);
         } catch (e) { return false; }
     }
     function activityQuestion(doc) {
@@ -987,7 +1042,8 @@
         const options = activityOptions(doc);
         const submit = activitySubmit(doc);
         const startedAt = cur.at != null ? Number(cur.at) : now;
-        const maxMs = Math.max(14000, (Number(cur.dwellMs) || 3500) * 3);
+        // 2.30.0: a quiz with several questions needs more room than a poll.
+        const maxMs = Math.max(48000, (Number(cur.dwellMs) || 3500) * 10);
         if (now - startedAt > maxMs) return false;
         if (cur.phase === 'submit' || cur.phase === 'wait') {
             if (cur.phase === 'submit') {
@@ -1021,25 +1077,73 @@
     function dailySetToday() {
         if (!state.dailySet || state.dailySet.date !== todayKey()) {
             state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0 };
+            state.dailySet.tries = {};
+            state.dailySet.startedAt = 0;
+            state.dailySet.giveUpAt = 0;
         }
+        if (!state.dailySet.tries || typeof state.dailySet.tries !== 'object') state.dailySet.tries = {};
         return state.dailySet;
     }
     // Returns true while the daily set owns this tick (the run works on cards).
+    // 2.30.0: a card is done only when the dashboard itself shows the Daily set
+    // count went up after the visit. Each card is opened in the worker tab,
+    // answered for real, verified on the dashboard; a card that does not credit
+    // is retried (max 3 visits) and the set finishes only when the live count
+    // reaches the total. A card that opens in a new tab never blocks the worker:
+    // the worker navigates itself, and the dashboard reopens a worker that went
+    // silent.
     function tickDailySet(now) {
         const ds = dailySetToday();
         if (ds.finished) return false;
+        if (ds.giveUpAt && now < ds.giveUpAt) return false;
+        if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; } // rest over: fresh round of tries
+        const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
         if (ds.current) {
             const cur = ds.current;
             const dwell = Number(cur.dwellMs) || 3500;
             const onActivity = isActivityPage(document);
+            if (cur.stage === 'verify') {
+                if (!onRewardsHost()) {
+                    try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ }
+                    return true;
+                }
+                // On the dashboard: give the page a moment, then read the live count.
+                if (!cur.verifyAt) { cur.verifyAt = now; save(); render(); return true; }
+                if (now - cur.verifyAt < 3200) { render(); return true; }
+                const cnt = dailySetCount(document);
+                const before = cur.before != null ? Number(cur.before) : null;
+                if (cnt && cnt.done >= cnt.max) {
+                    const id = cur.id;
+                    if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
+                    ds.finished = true;
+                    ds.current = null;
+                    ds.giveUpAt = 0;
+                    save();
+                    render();
+                    return false;
+                }
+                const credited = cnt ? (before != null ? cnt.done > before : (cnt.done > ds.done.length || !!cur.proof)) : !!cur.proof;
+                const id = cur.id;
+                if (credited) {
+                    if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
+                } else {
+                    const key = cur.id || '';
+                    tries[key] = (tries[key] || 0) + 1;
+                }
+                ds.current = null;
+                ds.nextClickAt = 0;
+                save();
+                render();
+                return true;
+            }
             if (onActivity) {
                 // 2.28.0: answer the poll / quiz instead of only visiting it.
                 if (solveDailyActivity(document, cur, now)) { save(); render(); return true; }
+                cur.proof = activitySolved(document) === true;
             } else if (now - (Number(cur.at) || now) < dwell) return true;
-            const id = cur.id;
-            if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
-            ds.current = null;
-            ds.nextClickAt = 0;
+            cur.stage = 'verify';
+            cur.verifyAt = 0;
+            cur.at = now;
             save();
             render();
             // Back to the dashboard in the SAME reused tab, even when the activity
@@ -1053,12 +1157,43 @@
             try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ }
             return true;
         }
-        const cards = dailySetCollect(document);
-        const left = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0; });
-        if (!left.length) {
+        const cntNow = dailySetCount(document);
+        if (cntNow && cntNow.done >= cntNow.max) {
             ds.finished = true;
             ds.nextClickAt = 0;
-            if (!state.nextAt || state.nextAt < now) state.nextAt = now + 600;
+            ds.current = null;
+            ds.done = dailySetCollect(document).map(function (c) { return c.id; });
+            save();
+            render();
+            return false;
+        }
+        let cards = dailySetCollect(document);
+        if (!cards.length && dailySetExpand(document)) { save(); return true; }
+        if (!cards.length) {
+            // The dashboard is still painting: wait a little, then rest a few minutes.
+            if (!ds.startedAt) ds.startedAt = now;
+            if (now - ds.startedAt > 20000) {
+                ds.startedAt = 0;
+                ds.giveUpAt = now + 5 * 60 * 1000;
+                save();
+                render();
+                return false;
+            }
+            render();
+            return true;
+        }
+        // 2.30.0: the first card is only opened once the live count is known
+        // (text, ring or the API counters), so the "before" number is real.
+        // The wait is bounded: a dashboard without any readable count still runs.
+        if (!cntNow && (!ds.startedAt || now - ds.startedAt < 12000)) { render(); return true; }
+        const left = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0; });
+        const left2 = left.filter(function (c) { return (tries[c.id] || 0) < 3; });
+        if (!left2.length) {
+            // Nothing left to visit and the live count is short of the total: rest
+            // a few minutes instead of claiming a set that is not done.
+            ds.startedAt = 0;
+            ds.giveUpAt = now + 5 * 60 * 1000;
+            ds.nextClickAt = 0;
             save();
             render();
             return false;
@@ -1070,15 +1205,15 @@
             return true;
         }
         if (now < ds.nextClickAt) { render(); return true; }
-        const card = left[0];
+        const card = left2[0];
         ds.nextClickAt = 0;
-        ds.current = { id: card.id, title: card.title, at: now, dwellMs: randInt(2400, 4400) };
+        ds.current = { id: card.id, title: card.title, at: now, dwellMs: randInt(2400, 4400), stage: 'visit', before: cntNow ? cntNow.done : null, proof: false };
         save();
         try { if (card.node && card.node.scrollIntoView) card.node.scrollIntoView({ block: 'center' }); } catch (e) { /* optional */ }
         try {
             if (card.href) location.assign(withWorkMarker(card.href));
             else card.node.click();
-        } catch (e) { /* the step is marked done after its dwell anyway */ }
+        } catch (e) { /* the visit is verified on the dashboard anyway */ }
         render();
         return true;
     }
@@ -1099,7 +1234,9 @@
         if (state.dailyOnly && !state.workTabPing) state.dailyOnly = false;
         const ds = dailySetToday();
         if (ds.finished) return;
-        const prog = dailySetProgress(document);
+        if (ds.giveUpAt && now < ds.giveUpAt) return;
+        if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; ds.startedAt = 0; }
+        const prog = dailySetCount(document);
         if (prog && prog.done >= prog.max) {
             ds.finished = true;
             ds.done = dailySetCollect(document).map(function (c) { return c.id; });
@@ -1110,13 +1247,19 @@
         let cards = dailySetCollect(document);
         if (!cards.length && dailySetExpand(document)) return;
         if (!cards.length) return;
-        cards = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0; });
+        const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
+        cards = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0 && (tries[c.id] || 0) < 3; });
         if (!cards.length) {
-            ds.finished = true;
+            // Every card was visited and the live count is still short: rest five
+            // minutes and try again. Never say finished without the real count.
+            ds.giveUpAt = now + 5 * 60 * 1000;
+            ds.startedAt = 0;
             save();
             render();
             return;
         }
+        ds.startedAt = now;
+        ds.giveUpAt = 0;
         state.dailyOnly = true;
         state.workTabPing = now;
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
@@ -2787,6 +2930,7 @@
         for (let i = 0; i < GOAL_DEFS.length; i += 1) { if (GOAL_DEFS[i].re.test(raw)) { def = GOAL_DEFS[i]; break; } }
         const ptsM = raw.match(/(?:earn\s+)?\+?\s*(\d{1,6})\s*(?:pts?|points?|puntos?)\b/i);
         const progM = raw.match(/\b(\d{1,4})\s*(?:\/|of|de)\s*(\d{1,4})\b/i);
+        const pctM = !progM ? raw.match(/(\d{1,3})\s*%/) : null;
         const status = goalStatusOf(raw);
         if (!def && !status && !ptsM) return null;
         if (!def && !progM && !ptsM) return null;
@@ -2796,11 +2940,14 @@
         if (!id) return null;
         let st = status || 'pending';
         if (progM && parseInt(progM[2], 10) > 0 && parseInt(progM[1], 10) >= parseInt(progM[2], 10) && st !== 'claim') st = 'done';
+        // 2.30.0: a goal that reports only a percent ("Default search 93% pending")
+        // gets progress done/max 93/100 so the panel shows its live bar.
+        if (pctM && parseInt(pctM[1], 10) >= 100 && st !== 'claim') st = 'done';
         return {
             id: id,
             title: title,
             points: ptsM ? parseInt(ptsM[1], 10) : null,
-            progress: progM ? { done: parseInt(progM[1], 10), max: parseInt(progM[2], 10) } : null,
+            progress: progM ? { done: parseInt(progM[1], 10), max: parseInt(progM[2], 10) } : (pctM ? { done: Math.min(100, parseInt(pctM[1], 10)), max: 100 } : null),
             status: st
         };
     }
@@ -3012,7 +3159,19 @@
         if (st.desktop != null && st.desktopMax != null) desktopLeft = Math.max(0, Number(st.desktopMax) - Number(st.desktop));
         if (st.mobile != null && st.mobileMax != null) mobileLeft = Math.max(0, Number(st.mobileMax) - Number(st.mobile));
         const dsLeft = (st.dailySetDone != null && st.dailySetMax != null) ? Math.max(0, Number(st.dailySetMax) - Number(st.dailySetDone)) : null;
-        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null };
+        // 2.30.0: a search-based goal still pending below 100% ("Default search 93%")
+        // is real work left even when the daily counters are full.
+        let goalSearches = 0;
+        try {
+            const gs = goalsForDisplay(st);
+            const def = gs.find(function (g) { return g.id === 'default-search'; });
+            const exp = gs.find(function (g) { return g.id === 'explore-bing'; });
+            if (st.points != null && st.signedIn !== false) {
+                if (def && def.status === 'pending' && def.progress && def.progress.max === 100 && def.progress.done < 100) goalSearches = 15;
+                else if (exp && exp.status === 'pending') goalSearches = 10;
+            }
+        } catch (e) { goalSearches = 0; }
+        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null, goalSearches: goalSearches };
     }
     // Pure decision: may the saved auto setting start a search run right now?
     // Returns the plan to apply (only the missing searches) or null.
@@ -3023,7 +3182,14 @@
         if (!live || !live.at) return null;                       // wait for live numbers
         if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
         const left = live.left;
-        if (left == null || Number(left) <= 0) return null;       // nothing missing: never start
+        if (left == null) return null;
+        if (Number(left) <= 0) {
+            // 2.30.0: counters full but a search goal is still pending (Default
+            // search 93%): one bounded push per day, never a loop.
+            const need = Number(live.goalSearches) || 0;
+            if (need <= 0 || st.goalSearchDay === todayKey()) return null;
+            return { searches: need, desktop: need, mobile: 0, goal: true };
+        }
         const desktopLeft = live.desktopLeft != null ? Number(live.desktopLeft) : Number(left);
         const mobileLeft = live.mobileLeft != null ? Number(live.mobileLeft) : 0;
         return { searches: Number(left), desktop: Math.max(0, desktopLeft), mobile: Math.max(0, mobileLeft) };
@@ -3032,6 +3198,7 @@
         const plan = autoStartPlan(now, host, livePlanFromStats(stats), state);
         if (!plan) return false;
         state.autoPlan = plan;
+        if (plan.goal) state.goalSearchDay = todayKey();
         return true;
     }
     // Put the live plan in force: only the missing searches, from zero progress.
@@ -3584,7 +3751,12 @@
         const last = readClaims().slice(-1)[0];
         const knownZero = (stats.claimable != null && Number(stats.claimable) === 0) || (stats.claimable == null && readReadyFromPage() === 0);
         let claimTxt = '';
-        if (claimNote && !(claimNote === 'nothing to claim' && stats.claimable != null && Number(stats.claimable) > 0)) claimTxt = claimNote;
+        // 2.30.0: "nothing to claim" is about claims only; it never hides a Daily
+        // set or searches that are still pending.
+        const dsDayN = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+        const dsPendingN = stats.dailySetDone != null && stats.dailySetMax != null ? Number(stats.dailySetDone) < Number(stats.dailySetMax) : !!(dsDayN && !dsDayN.finished && !(dsDayN.giveUpAt && Date.now() < dsDayN.giveUpAt));
+        const workPendingN = (searchesLeft(stats) || 0) > 0 || !!state.dailyOnly || !!(dsDayN && !dsDayN.finished && (dsDayN.startedAt > 0 || (dsDayN.current && dsDayN.current.stage === 'verify')));
+        if (claimNote && !(claimNote === 'nothing to claim' && ((stats.claimable != null && Number(stats.claimable) > 0) || workPendingN || dsPendingN))) claimTxt = claimNote;
         else if (last && last.at) {
             const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
             const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) + (last.verified ? ' (verified +' + fmtPts(last.after - last.before) + ')' : '') : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
@@ -4577,9 +4749,11 @@
         const done = ds && Array.isArray(ds.done) ? ds.done.length : 0;
         let stateName = 'idle';
         let text = 'daily set · not run yet';
-        if (ds && ds.finished) { stateName = 'done'; text = 'daily set · finished · ' + done + ' done today'; }
-        else if (ds && ds.current) { stateName = 'active'; text = 'daily set · ' + done + ' done · ' + ds.current.title; }
-        else if (ds && state.running && state.workTab) { stateName = 'active'; text = 'daily set · ' + done + ' done · working'; }
+        if (ds && ds.finished) { stateName = 'done'; text = 'daily set · finished · ' + done + ' verified today'; }
+        else if (ds && ds.current) { stateName = 'active'; text = 'daily set · ' + done + ' verified · ' + ds.current.title + (ds.current.stage === 'verify' ? ' · checking…' : ''); }
+        else if (ds && ds.giveUpAt && Date.now() < ds.giveUpAt) { stateName = 'pending'; text = 'daily set · ' + done + ' verified · retry at ' + formatTime(ds.giveUpAt); }
+        else if (ds && state.workTab && state.dailyOnly) { stateName = 'active'; text = 'daily set · ' + done + ' verified · working'; }
+        else if (ds && ds.startedAt) { stateName = 'active'; text = 'daily set · ' + done + ' verified · opening the hidden tab'; }
         refs.dailyLine.setAttribute('data-daily', stateName);
         refs.dailyLine.textContent = text;
     }
@@ -4788,6 +4962,28 @@
                     closeWorkTab();
                     state.closeRequested = 0;
                     save();
+                    render();
+                }
+            }
+            // 2.30.0: a Daily set worker that went silent (left Bing, dead tab, stuck
+            // page) is reopened; the card they were visiting counts as a failed try.
+            if (state.dailyOnly && !state.workTab && !state.running) {
+                const dsp = state.workTabPing || 0;
+                if (dsp && Date.now() - dsp > 35000) {
+                    pull();
+                    const dsx = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+                    if (dsx) {
+                        if (dsx.current && dsx.current.id) {
+                            dsx.tries = dsx.tries && typeof dsx.tries === 'object' ? dsx.tries : {};
+                            dsx.tries[dsx.current.id] = (dsx.tries[dsx.current.id] || 0) + 1;
+                        }
+                        dsx.current = null;
+                        dsx.nextClickAt = 0;
+                        dsx.startedAt = Date.now();
+                    }
+                    state.workTabPing = Date.now();
+                    save();
+                    openWorkTab();
                     render();
                 }
             }
