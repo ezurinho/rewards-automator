@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.27.0
+// @version      2.28.0
 // @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.27.0';
+    const VERSION = '2.28.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -903,6 +903,99 @@
         }
         return out;
     }
+    // 2.28.0: a Daily set card is an activity (poll, quiz, link), not a page to
+    // visit and leave. On the activity page pick the next answer control that
+    // was not tried yet, press the Submit / Vote / Next button and watch for the
+    // page's own success marker; when it shows, the card is done. Pure DOM
+    // readers so the whole flow is testable without a browser.
+    function activityOptions(doc) {
+        const out = [];
+        try {
+            const sels = 'input[type="radio"]:not([disabled]), [role="radio"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), .btoption:not([disabled]), button[class*="option" i]:not([disabled]), label[class*="option" i]';
+            const nodes = doc.querySelectorAll(sels);
+            for (let i = 0; i < nodes.length && out.length < 16; i += 1) {
+                const node = nodes[i];
+                if (node.closest && node.closest('#ra-host')) continue;
+                if (node.disabled) continue;
+                out.push(node);
+            }
+        } catch (e) { /* page mid-render */ }
+        return out;
+    }
+    function activitySubmit(doc) {
+        const re = /^(submit|vote|next|check|check answer|answer|send|continue|siguiente|enviar|votar|comprobar|responder)$/i;
+        try {
+            const nodes = doc.querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]');
+            for (let i = 0; i < nodes.length && i < 300; i += 1) {
+                const node = nodes[i];
+                if (node.closest && node.closest('#ra-host')) continue;
+                if (node.disabled || (node.getAttribute && node.getAttribute('aria-disabled') === 'true')) continue;
+                const txt = String((node.value || node.textContent || '')).replace(/\s+/g, ' ').trim();
+                if (txt && txt.length <= 30 && re.test(txt)) return node;
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    function activitySolved(doc) {
+        try {
+            const txt = String((doc.body && (doc.body.innerText || doc.body.textContent)) || '');
+            return /(you earned|points earned|thanks for (voting|sharing|answering)|correct answer|you got it right|ya ganaste|gracias por votar|respuesta correcta)/i.test(txt);
+        } catch (e) { return false; }
+    }
+    function activityQuestion(doc) {
+        try {
+            const node = doc.querySelector('h1, h2, [class*="question" i], [class*="title" i]');
+            return node ? String(node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+        } catch (e) { return ''; }
+    }
+    function isActivityPage(doc) {
+        let path = '';
+        try { path = String(location.pathname || ''); } catch (e) { path = ''; }
+        if (/\/(quiz|poll|events|challenge|earn|activities)\b/i.test(path)) return true;
+        try { if (activityOptions(doc).length) return true; } catch (e) { /* no doc */ }
+        return false;
+    }
+    // Works one activity step. Returns true while the page still needs work,
+    // false when the page says it was credited or the time budget ran out.
+    function solveDailyActivity(doc, cur, now) {
+        if (!cur || !doc) return false;
+        const q = activityQuestion(doc);
+        if (cur.q !== q) { cur.q = q; cur.tried = 0; cur.phase = 'pick'; cur.waitAt = 0; cur.submits = 0; }
+        if (activitySolved(doc)) return false;
+        const options = activityOptions(doc);
+        const submit = activitySubmit(doc);
+        const startedAt = cur.at != null ? Number(cur.at) : now;
+        const maxMs = Math.max(14000, (Number(cur.dwellMs) || 3500) * 3);
+        if (now - startedAt > maxMs) return false;
+        if (cur.phase === 'submit' || cur.phase === 'wait') {
+            if (cur.phase === 'submit') {
+                if (submit && (cur.submits || 0) < 4) {
+                    try { submit.click(); } catch (e) { /* optional */ }
+                    cur.submits = (cur.submits || 0) + 1;
+                }
+                cur.phase = 'wait';
+                cur.waitAt = now;
+                return true;
+            }
+            if (cur.waitAt && now - cur.waitAt > 1800) {
+                if (options.length && (cur.tried || 0) + 1 < options.length && now - startedAt < maxMs - 3000) {
+                    cur.tried = (cur.tried || 0) + 1;
+                    cur.phase = 'pick';
+                } else if (submit && (cur.submits || 0) < 4 && now - cur.waitAt > 2600) {
+                    cur.phase = 'submit';
+                }
+            }
+            return true;
+        }
+        if (options.length) {
+            const idx = Math.min(cur.tried || 0, options.length - 1);
+            try { options[idx].click(); } catch (e) { /* optional */ }
+            cur.tried = idx;
+        }
+        cur.phase = 'submit';
+        cur.waitAt = now;
+        return true;
+    }
     function dailySetToday() {
         if (!state.dailySet || state.dailySet.date !== todayKey()) {
             state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0 };
@@ -914,16 +1007,23 @@
         const ds = dailySetToday();
         if (ds.finished) return false;
         if (ds.current) {
-            const dwell = Number(ds.current.dwellMs) || 3500;
-            if (now - (Number(ds.current.at) || now) < dwell) return true;
-            const id = ds.current.id;
+            const cur = ds.current;
+            const dwell = Number(cur.dwellMs) || 3500;
+            const onActivity = isActivityPage(document);
+            if (onActivity) {
+                // 2.28.0: answer the poll / quiz instead of only visiting it.
+                if (solveDailyActivity(document, cur, now)) { save(); render(); return true; }
+            } else if (now - (Number(cur.at) || now) < dwell) return true;
+            const id = cur.id;
             if (id && ds.done.indexOf(id) < 0) ds.done.push(id);
             ds.current = null;
             ds.nextClickAt = 0;
             save();
+            render();
             // Back to the dashboard in the SAME reused tab, even when the activity
-            // did not credit anything.
-            if (!onRewardsHost()) { try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ } }
+            // did not credit anything. An activity that lives on the rewards host
+            // (quiz / poll path) returns to the dashboard too.
+            if (onActivity || !onRewardsHost()) { try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick retries */ } }
             return true;
         }
         if (!onRewardsHost()) {
@@ -1301,6 +1401,7 @@
     let catalogTriedAt = 0;
     let claimBusy = false;
     let claimTriedAt = 0;
+    let claimPasses = 0; // 2.28.0: extra passes while Ready to claim still shows a positive value
     let claimNote = '';
     let claimClickedAt = 0; // 2.19.0: the live API claimable counter wins right after a claim click
     let goalSelSig = '';
@@ -2397,6 +2498,7 @@
         const infoPoints = info && info.points != null ? info.points : null;
         const decision = claimDecision({ claimableKnown: claimable != null || readyPage != null, claimable: claimable, readyPage: readyPage, infoPoints: infoPoints, cards: cards.length, info: !!info, modalOpen: claimPanelOpen(document), pending: pagePending(document) });
         if (decision === 'none') {
+            claimPasses = 0;
             try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
             try { cleanClaimRoute(); } catch (e) { /* optional */ }
             const lastOk = readClaims().slice(-1)[0];
@@ -2470,6 +2572,19 @@
                             break;
                         }
                     }
+                    // 2.28.0: every Ready to claim item: when the claim landed and
+                    // the page still shows a positive amount ready (a second card),
+                    // run another pass (max 3) instead of leaving it unclaimed.
+                    if (ok && claimPasses < 2) {
+                        let stillReady = null;
+                        try { stillReady = readReadyFromPage(); } catch (e) { stillReady = null; }
+                        const live = stats.claimable != null ? Number(stats.claimable) : null;
+                        if ((stillReady != null && Number(stillReady) > 0) || (live != null && live > 0)) {
+                            claimPasses += 1;
+                            claimTriedAt = 0;
+                            setTimeout(function () { maybeClaim(); }, 1500);
+                        } else claimPasses = 0;
+                    } else if (!ok) claimPasses = 0;
                     claimNote = '';
                     render();
                     }, 900);
@@ -3210,12 +3325,18 @@
                 refs.goalItems.textContent = '';
                 goals.forEach(function (g) {
                     const meta = [];
-                    if (g.progress && g.progress.max) meta.push(g.progress.done + '/' + g.progress.max);
+                    let pct = null;
+                    if (g.progress && g.progress.max) {
+                        meta.push(g.progress.done + '/' + g.progress.max);
+                        pct = Math.max(0, Math.min(100, Math.round((Number(g.progress.done) / Number(g.progress.max)) * 100)));
+                        meta.push(pct + '%');
+                    }
                     if (g.points != null) meta.push(fmtPts(g.points) + ' pts');
                     if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
-                    const row = el('div', { class: 'gitem', role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id },
+                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
                         el('span', { class: 'gt', text: g.title }),
-                        el('span', { class: 'gm', text: meta.join(' · ') || '—' })
+                        el('span', { class: 'gm', text: meta.join(' · ') || '—' }),
+                        pct != null ? el('span', { class: 'gbar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })) : null
                     );
                     refs.goalItems.appendChild(row);
                 });
@@ -3617,6 +3738,11 @@
         '.gitem[data-status="pending"] .gm{color:var(--warn)}',
         '.gitem[data-status="claim"] .gm{color:var(--brass)}',
         '.gitem[data-status="done"] .gm{color:var(--ok)}',
+        '.gitem.has-bar{flex-wrap:wrap;row-gap:5px}',
+        '.gitem .gbar{flex:1 1 100%;display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}',
+        '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
+        '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
+        '@media (prefers-reduced-motion:reduce){.gitem .gbar i{transition:none}}',
         '@media (prefers-reduced-motion:reduce){.di,.gitem{transition:none;animation:none}}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',

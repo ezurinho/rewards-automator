@@ -77,6 +77,13 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.28.0 changes
+
+- **Daily set cards are really done.** On a poll, quiz or activity page the hidden worker picks an answer, presses the page's Submit / Vote / Next button, waits for the page's own success text, tries the next answer if the question is still there, then returns to the dashboard in the same reused tab.
+- **Every Ready to claim item is claimed.** A second card that still shows a positive amount after a claim gets its own pass (up to 3).
+- **Goals with live progress bars.** Every goal row shows `done/max · N%` and a thin bar (180 ms, off under reduced motion). A goal without counters shows no bar; no fixed numbers.
+- **Tests:** 102 checks, Chromium harness `ok: true`, renders 1920/1440/390 with `v2.28.0`.
+
 ## What 2.27.0 changes
 
 - **Pending on a streak card is never a claim.** `pagePending()` now reads only the open claim dialog or a Ready to claim card. A `pending` badge on Bing Star, Monthly level-up, Default search or Explore on Bing is progress; it no longer blocks a real claim.
@@ -183,7 +190,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (99 checks): the script parses, metadata is 2.27.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (102 checks): the script parses, metadata is 2.28.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
