@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.31.0 - 2026-12-20
+
+- **Quiz answers are looked up, not guessed (2.31.0).** On a quiz-style Daily set card the worker now picks the real answer: a page-marked correct option wins first (`quizHintIndex`), then the options are ranked against Bing results for the question + options (`rankQuizOptions`: token hits + verbatim phrase, searched in the same hidden tab with the signed-in cookies, `askQuizAnswer`, 6 s cap). Only when nothing is found does it fall back to the plain order.
+- **Wrong answers move on fast (2.31.0).** `activityWrong()` spots the page's own wrong-answer wording (`not quite`, `that's not right`, `incorrect`, `try again` ...) and the solver picks the next ranked option after 700 ms instead of retrying the same one or waiting the full pause. Multi-question quizzes re-ask for each new question.
+- **Tests:** 122 checks (7 new in `tests/round231.test.js`: ranking, page hints, wrong-answer wording, search text/snippet parsing, ranked picking order, the search wiring), Chromium harness `ok: true`, renders 1920/1440/390 with `v2.31.0`.
+
 ## 2.30.0 - 2026-12-20
 
 - **A Daily set card only counts when the dashboard shows it (2.30.0).** Ezur's 2026-12 capture: the panel said `nothing to claim` while the Daily set sat at `0/3` with the three real cards (`Whisunday Islands Azure`, `A, B, or C?`, `Daily poll`). The old worker clicked a card, waited, marked it done even when nothing credited and never checked the live count. Now the worker opens each card itself (`location.assign`), answers it for real, comes back to the dashboard and reads the live `Daily set N/M` (page text, progress ring or the fresh API counters). A card is marked done only when that number goes up. A card that credits nothing is retried up to 3 visits, then the worker rests 5 minutes and starts a fresh round; the set is marked finished only when the live count reaches the total. A worker that goes silent (left Bing, stuck tab) is reopened by the dashboard and the card gets a failed try.

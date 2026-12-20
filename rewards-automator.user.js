@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.30.0
+// @version      2.31.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.30.0';
+    const VERSION = '2.31.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1019,6 +1019,100 @@
             return /(you earned|you'?ve earned|points earned|points added|reward earned|thanks for (voting|sharing|answering|playing)|correct answer|you got it right|that'?s right|well done|great job|nice work|ya ganaste|has ganado|gracias por votar|respuesta correcta)/i.test(txt);
         } catch (e) { return false; }
     }
+    // 2.31.0: quiz answers are looked up, not guessed randomly. The option
+    // texts are scored against Bing result snippets for the question; page
+    // hints (a marked correct option) win first, then the ranked search order,
+    // and only when nothing is found does it fall back to the plain order.
+    function activityOptionText(node) {
+        try {
+            if (!node) return '';
+            let txt = '';
+            if (node.tagName === 'INPUT') {
+                const lab = node.labels && node.labels[0];
+                txt = (lab && (lab.innerText || lab.textContent)) || node.value || (node.getAttribute ? node.getAttribute('aria-label') || '' : '');
+            } else {
+                txt = node.innerText || node.textContent || node.value || (node.getAttribute ? node.getAttribute('aria-label') || '' : '');
+            }
+            return String(txt).replace(/\s+/g, ' ').trim().slice(0, 200);
+        } catch (e) { return ''; }
+    }
+    function activityWrong(doc) {
+        try {
+            const txt = String((doc.body && (doc.body.innerText || doc.body.textContent)) || '');
+            return /(not quite|that'?s not (right|correct)|incorrect|wrong answer|sorry,? (that'?s|but)|try again|not correct|no es correcto|respuesta incorrecta|int[eé]ntalo de nuevo)/i.test(txt) && !activitySolved(doc);
+        } catch (e) { return false; }
+    }
+    const QUIZ_STOP = { the: 1, and: 1, for: 1, are: 1, was: 1, were: 1, with: 1, from: 1, that: 1, this: 1, which: 1, what: 1, who: 1, when: 1, where: 1, why: 1, how: 1, does: 1, did: 1, has: 1, have: 1, you: 1, your: 1, its: 1, into: 1, about: 1, than: 1, then: 1, they: 1, them: 1, their: 1, there: 1, here: 1, one: 1, two: 1, not: 1, but: 1, can: 1, could: 1, would: 1, should: 1, will: 1, shall: 1, most: 1, more: 1, some: 1, any: 1, all: 1, also: 1, such: 1, only: 1, very: 1, over: 1, under: 1, between: 1, during: 1, before: 1, after: 1, while: 1, each: 1, both: 1, other: 1, another: 1, these: 1, those: 1, been: 1, being: 1, out: 1, off: 1, own: 1, too: 1, use: 1, used: 1, using: 1, true: 1, false: 1, answer: 1, question: 1, quiz: 1, bing: 1, homepage: 1, today: 1 };
+    function quizTokens(text) {
+        const out = [];
+        const m = String(text == null ? '' : text).toLowerCase().match(/[a-z0-9\u00c0-\u024f]{3,}/g) || [];
+        for (let i = 0; i < m.length && out.length < 40; i += 1) {
+            const w = m[i];
+            if (!QUIZ_STOP[w] && out.indexOf(w) < 0) out.push(w);
+        }
+        return out;
+    }
+    function rankQuizOptions(question, optionTexts, resultsText) {
+        const opts = (optionTexts || []).map(function (x) { return String(x == null ? '' : x); });
+        const lower = String(resultsText == null ? '' : resultsText).toLowerCase();
+        const scores = opts.map(function (x, i) {
+            const toks = quizTokens(x);
+            let s = 0;
+            if (toks.length) {
+                let hits = 0;
+                for (let k = 0; k < toks.length; k += 1) if (lower.indexOf(toks[k]) >= 0) hits += 1;
+                s = hits / Math.sqrt(toks.length);
+            } else {
+                s = -1;
+            }
+            const phrase = x.replace(/\s+/g, ' ').trim().toLowerCase();
+            if (phrase.length >= 4 && lower.indexOf(phrase) >= 0) s += 3;
+            return { i: i, s: s };
+        });
+        scores.sort(function (a, b) { return b.s - a.s || a.i - b.i; });
+        const any = scores.some(function (x) { return x.s > 0; });
+        return { order: any ? scores.map(function (x) { return x.i; }) : opts.map(function (_, i) { return i; }), scores: scores.map(function (x) { return x.s; }), found: any };
+    }
+    function quizHintIndex(doc, options) {
+        try {
+            for (let i = 0; i < options.length; i += 1) {
+                const n = options[i];
+                const cls = n.className && typeof n.className === 'string' ? n.className : '';
+                const attrs = n.getAttribute ? (n.getAttribute('data-correct') || '') + ' ' + (n.getAttribute('aria-label') || '') : '';
+                const mark = (cls + ' ' + attrs).toLowerCase();
+                if (/correct|right-answer|answer-correct|right choice/.test(mark) && !/incorrect/.test(mark)) return i;
+                const par = n.closest ? n.closest('[data-correct="true"], [class*="correct" i], [class*="right-answer" i]') : null;
+                if (par) return i;
+            }
+        } catch (e) { /* optional */ }
+        return -1;
+    }
+    function quizSearchText(question, optionTexts) {
+        const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const opts = (optionTexts || []).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean).slice(0, 6).join(' | ');
+        const full = (q + ' ' + opts).trim().slice(0, 240);
+        return { q: full, url: 'https://www.bing.com/search?q=' + encodeURIComponent((full + ' answer').slice(0, 200)) };
+    }
+    function quizSnippetText(html) {
+        try {
+            return String(html || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 6000);
+        } catch (e) { return ''; }
+    }
+    // Looks up the answer with a same-origin Bing search (cookies included).
+    // Calls cb(order | null) once; never throws, never blocks longer than 6 s.
+    function askQuizAnswer(question, optionTexts, cb) {
+        let done = false;
+        const finish = function (order) { if (!done) { done = true; try { cb(order); } catch (e) { /* optional */ } } };
+        try {
+            if (typeof fetch !== 'function' || typeof window === 'undefined' || !window.location) { finish(null); return; }
+            const s = quizSearchText(question, optionTexts);
+            setTimeout(function () { finish(null); }, 6000);
+            fetch(s.url, { credentials: 'include' }).then(function (r) { return r.text(); }).then(function (html) {
+                const ranked = rankQuizOptions(question, optionTexts, quizSnippetText(html));
+                finish(ranked.found ? ranked.order : null);
+            }).catch(function () { finish(null); });
+        } catch (e) { finish(null); }
+    }
     function activityQuestion(doc) {
         try {
             const node = doc.querySelector('h1, h2, [class*="question" i], [class*="title" i]');
@@ -1037,7 +1131,7 @@
     function solveDailyActivity(doc, cur, now) {
         if (!cur || !doc) return false;
         const q = activityQuestion(doc);
-        if (cur.q !== q) { cur.q = q; cur.tried = 0; cur.phase = 'pick'; cur.waitAt = 0; cur.submits = 0; }
+        if (cur.q !== q) { cur.q = q; cur.tried = 0; cur.phase = 'pick'; cur.waitAt = 0; cur.submits = 0; cur.order = null; cur.asked = 0; cur.pending = false; cur.hint = -1; }
         if (activitySolved(doc)) return false;
         const options = activityOptions(doc);
         const submit = activitySubmit(doc);
@@ -1045,6 +1139,7 @@
         // 2.30.0: a quiz with several questions needs more room than a poll.
         const maxMs = Math.max(48000, (Number(cur.dwellMs) || 3500) * 10);
         if (now - startedAt > maxMs) return false;
+        const order = cur.order && cur.order.length === options.length ? cur.order : options.map(function (_, i) { return i; });
         if (cur.phase === 'submit' || cur.phase === 'wait') {
             if (cur.phase === 'submit') {
                 if (submit && (cur.submits || 0) < 4) {
@@ -1055,7 +1150,10 @@
                 cur.waitAt = now;
                 return true;
             }
-            if (cur.waitAt && now - cur.waitAt > 1800) {
+            // 2.31.0: a wrong answer gets the next ranked option right away
+            // instead of retrying the same one or waiting the full pause.
+            const wrong = activityWrong(doc);
+            if (cur.waitAt && (now - cur.waitAt > 1800 || (wrong && now - cur.waitAt > 700))) {
                 if (options.length && (cur.tried || 0) + 1 < options.length && now - startedAt < maxMs - 3000) {
                     cur.tried = (cur.tried || 0) + 1;
                     cur.phase = 'pick';
@@ -1065,10 +1163,35 @@
             }
             return true;
         }
+        // 2.31.0: before guessing, look the answer up (page hint first, then a
+        // Bing search of the question + options). Waiting is bounded to 4 s.
+        if (options.length && !cur.order && !cur.asked) {
+            const hint = quizHintIndex(doc, options);
+            if (hint >= 0) {
+                cur.order = [hint].concat(options.map(function (_, i) { return i; }).filter(function (i) { return i !== hint; }));
+                cur.hint = hint;
+            } else {
+                cur.asked = 1;
+                cur.pending = true;
+                cur.pendingAt = now;
+                const texts = options.map(activityOptionText);
+                askQuizAnswer(q, texts, function (found) {
+                    cur.pending = false;
+                    if (found && found.length === options.length) {
+                        cur.order = found;
+                        cur.tried = 0;
+                        cur.phase = 'pick';
+                        cur.submits = 0;
+                    }
+                });
+            }
+        }
+        if (!cur.order && cur.pending && now - (cur.pendingAt || now) < 4000) return true;
         if (options.length) {
-            const idx = Math.min(cur.tried || 0, options.length - 1);
-            try { options[idx].click(); } catch (e) { /* optional */ }
-            cur.tried = idx;
+            const list = cur.order && cur.order.length === options.length ? cur.order : options.map(function (_, i) { return i; });
+            const attempt = Math.max(0, Math.min(Number(cur.tried) || 0, list.length - 1));
+            try { options[list[attempt]].click(); } catch (e) { /* optional */ }
+            cur.picked = list[attempt];
         }
         cur.phase = 'submit';
         cur.waitAt = now;

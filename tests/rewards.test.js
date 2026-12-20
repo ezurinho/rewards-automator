@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.30.0', () => {
+test('the userscript parses and its metadata is 2.31.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.30\.0/);
-  assert.match(source, /const VERSION = '2\.30\.0';/);
+  assert.match(source, /@version\s+2\.31\.0/);
+  assert.match(source, /const VERSION = '2\.31\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -343,7 +343,7 @@ test('2.9.0: the Daily set clicks each card in the same reused tab and never sta
   assert.match(source, /dwellMs: randInt\(2400, 4400\)/);
   assert.match(source, /if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);/);
   assert.match(source, /if \(onActivity \|\| !onRewardsHost\(\)\) \{ try \{ location\.assign\(rewardsBase\(\) \+ '\/\?ra=work'\); \} catch \(e\) \{ \/\* next tick retries \*\/ \} \}/);
-  // 2.30.0: a card counts as done only when the dashboard count goes up; the set
+  // 2.31.0: a card counts as done only when the dashboard count goes up; the set
   // finishes only when the live count reaches the total, never on zero credit
   assert.match(source, /const left = cards\.filter\(function \(c\) \{ return ds\.done\.indexOf\(c\.id\) < 0; \}\);/);
   assert.match(source, /const left2 = left\.filter\(function \(c\) \{ return \(tries\[c\.id\] \|\| 0\) < 3; \}\);/);
@@ -1794,8 +1794,13 @@ test('2.27.0: pending streak progress is never a claim; claim only on a positive
 });
 
 test('2.28.0: Daily set activities are answered (poll vote, quiz answer, submit) and return to the dashboard', () => {
+  const quizConst = source.slice(source.indexOf('const QUIZ_STOP'), source.indexOf('\n', source.indexOf('const QUIZ_STOP')));
   const fns = new Function(
-    extractFn('activityOptions') + '\n' + extractFn('activitySubmit') + '\n' + extractFn('activitySolved') + '\n'
+    quizConst + '\n'
+    + extractFn('activityOptions') + '\n' + extractFn('activitySubmit') + '\n' + extractFn('activitySolved') + '\n'
+    + extractFn('activityOptionText') + '\n' + extractFn('activityWrong') + '\n' + extractFn('quizTokens') + '\n'
+    + extractFn('rankQuizOptions') + '\n' + extractFn('quizHintIndex') + '\n' + extractFn('quizSearchText') + '\n'
+    + extractFn('quizSnippetText') + '\n' + extractFn('askQuizAnswer') + '\n'
     + extractFn('activityQuestion') + '\n' + extractFn('solveDailyActivity')
     + '\nreturn { activityOptions, activitySubmit, activitySolved, activityQuestion, solveDailyActivity };')();
   const mk = (name, text) => ({ name, textContent: text || '', value: '', clicks: 0, disabled: false, closest: () => null, getAttribute: () => null, click() { this.clicks += 1; } });
