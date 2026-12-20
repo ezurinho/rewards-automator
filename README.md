@@ -1,5 +1,7 @@
 # Rewards Automator
 
+[![Download the latest release](https://img.shields.io/badge/%E2%AC%87%20Download-rewards--automator.user.js-d8a33c?style=for-the-badge)](https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js)
+
 Tampermonkey userscript that runs automated Bing searches for **Microsoft Rewards**, with a floating panel, human pacing, cooldown breaks and a captcha pause.
 
 ```
@@ -38,7 +40,7 @@ Settings and progress are stored with `GM_setValue`, so a run continues across t
 
 ## One dedicated search tab
 
-Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.com`, **Start auto** opens **one** extra Bing window (`https://www.bing.com/?ra=work`) as an off-screen popup (`window.open(url, 'rewards_automator_work', 'popup=yes,width=900,height=700,left=-32000,top=-32000')`), so it is not a tab in the tab strip and does not steal focus; `GM_openInTab` with `active:false` is the fallback when the popup is blocked. A popup window may still show a taskbar button; a userscript cannot hide that. That tab runs the whole loop and is **reused** for every search: it navigates to `https://www.bing.com/search?q=...`, is billed as the work tab (`workTab`), and is never closed or re-opened by the script. No per-search tabs, ever. The dashboard tab stays where it is and only hosts the panel; it hears the work tab through a `BroadcastChannel('rewards-automator')` ping and the `ra_state_ping` storage key, so the meter moves in both tabs. **Stop auto** and finishing the run drop the work-tab flag, so the dashboard is idle again.
+Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.com`, **Start auto** opens **one** extra Bing tab in the background (`https://www.bing.com/?ra=work`) with `GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true })`, so it never steals focus and no window pops up. If the script manager has no `GM_openInTab`, the fallback is an off-screen popup (`left=-32000,top=-32000`). That tab runs the whole loop and is **reused** for every search: it navigates to `https://www.bing.com/search?q=...`, is billed as the work tab (`workTab`), and is **closed** when the run finishes, stops or fails. No per-search tabs, ever. The dashboard tab stays where it is and only hosts the panel; it hears the work tab through a `BroadcastChannel('rewards-automator')` ping and the `ra_state_ping` storage key, so the meter moves in both tabs.
 
 ## How the engine works
 
@@ -74,6 +76,14 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Claim.** `claimCardInfo()` finds the "Ready to claim" card (label + `text-title1` number + the card's `bg-rewardsBgAlpha1` CTA) and clicks that real button, at most once a minute. `ra_claims_v1` keeps the last 20 records: points, balance before, and the balance after the next refresh (about 8 s later).
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
+
+## What 2.26.0 changes
+
+- **Nothing to claim stays nothing to claim:** Ready to claim 0 with Daily set 3/3 stops on one line, `nothing to claim`. No claim, no POST, no retry every minute (an empty round waits 10 minutes), no `trying to claim` / `still trying` texts.
+- **Streak cards are not claims:** Bing Star, Monthly level-up and Default search show as today's goal progress only. Only a real Ready to claim / Claim points value above 0 is claimed.
+- **Clear panel:** `retry claim` is hidden when there is nothing to claim; a failed claim with 0 claimable reads `nothing to claim`.
+- **Same one hidden tab:** background tab reused, zero visible windows, closed when done.
+- **Tests:** 98 checks; Chromium harness `ok: true`; renders 1920/1440/390 viewed.
 
 ## What 2.25.0 changes
 
@@ -166,7 +176,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/rewards.test.js
 ```
 
-Headless checks with no browser and no network (97 checks): the script parses, metadata is 2.25.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
+Headless checks with no browser and no network (98 checks): the script parses, metadata is 2.26.0, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the card is dark ink & brass with the reduced-motion rule, the meter and phases exist, the deadline/watchdog, the named work tab, the auto-resume, the stats reader and the new defaults (14 checks), the update button reads one short changelog line, and Start opens exactly one dedicated `?ra=work` tab that only the work tab drives.
 
 ## Notes and limits
 
