@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.26.0 - 2026-12-19
+
+- **Ready to claim 0 with Daily set done = nothing to claim, once (2.26.0).** Ezur's capture: Ready to claim 0, Claim points 0, `No points to claim right now`, Daily set 3/3, but the panel kept saying `trying to claim` / `still trying`. Now the page's own `Ready to claim 0` is a known zero even when the API sent no `claimable` (`claimDecision` returns `none` for `readyPage === 0`), the claim loop never starts, any open claim panel is closed, and the goal box shows one line: `nothing to claim`. After an empty claim round on a page that reads 0, the next attempt waits 10 minutes instead of retrying every minute.
+- **Clear texts, no contradictions (2.26.0).** `retry claim` is hidden when Ready to claim is 0; a failed claim with zero claimable shows `nothing to claim` instead of `claim not confirmed`; `still trying`, `daily set up at midnight?` and `trying to claim` no longer exist in the script. Bing Star, Monthly level-up and Default search stay listed as today's goals, marked `pending`/`done` as streak progress, never as claims.
+- **One hidden tab, zero visible windows (2.25.0).** Unchanged: background tab first, reused, closed on stop/finish/error.
+- **Tests:** 98 checks (1 new for 2.26.0); the Chromium harness passes (`ok: true`, zero errors) and the 1920/1440/390 renders show `v2.26.0`.
+
 ## 2.25.0 - 2026-12-19
 
 - **Zero visible windows (2.25.0).** The hidden worker is now opened as a BACKGROUND tab first: `GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true })`. Before, the off-screen `window.open(..., 'popup=yes,left=-32000,top=-32000')` popup came first, and Brave created a visible popup window that stole focus (Ezur's report: real Brave search windows kept opening). The popup is now only the last resort when the manager has no `GM_openInTab`, and the dashboard never calls `window.focus()`.

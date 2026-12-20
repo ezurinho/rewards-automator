@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.25.0
+// @version      2.26.0
 // @description  Microsoft Rewards automator: one hidden reused tab, live numbers and every goal, real claim, Daily set, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.25.0';
+    const VERSION = '2.26.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2218,6 +2218,10 @@
         return info && info.points != null ? info.points : null;
     }
     // 2.24.0: what to do about claiming, from the live numbers only.
+    // 2.26.0: the page's own "Ready to claim 0" is a known zero too, even when
+    // the API did not send claimable: a 0 card with a 0 Claim button is not a
+    // claim. Bing Star, Monthly level-up and Default search are streak cards,
+    // never claims; only a real Ready to claim / Claim points value above 0 is.
     //   'none'    -> Ready to claim is known to be 0: nothing to claim, stop.
     //   'pending' -> the page is still submitting a claim.
     //   'claim'   -> there is something to claim (or the numbers are unknown and
@@ -2225,6 +2229,7 @@
     function claimDecision(s) {
         if (!s) return 'idle';
         if (s.claimableKnown && s.claimable != null && Number(s.claimable) === 0) return 'none';
+        if (s.readyPage != null && s.readyPage !== '' && Number(s.readyPage) === 0) return 'none';
         if (s.pending) return 'pending';
         if ((s.claimable != null && Number(s.claimable) > 0) || (s.readyPage != null && Number(s.readyPage) > 0) || Number(s.cards) > 0 || s.info || s.modalOpen) return 'claim';
         return 'idle';
@@ -2345,7 +2350,7 @@
         const readyPage = readReadyFromPage();
         // 2.24.0: with Ready to claim known to be 0, never try to claim and never
         // leave a claim panel / route modal open: say there is nothing to claim.
-        const decision = claimDecision({ claimableKnown: claimable != null, claimable: claimable, readyPage: readyPage, cards: cards.length, info: !!info, modalOpen: claimPanelOpen(document), pending: pagePending(document) });
+        const decision = claimDecision({ claimableKnown: claimable != null || readyPage != null, claimable: claimable, readyPage: readyPage, cards: cards.length, info: !!info, modalOpen: claimPanelOpen(document), pending: pagePending(document) });
         if (decision === 'none') {
             try { if (claimPanelOpen(document)) claimClosePanel(document); } catch (e) { /* optional */ }
             try { cleanClaimRoute(); } catch (e) { /* optional */ }
@@ -2386,6 +2391,9 @@
             claimBusy = false;
             claimNote = clicked > 0 ? 'claiming\u2026' : 'no claim button found';
             if (clicked <= 0 && pendingAtFinish) claimNote = 'claim pending\u2026';
+            // 2.26.0: nothing was clicked on a page that says Ready to claim 0:
+            // say nothing to claim once and do not try again for 10 minutes.
+            if (clicked <= 0 && !pendingAtFinish && readReadyFromPage() === 0) { claimNote = 'nothing to claim'; claimTriedAt = Date.now() + 600000; }
             render();
             if (clicked <= 0) return;
             const confirmAt = function (delay, last) {
@@ -3261,12 +3269,15 @@
             }
         }
         const last = readClaims().slice(-1)[0];
+        const knownZero = (stats.claimable != null && Number(stats.claimable) === 0) || (stats.claimable == null && readReadyFromPage() === 0);
         let claimTxt = '';
-        if (claimNote) claimTxt = claimNote;
+        if (claimNote && !(claimNote === 'nothing to claim' && stats.claimable != null && Number(stats.claimable) > 0)) claimTxt = claimNote;
         else if (last && last.at) {
             const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
             const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
+        } else if (knownZero) {
+            claimTxt = 'nothing to claim';
         } else if (stats.claimable != null && stats.claimable > 0) {
             claimTxt = fmtPts(stats.claimable) + ' pts ready to claim';
         }
@@ -3279,7 +3290,9 @@
         const drop = priceDropNote || (pds && Array.isArray(pds.drops) && pds.drops[0] && Date.now() - (Number(pds.drops[0].at) || 0) < 7 * 24 * 3600 * 1000 ? priceDropText(pds.drops[0]) : '');
         if (refs.goalDrop) { refs.goalDrop.hidden = !drop; if (drop) refs.goalDrop.textContent = drop; }
         if (refs.goalRetry) {
-            const showRetry = !signedOut && (pend > 0 || (last && last.ok === false && last.at && Date.now() - last.at < 24 * 3600 * 1000) || (stats.claimable != null && stats.claimable > 0));
+            // 2.26.0: only offer retry when something is really claimable; a
+            // failed claim with Ready to claim 0 shows nothing to claim instead.
+            const showRetry = !signedOut && !knownZero && (pend > 0 || (last && last.ok === false && last.at && Date.now() - last.at < 24 * 3600 * 1000) || (stats.claimable != null && Number(stats.claimable) > 0));
             refs.goalRetry.hidden = !showRetry;
         }
         paintGoalChart();

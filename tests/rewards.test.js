@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.25.0', () => {
+test('the userscript parses and its metadata is 2.26.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.25\.0/);
-  assert.match(source, /const VERSION = '2\.25\.0';/);
+  assert.match(source, /@version\s+2\.26\.0/);
+  assert.match(source, /const VERSION = '2\.26\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1735,4 +1735,19 @@ test('2.25.0: the hidden worker is a background tab with loadInBackground; no fo
   assert.match(workerPopups[0], /left=-32000,top=-32000/);
   // Only the off-screen popup path touches blur(); the dashboard never calls focus().
   assert.equal((source.match(/window\.focus\(\)/g) || []).length, 0);
+});
+
+test('2.26.0: Ready to claim 0 with Daily set done stops on nothing to claim, never retries, never claims', () => {
+  const decide = new Function(extractFn('claimDecision') + '\nreturn claimDecision;')();
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 0, cards: 1, info: true, modalOpen: true, pending: false }), 'none', 'page Ready to claim 0 is a known zero');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 0, info: true }), 'none');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: null, cards: 1, info: true, modalOpen: true }), 'claim', 'unknown numbers still try the modal');
+  assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 9, cards: 2, info: true }), 'none');
+  assert.equal(decide({ claimableKnown: true, claimable: 10, readyPage: 10, cards: 1, info: true }), 'claim');
+  assert.match(source, /if \(s\.readyPage != null && s\.readyPage !== '' && Number\(s\.readyPage\) === 0\) return 'none';/);
+  assert.match(source, /claimableKnown: claimable != null \|\| readyPage != null/);
+  assert.match(source, /if \(clicked <= 0 && !pendingAtFinish && readReadyFromPage\(\) === 0\) \{ claimNote = 'nothing to claim'; claimTriedAt = Date\.now\(\) \+ 600000; \}/);
+  assert.match(source, /else if \(knownZero\) \{\s*claimTxt = 'nothing to claim';/);
+  assert.match(source, /const showRetry = !signedOut && !knownZero &&/);
+  assert.doesNotMatch(source, /still trying|daily set up at midnight|trying to claim/i, 'no contradictory claim texts');
 });
