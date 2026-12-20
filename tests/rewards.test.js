@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.26.0', () => {
+test('the userscript parses and its metadata is 2.27.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.26\.0/);
-  assert.match(source, /const VERSION = '2\.26\.0';/);
+  assert.match(source, /@version\s+2\.27\.0/);
+  assert.match(source, /const VERSION = '2\.27\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1687,13 +1687,13 @@ test('2.24.0: Ready to claim 0 never triggers a claim and says nothing to claim'
   assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 0, cards: 0, info: false, modalOpen: true, pending: false }), 'none', '0 ready: nothing to claim even with a stale modal');
   assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 9, cards: 1, info: true }), 'none', 'live 0 wins over a stale page number');
   assert.equal(decide({ claimableKnown: true, claimable: 10, readyPage: 10, cards: 1, info: true }), 'claim');
-  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 9, cards: 1, info: true, modalOpen: true }), 'claim', 'unknown numbers: try the modal');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 9, cards: 1, info: true, modalOpen: true }), 'claim', 'Ready to claim 9 on the page: claim');
   assert.equal(decide({ claimableKnown: true, claimable: null, readyPage: null, cards: 0, info: false, modalOpen: false }), 'idle');
   assert.equal(decide({ claimableKnown: true, claimable: 10, pending: true }), 'pending');
   assert.match(source, /if \(decision === 'none'\) \{/);
   assert.match(source, /claimNote = 'nothing to claim'; render\(\); \}/);
-  assert.match(source, /if \(left === 0 && dailyDone && claimable === 0\) return 'nothing to claim · all done for today';/);
-  assert.match(source, /if \(left === 0\) return 'nothing to claim · waiting for new rewards';/);
+  assert.match(source, /if \(left === 0 && dailyDone && claimable === 0\) return 'nothing to claim';/);
+  assert.match(source, /if \(left === 0\) return 'nothing to claim';/);
 });
 
 test('2.24.0: claim uses the reportClaimAllPoints server action first with the click modal as fallback', () => {
@@ -1741,7 +1741,7 @@ test('2.26.0: Ready to claim 0 with Daily set done stops on nothing to claim, ne
   const decide = new Function(extractFn('claimDecision') + '\nreturn claimDecision;')();
   assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 0, cards: 1, info: true, modalOpen: true, pending: false }), 'none', 'page Ready to claim 0 is a known zero');
   assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 0, info: true }), 'none');
-  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: null, cards: 1, info: true, modalOpen: true }), 'claim', 'unknown numbers still try the modal');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: null, cards: 1, info: true, modalOpen: true }), 'idle', '2.27.0: unknown numbers wait for a positive Ready to claim');
   assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 9, cards: 2, info: true }), 'none');
   assert.equal(decide({ claimableKnown: true, claimable: 10, readyPage: 10, cards: 1, info: true }), 'claim');
   assert.match(source, /if \(s\.readyPage != null && s\.readyPage !== '' && Number\(s\.readyPage\) === 0\) return 'none';/);
@@ -1750,4 +1750,42 @@ test('2.26.0: Ready to claim 0 with Daily set done stops on nothing to claim, ne
   assert.match(source, /else if \(knownZero\) \{\s*claimTxt = 'nothing to claim';/);
   assert.match(source, /const showRetry = !signedOut && !knownZero &&/);
   assert.doesNotMatch(source, /still trying|daily set up at midnight|trying to claim/i, 'no contradictory claim texts');
+});
+
+test('2.27.0: pending streak progress is never a claim; claim only on a positive value; nothing left closes the tab and stops', () => {
+  const decide = new Function(extractFn('claimDecision') + '\nreturn claimDecision;')();
+  // unknown numbers wait; a streak "pending" badge is not a claim
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: null, cards: 1, info: true, modalOpen: true, pending: false }), 'idle');
+  assert.equal(decide({ claimableKnown: null, claimable: null, readyPage: null, infoPoints: null, cards: 2, modalOpen: true, pending: false }), 'idle', 'two streak cards with no number: no claim');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: null, infoPoints: 0, cards: 1, info: true }), 'none', 'claim card value 0: nothing to claim');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: null, infoPoints: 10, cards: 1, info: true }), 'claim', 'claim card value 10: claim');
+  assert.equal(decide({ claimableKnown: false, claimable: null, readyPage: 25, cards: 1 }), 'claim');
+  assert.equal(decide({ claimableKnown: true, claimable: 0, readyPage: 0, infoPoints: 0, pending: true }), 'none', 'zero wins over pending');
+  // pagePending only reads the claim dialog or a claim card, never the whole dashboard
+  const pendSrc = extractFn('pagePending');
+  assert.match(pendSrc, /\bconst modal = claimModalNode\(d\);/);
+  assert.match(pendSrc, /\bscope = cards\.length \? cards\[0\] : null;/);
+  assert.doesNotMatch(pendSrc, /modal \|\| d\.body/);
+  assert.match(source, /function noWorkLeft\(st\)/);
+  assert.match(source, /function stopNothingToClaim\(\)/);
+  assert.match(source, /if \(!justClaimed && noWorkLeft\(stats\) && \(state\.running \|\| state\.dailyOnly \|\| state\.workTab\)\) \{\s*stopNothingToClaim\(\);/);
+  assert.match(source, /if \(clicked <= 0 && claimNote === 'nothing to claim' && noWorkLeft\(stats\) && \(state\.running \|\| state\.dailyOnly \|\| state\.workTab\)\) \{ stopNothingToClaim\(\); return; \}/);
+  // stopNothingToClaim: one line, run stopped, hidden tab closed, worker shut down
+  const stopSrc = extractFn('stopNothingToClaim');
+  assert.match(stopSrc, /claimNote = 'nothing to claim';/);
+  assert.match(stopSrc, /state\.running = false;/);
+  assert.match(stopSrc, /closeWorkTab\(\);/);
+  assert.match(stopSrc, /if \(workerHere\) shutdownWorker\(\); else save\(\);/);
+  // server action ack is strict: a gateway error page is not a claim
+  const ack = new Function(extractFn('parseServerActionAck') + '\nreturn parseServerActionAck;')();
+  assert.equal(ack('1:true').ok, true);
+  assert.equal(ack('1:{"availablePoints":9769,"acknowledged":true}').ok, true);
+  assert.equal(ack('1:{"availablePoints":9769,"acknowledged":true}').availablePoints, 9769);
+  assert.equal(ack('<html><body>It\'s not you, it\'s us</body></html>').ok, false, 'gateway error page is not an ack');
+  assert.equal(ack('Failed to find Server Action "x"').ok, false);
+  assert.equal(ack('some random text').ok, false);
+  // status is one plain line
+  const statusSrc = extractFn('statusText');
+  assert.doesNotMatch(statusSrc, /nothing to claim ·/);
+  assert.equal((statusSrc.match(/'nothing to claim'/g) || []).length, 3);
 });
