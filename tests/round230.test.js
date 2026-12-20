@@ -115,6 +115,7 @@ function harness() {
     randInt: () => 1500,
     todayKey: () => '2026-12-20',
     onRewardsHost: () => world.host === 'rewards.bing.com',
+    onDashboardPage: () => world.host === 'rewards.bing.com' && world.page === 'dashboard',
     rewardsBase: () => 'https://rewards.bing.com',
     withWorkMarker: (href) => href + (href.indexOf('?') >= 0 ? '&ra=work' : '?ra=work'),
     dailySetCount: () => (world.page === 'dashboard' && world.cnt ? { done: world.cnt.done, max: world.cnt.max } : null),
@@ -168,7 +169,7 @@ test('2.31.0: Daily set flow visits all 3 cards for real, verifies 3/3 on the da
   assert.equal(world.answer.azule, undefined, 'the explore card is a link visit, not a poll');
   // every visit was verified: the ✓ only comes after the live count rose
   const tick = extractFn('tickDailySet');
-  assert.match(tick, /if \(now - cur\.verifyAt < 3200\) \{ render\(\); return true; \}/);
+  assert.match(tick, /if \(now - cur\.verifyAt < 6500\) \{ render\(\); return true; \}/);
 });
 
 test('2.31.0: a card that credits nothing is retried (max 3) and the set is never marked finished', () => {
@@ -208,7 +209,7 @@ test('2.31.0: Default search 93% pending parses its percent and gets one bounded
   assert.equal(auto(Date.now(), 'rewards.bing.com', Object.assign({}, live, { goalSearches: 0 }), { autoDaily: true, workTab: false, running: false, paused: '', goalSearchDay: '' }), null);
   // the live plan exposes goalSearches from the parsed goals
   const liveSrc = extractFn('livePlanFromStats');
-  assert.match(liveSrc, /def\.progress\.done < 100\) goalSearches = 15/);
+  assert.match(liveSrc, /def\.status === 'pending' && \(!def\.progress \|\| \(def\.progress\.max === 100 && def\.progress\.done < 100\)\)\) goalSearches = 15/);
   assert.match(source, /if \(plan\.goal\) state\.goalSearchDay = todayKey\(\);/);
   assert.match(source, /goalSearchDay: '',     \/\/ 2\.30\.0/);
 });
@@ -235,6 +236,6 @@ test('2.31.0: maybeDailySet only closes a set on the live 3/3 count and rests ot
   assert.doesNotMatch(m, /if \(!cards\.length\) \{\s*ds\.finished = true;/);
   // the answered card is only marked done when the count goes up
   const t = extractFn('tickDailySet');
-  assert.match(t, /const credited = cnt \? \(before != null \? cnt\.done > before : \(cnt\.done > ds\.done\.length \|\| !!cur\.proof\)\) : !!cur\.proof;/);
+  assert.match(t, /let credited = false;\s*if \(cnt && before != null\) credited = cnt\.done > before;\s*else credited = ptsUp \|\| !!cur\.proof \|\| \(cnt \? cnt\.done > ds\.done\.length : false\);/);
   assert.match(t, /if \(credited\) \{\s*if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);\s*\} else \{\s*const key = cur\.id \|\| '';\s*tries\[key\] = \(tries\[key\] \|\| 0\) \+ 1;/);
 });

@@ -16,10 +16,10 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
 
-test('the userscript parses and its metadata is 2.31.0', () => {
+test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2\.31\.0/);
-  assert.match(source, /const VERSION = '2\.31\.0';/);
+  assert.match(source, /@version\s+2\.32\.0/);
+  assert.match(source, /const VERSION = '2\.32\.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -348,7 +348,7 @@ test('2.9.0: the Daily set clicks each card in the same reused tab and never sta
   assert.match(source, /const left = cards\.filter\(function \(c\) \{ return ds\.done\.indexOf\(c\.id\) < 0; \}\);/);
   assert.match(source, /const left2 = left\.filter\(function \(c\) \{ return \(tries\[c\.id\] \|\| 0\) < 3; \}\);/);
   assert.doesNotMatch(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
-  assert.match(source, /if \(cnt && cnt\.done >= cnt\.max\) \{\s*const id = cur\.id;\s*if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);\s*ds\.finished = true;/);
+  assert.match(source, /if \(cnt && cnt\.done >= cnt\.max\) \{\s*if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);\s*ds\.finished = true;/);
   // the search watchdog stays out of the way while the cards run
   assert.match(source, /if \(state\.dailySet && state\.dailySet\.date === todayKey\(\) && !state\.dailySet\.finished\) return;/);
   // daily set state is remembered per day
@@ -938,7 +938,7 @@ test('2.15.0: dailySetCardsFromLinks reads the 2026 Daily set links with title, 
     mkLink('Test your smarts', 10, '/quiz/smarts'),
     mkLink('Daily poll', 10, '/poll/daily'),
   ];
-  const doc = { querySelectorAll: (sel) => (sel === 'section#dailyset a[href], #dailyset a[href]' ? links : []) };
+  const doc = { querySelectorAll: (sel) => (/^section#dailyset a\[href\], #dailyset a\[href\]/.test(sel) ? links : []) };
   const cards = fn.dailySetCardsFromLinks(doc);
   assert.equal(cards.length, 3);
   assert.deepEqual(cards.map((c) => c.id), ['upcoming-comedy-events', 'test-your-smarts', 'daily-poll']);
