@@ -1,4 +1,9 @@
 # Changelog
+## 2.38.0 - 2026-12-21
+
+- **Stale 3/3 after the Bing-day rollover fixed (2.38.0).** When the Pacific date moves (08:00 UTC in winter, 07:00 UTC in summer) an open dashboard tab still has yesterday's cards mounted, and the server or a cached edge copy can still answer with yesterday's offers. The 2.36.0 rollover cleared the panel, then the RSC pass re-read that old payload and marked yesterday's cards done on the new day. Now `rememberOfferIds()` stores the `offerId` set of the last accepted payload (`ra_offerIds_v1`); `rolloverDailySet()` keeps the ended day's set in `staleOfferIds`; `fetchDailySetRsc()` refuses a payload whose offers are all in that stale set (returns null, keeps the cache untouched); `syncStaleOffers()` seeds the stale set on a freshly reloaded page; any payload with a new `offerId` is accepted and becomes the remembered set. `rolloverReload()` reloads the dashboard tab once per Bing day (`ra_rollover_reload_v1` + sessionStorage) so the new cards mount; when the reload cannot run the pass still tries and the stale payload is refused.
+- **Tests:** 151 checks (4 new in `tests/round238.test.js`: stale set detection, fetch refusing yesterday and accepting the new day, one reload per Bing day, wiring and version pins).
+
 ## 2.37.0 - 2026-12-21
 
 - **Live reset countdown (2.37.0).** A new line under the daily line shows `next daily reset in 7h 12m` (`7h 12m`, `7m 12s`, `12s`), in Simple and Advanced. It reads `dailyDayResetAt()` from 2.36.0 so it follows the Pacific-midnight boundary (08:00 UTC in winter, 07:00 UTC in summer), clamps at zero and repaints every second (`paintReset()` in `render()` and in the 1 s tick timer). New helpers `fmtResetIn()` and `resetCountdownText()`; the line carries `role="timer"` and `data-reset-at`.

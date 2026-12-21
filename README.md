@@ -77,6 +77,11 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.38.0 changes
+
+- **Yesterday's payload no longer marks the new day done.** After the Bing-day rollover (08:00 UTC in winter, 07:00 UTC in summer) a payload made only of yesterday's `offerId`s is refused (`rscPayloadStale`), the dashboard tab reloads once per Bing day (`rolloverReload`) so the new cards mount, and the accepted payload's offer set is stored in `ra_offerIds_v1`.
+- **Tests:** 151 checks (4 new in `tests/round238.test.js`).
+
 ## What 2.37.0 changes
 
 - **Live reset countdown.** A new line under the daily line shows `next daily reset in 7h 12m` (minutes and seconds under an hour, seconds under a minute), visible in both Simple and Advanced. It comes from `dailyDayResetAt()` (2.36.0), so it always points to the next midnight Pacific / 08:00 UTC winter (07:00 UTC summer) boundary, never goes negative, and repaints every second from the tick timer. At the boundary it rolls over to `24h 00m` for the new Bing day. New helpers `fmtResetIn()` and `resetCountdownText()`, `paintReset()`.
