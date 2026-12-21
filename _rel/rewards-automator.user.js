@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.36.0
+// @version      2.37.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.36.0';
+    const VERSION = '2.37.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -328,6 +328,22 @@
         const m = Math.floor(total / 60);
         const s = total % 60;
         return m > 0 ? m + 'm ' + String(s).padStart(2, '0') + 's' : s + 's';
+    }
+    // 2.37.0: live countdown to the next Bing-day rollover (08:00 UTC in winter,
+    // 07:00 UTC in summer). Hours and minutes while far away; minutes and
+    // seconds under an hour; seconds under a minute; never negative.
+    function fmtResetIn(ms) {
+        const total = Math.max(0, Math.ceil(ms / 1000));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        if (h > 0) return h + 'h ' + String(m).padStart(2, '0') + 'm';
+        if (m > 0) return m + 'm ' + String(s).padStart(2, '0') + 's';
+        return s + 's';
+    }
+    function resetCountdownText(now) {
+        const t = now == null ? Date.now() : now;
+        return 'next daily reset in ' + fmtResetIn(dailyDayResetAt(t) - t);
     }
     function formatTime(ts) {
         const d = new Date(ts);
@@ -4549,6 +4565,7 @@
         '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
         '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
         '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.resetline{margin:2px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
         '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
         '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
         '.card[data-ui="simple"] .status{min-height:0}',
@@ -5078,6 +5095,7 @@
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
         const weekNoteNode = el('div', { class: 'weeknote' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
+        const resetNode = el('div', { class: 'resetline', role: 'timer', 'aria-live': 'off', 'aria-label': 'Next daily set reset', title: 'Bing rolls the daily set over at midnight Pacific time (08:00 UTC in winter)' });
         const ptsLineNode = el('div', { class: 'ptsline', 'data-signed': 'in' });
         const autoDayLabel = el('span', { text: 'auto every day' });
         const autoDay = el('button', { class: 'autoday', type: 'button', 'aria-pressed': 'true', title: 'Next day the run starts again by itself' },
@@ -5101,7 +5119,7 @@
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, goalBox, todayBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, modes, progress, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
+            head, goalBox, todayBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, resetNode, modes, progress, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -5113,7 +5131,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -5367,6 +5385,16 @@
         refs.dailyLine.textContent = text;
     }
 
+    // 2.37.0: countdown to the next Bing-day rollover, refreshed every tick.
+    function paintReset() {
+        if (!refs.resetLine) return;
+        const now = Date.now();
+        const text = resetCountdownText(now);
+        if (refs.resetLine.textContent !== text) refs.resetLine.textContent = text;
+        const at = dailyDayResetAt(now);
+        refs.resetLine.setAttribute('data-reset-at', String(at));
+    }
+
     function statusText() {
         const now = Date.now();
         const done = totalDone();
@@ -5466,6 +5494,7 @@
         paintStats();
         paintWeek();
         paintDaily();
+        paintReset();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -5617,7 +5646,7 @@
         }, 2500);
         tick();
         if (timer) clearInterval(timer);
-        timer = setInterval(tick, 1000);
+        timer = setInterval(function () { tick(); paintReset(); }, 1000);
         if (wdTimer) clearInterval(wdTimer);
         wdTimer = setInterval(watchdog, 1000);
         if (statsTimer) clearInterval(statsTimer);
