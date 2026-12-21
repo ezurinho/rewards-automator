@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.32.0
+// @version      2.33.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.32.0';
+    const VERSION = '2.33.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1081,6 +1081,25 @@
         } catch (e) { /* page mid-render */ }
         return null;
     }
+    // 2.33.0: "Puzzle it" daily card is an image puzzle at spotlight/imagepuzzle;
+    // research (dwgx/bing-rewards-auto) shows it credits when you click "Skip puzzle".
+    function puzzleSkip(doc) {
+        try {
+            const nodes = doc.querySelectorAll('button, a, [role="button"]');
+            for (let i = 0; i < nodes.length && i < 80; i += 1) {
+                const n = nodes[i];
+                if (n.closest && n.closest('#ra-host')) continue;
+                const t = String((n.textContent || '') + ' ' + (n.getAttribute ? (n.getAttribute('aria-label') || '') : '')).replace(/\s+/g, ' ').trim();
+                if (/\b(skip(?: this)? puzzle|saltar(?: este)? puzle)\b/i.test(t) || /^skip$/i.test(t)) return n;
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    function isPuzzlePage(doc) {
+        try { if (/imagepuzzle|\/puzzle\b/i.test(String(location.href || ''))) return true; } catch (e) { /* no location */ }
+        try { if (doc.querySelector('[id*="imagepuzzle" i], [class*="imagepuzzle" i], [data-testid*="puzzle" i]')) return true; } catch (e) { /* no doc */ }
+        return false;
+    }
     function activityOptions(doc) {
         const out = [];
         try {
@@ -1224,6 +1243,7 @@
         try {
             if (doc.querySelector('.btq_card, .btq_opt, #rqStartQuiz, [id^="rqAnswerOption"], [id^="btoption"]')) return true;
         } catch (e) { /* no doc */ }
+        try { if (isPuzzlePage(doc) && puzzleSkip(doc)) return true; } catch (e) { /* no doc */ }
         return false;
     }
     // Works one activity step. Returns true while the page still needs work,
@@ -1236,6 +1256,20 @@
         // answer is the option whose link carries WQSCORE:"1". Clicking it loads
         // the answer panel; Next question and View results move it on. This runs
         // before the generic solver so a "that's right" line cannot end the quiz.
+        // 2.33.0: Puzzle it card — click Skip puzzle once, then let the page credit it.
+        try {
+            if (isPuzzlePage(doc)) {
+                const skip = puzzleSkip(doc);
+                if (skip) {
+                    if (!cur.pzAt || now - cur.pzAt > 6000) {
+                        cur.pzAt = now;
+                        cur.pzN = (cur.pzN || 0) + 1;
+                        if (cur.pzN <= 6) { try { skip.click(); } catch (e) { /* next tick */ } }
+                    }
+                    if (cur.pzN <= 6) return true;
+                }
+            }
+        } catch (e) { /* optional */ }
         let bq = [];
         try { bq = bingQuizOptions(doc); } catch (e) { bq = []; }
         if (bq.length) {
