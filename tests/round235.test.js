@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.35.0 checks (no browser, no network): live fixes found on the real account
+// 2.36.0 checks (no browser, no network): live fixes found on the real account
 // with 2.34.0 installed.
 // 1) The RSC payload check now runs even when state.dailySet is already
 //    "finished" (one verified card left by an older run): the panel showed
@@ -28,7 +28,7 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('2.35.0: claimOwnNumber reads the card number from the card text only', () => {
+test('2.36.0: claimOwnNumber reads the card number from the card text only', () => {
   const fn = new Function('dailySetSlug', extractFn('claimOwnNumber') + '\nreturn claimOwnNumber;')(() => '');
   assert.equal(fn('Ready to claim0Claim'), 0);            // 2026-12 card text
   assert.equal(fn('Ready to claim 0 Claim'), 0);
@@ -41,7 +41,7 @@ test('2.35.0: claimOwnNumber reads the card number from the card text only', () 
   assert.equal(fn(null), null);
 });
 
-test('2.35.0: claimCardInfo reads text-pageHeader / text-title1 inside the card and drops the ancestor regex', () => {
+test('2.36.0: claimCardInfo reads text-pageHeader / text-title1 inside the card and drops the ancestor regex', () => {
   const fn = extractFn('claimCardInfo');
   assert.match(fn, /querySelector\('\[class\*="text-title1"\], \[class\*="text-pageHeader"\]'\)/);
   assert.match(fn, /const own = claimOwnNumber\(box\.textContent\);/);
@@ -52,7 +52,7 @@ test('2.35.0: claimCardInfo reads text-pageHeader / text-title1 inside the card 
   assert.ok(source.indexOf('function claimOwnNumber') > 0 && source.indexOf('function claimOwnNumber') < at);
 });
 
-test('2.35.0: the RSC check runs before the finished gate and syncs a stale done list', () => {
+test('2.36.0: the RSC check runs before the finished gate and syncs a stale done list', () => {
   const tick = extractFn('tickDailySet');
   const maybe = extractFn('maybeDailySet');
   for (const fn of [tick, maybe]) {
@@ -66,11 +66,11 @@ test('2.35.0: the RSC check runs before the finished gate and syncs a stale done
   assert.match(comp, /\} else if \(ds\.finished\) \{/);
   assert.match(comp, /ds\.finished = false;/);
   assert.match(comp, /items\.forEach\(function \(it, i\) \{ if \(it\.isCompleted && ids\[i\]\) ds\.done\.push\(ids\[i\]\); \}\);/);
-  assert.match(source, /@version\s+2\.35\.0/);
-  assert.match(source, /const VERSION = '2\.35\.0';/);
+  assert.match(source, /@version\s+2.36.0/);
+  assert.match(source, /const VERSION = '2.36.0';/);
 });
 
-test('2.35.0: rscCardIds maps ChildN to the N-th page card and falls back to the offerId slug', () => {
+test('2.36.0: rscCardIds maps ChildN to the N-th page card and falls back to the offerId slug', () => {
   const slug = new Function(extractFn('dailySetSlug') + '\nreturn dailySetSlug;')();
   const fn = new Function('dailySetSlug', extractFn('rscCardIds') + '\nreturn rscCardIds;')(slug);
   const items = [

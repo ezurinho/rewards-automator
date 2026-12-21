@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.35.0
+// @version      2.36.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.35.0';
+    const VERSION = '2.36.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -288,6 +288,40 @@
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
         return d.getFullYear() + '-' + m + '-' + day;
+    }
+    // 2.36.0: Bing rolls its Daily set over at midnight Pacific time (08:00 UTC
+    // in winter, 07:00 UTC in summer). A tab left open across that boundary
+    // (or a timezone behind Pacific) kept yesterday's ds.finished, the chips
+    // and the RSC cache. dailyDayKey is that Bing day as YYYY-MM-DD in every
+    // timezone; dailyDayResetAt is the epoch ms of the next rollover.
+    const DAILY_RESET_TZ = 'America/Los_Angeles';
+    function dailyDayKey(now) {
+        const t = now == null ? Date.now() : now;
+        try {
+            const parts = new Intl.DateTimeFormat('en-CA', { timeZone: DAILY_RESET_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(t));
+            let y = '';
+            let m = '';
+            let d = '';
+            for (let i = 0; i < parts.length; i += 1) {
+                if (parts[i].type === 'year') y = parts[i].value;
+                else if (parts[i].type === 'month') m = parts[i].value;
+                else if (parts[i].type === 'day') d = parts[i].value;
+            }
+            if (y && m && d) return y + '-' + m + '-' + d;
+        } catch (e) { /* engine without Intl time zones: use UTC-8 */ }
+        const f = new Date(t - 8 * 3600000);
+        return f.getUTCFullYear() + '-' + String(f.getUTCMonth() + 1).padStart(2, '0') + '-' + String(f.getUTCDate()).padStart(2, '0');
+    }
+    function dailyDayResetAt(now) {
+        const t = now == null ? Date.now() : now;
+        const key = dailyDayKey(t);
+        let lo = t;
+        let hi = t + 26 * 3600000;
+        while (hi - lo > 1000) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (dailyDayKey(mid) === key) lo = mid; else hi = mid;
+        }
+        return hi;
     }
     function fmtClock(ms) {
         const total = Math.max(0, Math.ceil(ms / 1000));
@@ -963,7 +997,7 @@
     // So the script reads that payload, calls the same action for every
     // incomplete card (same origin, same session, one fetch each) and re-reads
     // the payload to verify the completion.
-    let rscDaily = null;   // { at, items: [{ offerId, hash, isCompleted }] }
+    let rscDaily = null;   // { at, day, items: [{ offerId, hash, isCompleted }] }
     let rscTriedAt = 0;
     let reportActionId = '';
     function parseDailySetRsc(html) {
@@ -992,6 +1026,7 @@
         if (!rscDaily || !Array.isArray(rscDaily.items) || rscDaily.items.length < 2) return null;
         const t = now == null ? Date.now() : now;
         if (t - rscDaily.at > 90000) return null;
+        if (rscDaily.day && rscDaily.day !== dailyDayKey(t)) return null;
         let done = 0;
         rscDaily.items.forEach(function (it) { if (it && it.isCompleted) done += 1; });
         return { done: done, max: rscDaily.items.length };
@@ -1032,7 +1067,7 @@
         if (!r.ok) return null;
         const items = parseDailySetRsc(await r.text());
         if (items.length < 2) return null;
-        rscDaily = { at: Date.now(), items: items };
+        rscDaily = { at: Date.now(), day: dailyDayKey(), items: items };
         return items;
     }
     async function reportDailyCardAction(win, item, actionId) {
@@ -1087,6 +1122,7 @@
             // one card.
             ds.done = ids;
             ds.finished = true;
+            ds.bingDay = dailyDayKey();
             ds.current = null;
             ds.giveUpAt = 0;
         } else if (ds.finished) {
@@ -1109,6 +1145,50 @@
         if (t - rscTriedAt < 45000) return;
         rscTriedAt = t;
         try { completeDailySetRsc(window).catch(function () { /* retried in 45 s */ }); } catch (e) { /* optional */ }
+    }
+    // 2.36.0: Bing-day rollover watcher. The first look only records the day;
+    // when the Pacific date moves, yesterday's daily set is dropped: done list,
+    // finished flag, current card, tries, chips (derived from done), the RSC
+    // cache and the 45 s throttle. state.dailySet.date stays keyed by todayKey()
+    // so the existing local-midnight reset keeps working; dailyDaySeen is the
+    // Bing day the set belongs to. On the dashboard the next tick re-reads the
+    // payload and credits the new cards without a reload.
+    let dailyDaySeen = '';
+    let dailyRolloverAt = 0;
+    function rolloverDailySet(now) {
+        const t = now == null ? Date.now() : now;
+        const day = dailyDayKey(t);
+        if (!dailyDaySeen) {
+            dailyDaySeen = day;
+            if (!dailyRolloverAt) dailyRolloverAt = dailyDayResetAt(t) + 50;
+            return false;
+        }
+        if (day === dailyDaySeen) return false;
+        dailyDaySeen = day;
+        dailyRolloverAt = dailyDayResetAt(t) + 50;
+        state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0, bingDay: day };
+        state.dailySet.tries = {};
+        state.dailySet.startedAt = 0;
+        state.dailySet.giveUpAt = 0;
+        state.pending = null;
+        state.failStreak = 0;
+        state.autoCooldownUntil = 0;
+        rscDaily = null;
+        rscTriedAt = 0;
+        try { stats.dailySetDone = 0; stats.dailySetMax = null; stats.dailySetLocal = false; } catch (e) { /* optional */ }
+        try { stats.today = 0; } catch (e2) { /* optional */ }
+        save();
+        if (typeof render === 'function') render();
+        if (typeof window !== 'undefined' && window.document && onDashboardPage(window.document)) {
+            try { maybeCompleteDailySetRsc(t); } catch (e3) { /* retried in 45 s */ }
+        }
+        return true;
+    }
+    function maybeDailyRollover(now) {
+        const t = now == null ? Date.now() : now;
+        if (!dailyDaySeen) { rolloverDailySet(t); return false; }
+        if (t < dailyRolloverAt) return false;
+        return rolloverDailySet(t);
     }
 
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
@@ -1819,6 +1899,8 @@
 
     function tick() {
         const now = Date.now();
+        // 2.36.0: drop yesterday's daily set as soon as the Bing day changes.
+        if (typeof maybeDailyRollover === 'function') maybeDailyRollover(now);
         if (state.running || (state.workTab && state.dailyOnly)) tickPing();
         if (state.running && !state.workTab) pull();
         if (state.workTab && !state.paused && (state.running || state.dailyOnly)) {
