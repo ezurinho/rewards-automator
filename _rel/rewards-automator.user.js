@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.38.0
+// @version      2.39.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.38.0';
+    const VERSION = '2.39.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -58,6 +58,15 @@
     // 2.9.0: one background work tab for the whole run and the Daily set cards.
     const DAILY_URL = 'https://rewards.bing.com/?ra=work';
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
+    const RGB_KEY = 'ra_rgb_v1'; // 2.39.0: 'on' cycles the accent hue, 'off' (default) keeps brass
+    // 2.39.0: RGB accent toggle helpers. Any stored value other than 'on' reads
+    // as 'off', so a corrupt key never turns the motion on by accident.
+    function rgbModeOf(v) {
+        return String(v) === 'on' ? 'on' : 'off';
+    }
+    function nextRgbMode(v) {
+        return rgbModeOf(v) === 'on' ? 'off' : 'on';
+    }
     // 2.10.0: account-based goal, daily point snapshots and the claim log. All
     // read live from the signed-in account; nothing here is a sample number.
     const GOAL_KEY = 'ra_goal_v1';       // { kind: 'reward'|'custom', id, title, points }
@@ -103,6 +112,8 @@
     // is remembered across reloads in GM storage.
     let uiMode = 'simple';
     try { if (typeof GM_getValue === 'function') uiMode = String(GM_getValue(UI_MODE_KEY, 'simple')) === 'advanced' ? 'advanced' : 'simple'; } catch (e) { uiMode = 'simple'; }
+    let rgbMode = 'off';
+    try { if (typeof GM_getValue === 'function') rgbMode = rgbModeOf(GM_getValue(RGB_KEY, 'off')); } catch (e) { rgbMode = 'off'; }
 
     // ---- storage -----------------------------------------------------------
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -4647,6 +4658,12 @@
         'font-size:11px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
         '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
         '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
+        '.rgbbtn{flex:0 0 auto;height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
+        'font-size:11px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
+        '.rgbbtn:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
+        '.rgbbtn[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
+        '@keyframes ra-hue{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}',
+        '.card[data-rgb="on"] .mark,.card[data-rgb="on"] .cta,.card[data-rgb="on"] .fill,.card[data-rgb="on"] .goal-fill,.card[data-rgb="on"] .gbar i{animation:ra-hue 6s linear infinite}',
         '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
         '.resetline{margin:2px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
         '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
@@ -4765,6 +4782,7 @@
         '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
         '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
         '@media (prefers-reduced-motion:reduce){.gitem .gbar i{transition:none}}',
+        '@media (prefers-reduced-motion:reduce){.card[data-rgb="on"] .mark,.card[data-rgb="on"] .cta,.card[data-rgb="on"] .fill,.card[data-rgb="on"] .goal-fill,.card[data-rgb="on"] .gbar i{animation:none}}',
         '@media (prefers-reduced-motion:reduce){.di,.gitem{transition:none;animation:none}}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
@@ -5092,9 +5110,11 @@
         const title = el('h1', { class: 'title', text: 'Rewards Automator' });
         const minBtn = el('button', { class: 'minbtn', type: 'button', title: 'Minimize', 'aria-label': 'Minimize', text: '–' });
         const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
+        const rgbBtn = el('button', { class: 'rgbbtn', type: 'button', 'aria-pressed': 'false', title: 'Cycle the accent color through the hue wheel (RGB)', 'aria-label': 'Toggle RGB accent cycling', text: 'rgb' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
             el('div', { class: 'headtext' }, title, el('p', { class: 'subtitle', text: 'Bing searches · one tab, reused' })),
+            rgbBtn,
             uiBtn,
             minBtn
         );
@@ -5214,7 +5234,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -5241,6 +5261,11 @@
             if (!a || typeof GM_xmlhttpRequest !== 'function' || !updateShown()) return;
             ev.preventDefault();
             startUpdateDownload();
+        });
+        rgbBtn.addEventListener('click', function () {
+            rgbMode = nextRgbMode(rgbMode);
+            try { if (typeof GM_setValue === 'function') GM_setValue(RGB_KEY, rgbMode); } catch (e) { /* storage blocked */ }
+            render();
         });
         uiBtn.addEventListener('click', function () {
             uiMode = uiMode === 'simple' ? 'advanced' : 'simple';
@@ -5532,6 +5557,12 @@
             refs.uiBtn.textContent = uiMode === 'simple' ? 'advanced' : 'simple';
             refs.uiBtn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
             refs.uiBtn.setAttribute('aria-label', uiMode === 'simple' ? 'Show advanced controls' : 'Show the simple interface');
+        }
+        // 2.39.0: RGB accent cycle. Off by default; the choice is remembered.
+        refs.card.setAttribute('data-rgb', rgbModeOf(rgbMode));
+        if (refs.rgbBtn) {
+            refs.rgbBtn.setAttribute('aria-pressed', rgbModeOf(rgbMode) === 'on' ? 'true' : 'false');
+            refs.rgbBtn.setAttribute('aria-label', rgbModeOf(rgbMode) === 'on' ? 'Stop RGB accent cycling' : 'Cycle the accent color through the hue wheel (RGB)');
         }
 
         const done = totalDone();

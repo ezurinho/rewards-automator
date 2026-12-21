@@ -77,6 +77,11 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.39.0 changes
+
+- **RGB accent toggle.** A small `rgb` button in the panel header cycles the accent pieces (trophy mark, Start button, progress fills, goal bars) through the hue wheel with a 6 s loop. Off by default, remembered across reloads (`ra_rgb_v1`), and stopped under `prefers-reduced-motion: reduce`, which keeps the brass accent.
+- **Tests:** 156 checks (5 new in `tests/round239.test.js`).
+
 ## What 2.38.0 changes
 
 - **Yesterday's payload no longer marks the new day done.** After the Bing-day rollover (08:00 UTC in winter, 07:00 UTC in summer) a payload made only of yesterday's `offerId`s is refused (`rscPayloadStale`), the dashboard tab reloads once per Bing day (`rolloverReload`) so the new cards mount, and the accepted payload's offer set is stored in `ra_offerIds_v1`.
