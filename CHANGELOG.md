@@ -1,4 +1,9 @@
 # Changelog
+## 2.37.0 - 2026-12-21
+
+- **Live reset countdown (2.37.0).** A new line under the daily line shows `next daily reset in 7h 12m` (`7h 12m`, `7m 12s`, `12s`), in Simple and Advanced. It reads `dailyDayResetAt()` from 2.36.0 so it follows the Pacific-midnight boundary (08:00 UTC in winter, 07:00 UTC in summer), clamps at zero and repaints every second (`paintReset()` in `render()` and in the 1 s tick timer). New helpers `fmtResetIn()` and `resetCountdownText()`; the line carries `role="timer"` and `data-reset-at`.
+- **Tests:** 147 checks (4 new in `tests/round237.test.js`).
+
 ## 2.36.0 - 2026-12-21
 
 - **Bing-day rollover fixed (2.36.0).** Bing rolls the Daily set over at midnight Pacific time (08:00 UTC in winter, 07:00 UTC in summer). A tab left open across that boundary kept yesterday's `finished` flag, chips, current card and RSC cache, so the panel showed `Daily set 3/3 · done` for the new day. New `dailyDayKey()` / `dailyDayResetAt()` read the Bing day and the next boundary in every timezone; `rolloverDailySet()` drops the done list, finished flag, current card, tries, chips (derived from the done list), the RSC cache and the 45 s throttle, then re-runs the payload pass on the dashboard without a reload. `tick()` calls `maybeDailyRollover()` before the daily work, so a sleeping tab catches up on its next tick, and `rscDailyCount()` ignores a cache from the previous Bing day. The local-date reset (`todayKey()`) stays as the second trigger.

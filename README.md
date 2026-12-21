@@ -77,6 +77,11 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.37.0 changes
+
+- **Live reset countdown.** A new line under the daily line shows `next daily reset in 7h 12m` (minutes and seconds under an hour, seconds under a minute), visible in both Simple and Advanced. It comes from `dailyDayResetAt()` (2.36.0), so it always points to the next midnight Pacific / 08:00 UTC winter (07:00 UTC summer) boundary, never goes negative, and repaints every second from the tick timer. At the boundary it rolls over to `24h 00m` for the new Bing day. New helpers `fmtResetIn()` and `resetCountdownText()`, `paintReset()`.
+- **Tests:** 147 checks (4 new in `tests/round237.test.js`: duration format, winter and summer boundaries, visibility in Simple/Advanced and the tick repaint).
+
 ## What 2.36.0 changes
 
 - **Bing-day rollover fixed.** Bing rolls the Daily set over at midnight Pacific time (08:00 UTC in winter, 07:00 UTC in summer). A tab left open across that boundary kept yesterday's `finished` flag, chips, current card and RSC cache, so the panel showed `Daily set 3/3 · done` for the new day. New `dailyDayKey()` / `dailyDayResetAt()` read the Bing day and the next boundary in every timezone; `rolloverDailySet()` drops the done list, finished flag, current card, tries, chips (derived from the done list), the RSC cache and the 45 s throttle, then re-runs the payload pass on the dashboard without a reload. `tick()` calls `maybeDailyRollover()` before the daily work and on focus the next tick catches a sleeping tab. The `rscDailyCount()` cache is stamped with the Bing day and ignored after it moves. The local-date reset (`todayKey()`) stays as the second trigger.
