@@ -1,4 +1,9 @@
 # Changelog
+## 2.39.0 - 2026-12-21
+
+- **RGB accent toggle.** A small `rgb` button in the panel header turns on a hue cycle on the accent pieces (the trophy mark, the Start button, the progress fills and the goal bars) with the `ra-hue` keyframes (6 s linear loop). Off by default; the choice is remembered in `ra_rgb_v1`. Under `prefers-reduced-motion: reduce` the cycle stops and the brass accent stays. Helpers `rgbModeOf` and `nextRgbMode`.
+- **Tests:** 156 checks (5 new in `tests/round239.test.js`).
+
 ## 2.38.0 - 2026-12-21
 
 - **Stale 3/3 after the Bing-day rollover fixed (2.38.0).** When the Pacific date moves (08:00 UTC in winter, 07:00 UTC in summer) an open dashboard tab still has yesterday's cards mounted, and the server or a cached edge copy can still answer with yesterday's offers. The 2.36.0 rollover cleared the panel, then the RSC pass re-read that old payload and marked yesterday's cards done on the new day. Now `rememberOfferIds()` stores the `offerId` set of the last accepted payload (`ra_offerIds_v1`); `rolloverDailySet()` keeps the ended day's set in `staleOfferIds`; `fetchDailySetRsc()` refuses a payload whose offers are all in that stale set (returns null, keeps the cache untouched); `syncStaleOffers()` seeds the stale set on a freshly reloaded page; any payload with a new `offerId` is accepted and becomes the remembered set. `rolloverReload()` reloads the dashboard tab once per Bing day (`ra_rollover_reload_v1` + sessionStorage) so the new cards mount; when the reload cannot run the pass still tries and the stale payload is refused.
