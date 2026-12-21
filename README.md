@@ -77,6 +77,12 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.35.0 changes
+
+- **Stale "Daily set 1/3" fixed.** The dashboard payload is the truth: the RSC check now runs even when the set is already marked finished (`tickDailySet` / `maybeDailySet` call `maybeCompleteDailySetRsc` before the finished gate), sets `done` from the payload's three cards and un-finishes the set if the payload lists open cards. Live: the panel went from `1/3 · pending` to `3/3 · 100% · done` with `3 verified today`.
+- **False "ready to claim 10" fixed.** The claim number is read inside the claim card (`text-title1` or `text-pageHeader`, else `claimOwnNumber` on the card's own text `Ready to claim0Claim`). Climbing to the page header had read the "10" of the "10,239" balance and opened the claim modal on a `Ready to claim 0` page.
+- **Tests:** 138 checks (4 new in `tests/round235.test.js`).
+
 ## What 2.34.0 changes
 
 The Daily set is credited for real. The 2026-12 dashboard completes a card only when its own click handler calls the Next.js server action `reportActivity(hash, 11, { offerid, timezoneOffset })`; opening the card alone credits nothing. The script now reads the dashboard payload (`offerId` / `hash` / `isCompleted`), calls that same action for every incomplete card, re-reads the payload to confirm, and shows the real count. Verified live on the account: 3/3, +30 points (10,209 -> 10,239). Screenshot: `docs/renders/real-account-3of3-2026-12-20.png`. 134 checks.
