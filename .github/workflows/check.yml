@@ -1,0 +1,33 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Syntax check
+        run: node --check rewards-automator.user.js
+      - name: Verify SHA256SUMS.txt
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Userscript header
+        run: |
+          header=$(sed -n '1,60p' rewards-automator.user.js)
+          printf '%s\n' "$header" | grep -qx '// ==UserScript=='
+          printf '%s\n' "$header" | grep -q '^// @name[[:space:]]'
+          printf '%s\n' "$header" | grep -q '^// @version[[:space:]]'
+          printf '%s\n' "$header" | grep -q '^// ==/UserScript=='
