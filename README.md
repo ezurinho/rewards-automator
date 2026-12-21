@@ -77,6 +77,11 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.33.0 changes
+
+- **Puzzle it cards are done too.** The image-puzzle daily card at `spotlight/imagepuzzle` is recognised as an activity and gets its "Skip puzzle" button clicked (text or aria-label, English/Spanish), bounded at 6 tries; the normal points check verifies it.
+- **Tests:** 131 checks (3 new), renders refreshed with `v2.33.0`.
+
 ## What 2.32.0 changes
 
 - **Real Bing quiz + poll completed.** The Daily set quiz is a widget on a bing.com/search page: the worker clicks the option whose link carries `WQSCORE:"1"`, then Next / View results; the poll card votes a `#btoption` option. Both were unplayed before (the search page was not detected as an activity).

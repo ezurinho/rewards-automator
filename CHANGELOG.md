@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.33.0 - 2026-12-21
+
+- **"Puzzle it" daily card is completed (2.33.0).** Research (dwgx/bing-rewards-auto): the puzzle lives at `spotlight/imagepuzzle` and credits when you click "Skip puzzle". New `isPuzzlePage()` + `puzzleSkip()`: the solver now recognises that page as an activity (`isActivityPage`), clicks Skip puzzle (by text or aria-label, English and Spanish) once per 6 s gate and gives up after 6 tries; the card is then verified by the normal points/counter check.
+- **Tests:** 131 checks (3 new in `tests/round233.test.js`: skip-button match, puzzle page detection, solver gate and try cap).
+
 ## 2.32.0 - 2026-12-20
 
 - **The real Bing quiz is answered correctly (2.32.0).** Daily set quizzes are a widget on a bing.com/search page: options are `.btq_opt a[href*="WQCI"]` / `a[href*="WQSCORE"]` and the right answer is the link that carries `WQSCORE:"1"` (the others `"0"`). The solver clicks that option, then the Next button (`.btq_card.btq_ansP .btq_nxtQues button`), and on the last question the "View results" link (href with `WQOskey` / `WQId`). Before this version the search page was never recognised as an activity, so the quiz was never played. Older rq quizzes are handled too (`#rqStartQuiz`, `#rqAnswerOptionN[iscorrectoption="true"]`).
