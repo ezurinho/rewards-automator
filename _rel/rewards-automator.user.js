@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.39.0
+// @version      2.40.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.39.0';
+    const VERSION = '2.40.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1298,7 +1298,12 @@
         const t = now == null ? Date.now() : now;
         if (!dailyDaySeen) { rolloverDailySet(t); return false; }
         if (t < dailyRolloverAt) return false;
-        return rolloverDailySet(t);
+        const rolled = rolloverDailySet(t);
+        // 2.40.0: the new Bing day also opens a clean claim gate. Yesterday's
+        // 10-minute "nothing to claim" backoff or a half-finished extra pass
+        // must not delay the new day's Ready to claim card.
+        if (rolled) { try { if (typeof resetClaimForNewDay === 'function') resetClaimForNewDay(); } catch (e) { /* optional */ } }
+        return rolled;
     }
 
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
@@ -2249,6 +2254,16 @@
     let claimPasses = 0; // 2.28.0: extra passes while Ready to claim still shows a positive value
     let claimNote = '';
     let claimClickedAt = 0; // 2.19.0: the live API claimable counter wins right after a claim click
+    // 2.40.0: called when the Bing day moves, so the new day starts with no
+    // claim backoff, no extra-pass count and no note left from yesterday.
+    // The saved claim records (ra_claims_v1) are history and stay untouched.
+    function resetClaimForNewDay() {
+        claimTriedAt = 0;
+        claimPasses = 0;
+        claimNote = '';
+        claimClickedAt = 0;
+        if (typeof render === 'function') render();
+    }
     let goalSelSig = '';
     let priceDropNote = '';
     let chartSig = '';

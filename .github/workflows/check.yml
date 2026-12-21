@@ -31,3 +31,5 @@ jobs:
           printf '%s\n' "$header" | grep -q '^// @name[[:space:]]'
           printf '%s\n' "$header" | grep -q '^// @version[[:space:]]'
           printf '%s\n' "$header" | grep -q '^// ==/UserScript=='
+      - name: Run tests
+        run: node --test tests/*.test.js
