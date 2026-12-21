@@ -1,4 +1,9 @@
 # Changelog
+## 2.36.0 - 2026-12-21
+
+- **Bing-day rollover fixed (2.36.0).** Bing rolls the Daily set over at midnight Pacific time (08:00 UTC in winter, 07:00 UTC in summer). A tab left open across that boundary kept yesterday's `finished` flag, chips, current card and RSC cache, so the panel showed `Daily set 3/3 · done` for the new day. New `dailyDayKey()` / `dailyDayResetAt()` read the Bing day and the next boundary in every timezone; `rolloverDailySet()` drops the done list, finished flag, current card, tries, chips (derived from the done list), the RSC cache and the 45 s throttle, then re-runs the payload pass on the dashboard without a reload. `tick()` calls `maybeDailyRollover()` before the daily work, so a sleeping tab catches up on its next tick, and `rscDailyCount()` ignores a cache from the previous Bing day. The local-date reset (`todayKey()`) stays as the second trigger.
+- **Tests:** 143 checks (5 new in `tests/round236.test.js`).
+
 ## 2.35.0 - 2026-12-21
 
 - **Stale "Daily set 1/3" fixed (2.35.0).** Found live on the real account with 2.34.0 running: the server payload already said all three cards were completed (`isCompleted: true`, 10,239 pts), yet the panel showed `daily set · finished · 1 verified today` and `Daily set 1/3 · 33% · pending`. Cause: `state.dailySet.finished` left by an earlier run (one verified card) made `tickDailySet()` and `maybeDailySet()` return before the RSC check ran, so the payload truth was never read. Both now call `maybeCompleteDailySetRsc()` before the finished gate. `completeDailySetRsc()` sets `ds.done` from the payload (new `rscCardIds()` maps `ChildN` to the N-th page card, offerId slug as fallback) and un-finishes the set when the payload still lists open cards.
