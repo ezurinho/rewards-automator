@@ -77,6 +77,10 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.34.0 changes
+
+The Daily set is credited for real. The 2026-12 dashboard completes a card only when its own click handler calls the Next.js server action `reportActivity(hash, 11, { offerid, timezoneOffset })`; opening the card alone credits nothing. The script now reads the dashboard payload (`offerId` / `hash` / `isCompleted`), calls that same action for every incomplete card, re-reads the payload to confirm, and shows the real count. Verified live on the account: 3/3, +30 points (10,209 -> 10,239). Screenshot: `docs/renders/real-account-3of3-2026-12-20.png`. 134 checks.
+
 ## What 2.33.0 changes
 
 - **Puzzle it cards are done too.** The image-puzzle daily card at `spotlight/imagepuzzle` is recognised as an activity and gets its "Skip puzzle" button clicked (text or aria-label, English/Spanish), bounded at 6 tries; the normal points check verifies it.
