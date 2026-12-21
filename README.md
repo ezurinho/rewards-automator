@@ -34,7 +34,7 @@ The card is dark by default ("ink & brass": warm ivory text, one brass accent, a
 | **Claim** (2.10.0–2.19.0) | When the dashboard shows a "Ready to claim" card, the panel opens it if needed and clicks the page's own Claim button (at most once a minute). 2.13.0 reads the 2026-06 React Aria card (`button[data-rac]`, `img[alt]`, `aria-label`), parses a nested `pointClaim` with entries, says `no claim button found` when the panel has no CTA and `claim not confirmed` when the balance did not rise. The status stays visible in Simple and Advanced (`5 pts ready to claim`, `claiming…`, `claimed +423 at 14:02 · balance 9,346 → 9,769`). |
 | **2.15.0 in the goal box** | Points-toward-goal chart from the last 14 recorded days, a `price drop · <reward> 7,000 → 6,500 pts` line when a catalog reward gets cheaper, and a `retry claim` button. The Daily set now runs silently on its own in the one hidden off-screen window. The goal line reads `5,654 pts to go · 9,346 of 15,000 pts · 62.3% · ~48 days at 120/day`. |
 | Meter + rail + phase chips | Big done count, "of N done", percent, a progress rail and one chip per phase (`0/15`, done turns green). |
-| **update vX.Y.Z** | Visible only when GitHub reports a newer release: ONE short changelog line with a download link. Hidden when the account is up to date or the check failed (no `retry update`). |
+| **update vX.Y.Z** | Visible only when GitHub reports a newer release: ONE short changelog line with a download link. The download is checked against the release `SHA256SUMS.txt` before Tampermonkey opens its install page; a mismatched file is refused and the panel offers to download again. Settings, goal, history and the claim log stay in `GM_setValue`, so the update keeps them. Hidden when the account is up to date or the check failed (no `retry update`). |
 
 Settings and progress are stored with `GM_setValue`, so a run continues across the page navigations it performs. The Tampermonkey menu also has **Start/Stop**, **Check for updates**, **Reset panel position** and **Reset today's progress**.
 
@@ -76,6 +76,12 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Claim.** `claimCardInfo()` finds the "Ready to claim" card (label + `text-title1` number + the card's `bg-rewardsBgAlpha1` CTA) and clicks that real button, at most once a minute. `ra_claims_v1` keeps the last 20 records: points, balance before, and the balance after the next refresh (about 8 s later).
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
+
+## What 2.40.0 changes
+
+- **Rollover flow tested end to end in CI.** `tests/round240.test.js` drives a tab open across the Bing midnight with a controllable clock: day one credits its set and remembers its offers, the claim gate enters yesterday's 10-minute backoff, the tick at 08:00 UTC (winter) drops the stale set, caches and stats, the dashboard reloads once per Bing day, yesterday's payload is refused, the new day's payload is accepted and remembered, and the next midnight rolls over again. The `check` workflow now runs `node --test tests/*.test.js` on every push.
+- **Claim gate reset on the new Bing day.** `resetClaimForNewDay()` clears yesterday's claim backoff (`claimTriedAt`), extra-pass counter (`claimPasses`), note and click stamp when `maybeDailyRollover()` rolls the day, so the new day's Ready to claim card is not blocked by yesterday's "nothing to claim" pause. Saved claim records (`ra_claims_v1`) are never touched.
+- **Tests:** 162 checks (6 new in `tests/round240.test.js`).
 
 ## What 2.39.0 changes
 

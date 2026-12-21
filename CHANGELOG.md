@@ -1,4 +1,12 @@
 # Changelog
+## 2.40.0 - 2026-12-21
+
+- **Rollover covered by CI (2.40.0).** New `tests/round240.test.js` runs the whole two-day flow with a controllable clock: day one credits its 3/3 set and stores its offers (`ra_offerIds_v1`), the claim gate enters the 10-minute "nothing to claim" backoff, the first tick after 08:00 UTC (winter) rolls the day over and clears the stale set, chips, caches, pending work and stats, clears the claim gate (`resetClaimForNewDay()`), reloads the dashboard once per Bing day, refuses yesterday's RSC payload (nothing is credited twice), accepts and remembers the new day's payload, and the next Pacific midnight rolls over again with one new reload. The `check` workflow now runs `node --test tests/*.test.js` on every push.
+- **Claim backoff reset at the Bing-day rollover.** `maybeDailyRollover()` calls `resetClaimForNewDay()` (`claimTriedAt`, `claimPasses`, `claimNote`, `claimClickedAt`) when the day really rolls, so the new day's Ready to claim card is not delayed by yesterday's pause. Saved claim records stay untouched.
+- **README:** the update row now states that the downloaded release asset is checked against `SHA256SUMS.txt` before the install page opens and that the update keeps `GM_setValue` data.
+- **Research:** `docs/research/round-2.40.0.md` compares the tool with free and paid Rewards automatons checked on the web.
+- **Tests:** 162 checks (6 new in `tests/round240.test.js`).
+
 ## 2.39.0 - 2026-12-21
 
 - **RGB accent toggle.** A small `rgb` button in the panel header turns on a hue cycle on the accent pieces (the trophy mark, the Start button, the progress fills and the goal bars) with the `ra-hue` keyframes (6 s linear loop). Off by default; the choice is remembered in `ra_rgb_v1`. Under `prefers-reduced-motion: reduce` the cycle stops and the brass accent stays. Helpers `rgbModeOf` and `nextRgbMode`.
