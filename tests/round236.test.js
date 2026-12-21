@@ -41,6 +41,9 @@ const rolloverScope = () => {
     'var onDashboardPage = function () { return true; };',
     'var maybeCompleteDailySetRsc = function () { calls.rsc += 1; };',
     'var window = { document: {} };',
+    'var staleOfferIds = []; var staleOfferDay = "";',
+    'var readOfferIds = function () { return null; };',
+    'var rolloverReload = function () { return false; };',
     extractFn('dailyDayKey'),
     extractFn('dailyDayResetAt'),
     extractFn('rolloverDailySet'),
@@ -157,6 +160,6 @@ test('2.36.0: the flow is wired: tick hook, RSC day stamp, and version pins', ()
   assert.match(source, /if \(rscDaily\.day && rscDaily\.day !== dailyDayKey\(t\)\) return null;/);
   assert.match(source, /rscDaily = \{ at: Date\.now\(\), day: dailyDayKey\(\), items: items \};/);
   assert.match(source, /window\.addEventListener\('focus'/);
-  assert.match(source, /@version\s+2\.37\.0/);
-  assert.match(source, /const VERSION = '2\.37\.0';/);
+  assert.match(source, /@version\s+2\.38\.0/);
+  assert.match(source, /const VERSION = '2\.38\.0';/);
 });

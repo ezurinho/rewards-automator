@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.37.0
+// @version      2.38.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.37.0';
+    const VERSION = '2.38.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1047,6 +1047,75 @@
         rscDaily.items.forEach(function (it) { if (it && it.isCompleted) done += 1; });
         return { done: done, max: rscDaily.items.length };
     }
+    // 2.38.0: after the Bing day moves, a dashboard tab that stayed open still
+    // has yesterday's cards mounted, and the server (or a cached edge copy) can
+    // still answer with yesterday's offers. Crediting or marking those would
+    // put yesterday's 3/3 on the new day (seen in the 2.36.0 rollover check:
+    // the payload re-marked the old cards done). rolloverDailySet keeps the
+    // offerIds of the last payload; while a payload carries exactly that set,
+    // the pass ignores it, and the dashboard tab reloads once per Bing day so
+    // the new cards mount. A payload with at least one new offerId is accepted
+    // and becomes the remembered set.
+    const OFFER_IDS_KEY = 'ra_offerIds_v1';
+    const ROLLOVER_RELOAD_KEY = 'ra_rollover_reload_v1';
+    let staleOfferIds = [];
+    let staleOfferDay = '';
+    function readOfferIds() {
+        try {
+            if (typeof GM_getValue !== 'function') return null;
+            const raw = GM_getValue(OFFER_IDS_KEY, '');
+            const v = JSON.parse(String(raw || 'null'));
+            if (v && typeof v.day === 'string' && Array.isArray(v.ids) && v.ids.length >= 2) return v;
+        } catch (e) { /* optional */ }
+        return null;
+    }
+    // On a freshly reloaded page the in-memory list is empty: seed it from the
+    // stored set when that set belongs to an older Bing day.
+    function syncStaleOffers(now) {
+        const day = dailyDayKey(now);
+        const prev = readOfferIds();
+        if (prev && prev.day !== day) {
+            staleOfferIds = prev.ids.map(String);
+            staleOfferDay = day;
+            return true;
+        }
+        return false;
+    }
+    function rscPayloadStale(items, now) {
+        if (!Array.isArray(items) || items.length < 2 || !staleOfferIds.length) return false;
+        const day = dailyDayKey(now);
+        if (staleOfferDay && staleOfferDay !== day) { staleOfferIds = []; return false; }
+        const ids = items.map(function (it) { return String((it && it.offerId) || ''); });
+        if (ids.some(function (id) { return !id; })) return false;
+        return ids.every(function (id) { return staleOfferIds.indexOf(id) >= 0; });
+    }
+    function rememberOfferIds(items, now) {
+        if (!Array.isArray(items) || items.length < 2) return;
+        const ids = items.map(function (it) { return String((it && it.offerId) || ''); }).filter(Boolean);
+        if (ids.length < 2) return;
+        const day = dailyDayKey(now);
+        staleOfferIds = [];
+        staleOfferDay = '';
+        try { if (typeof GM_setValue === 'function') GM_setValue(OFFER_IDS_KEY, JSON.stringify({ day: day, ids: ids })); } catch (e) { /* optional */ }
+    }
+    // Reload the dashboard tab once per Bing day after a rollover, so the new
+    // cards mount. The day is stored so a reload loop is impossible even when
+    // the tab keeps running the same script copy.
+    function rolloverReload(win, now) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        const day = dailyDayKey(now);
+        let done = '';
+        try { if (typeof GM_getValue === 'function') done = String(GM_getValue(ROLLOVER_RELOAD_KEY, '') || ''); } catch (e) { done = ''; }
+        if (!done) { try { if (w.sessionStorage) done = String(w.sessionStorage.getItem(ROLLOVER_RELOAD_KEY) || ''); } catch (e) { /* ignore */ } }
+        if (done === day) return false;
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROLLOVER_RELOAD_KEY, day); } catch (e) { /* optional */ }
+        try { if (w.sessionStorage) w.sessionStorage.setItem(ROLLOVER_RELOAD_KEY, day); } catch (e) { /* ignore */ }
+        try {
+            if (w.location && typeof w.location.reload === 'function') { w.location.reload(); return true; }
+        } catch (e2) { /* ignore */ }
+        return false;
+    }
     async function discoverReportAction(win) {
         if (reportActionId) return reportActionId;
         try { if (typeof GM_getValue === 'function') reportActionId = String(GM_getValue('ra_reportAction_v1', '') || ''); } catch (e) { /* optional */ }
@@ -1083,6 +1152,9 @@
         if (!r.ok) return null;
         const items = parseDailySetRsc(await r.text());
         if (items.length < 2) return null;
+        // 2.38.0: yesterday's payload after the rollover is not the new day.
+        if (rscPayloadStale(items)) return null;
+        rememberOfferIds(items);
         rscDaily = { at: Date.now(), day: dailyDayKey(), items: items };
         return items;
     }
@@ -1171,6 +1243,7 @@
     // payload and credits the new cards without a reload.
     let dailyDaySeen = '';
     let dailyRolloverAt = 0;
+    try { syncStaleOffers(); } catch (e) { /* optional */ }
     function rolloverDailySet(now) {
         const t = now == null ? Date.now() : now;
         const day = dailyDayKey(t);
@@ -1182,6 +1255,11 @@
         if (day === dailyDaySeen) return false;
         dailyDaySeen = day;
         dailyRolloverAt = dailyDayResetAt(t) + 50;
+        // 2.38.0: keep the offers of the day that just ended so its payload
+        // cannot be credited again today.
+        const prevOffers = readOfferIds();
+        staleOfferIds = (prevOffers && prevOffers.day !== day) ? prevOffers.ids.map(String) : [];
+        staleOfferDay = staleOfferIds.length ? day : '';
         state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0, bingDay: day };
         state.dailySet.tries = {};
         state.dailySet.startedAt = 0;
@@ -1196,7 +1274,12 @@
         save();
         if (typeof render === 'function') render();
         if (typeof window !== 'undefined' && window.document && onDashboardPage(window.document)) {
-            try { maybeCompleteDailySetRsc(t); } catch (e3) { /* retried in 45 s */ }
+            // 2.38.0: reload once so the new day's cards mount; when the
+            // reload cannot run, still try the payload pass (stale offers are
+            // refused by rscPayloadStale).
+            let reloaded = false;
+            try { reloaded = rolloverReload(window, t); } catch (e4) { reloaded = false; }
+            if (!reloaded) { try { maybeCompleteDailySetRsc(t); } catch (e3) { /* retried in 45 s */ } }
         }
         return true;
     }
