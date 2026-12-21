@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.34.0 checks (no browser, no network): real Daily set credit through the
+// 2.35.0 checks (no browser, no network): real Daily set credit through the
 // dashboard's own reportActivity server action.
 // Verified live on the owner's account: the 2026-12 dashboard marks a card
 // completed only when its click handler calls
@@ -24,7 +24,7 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('2.34.0: parseDailySetRsc reads offerId, hash and isCompleted from the escaped RSC payload', () => {
+test('2.35.0: parseDailySetRsc reads offerId, hash and isCompleted from the escaped RSC payload', () => {
   const fn = new Function(extractFn('parseDailySetRsc') + '\nreturn parseDailySetRsc;')();
   const html = 'x {\\"href\\":\\"https://www.bing.com/search?q=x\\",\\"offerId\\":\\"Gamification_DailySet_20261220_Child1\\",\\"hash\\":\\"a36ffff20b472d2a3fe5aacc0c5bd157d0a13ff55f2e9994db36956810f969a6\\",\\"isCompleted\\":false,'
     + '\\"offerId\\":\\"Gamification_DailySet_20261220_Child2\\",\\"hash\\":\\"20f84de3245f8b1c0e2f4a709ef3c88c5cdc2aed1f52214877094b1886a2c905\\",\\"isCompleted\\":true}';
@@ -39,7 +39,7 @@ test('2.34.0: parseDailySetRsc reads offerId, hash and isCompleted from the esca
   assert.equal(fn('\\"offerId\\":\\"Gamification_DailySet_X\\",\\"hash\\":\\"abcdef0123456789\\",\\"isCompleted\\":false').length, 1);
 });
 
-test('2.34.0: reportActionFromChunks finds the 40-hex server action id next to reportActivity', () => {
+test('2.35.0: reportActionFromChunks finds the 40-hex server action id next to reportActivity', () => {
   const fn = new Function(extractFn('reportActionFromChunks') + '\nreturn reportActionFromChunks;')();
   const chunk = 'let c=(0,b.createServerReference)("707e6eb15bdfdd5fba193f0a77e934f7018faf87ce",b.callServer,void 0,b.findSourceMapURL,"reportActivity");a.s(["f",0,c])';
   assert.equal(fn([chunk]), '707e6eb15bdfdd5fba193f0a77e934f7018faf87ce');
@@ -48,7 +48,7 @@ test('2.34.0: reportActionFromChunks finds the 40-hex server action id next to r
   assert.equal(fn(null), '');
 });
 
-test('2.34.0: the flow is wired: RSC payload -> server action -> completion count -> dashboard', () => {
+test('2.35.0: the flow is wired: RSC payload -> server action -> completion count -> dashboard', () => {
   assert.match(source, /function fetchDailySetRsc\(win\)/);
   assert.match(source, /function reportDailyCardAction\(win, item, actionId\)/);
   assert.match(source, /function completeDailySetRsc\(win\)/);
@@ -62,6 +62,6 @@ test('2.34.0: the flow is wired: RSC payload -> server action -> completion coun
   assert.match(extractFn('dailySetCount'), /const fromRsc = \(typeof rscDailyCount === 'function'\) \? rscDailyCount\(Date\.now\(\)\) : null;/);
   assert.match(extractFn('tickDailySet'), /if \(onDashboardPage\(document\) && typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\);/);
   assert.match(extractFn('maybeDailySet'), /typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\)/);
-  assert.match(source, /@version\s+2\.34\.0/);
-  assert.match(source, /const VERSION = '2\.34\.0';/);
+  assert.match(source, /@version\s+2\.35\.0/);
+  assert.match(source, /const VERSION = '2\.35\.0';/);
 });

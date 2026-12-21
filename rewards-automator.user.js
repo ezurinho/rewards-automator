@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.34.0
+// @version      2.35.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.34.0';
+    const VERSION = '2.35.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1046,6 +1046,17 @@
             return r.ok && /(^|\n)1:true/.test(t);
         } catch (e) { return false; }
     }
+    // 2.35.0: card ids for the RSC items: ChildN maps to the N-th card on the
+    // page (same order as the payload) so the tick marks match the chips; the
+    // offerId slug is the fallback when the page has no cards yet.
+    function rscCardIds(items, cards) {
+        const list = Array.isArray(cards) ? cards : [];
+        return (Array.isArray(items) ? items : []).map(function (it) {
+            const m = /Child(\d+)$/i.exec(String((it && it.offerId) || ''));
+            const c = m ? list[Number(m[1]) - 1] : null;
+            return (c && c.id) ? c.id : dailySetSlug(it && it.offerId);
+        });
+    }
     // Dashboard side: read the payload, credit every incomplete card through the
     // dashboard's own server action, re-read and mark the set done for real.
     async function completeDailySetRsc(win) {
@@ -1069,10 +1080,23 @@
         if (!items) return false;
         open = items.filter(function (it) { return !it.isCompleted; });
         const doneCount = items.length - open.length;
+        const ids = rscCardIds(items, (function () { try { return dailySetCollect(document); } catch (e) { return []; } })());
         if (!open.length) {
-            ds.done = items.map(function (it) { return dailySetSlug(it.offerId); });
+            // 2.35.0: every card is done on the server: this is the whole done
+            // list, even when an earlier run of an older version verified only
+            // one card.
+            ds.done = ids;
             ds.finished = true;
             ds.current = null;
+            ds.giveUpAt = 0;
+        } else if (ds.finished) {
+            // 2.35.0: the payload is the truth. When it still lists open cards,
+            // a stale "finished" must not block the flow: un-finish and keep
+            // only the cards the server says are done.
+            ds.finished = false;
+            ds.done = [];
+            items.forEach(function (it, i) { if (it.isCompleted && ids[i]) ds.done.push(ids[i]); });
+            ds.tries = {};
             ds.giveUpAt = 0;
         }
         try { stats.dailySetDone = doneCount; stats.dailySetMax = items.length; stats.dailySetLocal = true; } catch (e) { /* optional */ }
@@ -1529,8 +1553,11 @@
     // silent.
     function tickDailySet(now) {
         const ds = dailySetToday();
-        if (ds.finished) return false;
+        // 2.35.0: the payload check runs even when the set is marked finished:
+        // a stale finished (one verified card from an older run) must sync to
+        // the server truth (3/3 done) instead of hiding it.
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
+        if (ds.finished) return false;
         if (ds.giveUpAt && now < ds.giveUpAt) return false;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; } // rest over: fresh round of tries
         const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
@@ -1691,8 +1718,10 @@
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return;
         if (state.dailyOnly && !state.workTabPing) state.dailyOnly = false;
         const ds = dailySetToday();
-        if (ds.finished) return;
+        // 2.35.0: sync with the RSC payload before the finished gate (see
+        // tickDailySet).
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
+        if (ds.finished) return;
         if (ds.giveUpAt && now < ds.giveUpAt) return;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; ds.startedAt = 0; }
         const prog = dailySetCount(document);
@@ -2736,6 +2765,18 @@
         });
         return out;
     }
+    // 2.35.0: the number inside the claim card itself: "Ready to claim0Claim"
+    // (2026-12 card text) or "Ready to claim 1,234 Claim". Never an ancestor
+    // container: climbing into the page header once read the "10" of the
+    // "10,239" balance and the panel said `ready to claim 10` on a page whose
+    // card said `Ready to claim 0`.
+    function claimOwnNumber(text) {
+        const own = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+        const m = own.match(/(?:ready to claim|listo para reclamar|listos para reclamar)[^\d]{0,12}(\d{1,3}(?:,\d{3})+|\d{1,7})/i);
+        if (!m) return null;
+        const n = parseInt(String(m[1]).replace(/,/g, ''), 10);
+        return Number.isFinite(n) && n >= 0 ? n : null;
+    }
     function claimCardInfo(doc) {
         const d = doc || document;
         try {
@@ -2744,11 +2785,14 @@
             let box = label;
             let points = null;
             for (let up = 0; up < 7 && box; up += 1) {
-                const num = box.querySelector && box.querySelector('[class*="text-title1"]');
-                if (num && num !== label) { const n = toInt(num.textContent); if (n != null) points = n; }
-                if (points == null && up >= 1) {
-                    const m = (box.textContent || '').match(/(\d{1,6})/);
-                    if (m) points = parseInt(m[1], 10);
+                // 2.35.0: the claim number uses text-title1 (older cards) or
+                // text-pageHeader (2026-12 card: `Ready to claim` 0 Claim).
+                const num = box.querySelector && box.querySelector('[class*="text-title1"], [class*="text-pageHeader"]');
+                if (num && num !== label) { const n = toInt(num.textContent); if (n != null) { points = n; break; } }
+                // Fallback: the label's own box only (never an ancestor).
+                if (up === 0 && box.textContent) {
+                    const own = claimOwnNumber(box.textContent);
+                    if (own != null) { points = own; break; }
                 }
                 const btn = box.querySelector && box.querySelector('[class*="bg-rewardsBgAlpha1"]');
                 if (btn && CLAIM_CTA.test((btn.textContent || '').trim())) return { points: points, button: btn, label: label };
