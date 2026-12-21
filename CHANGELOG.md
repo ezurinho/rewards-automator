@@ -1,4 +1,9 @@
 # Changelog
+## 2.34.0 - 2026-12-21
+
+- **The Daily set is now credited for real (2.34.0).** Verified live on the owner's account: the 2026-12 dashboard marks a Daily set card completed only when its own click handler runs the Next.js server action `reportActivity(card.hash, 11, { offerid, timezoneOffset })`; opening the card URL alone (quiz, poll, explore) credits nothing. The dashboard payload carries each card's state and hash (`"offerId":"Gamification_DailySet_...","hash":"<hex>","isCompleted":false`). New `parseDailySetRsc()`, `reportActionFromChunks()`, `fetchDailySetRsc()`, `reportDailyCardAction()`, `completeDailySetRsc()` and `maybeCompleteDailySetRsc()`: on the dashboard the script reads the payload, finds the current action id in the loaded Next.js chunk, calls the same action for every incomplete card (same origin, same session, one fetch each, 1.2 s apart), re-reads the payload to confirm, and marks the set finished with the real count. `dailySetCount()` prefers the payload truth; `tickDailySet()` and `maybeDailySet()` trigger it every 45 s. Live proof: 3/3, +30 points (`10,209` to `10,239`), screenshot `docs/renders/real-account-3of3-2026-12-20.png`. The real account needed one extra fix found the same day: Bing was signed out on `www.bing.com` while `rewards.bing.com` was signed in, so the SERP credited nothing; signing in to Bing (`/fd/auth/signin`) fixed the attach.
+- **Tests:** 134 checks (3 new in `tests/round234.test.js`: payload parse, action id discovery, wiring).
+
 
 ## 2.33.0 - 2026-12-21
 

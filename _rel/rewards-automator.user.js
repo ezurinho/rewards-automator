@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.33.0
+// @version      2.34.0
 // @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.33.0';
+    const VERSION = '2.34.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -915,6 +915,9 @@
     // the total. The panel no longer shows "Daily set 0/1".
     function dailySetCount(doc) {
         const d = doc || document;
+        // 2.34.0: completed flags straight from the dashboard payload win.
+        const fromRsc = (typeof rscDailyCount === 'function') ? rscDailyCount(Date.now()) : null;
+        if (fromRsc) return fromRsc;
         let out = null;
         const prog = dailySetProgress(d);
         if (prog && prog.max >= 2 && prog.done >= 0 && prog.done <= prog.max && prog.max <= 9) out = { done: prog.done, max: prog.max };
@@ -950,6 +953,140 @@
         } catch (e) { /* page mid-render */ }
         return out;
     }
+    // 2.34.0: the 2026-12 dashboard credits a Daily set card inside its own card
+    // component: the click handler calls the Next.js server action
+    // `reportActivity(card.hash, 11, { offerid, timezoneOffset })` and only then
+    // opens the card. Opening the card URL alone credits nothing (verified live:
+    // quiz, poll and explore stayed 0/3 until the action ran). The dashboard RSC
+    // payload carries every card's real state and hash:
+    //   "offerId":"Gamification_DailySet_...","hash":"<64 hex>","isCompleted":false
+    // So the script reads that payload, calls the same action for every
+    // incomplete card (same origin, same session, one fetch each) and re-reads
+    // the payload to verify the completion.
+    let rscDaily = null;   // { at, items: [{ offerId, hash, isCompleted }] }
+    let rscTriedAt = 0;
+    let reportActionId = '';
+    function parseDailySetRsc(html) {
+        const out = [];
+        const seen = {};
+        const text = String(html == null ? '' : html).replace(/\\"/g, '"');
+        const re = /"offerId":"(Gamification_DailySet_[^"]+)","hash":"([0-9a-f]{16,64})","isCompleted":(true|false)/g;
+        let m;
+        while ((m = re.exec(text)) && out.length < 12) {
+            if (seen[m[1]]) continue;
+            seen[m[1]] = true;
+            out.push({ offerId: m[1], hash: m[2], isCompleted: m[3] === 'true' });
+        }
+        return out;
+    }
+    function reportActionFromChunks(texts) {
+        const list = Array.isArray(texts) ? texts : [];
+        const re = /createServerReference\)\("([0-9a-f]{32,64})"[^)]*"reportActivity"/;
+        for (let i = 0; i < list.length; i += 1) {
+            const m = String(list[i] || '').match(re);
+            if (m) return m[1];
+        }
+        return '';
+    }
+    function rscDailyCount(now) {
+        if (!rscDaily || !Array.isArray(rscDaily.items) || rscDaily.items.length < 2) return null;
+        const t = now == null ? Date.now() : now;
+        if (t - rscDaily.at > 90000) return null;
+        let done = 0;
+        rscDaily.items.forEach(function (it) { if (it && it.isCompleted) done += 1; });
+        return { done: done, max: rscDaily.items.length };
+    }
+    async function discoverReportAction(win) {
+        if (reportActionId) return reportActionId;
+        try { if (typeof GM_getValue === 'function') reportActionId = String(GM_getValue('ra_reportAction_v1', '') || ''); } catch (e) { /* optional */ }
+        if (reportActionId) return reportActionId;
+        const srcs = [];
+        try {
+            const scripts = win.document.scripts || [];
+            for (let i = 0; i < scripts.length; i += 1) {
+                if (scripts[i].src && /\/_next\/static\/chunks\/.*\.js/.test(scripts[i].src)) srcs.push(scripts[i].src);
+            }
+        } catch (e) { /* ignore */ }
+        try {
+            const entries = win.performance && win.performance.getEntriesByType ? win.performance.getEntriesByType('resource') : [];
+            for (let i = 0; i < entries.length; i += 1) {
+                if (/\/_next\/static\/chunks\/.*\.js/.test(entries[i].name) && srcs.indexOf(entries[i].name) < 0) srcs.push(entries[i].name);
+            }
+        } catch (e) { /* ignore */ }
+        for (let i = 0; i < srcs.length && i < 90; i += 1) {
+            try {
+                const t = await (await win.fetch(srcs[i], { credentials: 'same-origin', cache: 'force-cache' })).text();
+                const id = reportActionFromChunks([t]);
+                if (id) {
+                    reportActionId = id;
+                    try { if (typeof GM_setValue === 'function') GM_setValue('ra_reportAction_v1', id); } catch (e) { /* optional */ }
+                    return id;
+                }
+            } catch (e) { /* try the next chunk */ }
+        }
+        return '';
+    }
+    async function fetchDailySetRsc(win) {
+        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const r = await win.fetch(origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
+        if (!r.ok) return null;
+        const items = parseDailySetRsc(await r.text());
+        if (items.length < 2) return null;
+        rscDaily = { at: Date.now(), items: items };
+        return items;
+    }
+    async function reportDailyCardAction(win, item, actionId) {
+        try {
+            const r = await win.fetch((win.location.origin || 'https://rewards.bing.com') + '/dashboard', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Next-Action': actionId, 'Content-Type': 'text/plain;charset=UTF-8', 'Accept': 'text/x-component' },
+                body: JSON.stringify([item.hash, 11, { offerid: item.offerId, timezoneOffset: String(new Date().getTimezoneOffset()) }]),
+            });
+            const t = await r.text();
+            return r.ok && /(^|\n)1:true/.test(t);
+        } catch (e) { return false; }
+    }
+    // Dashboard side: read the payload, credit every incomplete card through the
+    // dashboard's own server action, re-read and mark the set done for real.
+    async function completeDailySetRsc(win) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        let items = null;
+        try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
+        if (!items) return false;
+        const ds = dailySetToday();
+        let open = items.filter(function (it) { return !it.isCompleted; });
+        if (open.length) {
+            const id = await discoverReportAction(w);
+            if (id) {
+                for (let i = 0; i < open.length && i < 6; i += 1) {
+                    await reportDailyCardAction(w, open[i], id);
+                    await new Promise(function (res) { setTimeout(res, 1200); });
+                }
+                try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
+            }
+        }
+        if (!items) return false;
+        open = items.filter(function (it) { return !it.isCompleted; });
+        const doneCount = items.length - open.length;
+        if (!open.length) {
+            ds.done = items.map(function (it) { return dailySetSlug(it.offerId); });
+            ds.finished = true;
+            ds.current = null;
+            ds.giveUpAt = 0;
+        }
+        try { stats.dailySetDone = doneCount; stats.dailySetMax = items.length; stats.dailySetLocal = true; } catch (e) { /* optional */ }
+        save();
+        render();
+        return !open.length;
+    }
+    function maybeCompleteDailySetRsc(now) {
+        const t = now == null ? Date.now() : now;
+        if (t - rscTriedAt < 45000) return;
+        rscTriedAt = t;
+        try { completeDailySetRsc(window).catch(function () { /* retried in 45 s */ }); } catch (e) { /* optional */ }
+    }
+
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
     // the card links mount. Returns true when it clicked a collapsed trigger.
     function dailySetExpand(doc) {
@@ -1393,6 +1530,7 @@
     function tickDailySet(now) {
         const ds = dailySetToday();
         if (ds.finished) return false;
+        if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
         if (ds.giveUpAt && now < ds.giveUpAt) return false;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; } // rest over: fresh round of tries
         const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
@@ -1554,6 +1692,7 @@
         if (state.dailyOnly && !state.workTabPing) state.dailyOnly = false;
         const ds = dailySetToday();
         if (ds.finished) return;
+        if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
         if (ds.giveUpAt && now < ds.giveUpAt) return;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; ds.startedAt = 0; }
         const prog = dailySetCount(document);
