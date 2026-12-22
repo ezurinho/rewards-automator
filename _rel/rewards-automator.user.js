@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.45.0
-// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set and claims, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring.
+// @version      2.46.0
+// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.45.0';
+    const VERSION = '2.46.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -65,6 +65,13 @@
     const AUTO_FALLBACK_DELAY_MS = 9000;     // 2.41.0: wait for live counters before the default plan
     const AUTO_FALLBACK_SEARCHES = 20;       // 2.41.0: Bing desktop searches per day (typical cap)
     const AUTO_CAPTCHA_RETRY_MS = 10 * 60000; // 2.41.0: retry by itself after a verification pause
+    // 2.46.0: More activities, punch card steps and the Bing sign-in check.
+    const BONUS_TRIED_KEY = 'ra_bonus_tried_v1';   // { day, ids } More activities tried today
+    const PUNCH_TRIED_KEY = 'ra_punch_tried_v1';   // { day, ids } Punch card steps tried today
+    const BONUS_MAX_PER_PASS = 6;                  // More activities reported in one pass
+    const PUNCH_MAX_PARENTS = 2;                   // Punch cards opened in one pass
+    const PUNCH_MAX_CHILDREN = 4;                  // Steps reported per punch card
+    const BING_SIGNIN_URL = 'https://www.bing.com/fd/auth/signin?action=interactive&provider=windows_live_id&return_url=https%3A%2F%2Fwww.bing.com%2F';
     // 2.39.0: RGB accent toggle helpers. Any stored value other than 'on' reads
     // as 'off', so a corrupt key never turns the motion on by accident.
     function rgbModeOf(v) {
@@ -157,6 +164,7 @@
         autoPlan: null,        // 2.24.0: searches the live counters still miss, set by autoStartDue
         goalNews: [],          // 2.29.0: goals first seen today [{ id, title, at, day }]
         goalSearchDay: '',     // 2.30.0: day the extra goal-only search push ran (Default search 93%)
+        bonusDay: '',          // 2.46.0: Bing day the More activities and punch card pass ran
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -589,6 +597,79 @@
         return /unusual traffic|verify you are human|are you a robot|unusual search activity|unusual amount of traffic|please solve the challenge|prove you are human/.test(text);
     }
 
+    // ---- 2.46.0: Bing sign-in check ----------------------------------------
+    // Bing can be signed out while rewards.bing.com is still signed in. Search
+    // pages then load fine but credit nothing. Read the header state from the
+    // page: the account name (#id_n) means signed in; a visible Sign in label
+    // (#id_s, #id_a aria-label, a login link) means signed out.
+    let bingSignedOut = false;
+    function bingSignInState(doc) {
+        const d = doc || (typeof document !== 'undefined' ? document : null);
+        if (!d || !d.querySelector) return 'unknown';
+        const hidden = function (n) {
+            if (!n) return true;
+            const attr = function (name) { return n.getAttribute ? String(n.getAttribute(name) || '') : ''; };
+            if (attr('aria-hidden') === 'true') return true;
+            if (n.hasAttribute && n.hasAttribute('hidden')) return true;
+            if (/\bhidden\b/.test(attr('hidden'))) return true;
+            if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(attr('style'))) return true;
+            const cls = attr('class') || (typeof n.className === 'string' ? n.className : '');
+            if (/(^|\s)b_hide(\s|$)/.test(cls)) return true;
+            return false;
+        };
+        const name = d.querySelector('#id_n');
+        if (name && !hidden(name) && String(name.textContent || '').trim()) return 'in';
+        const signIn = d.querySelector('#id_s');
+        if (signIn && !hidden(signIn) && String(signIn.textContent || '').trim()) return 'out';
+        const avatar = d.querySelector('#id_a');
+        if (avatar) {
+            const label = avatar.getAttribute ? String(avatar.getAttribute('aria-label') || '') : '';
+            if (/(sign in|iniciar sesión|se connecter|anmelden|entrar|accedi)/i.test(label) && !hidden(avatar)) return 'out';
+        }
+        const medal = d.querySelector('#rh_rwm, [data-rewards-widget="medallion"]');
+        if (medal && medal.getAttribute) {
+            const raw = String(medal.getAttribute('data-content') || '').trim();
+            if (raw) {
+                try {
+                    const json = raw.charAt(0) === '{' ? raw : (typeof atob === 'function' ? atob(raw) : '');
+                    const obj = json ? JSON.parse(json) : null;
+                    if (obj && (obj.isRewardsUser === true || obj.isAccountLogin === true)) return 'in';
+                } catch (e) { /* not readable: keep looking */ }
+            }
+        }
+        const link = d.querySelector('a[href*="login.live.com"], a[href*="login.microsoftonline.com"], a[href*="/fd/auth/signin"]');
+        if (link && !hidden(link)) return 'out';
+        return 'unknown';
+    }
+    function noteBingSignIn(doc) {
+        const st = bingSignInState(doc);
+        if (st === 'out') {
+            if (!bingSignedOut) { bingSignedOut = true; try { render(); } catch (e) { /* panel not ready */ } }
+            return st;
+        }
+        if (st === 'in') {
+            const wasOut = bingSignedOut;
+            bingSignedOut = false;
+            if (state.paused === 'signin') {
+                state.paused = '';
+                state.pausedAt = 0;
+                state.autoCooldownUntil = 0;
+                save();
+                try { flashStatus('Bing is signed in. Auto is back on.'); } catch (e) { /* optional */ }
+                render();
+            } else if (wasOut) {
+                try { render(); } catch (e) { /* optional */ }
+            }
+        }
+        return st;
+    }
+    function openBingSignIn() {
+        // The user clicked the button or the menu item: go to Bing sign in in
+        // this tab. Bing returns to www.bing.com after login. No new tab.
+        try { location.assign(BING_SIGNIN_URL); return true; } catch (e) { /* ignore */ }
+        return false;
+    }
+
     // ---- 2.43.0: invisible same-origin search frame ------------------------
     // Bing sends X-Frame-Options: SAMEORIGIN. So a bing.com page can load its
     // own /search pages in a hidden 1x1 iframe. It is a real page load with
@@ -916,6 +997,31 @@
         notify('Rewards Automator', 'Paused: verification page detected. Clear it in Bing; the run retries by itself.');
         // 2.17.0: a failed/paused run never leaves a hidden Bing window behind.
         if (workerHere) shutdownWorker();
+    }
+
+    // 2.46.0: a signed-out Bing page credits nothing. Stop the run, close the
+    // hidden frame or worker and wait. When the page shows the account again,
+    // noteBingSignIn clears the pause and auto starts again.
+    function pauseForSignIn() {
+        if (state.paused === 'signin') return;
+        const frameHere = typeof iframeRun !== 'undefined' && iframeRun;
+        const workerHere = !!state.workTab && !frameHere;
+        state.paused = 'signin';
+        state.pausedAt = Date.now();
+        state.nextAt = 0;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.running = false;
+        state.dailyOnly = false;
+        if (frameHere) {
+            try { endFrameRun(); } catch (e) { /* optional */ }
+        } else {
+            closeWorkTab();
+        }
+        state.workTab = false;
+        if (workerHere) shutdownWorker(); else save();
+        try { flashStatus('Bing is signed out. Sign in on bing.com to get points.'); } catch (e) { /* optional */ }
+        render();
     }
 
     // After a search is credited. 2.5.0: no forced 4th-search break here. A break
@@ -1429,6 +1535,480 @@
         return rolled;
     }
 
+    // ---- 2.46.0: More activities and punch card steps ------------------------
+    // The 2026 dashboard has "More activities" cards next to the Daily set and
+    // multi-day punch cards. Both are credited by the same reportActivity
+    // server action the page itself calls. The live API lists the offers under
+    // dashboard.morePromotions and dashboard.punchCards; the page payload
+    // carries each offer's hash. Only simple urlreward cards are reported:
+    // no search tasks, no claim cards, no locked cards.
+    function bonusOffersFromApi(dashboard) {
+        const d = dashboard || {};
+        const lists = [];
+        if (Array.isArray(d.morePromotions)) lists.push(d.morePromotions);
+        if (Array.isArray(d.morePromotionsWithoutPromotionalItems)) lists.push(d.morePromotionsWithoutPromotionalItems);
+        const out = [];
+        const seen = {};
+        lists.forEach(function (list) {
+            list.forEach(function (p) {
+                if (!p || typeof p !== 'object') return;
+                const attrs = p.attributes && typeof p.attributes === 'object' ? p.attributes : {};
+                const offerId = String(p.offerId || attrs.offerid || '').trim();
+                if (!offerId || seen[offerId]) return;
+                seen[offerId] = true;
+                const max = Number(p.pointProgressMax != null ? p.pointProgressMax : (p.points != null ? p.points : 0)) || 0;
+                const prog = Number(p.pointProgress != null ? p.pointProgress : 0) || 0;
+                const lockedStatus = String(p.exclusiveLockedFeatureStatus || '').toLowerCase();
+                const promoVal = attrs.promotional != null ? attrs.promotional : (p.isPromotional != null ? p.isPromotional : '');
+                out.push({
+                    offerId: offerId,
+                    title: String(p.title || p.name || attrs.title || offerId).slice(0, 120),
+                    name: String(p.name || ''),
+                    points: max,
+                    progress: prog,
+                    promotionType: String(p.promotionType || attrs.type || '').toLowerCase(),
+                    priority: Number(p.priority != null ? p.priority : 0) || 0,
+                    locked: lockedStatus === 'locked' || p.isLocked === true,
+                    unlocked: lockedStatus === 'unlocked',
+                    complete: p.complete === true || p.isCompleted === true || (max > 0 && prog >= max),
+                    promotional: String(promoVal).toLowerCase() === 'true',
+                    destination: String(p.destinationUrl || p.destination || attrs.destination || '')
+                });
+            });
+        });
+        return out;
+    }
+    function bonusOfferBase(o) {
+        if (!o || !o.offerId) return false;
+        const id = String(o.offerId);
+        if (/^Gamification_DailySet_/i.test(id)) return false;
+        if (/pcparent|pcchild|punchcard/i.test(id)) return false;
+        if (/Install_RewardsApp/i.test(id)) return false;
+        if (/exploreonbing|visualsearch/i.test(id + ' ' + (o.name || ''))) return false;
+        if (o.promotionType !== 'urlreward') return false;
+        if (o.promotional) return false;
+        if (o.locked) return false;
+        if (o.priority < 0 && !o.unlocked) return false;
+        if (/\/redeem\//i.test(o.destination || '')) return false;
+        if (/(redeem|claim)/i.test(id)) return false;
+        if (/search/i.test(id) && /(day|streak|\dx)/i.test(id)) return false;
+        return true;
+    }
+    function bonusOfferEligible(o) {
+        return bonusOfferBase(o) && !o.complete && Number(o.points) > 0;
+    }
+    function normalizeOfferDate(raw) {
+        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(raw || ''));
+        return m ? (m[3] + '-' + m[1] + '-' + m[2]) : '';
+    }
+    // Read every offer object (offerId + hash) from the dashboard or earn page.
+    // flightText rebuilds the real JSON from the escaped RSC chunks; plain
+    // JSON input (tests, saved payloads) is read as is.
+    function parseOffersRsc(html) {
+        const raw = flightText(html);
+        const text = raw || String(html == null ? '' : html).replace(/\\"/g, '"');
+        const out = [];
+        const seen = {};
+        if (!text) return out;
+        const limit = Math.min(text.length, 1500000);
+        let cursor = 0;
+        while (cursor < limit && out.length < 120) {
+            const anchor = text.indexOf('"offerId"', cursor);
+            if (anchor < 0 || anchor >= limit) break;
+            cursor = anchor + 10;
+            let start = text.lastIndexOf('{', anchor);
+            while (start >= 0) {
+                let depth = 0; let end = -1; let inStr = false; let esc = false;
+                for (let i = start; i < limit; i += 1) {
+                    const ch = text[i];
+                    if (esc) { esc = false; continue; }
+                    if (inStr && ch === '\\') { esc = true; continue; }
+                    if (ch === '"') { inStr = !inStr; continue; }
+                    if (inStr) continue;
+                    if (ch === '{') depth += 1;
+                    else if (ch === '}') { depth -= 1; if (depth === 0) { end = i; break; } }
+                }
+                if (end < anchor) { start = text.lastIndexOf('{', start - 1); continue; }
+                try {
+                    const obj = JSON.parse(text.slice(start, end + 1).replace(/"\$undefined"/g, 'null'));
+                    const offerId = obj && typeof obj.offerId === 'string' ? obj.offerId : '';
+                    if (offerId) {
+                        const attrs = obj.attributes && typeof obj.attributes === 'object' ? obj.attributes : {};
+                        const hash = typeof obj.hash === 'string' ? obj.hash : '';
+                        const max = Number(obj.points != null ? obj.points : (obj.pointProgressMax != null ? obj.pointProgressMax : 0)) || 0;
+                        const prog = Number(obj.pointProgress != null ? obj.pointProgress : 0) || 0;
+                        const actNum = Number(obj.activityType != null ? obj.activityType : (obj.activity_type != null ? obj.activity_type : attrs.activity_type));
+                        const promoVal = obj.isPromotional != null ? obj.isPromotional : attrs.promotional;
+                        const item = {
+                            offerId: offerId,
+                            hash: hash,
+                            title: String(obj.title || obj.name || '').slice(0, 120),
+                            description: String(obj.description || '').slice(0, 240),
+                            points: max,
+                            progress: prog,
+                            promotionSubtype: String(obj.promotionSubtype || ''),
+                            destination: String(obj.destination || obj.destinationUrl || ''),
+                            isCompleted: (obj.isCompleted != null ? obj.isCompleted : obj.complete) === true || (max > 0 && prog >= max),
+                            isPromotional: promoVal === true || String(promoVal || '').toLowerCase() === 'true',
+                            isLocked: obj.isLocked === true,
+                            isDisabled: obj.isDisabled === true,
+                            date: normalizeOfferDate(obj.date || attrs.date),
+                            activityType: Number.isInteger(actNum) && actNum > 0 ? actNum : null,
+                            promotionType: String(obj.promotionType || attrs.type || '').toLowerCase(),
+                            name: String(obj.name || '')
+                        };
+                        const old = seen[offerId];
+                        if (!old) { seen[offerId] = item; out.push(item); }
+                        else {
+                            if (!old.hash && item.hash) old.hash = item.hash;
+                            if (!old.title && item.title) old.title = item.title;
+                            if (!old.points && item.points) old.points = item.points;
+                            if (!old.destination && item.destination) old.destination = item.destination;
+                            if (!old.activityType && item.activityType) old.activityType = item.activityType;
+                            if (item.isCompleted) old.isCompleted = true;
+                            if (item.isLocked) old.isLocked = true;
+                            if (item.isPromotional) old.isPromotional = true;
+                        }
+                        cursor = Math.max(cursor, end + 1);
+                        break;
+                    }
+                } catch (e) { /* not JSON: keep looking */ }
+                start = text.lastIndexOf('{', start - 1);
+            }
+        }
+        return out;
+    }
+    function pickBonusOffers(offers, apiOffers, triedIds, today) {
+        const tried = {};
+        (Array.isArray(triedIds) ? triedIds : []).forEach(function (id) { tried[String(id)] = true; });
+        const byId = {};
+        (Array.isArray(offers) ? offers : []).forEach(function (o) { if (o && o.offerId) byId[o.offerId] = o; });
+        const out = [];
+        (Array.isArray(apiOffers) ? apiOffers : []).forEach(function (api) {
+            if (out.length >= BONUS_MAX_PER_PASS) return;
+            if (!bonusOfferEligible(api)) return;
+            if (tried[api.offerId]) return;
+            const live = byId[api.offerId];
+            if (!live || !live.hash || live.hash.length < 16) return;
+            if (live.isCompleted || live.isLocked || live.isDisabled) return;
+            if (live.date && today && live.date > today) return;
+            if (live.isPromotional) return;
+            out.push({
+                offerId: api.offerId,
+                hash: live.hash,
+                title: api.title || live.title || api.offerId,
+                points: api.points || live.points || 0,
+                activityType: live.activityType || 11,
+                isPromotional: false
+            });
+        });
+        return out;
+    }
+    function bonusOfferPayload(item, tzOffset) {
+        const opts = { offerid: item.offerId, timezoneOffset: String(tzOffset) };
+        if (item.isPromotional) opts.isPromotional = true;
+        return [item.hash, Number(item.activityType) || 11, opts];
+    }
+    function readTriedIds(key, day) {
+        try {
+            if (typeof GM_getValue !== 'function') return [];
+            const v = JSON.parse(String(GM_getValue(key, '') || 'null'));
+            const d = day || dailyDayKey();
+            if (v && v.day === d && Array.isArray(v.ids)) return v.ids.map(String);
+        } catch (e) { /* optional */ }
+        return [];
+    }
+    function writeTriedIds(key, ids, day) {
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(key, JSON.stringify({ day: day || dailyDayKey(), ids: (Array.isArray(ids) ? ids : []).slice(-120) }));
+        } catch (e) { /* optional */ }
+    }
+    async function reportBonusOfferAction(win, item, actionId) {
+        if (!win || !win.fetch || !item || !item.hash || !actionId) return false;
+        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const body = JSON.stringify(bonusOfferPayload(item, new Date().getTimezoneOffset()));
+        const tries = [
+            { url: origin + '/dashboard', tree: '' },
+            { url: origin + '/earn', tree: nextRouterStateTree('earn') }
+        ];
+        for (let i = 0; i < tries.length; i += 1) {
+            try {
+                const headers = { Accept: 'text/x-component', 'Content-Type': 'text/plain;charset=UTF-8', 'Next-Action': actionId };
+                if (tries[i].tree) headers['Next-Router-State-Tree'] = tries[i].tree;
+                const r = await win.fetch(tries[i].url, { method: 'POST', credentials: 'include', headers: headers, body: body });
+                const t = await r.text();
+                if (r.ok && /(^|\n)1:true/.test(t)) return true;
+            } catch (e) { /* try the next route */ }
+        }
+        return false;
+    }
+    async function fetchBonusOffersRsc(win, apiOffers) {
+        if (!win || !win.fetch) return [];
+        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const want = {};
+        (Array.isArray(apiOffers) ? apiOffers : []).forEach(function (o) { if (o && o.offerId) want[o.offerId] = true; });
+        const urls = [origin + '/dashboard', origin + '/earn'];
+        let last = [];
+        for (let i = 0; i < urls.length; i += 1) {
+            try {
+                const r = await win.fetch(urls[i], { credentials: 'include', cache: 'no-store' });
+                if (!r || !r.ok) continue;
+                const offers = parseOffersRsc(await r.text());
+                last = offers;
+                if (offers.some(function (o) { return o && o.hash && o.hash.length >= 16 && want[o.offerId]; })) return offers;
+            } catch (e) { /* try the next page */ }
+        }
+        return last;
+    }
+    let bonusBusy = false;
+    async function completeBonusOffersRsc(win) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (bonusBusy) return false;
+        if (!Array.isArray(stats.bonusOffers)) return false;
+        const apiList = stats.bonusOffers;
+        const eligible = apiList.filter(bonusOfferEligible);
+        if (!eligible.length) return false;
+        const tried = readTriedIds(BONUS_TRIED_KEY);
+        const open = eligible.filter(function (o) { return tried.indexOf(o.offerId) < 0; });
+        if (!open.length) return false;
+        bonusBusy = true;
+        try {
+            const offers = await fetchBonusOffersRsc(w, open);
+            const picked = pickBonusOffers(offers, open, tried, todayKey());
+            if (!picked.length) return false;
+            const actionId = await discoverReportAction(w);
+            if (!actionId) return false;
+            const nowTried = tried.slice();
+            let done = 0;
+            for (let i = 0; i < picked.length; i += 1) {
+                const item = picked[i];
+                const ok = await reportBonusOfferAction(w, item, actionId);
+                if (nowTried.indexOf(item.offerId) < 0) nowTried.push(item.offerId);
+                writeTriedIds(BONUS_TRIED_KEY, nowTried);
+                if (ok) {
+                    done += 1;
+                    try { flashStatus('More activity done: ' + item.title); } catch (e) { /* optional */ }
+                }
+                if (i < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
+            }
+            try {
+                const after = await fetchBonusOffersRsc(w, eligible);
+                const doneIds = {};
+                after.forEach(function (o) { if (o && o.isCompleted) doneIds[o.offerId] = true; });
+                if (Object.keys(doneIds).length) {
+                    stats.bonusOffers = apiList.map(function (o) { return doneIds[o.offerId] ? Object.assign({}, o, { complete: true, progress: o.points }) : o; });
+                    let bdone = 0;
+                    stats.bonusOffers.forEach(function (o) { if (bonusOfferBase(o) && Number(o.points) > 0 && o.complete) bdone += 1; });
+                    stats.bonusDone = bdone;
+                    stats.bonusOpen = Math.max(0, (Number(stats.bonusMax) || 0) - bdone);
+                }
+            } catch (e) { /* the next API refresh fixes the count */ }
+            save();
+            render();
+            return done > 0;
+        } finally {
+            bonusBusy = false;
+        }
+    }
+    function punchCardsFromApi(dashboard) {
+        const d = dashboard || {};
+        const cards = Array.isArray(d.punchCards) ? d.punchCards : [];
+        const out = [];
+        const seen = {};
+        cards.forEach(function (c) {
+            if (!c || typeof c !== 'object') return;
+            const p = c.parentPromotion && typeof c.parentPromotion === 'object' ? c.parentPromotion : null;
+            if (!p) return;
+            const attrs = p.attributes && typeof p.attributes === 'object' ? p.attributes : {};
+            const offerId = String(p.offerId || attrs.offerid || '').trim();
+            if (!offerId || seen[offerId]) return;
+            seen[offerId] = true;
+            const kids = (Array.isArray(c.childPromotions) ? c.childPromotions : []).map(function (k) {
+                if (!k || typeof k !== 'object') return null;
+                const ka = k.attributes && typeof k.attributes === 'object' ? k.attributes : {};
+                const kid = String(k.offerId || ka.offerid || '').trim();
+                if (!kid) return null;
+                return {
+                    offerId: kid,
+                    title: String(k.title || k.name || kid).slice(0, 120),
+                    promotionType: String(k.promotionType || ka.type || '').toLowerCase(),
+                    destination: String(k.destinationUrl || k.destination || ''),
+                    attributes: ka,
+                    points: Number(k.pointProgressMax != null ? k.pointProgressMax : 0) || 0,
+                    complete: k.complete === true || k.isCompleted === true,
+                    locked: String(k.exclusiveLockedFeatureStatus || '').toLowerCase() === 'locked' || k.isLocked === true
+                };
+            }).filter(Boolean);
+            const max = Number(p.pointProgressMax != null ? p.pointProgressMax : 0) || 0;
+            const prog = Number(p.pointProgress != null ? p.pointProgress : 0) || 0;
+            out.push({
+                offerId: offerId,
+                title: String(p.title || p.name || attrs.title || offerId).slice(0, 120),
+                points: max,
+                progress: prog,
+                complete: p.complete === true || p.isCompleted === true || (max > 0 && prog >= max),
+                locked: String(p.exclusiveLockedFeatureStatus || '').toLowerCase() === 'locked' || p.isLocked === true,
+                children: kids
+            });
+        });
+        return out;
+    }
+    function punchChildBlocked(child, apiChild) {
+        const id = String((child && child.offerId) || '');
+        const type = String((apiChild && apiChild.promotionType) || (child && child.promotionType) || '').toLowerCase();
+        const attrType = String((apiChild && apiChild.attributes && apiChild.attributes.type) || '').toLowerCase();
+        if (type === 'search' || attrType === 'search') return true;
+        if (/search/i.test(id) && /(day|streak|\dx)/i.test(id)) return true;
+        const dest = String((apiChild && apiChild.destination) || (child && child.destination) || '').toLowerCase();
+        if (/\/redeem\//.test(dest)) return true;
+        if (/(redeem|claim)/i.test(id)) return true;
+        if (/Install_RewardsApp/i.test(id)) return true;
+        return false;
+    }
+    function pickPunchChildren(offers, card, triedIds) {
+        const tried = {};
+        (Array.isArray(triedIds) ? triedIds : []).forEach(function (id) { tried[String(id)] = true; });
+        const apiKids = {};
+        ((card && Array.isArray(card.children)) ? card.children : []).forEach(function (k) { if (k && k.offerId) apiKids[k.offerId] = k; });
+        const out = [];
+        (Array.isArray(offers) ? offers : []).forEach(function (o) {
+            if (out.length >= PUNCH_MAX_CHILDREN) return;
+            if (!o || !o.offerId || !/pcchild/i.test(o.offerId)) return;
+            if (!o.hash || o.hash.length < 16) return;
+            if (o.isCompleted || o.isLocked || o.isDisabled) return;
+            if (tried[o.offerId]) return;
+            const api = apiKids[o.offerId] || null;
+            if (api && (api.complete || api.locked)) return;
+            if (punchChildBlocked(o, api)) return;
+            out.push({ offerId: o.offerId, hash: o.hash, title: (api && api.title) || o.title || o.offerId, points: (api && api.points) || o.points || 0, activityType: 11 });
+        });
+        return out;
+    }
+    function questRouterStateTree(questId) {
+        const tree = ['', { children: ['(nav)', { children: ['earn', { children: ['quest', { children: [['questId', String(questId), 'd', null], { children: ['__PAGE__', {}, null, null, 0] }, null, null, 0] }, null, null, 0] }, null, null, 0] }, null, null, 0] }, null, null, 16];
+        return encodeURIComponent(JSON.stringify(tree));
+    }
+    async function reportPunchChildAction(win, parentId, child, actionId) {
+        if (!win || !win.fetch || !parentId || !child || !child.hash || !actionId) return false;
+        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const url = origin + '/earn/quest/' + encodeURIComponent(parentId);
+        try {
+            const r = await win.fetch(url, {
+                method: 'POST', credentials: 'include',
+                headers: { Accept: 'text/x-component', 'Content-Type': 'text/plain;charset=UTF-8', 'Next-Action': actionId, 'Next-Router-State-Tree': questRouterStateTree(parentId) },
+                body: JSON.stringify([child.hash, 11, { offerid: child.offerId, timezoneOffset: String(new Date().getTimezoneOffset()) }])
+            });
+            const t = await r.text();
+            return r.ok && /(^|\n)1:true/.test(t);
+        } catch (e) { return false; }
+    }
+    async function fetchQuestOffers(win, parentId) {
+        if (!win || !win.fetch || !parentId) return [];
+        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        try {
+            const r = await win.fetch(origin + '/earn/quest/' + encodeURIComponent(parentId), { credentials: 'include', cache: 'no-store' });
+            if (!r || !r.ok) return [];
+            return parseOffersRsc(await r.text());
+        } catch (e) { return []; }
+    }
+    let punchBusy = false;
+    async function completePunchCardsRsc(win) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (punchBusy) return false;
+        if (!Array.isArray(stats.punchCards)) return false;
+        const cards = stats.punchCards.filter(function (c) { return c && !c.complete && !c.locked && Number(c.points) > 0; });
+        if (!cards.length) return false;
+        punchBusy = true;
+        try {
+            const actionId = await discoverReportAction(w);
+            if (!actionId) return false;
+            const tried = readTriedIds(PUNCH_TRIED_KEY);
+            const nowTried = tried.slice();
+            let done = 0;
+            for (let i = 0; i < cards.length && i < PUNCH_MAX_PARENTS; i += 1) {
+                const card = cards[i];
+                const parentKey = 'parent:' + card.offerId;
+                if (nowTried.indexOf(parentKey) >= 0) continue;
+                if (card.children.length && card.children.every(function (k) { return nowTried.indexOf(k.offerId) >= 0; })) continue;
+                const offers = await fetchQuestOffers(w, card.offerId);
+                if (!offers.length) continue;
+                const picked = pickPunchChildren(offers, card, nowTried);
+                for (let k = 0; k < picked.length; k += 1) {
+                    const child = picked[k];
+                    const ok = await reportPunchChildAction(w, card.offerId, child, actionId);
+                    if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
+                    writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                    if (ok) {
+                        done += 1;
+                        try { flashStatus('Punch card step done: ' + (child.title || card.title)); } catch (e) { /* optional */ }
+                    }
+                    if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
+                }
+                if (nowTried.indexOf(parentKey) < 0) nowTried.push(parentKey);
+                writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+            }
+            if (done > 0) { save(); render(); }
+            return done > 0;
+        } finally {
+            punchBusy = false;
+        }
+    }
+    let extrasTriedAt = 0;
+    let extrasBusy = false;
+    function maybeCompleteExtrasRsc(now) {
+        const t = now == null ? Date.now() : now;
+        if (extrasBusy) return;
+        if (t - extrasTriedAt < 45000) return;
+        extrasTriedAt = t;
+        if (!Array.isArray(stats.bonusOffers) && !Array.isArray(stats.punchCards)) {
+            extrasTriedAt = t - 40000; // wait for the live API list, retry in 5 s
+            return;
+        }
+        extrasBusy = true;
+        const finish = function () {
+            extrasBusy = false;
+            state.bonusDay = dailyDayKey();
+            save();
+            render();
+        };
+        try {
+            completeBonusOffersRsc(window)
+                .catch(function () { /* optional */ })
+                .then(function () { return completePunchCardsRsc(window); })
+                .then(finish, finish);
+        } catch (e) { finish(); }
+    }
+    // 2.46.0: menu command. Run the Daily set, More activities, punch card
+    // steps and claims now, without waiting for the 45 s pass.
+    function runDailyNow() {
+        if (onDashboardPage(document)) {
+            rscTriedAt = 0;
+            extrasTriedAt = 0;
+            try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
+            try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
+            try { maybeClaim(); } catch (e) { /* optional */ }
+            return true;
+        }
+        state.dailyOnly = true;
+        state.dailyOnlyAt = Date.now();
+        state.workTabPing = Date.now();
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing); } catch (e) { /* storage blocked */ }
+        save();
+        const opened = openWorkTab(true, DAILY_URL);
+        if (!opened) {
+            state.dailyOnly = false;
+            state.dailyOnlyAt = 0;
+            state.workTabPing = 0;
+            save();
+            render();
+            return false;
+        }
+        render();
+        return true;
+    }
+
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
     // the card links mount. Returns true when it clicked a collapsed trigger.
     function dailySetExpand(doc) {
@@ -1875,6 +2455,7 @@
         // a stale finished (one verified card from an older run) must sync to
         // the server truth (3/3 done) instead of hiding it.
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
+        if (onDashboardPage(document) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
         if (ds.finished) return false;
         if (ds.giveUpAt && now < ds.giveUpAt) return false;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; } // rest over: fresh round of tries
@@ -2072,6 +2653,7 @@
         // 2.35.0: sync with the RSC payload before the finished gate (see
         // tickDailySet).
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
+        if (onDashboardPage(document) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
         if (ds.finished) {
             if (!onRewardsHost()) maybeClaimWorker(now);
             return;
@@ -2206,6 +2788,9 @@
         }
         const doc = frameDoc();
         if (doc && isChallenge(doc)) { pauseRun('captcha'); return; }
+        if (doc && typeof bingSignInState === 'function' && bingSignInState(doc) === 'out') {
+            if (typeof pauseForSignIn === 'function') { pauseForSignIn(); return; }
+        }
         const p = state.pending;
         const info = frameInfo();
         if (p && !p.credited && info && frameLoadedAt >= (p.at || 0)) {
@@ -2241,6 +2826,9 @@
         // 2.43.0: the frame runner lives in a normal Bing tab.
         // Its search loop never touches the page you are reading.
         if (iframeRun) { tickFrame(now); return; }
+        // 2.46.0: a normal Bing tab watches the header sign-in state: shows the
+        // warning when Bing is signed out and clears a sign-in pause after login.
+        if (!state.workTab && !onRewardsHost() && isBingHost() && typeof noteBingSignIn === 'function') noteBingSignIn(document);
         if (state.workTab && !state.paused && (state.running || state.dailyOnly)) {
             pull();
             if (state.workTab && tickDailySet(now)) { render(); return; }
@@ -2248,6 +2836,13 @@
                 // 2.43.0: keep the hidden dashboard worker alive while a claim
                 // runs. Give the first claim check a short grace window.
                 if (claimBusy || claimTimer) { render(); return; }
+                // 2.46.0: stay open while the More activities and punch card pass
+                // runs, and until the live API list arrives (15 s cap).
+                if (typeof extrasBusy !== 'undefined' && extrasBusy) { render(); return; }
+                const apiReady = Array.isArray(stats.bonusOffers) || Array.isArray(stats.punchCards);
+                const extrasOpen = (Number(stats.bonusOpen) || 0) > 0 || (Number(stats.punchOpen) || 0) > 0;
+                if (!apiReady && Date.now() - (state.dailyOnlyAt || 0) < 15000) { render(); return; }
+                if (extrasOpen && typeof dailyDayKey === 'function' && state.bonusDay !== dailyDayKey() && Date.now() - (state.dailyOnlyAt || 0) < 90000) { render(); return; }
                 if (Date.now() - (state.dailyOnlyAt || 0) < 8000) { render(); return; }
                 // 2.15.0: daily-only worker finished the cards: close the hidden window.
                 // 2.17.0: shutdownWorker clears every timer and closes it for real.
@@ -2272,6 +2867,9 @@
             if (state.running && state.workTab) {
                 pull();
                 if (!runningHere()) { render(); return; }
+                if (typeof bingSignInState === 'function' && bingSignInState(document) === 'out') {
+                    if (typeof pauseForSignIn === 'function') { pauseForSignIn(); return; }
+                }
                 const p = state.pending;
                 if (p && p.query === info.q && !p.credited) {
                     const ready = hasResults() || now - p.at > SEARCH_ACCEPT_MS;
@@ -2527,7 +3125,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, activities: [], goals: [], signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -2675,7 +3273,7 @@
     // a fixture.
     function flightText(html) {
         const out = [];
-        const re = /self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g;
+        const re = /self\.__next_f\.push\(\[1,\s*"((?:[^"\\]|\\.)*)"\]\)/g;
         let m;
         const src = String(html || '');
         while ((m = re.exec(src)) && out.length < 4000) {
@@ -3650,6 +4248,10 @@
         const s = st || stats;
         const left = searchesLeft(s);
         if (left !== 0) return false;
+        // 2.46.0: keep the hidden dashboard worker for one More activities and
+        // punch card pass per Bing day before it closes.
+        const extrasOpen = (s.bonusOpen != null && Number(s.bonusOpen) > 0) || (s.punchOpen != null && Number(s.punchOpen) > 0);
+        if (extrasOpen && typeof dailyDayKey === 'function' && state.bonusDay !== dailyDayKey()) return false;
         if (s.dailySetDone != null && s.dailySetMax != null) return Number(s.dailySetDone) >= Number(s.dailySetMax);
         return !!(state.dailySet && state.dailySet.date === todayKey() && state.dailySet.finished);
     }
@@ -4142,6 +4744,23 @@
             if (hit) { hit.progress = { done: done || 0, max: max }; if (hit.status !== 'claim') hit.status = (done || 0) >= max ? 'done' : 'pending'; }
             else list.unshift({ id: 'daily-set', title: 'Daily set', points: null, progress: { done: done || 0, max: max }, status: (done || 0) >= max ? 'done' : 'pending' });
         }
+        // 2.46.0: More activities and punch cards from the live API list.
+        const bmax = st && st.bonusMax != null ? Number(st.bonusMax) : 0;
+        if (bmax >= 1) {
+            const bdone = Math.max(0, Math.min(bmax, st.bonusDone != null ? Number(st.bonusDone) : 0));
+            const hitB = list.find(function (g) { return g.id === 'more-activities'; });
+            const bStatus = bdone >= bmax ? 'done' : 'pending';
+            if (hitB) { hitB.progress = { done: bdone, max: bmax }; if (hitB.status !== 'claim') hitB.status = bStatus; }
+            else list.push({ id: 'more-activities', title: 'More activities', points: null, progress: { done: bdone, max: bmax }, status: bStatus });
+        }
+        const pmax = st && st.punchMax != null ? Number(st.punchMax) : 0;
+        if (pmax >= 1) {
+            const pdone = Math.max(0, Math.min(pmax, st.punchDone != null ? Number(st.punchDone) : 0));
+            const hitP = list.find(function (g) { return g.id === 'punch-cards'; });
+            const pStatus = pdone >= pmax ? 'done' : 'pending';
+            if (hitP) { hitP.progress = { done: pdone, max: pmax }; if (hitP.status !== 'claim') hitP.status = pStatus; }
+            else list.push({ id: 'punch-cards', title: 'Punch cards', points: null, progress: { done: pdone, max: pmax }, status: pStatus });
+        }
         return list;
     }
     // Today's plan: what is left today, computed only from live numbers.
@@ -4155,8 +4774,12 @@
         if (st.claimable != null && Number(st.claimable) > 0) out.claim = Number(st.claimable);
         if (out.searches) out.steps.push(out.searches + (out.searches === 1 ? ' search' : ' searches'));
         if (out.dailySet) out.steps.push(out.dailySet + ' daily set ' + (out.dailySet === 1 ? 'card' : 'cards'));
+        const bopen = st.bonusOpen != null ? Number(st.bonusOpen) : 0;
+        if (bopen > 0) out.steps.push(bopen + ' more ' + (bopen === 1 ? 'activity' : 'activities'));
+        const popen = st.punchOpen != null ? Number(st.punchOpen) : 0;
+        if (popen > 0) out.steps.push(popen + ' punch ' + (popen === 1 ? 'card' : 'cards'));
         if (out.claim) out.steps.push('claim ' + fmtPts(out.claim) + ' pts');
-        const pend = goalsForDisplay(st).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set'; });
+        const pend = goalsForDisplay(st).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards'; });
         if (pend.length) out.steps.push(pend.slice(0, 3).map(function (g) { return g.title; }).join(', '));
         if (st.signedIn === false) out.text = '';
         else if (out.steps.length) out.text = out.steps.join(' · ');
@@ -4451,7 +5074,7 @@
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'dailySetDone', 'activities', 'explore', 'levelUp', 'goals'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -4529,6 +5152,25 @@
                     const cp = toInt(bAttrs.claimable_points);
                     if (cp != null && cp >= 0) out.claimable = cp;
                 }
+                // 2.46.0: More activities and punch cards from the same payload.
+                const bonus = bonusOffersFromApi(dash);
+                out.bonusOffers = bonus;
+                let bmax = 0; let bdone = 0; let bopen = 0;
+                bonus.forEach(function (o) {
+                    if (!bonusOfferBase(o) || !(Number(o.points) > 0)) return;
+                    bmax += 1;
+                    if (o.complete) bdone += 1; else bopen += 1;
+                });
+                out.bonusMax = bmax; out.bonusDone = bdone; out.bonusOpen = bopen;
+                const punch = punchCardsFromApi(dash);
+                out.punchCards = punch;
+                let pmax = 0; let pdone = 0; let popen = 0;
+                punch.forEach(function (c) {
+                    if (!c || !(Number(c.points) > 0)) return;
+                    pmax += 1;
+                    if (c.complete) pdone += 1; else popen += 1;
+                });
+                out.punchMax = pmax; out.punchDone = pdone; out.punchOpen = popen;
                 // 2.10.0: the live redemption catalog from the same payload.
                 const items = catalogItemsFrom(data);
                 if (items.length) {
@@ -5079,6 +5721,11 @@
         '.cta.stop{background:#a63d32;color:#fff4ee;box-shadow:0 10px 24px rgba(166,61,50,.28)}',
         '.cta.resume{background:linear-gradient(180deg,#7fe0a4 0%,var(--ok) 100%);color:#072011;box-shadow:0 10px 24px color-mix(in srgb,var(--ok) 26%,transparent)}',
         '.status{margin:10px 14px 0;padding:9px 11px;border-radius:11px;background:var(--panel);border:1px solid var(--line);font-size:12px;line-height:1.45;color:var(--ink);font-weight:600}',
+        '.signinwarn{display:flex;align-items:center;gap:8px;margin:10px 14px 0;padding:9px 11px;border-radius:11px;background:color-mix(in srgb,var(--warn) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);font-size:12px;line-height:1.35;color:var(--ink);font-weight:600}',
+        '.signinwarn[hidden]{display:none}',
+        '.signintext{flex:1;min-width:0}',
+        '.signinbtn{flex:0 0 auto;border:1px solid var(--warn);background:var(--warn);color:#1a1305;font-weight:800;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;transition:transform .12s ease,filter .12s ease}',
+        '.signinbtn:hover{filter:brightness(1.06);transform:translateY(-1px)}',
         '.status .warn{display:inline-block;margin-top:4px;background:rgba(230,193,90,.14);border:1px solid rgba(230,193,90,.5);',
         'color:var(--warn);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700}',
         '.foot{display:flex;align-items:center;justify-content:space-between;margin:10px 14px 0;padding-top:10px;border-top:1px solid var(--line)}',
@@ -5868,6 +6515,12 @@
             uiBtn,
             minBtn
         );
+        // 2.46.0: Bing can be signed out while Rewards is signed in. Searches
+        // then credit nothing. This bar shows only when that happens.
+        const signinWarn = el('div', { class: 'signinwarn', hidden: true, role: 'status' },
+            el('span', { class: 'signintext', text: 'Bing search is signed out. Searches will not count.' }),
+            el('button', { class: 'signinbtn', type: 'button', text: 'Sign in' })
+        );
 
         function modeBtn(mode, label, ico) {
             return el('button', { class: 'mode ' + mode, type: 'button', 'data-mode': mode },
@@ -5995,7 +6648,7 @@
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, goalBox, todayBox, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, resetNode, modes, progress, settingsHead, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
+            head, signinWarn, goalBox, todayBox, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, resetNode, modes, progress, settingsHead, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -6007,7 +6660,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -6117,6 +6770,10 @@
 
         cta.addEventListener('click', function () {
             if (state.autoPaused) resumeAuto(); else pauseAuto();
+        });
+        signinWarn.addEventListener('click', function (ev) {
+            const btn = ev.target && ev.target.closest ? ev.target.closest('.signinbtn') : null;
+            if (btn) openBingSignIn();
         });
 
         autoDay.addEventListener('click', function () {
@@ -6282,6 +6939,7 @@
         const done = totalDone();
         const total = totalPlanned();
         if (!state.running) {
+            if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
             if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it in Bing; auto retries by itself.';
             if (state.autoPaused) return 'Auto paused. Press Resume auto: ' + done + '/' + total + ' done today.';
             const left = searchesLeft(stats);
@@ -6301,6 +6959,7 @@
             if (left === 0) return 'nothing to claim';
             return 'Auto is on. It starts by itself on any Bing or Rewards tab.';
         }
+        if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
         if (state.paused) return 'Paused: verification page detected. Auto retries by itself.';
         if (state.workTab && state.dailySet && state.dailySet.date === todayKey() && !state.dailySet.finished) {
             const ds = state.dailySet;
@@ -6350,6 +7009,10 @@
             const autoState = !state.autoDaily ? 'off' : ((state.autoPaused || state.paused) ? 'paused' : 'on');
             refs.autoPill.setAttribute('data-auto', autoState);
             refs.autoPill.textContent = autoState === 'on' ? 'AUTO ON' : (autoState === 'paused' ? 'PAUSED' : 'AUTO OFF');
+        }
+        if (refs.signinWarn) {
+            const needSignIn = state.paused === 'signin' || (typeof bingSignedOut !== 'undefined' && bingSignedOut && stats.signedIn !== false);
+            refs.signinWarn.hidden = !needSignIn;
         }
 
         const done = totalDone();
@@ -6463,6 +7126,8 @@
             GM_registerMenuCommand('Pause or resume auto (' + VERSION + ')', function () {
                 if (state.autoPaused) resumeAuto(); else pauseAuto();
             });
+            GM_registerMenuCommand('Run daily tasks now', function () { runDailyNow(); });
+            GM_registerMenuCommand('Open Bing sign in', function () { openBingSignIn(); });
             GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
             const prevGood = prevGoodVersion();
             if (prevGood) GM_registerMenuCommand('Roll back to v' + prevGood, function () { startRollback(); });
