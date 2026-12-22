@@ -24,6 +24,11 @@ jobs:
         run: node --check rewards-automator.user.js
       - name: Verify SHA256SUMS.txt
         run: sha256sum -c SHA256SUMS.txt
+      - name: Verify release staging copies
+        run: |
+          cmp rewards-automator.user.js _rel/rewards-automator.user.js
+          cmp SHA256SUMS.txt _rel/SHA256SUMS.txt
+          (cd _rel && sha256sum -c SHA256SUMS.txt)
       - name: Userscript header
         run: |
           header=$(sed -n '1,60p' rewards-automator.user.js)
