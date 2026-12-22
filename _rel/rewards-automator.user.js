@@ -1,15 +1,15 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.44.0
+// @version      2.45.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set and claims, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
 // @match        https://rewards.bing.com/*
 // @match        https://rewards.microsoft.com/*
-// @updateURL    https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js
-// @downloadURL  https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js
+// @updateURL    https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js
+// @downloadURL  https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js
 // @supportURL   https://github.com/ezurinho/rewards-automator/issues
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.44.0';
+    const VERSION = '2.45.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -5402,11 +5402,13 @@
     let userExpandedOnResults = false;
     let dragMoved = false;
     const UPDATE_URL = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
-    const UPDATE_RAW = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js';
+    const UPDATE_RAW_BASE = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/';
+    const UPDATE_RAW = UPDATE_RAW_BASE + 'main/rewards-automator.user.js';
     const UPDATE_TAG = 'https://github.com/ezurinho/rewards-automator/releases/tag/v';
     const UPDATE_ASSET = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js';
     const UPDATE_SUMS = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt';
-    const UPDATE_SUMS_RAW = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/SHA256SUMS.txt';
+    const GOOD_KEY = 'ra_good_v1';
+    const PREV_KEY = 'ra_prev_good_v1';
     let updateState = { state: 'idle', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
     let updateCheckedAt = 0;
     let updateTimer = null;
@@ -5421,6 +5423,18 @@
             if (d !== 0) return d < 0 ? -1 : 1;
         }
         return 0;
+    }
+
+    // 2.45.0: every update URL is pinned to the release tag. "latest" can
+    // move between the check and the download; a tag cannot.
+    function releaseUrl(version, name) {
+        const tag = version ? 'v' + version : '';
+        return tag
+            ? 'https://github.com/ezurinho/rewards-automator/releases/download/' + tag + '/' + name
+            : 'https://github.com/ezurinho/rewards-automator/releases/latest/download/' + name;
+    }
+    function rawTagUrl(version, name) {
+        return UPDATE_RAW_BASE + (version ? 'v' + version : 'main') + '/' + name;
     }
 
     // One short line: the first bullet of the release body, capped.
@@ -5454,14 +5468,78 @@
         for (let i = 0; i < b.length; i += 1) s += (b[i] < 16 ? '0' : '') + b[i].toString(16);
         return s;
     }
+    // 2.45.0: pure-JS SHA-256 fallback for pages where crypto.subtle is not
+    // available. Same result as crypto.subtle.digest('SHA-256', buf).
+    const SHA256_K = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    function sha256Bytes(bytes) {
+        const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const len = src.length;
+        const padded = new Uint8Array(((len + 9 + 63) >> 6) << 6);
+        padded.set(src);
+        padded[len] = 0x80;
+        const dv = new DataView(padded.buffer);
+        const bits = len * 8;
+        dv.setUint32(padded.length - 8, Math.floor(bits / 4294967296));
+        dv.setUint32(padded.length - 4, bits >>> 0);
+        const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+        const w = new Uint32Array(64);
+        for (let off = 0; off < padded.length; off += 64) {
+            for (let i = 0; i < 16; i += 1) w[i] = dv.getUint32(off + i * 4);
+            for (let i = 16; i < 64; i += 1) {
+                const x = w[i - 15];
+                const y = w[i - 2];
+                const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+                const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+            }
+            let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+            for (let i = 0; i < 64; i += 1) {
+                const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+                const ch = (e & f) ^ (~e & g);
+                const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+                const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+                const maj = (a & b) ^ (a & c) ^ (b & c);
+                const t2 = (S0 + maj) >>> 0;
+                h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+            }
+            H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+            H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+        }
+        let out = '';
+        for (let i = 0; i < 8; i += 1) out += ('00000000' + H[i].toString(16)).slice(-8);
+        return out;
+    }
     function sha256Hex(buf, done) {
+        let bytes;
+        try { bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf); } catch (e) { done(''); return; }
+        const fallback = function () {
+            try { done(sha256Bytes(bytes)); } catch (e) { done(''); }
+        };
         try {
             if (typeof crypto !== 'undefined' && crypto.subtle && crypto.subtle.digest) {
-                crypto.subtle.digest('SHA-256', buf).then(function (d) { done(hexOf(d)); }, function () { done(''); });
+                crypto.subtle.digest('SHA-256', bytes).then(function (d) { done(hexOf(d)); }, fallback);
                 return;
             }
         } catch (e) { /* no subtle */ }
-        done('');
+        fallback();
+    }
+    function bufText(buf) {
+        try {
+            const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+            if (typeof TextDecoder === 'function') return new TextDecoder('utf-8').decode(bytes);
+            let s = '';
+            for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
+            return s;
+        } catch (e) { return ''; }
     }
     function updateFromApi(data) {
         if (!data || !data.tag_name) return null;
@@ -5478,15 +5556,16 @@
                 if (a.name === 'SHA256SUMS.txt') sums = a.browser_download_url;
             }
         } catch (e) { asset = ''; }
-        if (!asset) asset = UPDATE_ASSET;
-        if (!sums) sums = UPDATE_SUMS;
+        // 2.45.0: no asset in the API reply: pin the fallback to the tag.
+        if (!asset) asset = releaseUrl(latest, 'rewards-automator.user.js');
+        if (!sums) sums = releaseUrl(latest, 'SHA256SUMS.txt');
         return { state: newer ? 'newer' : 'latest', latest: latest, url: data.html_url || 'https://github.com/ezurinho/rewards-automator/releases', asset: asset, sums: sums, notes: newer ? shortNotes(data.body) : '', via: 'api' };
     }
     function updateFromMeta(text) {
         const latest = versionInMeta(text);
         if (!latest) return null;
         const newer = compareVersions(VERSION, latest) < 0;
-        return { state: newer ? 'newer' : 'latest', latest: latest, url: UPDATE_TAG + latest, asset: UPDATE_ASSET, sums: UPDATE_SUMS, notes: '', via: 'raw' };
+        return { state: newer ? 'newer' : 'latest', latest: latest, url: UPDATE_TAG + latest, asset: releaseUrl(latest, 'rewards-automator.user.js'), sums: releaseUrl(latest, 'SHA256SUMS.txt'), notes: '', via: 'raw' };
     }
     function checkUpdate(manual) {
         if (!refs.upd) return;
@@ -5599,18 +5678,24 @@
         };
         one();
     }
-    // Download the newer release, check it against SHA256SUMS.txt, and only
-    // then hand it to Tampermonkey (navigating to the .user.js URL opens its
-    // install page). A failed or mismatched download stays on the panel with a
-    // retry state; the page never navigates on a bad file.
-    function startUpdateDownload() {
-        if (!updateShown()) return;
+    // Download a release, check it against SHA256SUMS.txt, check the @version
+    // inside the file, and only then hand it to Tampermonkey (navigating to
+    // the .user.js URL opens its install page). A failed or mismatched
+    // download stays on the panel with a retry state; the page never navigates
+    // on a bad file. 2.45.0: every URL is pinned to the release tag, the
+    // checksum comes from the same tag, and an optional target lets the user
+    // roll back to the last good version.
+    function startUpdateDownload(target) {
+        const rollback = !!(target && typeof target === 'object' && target.latest);
+        const src = rollback ? target : updateState;
+        if (!rollback && !updateShown()) return;
         if (updateDownload.state === 'checking' || updateDownload.state === 'downloading' || updateDownload.state === 'ok') return;
-        const asset = updateState.asset || UPDATE_ASSET;
-        const sumsUrl = updateState.sums || UPDATE_SUMS;
+        const latest = src.latest ? String(src.latest) : '';
+        const asset = src.asset || (latest ? releaseUrl(latest, 'rewards-automator.user.js') : UPDATE_ASSET);
+        const sumsUrl = src.sums || (latest ? releaseUrl(latest, 'SHA256SUMS.txt') : UPDATE_SUMS);
         updateDownload = { state: 'checking', got: 0, total: 0, note: '' };
         paintUpdate();
-        const finalize = function (buf, want, target) {
+        const finalize = function (buf, want, targetUrl) {
             const fail = function (note) {
                 updateDownload = { state: 'error', got: 0, total: 0, note: note };
                 paintUpdate();
@@ -5621,18 +5706,26 @@
             sha256Hex(buf, function (gotHex) {
                 if (!gotHex) { fail('checksum unavailable · retry'); return; }
                 if (gotHex !== want) { fail('checksum mismatch · download again'); return; }
+                // 2.45.0: the file must carry the exact release version.
+                const fileVer = versionInMeta(bufText(buf));
+                if (!fileVer || (latest && compareVersions(fileVer, latest) !== 0)) {
+                    fail('version mismatch · download again');
+                    return;
+                }
                 updateDownload = { state: 'ok', got: 100, total: 0, note: 'sha256 ' + gotHex.slice(0, 12) + '…' };
                 paintUpdate();
-                const url = target || asset;
+                const url = targetUrl || asset;
                 try { location.assign(url); } catch (e) { /* install page blocked */ }
             });
         };
         const getSums = function (done) {
             fetchTextRetry(sumsUrl, 3, function (ok, text) {
                 if (ok) { done(parseShaSums(text, 'rewards-automator.user.js')); return; }
-                // 2.21.0: the release sums asset can fail behind GitHub's redirect;
-                // raw.githubusercontent.com carries the same SHA256SUMS.txt.
-                fetchTextRetry(UPDATE_SUMS_RAW + '?t=' + Date.now(), 2, function (ok2, text2) {
+                // 2.45.0: the release sums asset can fail behind GitHub's
+                // redirect; raw.githubusercontent.com carries the same file at
+                // the same tag. Never read the mutable main branch here.
+                if (!latest) { done(''); return; }
+                fetchTextRetry(rawTagUrl(latest, 'SHA256SUMS.txt') + '?t=' + Date.now(), 2, function (ok2, text2) {
                     done(ok2 && text2 ? parseShaSums(text2, 'rewards-automator.user.js') : '');
                 });
             });
@@ -5652,9 +5745,13 @@
                 // 2.42.0: pin the fallback to the release tag, verify it against
                 // that tag's SHA256SUMS.txt, and hand the exact verified URL to
                 // the installer (main can move between the two requests).
-                const tag = updateState.latest ? 'v' + updateState.latest : '';
-                const rawScript = tag ? UPDATE_RAW.replace('/main/', '/' + tag + '/') : UPDATE_RAW;
-                const rawSums = tag ? UPDATE_SUMS_RAW.replace('/main/', '/' + tag + '/') : UPDATE_SUMS_RAW;
+                if (!latest) {
+                    updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
+                    paintUpdate();
+                    return;
+                }
+                const rawScript = rawTagUrl(latest, 'rewards-automator.user.js');
+                const rawSums = rawTagUrl(latest, 'SHA256SUMS.txt');
                 const rawUrl = rawScript + '?t=' + Date.now();
                 fetchBufferRetry(rawUrl, 2, function () {}, function (ok3, buf3) {
                     if (!ok3 || !buf3) {
@@ -5675,6 +5772,33 @@
         });
     }
 
+    // 2.45.0: rollback safety net. Remember the last version that booted fine
+    // and the one before it. The menu can go back to the previous good tag,
+    // checked against that tag's SHA256SUMS.txt like any other update.
+    function markVersionGood() {
+        try {
+            const last = String(GM_getValue(GOOD_KEY, '') || '');
+            if (last && last !== VERSION) GM_setValue(PREV_KEY, last);
+            GM_setValue(GOOD_KEY, VERSION);
+        } catch (e) { /* storage optional */ }
+    }
+    function prevGoodVersion() {
+        try {
+            const prev = String(GM_getValue(PREV_KEY, '') || '');
+            return prev && compareVersions(prev, VERSION) < 0 ? prev : '';
+        } catch (e) { return ''; }
+    }
+    function startRollback() {
+        const prev = prevGoodVersion();
+        if (!prev) return;
+        if (updateDownload.state === 'checking' || updateDownload.state === 'downloading') return;
+        updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
+        startUpdateDownload({
+            latest: prev,
+            asset: releaseUrl(prev, 'rewards-automator.user.js'),
+            sums: releaseUrl(prev, 'SHA256SUMS.txt')
+        });
+    }
     function shortNoteOf(body) {
         const lines = String(body || '').split(String.fromCharCode(10));
         for (let i = 0; i < lines.length; i += 1) {
@@ -6340,6 +6464,8 @@
                 if (state.autoPaused) resumeAuto(); else pauseAuto();
             });
             GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
+            const prevGood = prevGoodVersion();
+            if (prevGood) GM_registerMenuCommand('Roll back to v' + prevGood, function () { startRollback(); });
             GM_registerMenuCommand('Reset panel position', function () {
                 state.pos = null;
                 save();
@@ -6468,6 +6594,7 @@
         if (updateTimer) clearInterval(updateTimer);
         updateTimer = setInterval(function () { checkUpdate(false); }, UPDATE_EVERY_MS);
         setTimeout(function () { checkUpdate(false); }, 1500);
+        setTimeout(markVersionGood, 5000);
         window.addEventListener('resize', function () { applyPos(); render(); });
     }
 

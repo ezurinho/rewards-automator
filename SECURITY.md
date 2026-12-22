@@ -37,7 +37,10 @@ step, no dependencies and no server of its own.
   release asset hosts declared in the header `@connect` list.
 - **Update check.** It asks the GitHub releases API for the latest release,
   falls back to the raw `main` script header, and installs an update only
-  after the downloaded file matches `SHA256SUMS.txt`.
+  after the downloaded file matches that tag's `SHA256SUMS.txt` and carries
+  the release `@version`. Native Tampermonkey updates read the latest
+  release asset directly (`releases/latest/download/rewards-automator.user.js`),
+  never the moving `main` branch.
 
 ## Threat model
 
@@ -65,9 +68,10 @@ and Rewards hosts.
   comparison and install hand-off.
 - The release and check pipeline: `SHA256SUMS.txt` matching the published
   `rewards-automator.user.js`, and workflow pinning.
-- A report that the update installs a file whose digest does not match, or
-  that data leaves the tab to a host outside the declared `@connect` list, is
-  the most useful kind.
+- A report that the update installs a file whose digest or `@version` does
+  not match, that the update reads a mutable branch or `latest` URL after
+  the tag is known, or that data leaves the tab to a host outside the
+  declared `@connect` list, is the most useful kind.
 
 ## Out of scope
 

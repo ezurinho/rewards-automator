@@ -43,6 +43,10 @@ test('2.42.0: autoStartPlan never restarts a day that already finished, even aft
   assert.match(source, /if \(dailyDoneToday\(\)\) return null;.*2\.42\.0/);
 });
 
+const SCRIPT = '// ==UserScript==\n// @name Rewards Automator\n// @version      9.9.9\n// ==/UserScript==\n';
+const BUF = new Uint8Array(Buffer.from(SCRIPT, 'utf8'));
+const bufOf = (version) => new Uint8Array(Buffer.from('// ==UserScript==\n// @version      ' + version + '\n// ==/UserScript==\n', 'utf8'));
+
 const makeUpdate = (opts) => {
   const calls = { assign: [], open: [], text: [], buf: [] };
   const asset = 'https://example.test/release/rewards-automator.user.js';
@@ -74,8 +78,8 @@ const makeUpdate = (opts) => {
     const updateState = deps.updateState;
     const UPDATE_ASSET = 'https://example.test/default/rewards-automator.user.js';
     const UPDATE_SUMS = 'https://example.test/default/SHA256SUMS.txt';
-    const UPDATE_SUMS_RAW = 'https://raw.example.test/main/SHA256SUMS.txt';
-    const UPDATE_RAW = 'https://raw.example.test/main/rewards-automator.user.js';
+    const UPDATE_RAW_BASE = 'https://raw.example.test/';
+    const UPDATE_RAW = UPDATE_RAW_BASE + 'main/rewards-automator.user.js';
     const updateShown = deps.updateShown;
     const paintUpdate = deps.paintUpdate;
     const fetchTextRetry = deps.fetchTextRetry;
@@ -83,19 +87,24 @@ const makeUpdate = (opts) => {
     const sha256Hex = deps.sha256Hex;
     const location = deps.location;
     const window = deps.window;
+    ${extractFn('compareVersions')}
+    ${extractFn('releaseUrl')}
+    ${extractFn('rawTagUrl')}
+    ${extractFn('versionInMeta')}
+    ${extractFn('bufText')}
     ${extractFn('parseShaSums')}
     ${extractFn('startUpdateDownload')}
     return { start: startUpdateDownload, get: () => updateDownload };
   `);
   const api = factory(deps);
-  api.start();
+  api.start(opts.target);
   return { dl: api.get(), calls: calls, asset: asset };
 };
 
 test('2.42.0: update installs only when the SHA-256 matches the checksum file', () => {
   const ok = makeUpdate({
     text: () => ({ ok: true, text: SUM }),
-    buf: () => ({ ok: true, buf: new Uint8Array([1, 2, 3]) })
+    buf: () => ({ ok: true, buf: BUF })
   });
   assert.equal(ok.dl.state, 'ok');
   assert.match(ok.dl.note, /^sha256 aaaaaaaaaaaa/);
@@ -104,7 +113,7 @@ test('2.42.0: update installs only when the SHA-256 matches the checksum file', 
 
   const bad = makeUpdate({
     text: () => ({ ok: true, text: SUM }),
-    buf: () => ({ ok: true, buf: new Uint8Array([1, 2, 3]) }),
+    buf: () => ({ ok: true, buf: BUF }),
     hash: () => OTHER
   });
   assert.equal(bad.dl.state, 'error');
@@ -115,7 +124,7 @@ test('2.42.0: update installs only when the SHA-256 matches the checksum file', 
 test('2.42.0: update fails closed when the checksum file or the local hash is unavailable', () => {
   const noSums = makeUpdate({
     text: () => ({ ok: false }),
-    buf: () => ({ ok: true, buf: new Uint8Array([1]) })
+    buf: () => ({ ok: true, buf: BUF })
   });
   assert.equal(noSums.dl.state, 'error');
   assert.equal(noSums.dl.note, 'checksum unavailable · retry');
@@ -124,7 +133,7 @@ test('2.42.0: update fails closed when the checksum file or the local hash is un
 
   const noHash = makeUpdate({
     text: () => ({ ok: true, text: SUM }),
-    buf: () => ({ ok: true, buf: new Uint8Array([1]) }),
+    buf: () => ({ ok: true, buf: BUF }),
     hash: () => ''
   });
   assert.equal(noHash.dl.state, 'error');
@@ -137,7 +146,7 @@ test('2.42.0: raw fallback is verified against the tag SHA256SUMS.txt and instal
   const isRaw = (url) => url.indexOf(rawBase) >= 0;
   const ok = makeUpdate({
     text: (url) => (url.indexOf('raw.example.test') >= 0 ? { ok: true, text: SUM } : { ok: false }),
-    buf: (url) => (isRaw(url) ? { ok: true, buf: new Uint8Array([4]) } : { ok: false, err: 'HTTP 404' })
+    buf: (url) => (isRaw(url) ? { ok: true, buf: BUF } : { ok: false, err: 'HTTP 404' })
   });
   assert.equal(ok.dl.state, 'ok');
   assert.equal(ok.calls.assign.length, 1);
@@ -147,7 +156,7 @@ test('2.42.0: raw fallback is verified against the tag SHA256SUMS.txt and instal
 
   const noRawSums = makeUpdate({
     text: (url, n) => (n === 1 ? { ok: true, text: SUM } : { ok: false }),
-    buf: (url) => (isRaw(url) ? { ok: true, buf: new Uint8Array([4]) } : { ok: false, err: 'HTTP 404' })
+    buf: (url) => (isRaw(url) ? { ok: true, buf: BUF } : { ok: false, err: 'HTTP 404' })
   });
   assert.equal(noRawSums.dl.state, 'error');
   assert.equal(noRawSums.dl.note, 'checksum unavailable · retry');
@@ -155,7 +164,7 @@ test('2.42.0: raw fallback is verified against the tag SHA256SUMS.txt and instal
 
   const rawMismatch = makeUpdate({
     text: (url) => (url.indexOf('raw.example.test') >= 0 ? { ok: true, text: OTHER + ' *rewards-automator.user.js\n' } : { ok: true, text: SUM }),
-    buf: (url) => (isRaw(url) ? { ok: true, buf: new Uint8Array([4]) } : { ok: false, err: 'HTTP 404' })
+    buf: (url) => (isRaw(url) ? { ok: true, buf: BUF } : { ok: false, err: 'HTTP 404' })
   });
   assert.equal(rawMismatch.dl.state, 'error');
   assert.equal(rawMismatch.dl.note, 'checksum mismatch · download again');

@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.44.0/);
-  assert.match(source, /const VERSION = '2.44.0';/);
+  assert.match(source, /@version\s+2.45.0/);
+  assert.match(source, /const VERSION = '2.45.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1006,8 +1006,8 @@ test('2.16.0: versionInMeta and parseShaSums read the real raw metadata and chec
   assert.equal(fn.parseShaSums('not a checksum line', 'rewards-automator.user.js'), '');
 });
 
-test('2.16.0: updateFromApi reads tag, body note, asset and checksum URLs; falls back to the constant URLs', () => {
-  const f = fnOf(['compareVersions', 'shortNotes', 'updateFromApi']);
+test('2.16.0: updateFromApi reads tag, body note, asset and checksum URLs; falls back to tag-pinned URLs', () => {
+  const f = fnOf(['compareVersions', 'shortNotes', 'releaseUrl', 'updateFromApi']);
   const fn = new Function('VERSION', 'UPDATE_ASSET', 'UPDATE_SUMS', f.src + '\nreturn updateFromApi;')(
     '2.15.0',
     'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js',
@@ -1033,15 +1033,15 @@ test('2.16.0: updateFromApi reads tag, body note, asset and checksum URLs; falls
   assert.equal(old.state, 'latest');
   assert.equal(old.notes, '');
   const noAssets = fn({ tag_name: 'v9.0.0' });
-  assert.equal(noAssets.asset, 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js');
-  assert.equal(noAssets.sums, 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt');
+  assert.equal(noAssets.asset, 'https://github.com/ezurinho/rewards-automator/releases/download/v9.0.0/rewards-automator.user.js', 'no asset in the API reply: pinned to the tag, not to latest');
+  assert.equal(noAssets.sums, 'https://github.com/ezurinho/rewards-automator/releases/download/v9.0.0/SHA256SUMS.txt');
   assert.equal(fn(null), null);
   assert.equal(fn({}), null);
   assert.equal(fn({ tag_name: '' }), null);
 });
 
-test('2.16.0: updateFromMeta reads @version from raw main as the fallback check', () => {
-  const f = fnOf(['compareVersions', 'versionInMeta', 'updateFromMeta']);
+test('2.16.0: updateFromMeta reads @version from raw main as the fallback check and pins the tag URLs', () => {
+  const f = fnOf(['compareVersions', 'versionInMeta', 'releaseUrl', 'updateFromMeta']);
   const fn = new Function('VERSION', 'UPDATE_TAG', 'UPDATE_ASSET', 'UPDATE_SUMS', f.src + '\nreturn updateFromMeta;')(
     '2.15.0', 'https://github.com/ezurinho/rewards-automator/releases/tag/v',
     'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js',
@@ -1053,19 +1053,21 @@ test('2.16.0: updateFromMeta reads @version from raw main as the fallback check'
   assert.equal(st.latest, '2.16.0');
   assert.equal(st.via, 'raw');
   assert.equal(st.url, 'https://github.com/ezurinho/rewards-automator/releases/tag/v2.16.0');
-  assert.equal(st.sums, 'https://github.com/ezurinho/rewards-automator/releases/latest/download/SHA256SUMS.txt');
+  assert.equal(st.asset, 'https://github.com/ezurinho/rewards-automator/releases/download/v2.16.0/rewards-automator.user.js');
+  assert.equal(st.sums, 'https://github.com/ezurinho/rewards-automator/releases/download/v2.16.0/SHA256SUMS.txt');
   assert.equal(fn('// @version 2.15.0').state, 'latest');
   assert.equal(fn('nothing'), null);
 });
 
 test('2.16.0: the check tries the API first, then raw main; the asset URL never sends CORS', () => {
   assert.match(source, /const UPDATE_URL = 'https:\/\/api\.github\.com\/repos\/ezurinho\/rewards-automator\/releases\/latest';/);
-  assert.match(source, /const UPDATE_RAW = 'https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/rewards-automator\.user\.js';/);
+  assert.match(source, /const UPDATE_RAW_BASE = 'https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/';/);
+  assert.match(source, /const UPDATE_RAW = UPDATE_RAW_BASE \+ 'main\/rewards-automator\.user\.js';/);
   assert.match(source, /const rawUrl = UPDATE_RAW \+ '\?t=' \+ Date\.now\(\);/);
   assert.match(source, /const st = ok \? updateFromApi\(data\) : null;\s*if \(st\) \{ apply\(st\); return; \}\s*viaRaw\(\);/);
   assert.match(source, /const st = ok \? updateFromMeta\(text\) : null;\s*apply\(st\);/);
-  assert.match(source, /if \(!asset\) asset = UPDATE_ASSET;/);
-  assert.match(source, /if \(!sums\) sums = UPDATE_SUMS;/);
+  assert.match(source, /if \(!asset\) asset = releaseUrl\(latest, 'rewards-automator\.user\.js'\);/);
+  assert.match(source, /if \(!sums\) sums = releaseUrl\(latest, 'SHA256SUMS\.txt'\);/);
 });
 
 test('2.16.0: fetchTextRetry and fetchBufferRetry retry 3 times before failing', () => {
@@ -1101,9 +1103,9 @@ test('2.16.0: fetchTextRetry and fetchBufferRetry retry 3 times before failing',
 });
 
 test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hands the file to Tampermonkey', () => {
-  assert.match(source, /function startUpdateDownload\(\) \{/);
+  assert.match(source, /function startUpdateDownload\(target\) \{/);
   assert.match(source, /if \(ok\) \{ done\(parseShaSums\(text, 'rewards-automator\.user\.js'\)\); return; \}/);
-  assert.match(source, /fetchTextRetry\(UPDATE_SUMS_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(ok2, text2\)/);
+  assert.match(source, /fetchTextRetry\(rawTagUrl\(latest, 'SHA256SUMS\.txt'\) \+ '\?t=' \+ Date\.now\(\), 2, function \(ok2, text2\)/);
   assert.match(source, /fetchBufferRetry\(rawUrl, 2, function \(\) \{\}, function \(ok3, buf3\)/);
   assert.match(source, /fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
   assert.match(source, /if \(!want\) \{ fail\('checksum unavailable · retry'\); return; \}/);
@@ -1111,8 +1113,9 @@ test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hand
   assert.match(source, /if \(gotHex !== want\) \{ fail\('checksum mismatch · download again'\); return; \}/);
   assert.match(source, /fail\('checksum mismatch · download again'\)/);
   assert.doesNotMatch(source, /checksum n\/a/);
-  const fin = source.slice(source.indexOf('const finalize = function (buf, want, target) {'), source.indexOf('const getSums = function (done) {'));
+  const fin = source.slice(source.indexOf('const finalize = function (buf, want, targetUrl) {'), source.indexOf('const getSums = function (done) {'));
   assert.ok(fin.indexOf('checksum mismatch') > 0 && fin.indexOf('checksum mismatch') < fin.indexOf('location.assign(url)'));
+  assert.ok(fin.indexOf('version mismatch') > 0 && fin.indexOf('version mismatch') < fin.indexOf('location.assign(url)'), 'the file version is checked before install');
   assert.match(source, /try \{ location\.assign\(url\); \} catch \(e\) \{ \/\* install page blocked \*\/ \}/);
   assert.doesNotMatch(source, /window\.open\(/);
   assert.match(source, /note: 'download failed \(' \+ \(err \|\| 'network'\) \+ '\) · retry'/);
@@ -1480,19 +1483,19 @@ test('2.21.0: claimTargetNodes accepts a Claim control inside the dialog that do
   assert.match(source, /const pendingAtFinish = pagePending\(document\);/);
 });
 
-test('2.21.0: download falls back to raw.githubusercontent.com when the release asset fails, and checksums fall back to raw SHA256SUMS.txt', () => {
-  assert.match(source, /const UPDATE_SUMS_RAW = 'https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/SHA256SUMS\.txt';/);
-  const start = source.indexOf('function startUpdateDownload() {');
+test('2.21.0: download falls back to raw.githubusercontent.com when the release asset fails, and checksums fall back to raw tag SHA256SUMS.txt', () => {
+  assert.match(source, /const UPDATE_RAW_BASE = 'https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/';/);
+  const start = source.indexOf('function startUpdateDownload(target) {');
   const block = source.slice(start, source.indexOf('function shortNoteOf(body) {', start));
-  assert.ok(block.indexOf('fetchTextRetry(sumsUrl, 3') > 0 && block.indexOf('fetchTextRetry(sumsUrl, 3') < block.indexOf('UPDATE_SUMS_RAW'));
+  assert.ok(block.indexOf('fetchTextRetry(sumsUrl, 3') > 0 && block.indexOf('fetchTextRetry(sumsUrl, 3') < block.indexOf('rawTagUrl(latest'));
   assert.match(block, /const accept = function \(ok2, buf, err\) \{[\s\S]*fetchBufferRetry\(rawUrl[\s\S]*fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
   assert.match(block, /if \(ok2 && buf\) \{ finalize\(buf, want, asset\); return; \}/);
-  assert.match(block, /const tag = updateState\.latest \? 'v' \+ updateState\.latest : '';/);
-  assert.match(block, /const rawScript = tag \? UPDATE_RAW\.replace\('\/main\/', '\/' \+ tag \+ '\/'\) : UPDATE_RAW;/);
-  assert.match(block, /const rawSums = tag \? UPDATE_SUMS_RAW\.replace\('\/main\/', '\/' \+ tag \+ '\/'\) : UPDATE_SUMS_RAW;/);
+  assert.match(block, /const rawScript = rawTagUrl\(latest, 'rewards-automator\.user\.js'\);/);
+  assert.match(block, /const rawSums = rawTagUrl\(latest, 'SHA256SUMS\.txt'\);/);
   assert.match(block, /const rawUrl = rawScript \+ '\?t=' \+ Date\.now\(\);/);
   assert.match(block, /fetchBufferRetry\(rawUrl, 2, function \(\) \{\}, function \(ok3, buf3\) \{[\s\S]*fetchTextRetry\(rawSums \+ '\?t=' \+ Date\.now\(\), 2, function \(ok4, text4\) \{[\s\S]*finalize\(buf3, rawWant, rawUrl\);/);
   assert.doesNotMatch(block, /finalize\(buf3, ''\)/, 'raw fallback is verified against the tag SHA256SUMS.txt too');
+  assert.doesNotMatch(block, /UPDATE_RAW\.replace|UPDATE_SUMS_RAW/, 'no mutable main URL in the download path');
 });
 
 test('2.21.0: update check runs by itself on open, every 10 minutes and on focus/visibility', () => {
