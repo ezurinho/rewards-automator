@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.41.0 checks (no browser, no network): RGB accent toggle now drives the
+// 2.41.1 checks (no browser, no network): RGB accent toggle now drives the
 // --brass custom property from JS every 90 ms, so every accent piece cycles.
 // Off by default, remembered in GM storage, static under prefers-reduced-motion.
 
@@ -23,7 +23,7 @@ const rgbScope = () => new Function(
   extractFn('rgbModeOf') + '\n' + extractFn('nextRgbMode') + '\nreturn { rgbModeOf, nextRgbMode };'
 )();
 
-test('2.41.0: rgbModeOf accepts only on and falls back to off', () => {
+test('2.41.1: rgbModeOf accepts only on and falls back to off', () => {
   const { rgbModeOf } = rgbScope();
   assert.equal(rgbModeOf('on'), 'on');
   assert.equal(rgbModeOf('off'), 'off');
@@ -34,7 +34,7 @@ test('2.41.0: rgbModeOf accepts only on and falls back to off', () => {
   assert.equal(rgbModeOf(1), 'off');
 });
 
-test('2.41.0: nextRgbMode toggles on and off', () => {
+test('2.41.1: nextRgbMode toggles on and off', () => {
   const { nextRgbMode } = rgbScope();
   assert.equal(nextRgbMode('off'), 'on');
   assert.equal(nextRgbMode('on'), 'off');
@@ -42,7 +42,7 @@ test('2.41.0: nextRgbMode toggles on and off', () => {
   assert.equal(nextRgbMode('junk'), 'on');
 });
 
-test('2.41.0: header button, storage key and paint wiring are present', () => {
+test('2.41.1: header button, storage key and paint wiring are present', () => {
   assert.match(source, /const RGB_KEY = 'ra_rgb_v1';/);
   assert.match(source, /const rgbBtn = el\('button', \{ class: 'rgbbtn', type: 'button', 'aria-pressed': 'false'/);
   assert.match(source, /rgbBtn,\n            uiBtn,\n            minBtn/);
@@ -54,7 +54,7 @@ test('2.41.0: header button, storage key and paint wiring are present', () => {
   assert.match(source, /refs\.rgbBtn\.setAttribute\('aria-pressed', rgbModeOf\(rgbMode\) === 'on' \? 'true' : 'false'\);/);
 });
 
-test('2.41.0: RGB drives the --brass variable from JS and stops under reduced motion', () => {
+test('2.41.1: RGB drives the --brass variable from JS and stops under reduced motion', () => {
   const fns = new Function('RGB_PERIOD_MS', extractFn('rgbHue') + '\n' + extractFn('rgbAccent') + '\nreturn { rgbHue, rgbAccent };')(10000);
   assert.equal(fns.rgbHue(0), 0);
   assert.equal(fns.rgbHue(2500), 90);
@@ -78,12 +78,14 @@ test('2.41.0: RGB drives the --brass variable from JS and stops under reduced mo
   assert.equal(btnOff.textContent, 'rgb');
   const cardR = mkCard(); const btnR = { textContent: 'rgb' };
   mk('on', true, cardR, btnR)(2500);
-  assert.equal(cardR.style.props['--brass'], undefined, 'reduced motion keeps a static accent');
+  assert.equal(cardR.style.props['--brass'], 'hsl(262, 76%, 64%)', 'reduced motion uses one fixed hue, no cycle');
+  assert.equal(btnR.textContent, 'rgb on');
+  assert.equal(cardR.attrs['data-rgb'], 'on');
   assert.ok(!/@keyframes ra-hue|animation:ra-hue/.test(source), 'the old filter animation is gone');
   assert.match(source, /\.rgbbtn\[aria-pressed="true"\]\{border-color:var\(--brass\);color:var\(--brass-ink\);background:var\(--brass\)/);
 });
 
-test('2.41.0: version pins', () => {
-  assert.match(source, /@version\s+2\.41\.0/);
-  assert.match(source, /const VERSION = '2\.41\.0';/);
+test('2.41.1: version pins', () => {
+  assert.match(source, /@version\s+2\.41\.1/);
+  assert.match(source, /const VERSION = '2\.41\.1';/);
 });

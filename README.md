@@ -49,7 +49,7 @@ Searches never run inside the dashboard tab. From any Bing or Rewards tab, full 
 - **Realistic queries.** A built-in corpus of 150+ ordinary topics (weather, news, tech, cooking, travel, how-to, sports, health, finance) plus a Bing autosuggest call (`https://api.bing.com/osjson.aspx`) for variety. Queries are de-duplicated per day; no random strings or UUID-style gibberish.
 - **Human pacing.** Dwell of 6-14 s on each results page with small scrolls and mouse movement, a random delay between the configured min and max, and a **3-6 minute break after every 4 searches** to stay under the Rewards cooldown.
 - **Daily cap warning.** If desktop + mobile exceed 20 searches, the status line shows a warning. The 2026 Rewards layout uses one shared daily search cap (about 5-20 searches per day depending on level and market), so 20 is a practical ceiling.
-- **Captcha / block pause.** If the page shows a captcha or "unusual traffic", the run pauses and sends a notification. Clear the check on Bing and press **Start auto** again.
+- **Captcha / block pause.** If the page shows a captcha or "unusual traffic", the run pauses and sends a notification. Clear the check on Bing: full auto retries by itself after 10 minutes (2.41.1).
 - **Mobile pass.** A userscript cannot change the browser User-Agent. The mobile pass uses Bing's mobile form parameter (`form=QBLH`); since 2026 the PC and mobile buckets are usually merged, so normal searches cover the daily cap. For a separate mobile bucket in a market that still has one, pair the script with a User-Agent switcher extension and run the Mobile mode.
 - **Single run.** The `workTab` flag in storage stops a second Bing tab from running the loop: only the work tab advances the engine.
 - **Never hangs (2.5.0).** Every search step has a deadline (45 s) and a watchdog checks it once per second: a navigation that does not happen, a page that never loads or a tab the browser paused is retried automatically with a growing backoff (1 s, 2 s, 4 s ... max 20 s). The status line shows `step retry #N` while that happens. The schedule keeps running on the results page too, so the run finishes all 5 searches without another click.
@@ -77,6 +77,15 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Claim.** `claimCardInfo()` finds the "Ready to claim" card (label + `text-title1` number + the card's `bg-rewardsBgAlpha1` CTA) and clicks that real button, at most once a minute. `ra_claims_v1` keeps the last 20 records: points, balance before, and the balance after the next refresh (about 8 s later).
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
+
+## What 2.41.1 changes
+
+- **Fallback day no longer wasted.** `autoStartDue()` now checks the fresh hidden-worker ping (`ra_state_ping`) **before** it commits anything. When another tab is working, the tab returns without setting `fallbackDay`; when the ping clears, the 20-search fallback still starts. Before, the fallback day was marked and then blocked, so no run started that day.
+- **No more 200-search plans.** The live counters are points, not searches (the Earn sidebar shows `Bing search 0/200`). `autoStartPlan()` now caps the plan at the 20-search daily ceiling (`desktop` first, then `mobile`), and `applyAutoPlan()` clamps counts to 100. Before, full auto on the Earn page planned 200 searches on its own.
+- **RGB under reduced motion.** With `prefers-reduced-motion: reduce` the `rgb` button now applies one fixed violet accent (`hsl(262, 76%, 64%)`) instead of changing nothing, while the cycle stays off.
+- **Headless browser checks.** `tools/render.mjs` now clicks `rgb` in a real headless Chromium and confirms `--brass` becomes an `hsl()` color that changes over time, the button reads `rgb on`, and a second click restores the brass theme; it also opens an Earn-like page (`Bing search 0/200`) and confirms full auto starts by itself with `desktopCount` of 20 or less. New render: `docs/renders/panel-rgb-1440x900.png`.
+- **Tests:** 171 checks (`tests/round241.test.js`: behavioral ping-ordering and plan-cap checks; `tests/round239.test.js`: reduced-motion hue check).
+- **Docs:** stale `press Start auto` line in the captcha section fixed.
 
 ## What 2.41.0 changes
 

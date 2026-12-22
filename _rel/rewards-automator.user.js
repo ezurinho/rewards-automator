@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.41.0
+// @version      2.41.1
 // @description  Full-auto Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), one hidden reused tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, RGB accent, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.41.0';
+    const VERSION = '2.41.1';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -89,13 +89,15 @@
         if (!refs || !refs.card) return;
         const on = rgbModeOf(rgbMode) === 'on';
         refs.card.setAttribute('data-rgb', on ? 'on' : 'off');
-        if (!on || rgbReduced()) {
+        if (!on) {
             refs.card.style.removeProperty('--brass');
             refs.card.style.removeProperty('--brass-ink');
             if (refs.rgbBtn) refs.rgbBtn.textContent = 'rgb';
             return;
         }
-        refs.card.style.setProperty('--brass', rgbAccent(now));
+        // 2.41.1: with reduced motion the accent still changes, but to one
+        // fixed violet hue instead of a cycle, so the toggle has a visible effect.
+        refs.card.style.setProperty('--brass', rgbReduced() ? 'hsl(262, 76%, 64%)' : rgbAccent(now));
         refs.card.style.setProperty('--brass-ink', '#141005');
         if (refs.rgbBtn) refs.rgbBtn.textContent = 'rgb on';
     }
@@ -3977,9 +3979,20 @@
             if (need <= 0 || st.goalSearchDay === todayKey()) return null;
             return { searches: need, desktop: need, mobile: 0, goal: true };
         }
-        const desktopLeft = live.desktopLeft != null ? Number(live.desktopLeft) : Number(left);
-        const mobileLeft = live.mobileLeft != null ? Number(live.mobileLeft) : 0;
-        return { searches: Number(left), desktop: Math.max(0, desktopLeft), mobile: Math.max(0, mobileLeft) };
+        // 2.41.1: the live counters are points, not searches (the Earn sidebar
+        // shows "Bing search 0/200" = 0 of 200 points), so the plan is capped
+        // at the practical daily search ceiling. Uncapped it planned 200 searches
+        // on its own on the Earn page.
+        let desktopLeft = live.desktopLeft != null ? Number(live.desktopLeft) : Number(left);
+        let mobileLeft = live.mobileLeft != null ? Number(live.mobileLeft) : 0;
+        if (!Number.isFinite(desktopLeft) || desktopLeft < 0) desktopLeft = 0;
+        if (!Number.isFinite(mobileLeft) || mobileLeft < 0) mobileLeft = 0;
+        const cap = 20; // SOFT_DAILY_CAP: practical daily search ceiling
+        let d = Math.min(Math.floor(desktopLeft), cap);
+        let m = Math.min(Math.floor(mobileLeft), cap);
+        if (d + m > cap) m = Math.max(0, cap - d);
+        if (d + m <= 0) return null;
+        return { searches: d + m, desktop: d, mobile: m };
     }
     // 2.41.0: full auto without a click. When live counters are not there yet
     // (a non-dashboard Rewards tab, a slow API, a Bing page), after a short
@@ -4016,13 +4029,15 @@
     function autoStartDue(now, host) {
         const live = livePlanFromStats(stats);
         let plan = autoStartPlan(now, host, live, state);
+        let usedFallback = false;
         if (!plan) {
             plan = autoFallbackPlan(now, host, live, state, bootAt);
-            if (plan) state.fallbackDay = todayKey();
+            usedFallback = !!plan;
         }
         if (!plan) return false;
-        // 2.41.0: one worker for all tabs: if another tab just opened the hidden
-        // worker (fresh ping in GM storage), this tab leaves the run alone.
+        // 2.41.1: one worker for all tabs. The ping check runs BEFORE anything is
+        // consumed: when another tab is working (fresh ping) this tab returns
+        // without burning the fallback day, so the run still starts later.
         try {
             if (typeof GM_getValue === 'function') {
                 const ping = Number(GM_getValue(ROOT_KEY + '_ping', 0)) || 0;
@@ -4031,6 +4046,7 @@
         } catch (e) { /* storage blocked */ }
         state.autoPlan = plan;
         if (plan.goal) state.goalSearchDay = todayKey();
+        if (usedFallback) state.fallbackDay = todayKey();
         return true;
     }
     // Put the live plan in force: only the missing searches, from zero progress.
@@ -4038,8 +4054,8 @@
         st = st || state;
         if (!plan || !(Number(plan.searches) > 0)) return false;
         st.mode = 'both';
-        st.desktopCount = Math.max(0, Number(plan.desktop) || 0);
-        st.mobileCount = Math.max(0, Number(plan.mobile) || 0);
+        st.desktopCount = Math.max(0, Math.min(100, Math.round(Number(plan.desktop) || 0)));
+        st.mobileCount = Math.max(0, Math.min(100, Math.round(Number(plan.mobile) || 0)));
         if (st.desktopCount + st.mobileCount <= 0) { st.desktopCount = Number(plan.searches) || 0; st.mobileCount = 0; }
         st.progress = { desktop: 0, mobile: 0 };
         st.autoPlan = null;
