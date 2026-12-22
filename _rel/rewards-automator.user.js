@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.46.0
+// @version      2.47.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.46.0';
+    const VERSION = '2.47.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1255,7 +1255,12 @@
     // the payload to verify the completion.
     let rscDaily = null;   // { at, day, items: [{ offerId, hash, isCompleted }] }
     let rscTriedAt = 0;
-    let reportActionId = '';
+    // 2.47.0: Next.js server action ids change on every build. Keep the id with
+    // the build id and get a new id when the build changes or the server says
+    // the action is gone. Old stored values (a plain id string) still load.
+    const REPORT_ACTION_KEY = 'ra_reportAction_v1';
+    let reportActionMem = null;   // { id, build, at }
+    let reportActionStale = false;
     function parseDailySetRsc(html) {
         const out = [];
         const seen = {};
@@ -1271,12 +1276,25 @@
     }
     function reportActionFromChunks(texts) {
         const list = Array.isArray(texts) ? texts : [];
-        const re = /createServerReference\)\("([0-9a-f]{32,64})"[^)]*"reportActivity"/;
+        const HEX = '[a-f0-9]{40,64}';
+        const callRe = new RegExp('(?:create|register)ServerReference\\s*\\)?\\s*\\(\\s*(?:"(' + HEX + ')"|[^,]{1,80},\\s*"(' + HEX + ')")([\\s\\S]{0,800}?)\\)', 'g');
+        const nearRe = new RegExp('(' + HEX + ')[^\\n]{0,300}reportActivity|reportActivity[^\\n]{0,300}?(' + HEX + ')');
         for (let i = 0; i < list.length; i += 1) {
-            const m = String(list[i] || '').match(re);
-            if (m) return m[1];
+            const text = String(list[i] || '');
+            callRe.lastIndex = 0;
+            let m;
+            while ((m = callRe.exec(text))) {
+                const id = m[1] || m[2];
+                if (id && /\breportActivity\b/.test(m[3] || '')) return id;
+            }
+            const m2 = text.match(nearRe);
+            if (m2) return m2[1] || m2[2] || '';
         }
         return '';
+    }
+    function actionStaleResponse(status, text) {
+        const t = String(text || '');
+        return status === 404 || /failed to find server action|server reference id did not match/i.test(t);
     }
     function rscDailyCount(now) {
         if (!rscDaily || !Array.isArray(rscDaily.items) || rscDaily.items.length < 2) return null;
@@ -1356,30 +1374,72 @@
         } catch (e2) { /* ignore */ }
         return false;
     }
-    async function discoverReportAction(win) {
-        if (reportActionId) return reportActionId;
-        try { if (typeof GM_getValue === 'function') reportActionId = String(GM_getValue('ra_reportAction_v1', '') || ''); } catch (e) { /* optional */ }
-        if (reportActionId) return reportActionId;
-        const srcs = [];
+    function readReportActionCache() {
         try {
-            const scripts = win.document.scripts || [];
+            if (typeof GM_getValue !== 'function') return null;
+            const raw = String(GM_getValue(REPORT_ACTION_KEY, '') || '');
+            if (!raw) return null;
+            try {
+                const v = JSON.parse(raw);
+                if (v && typeof v === 'object' && v.id) return { id: String(v.id), build: String(v.build || ''), at: Number(v.at) || 0 };
+                if (typeof v === 'string' && v) return { id: v, build: '', at: 0 };
+            } catch (e) { /* old plain id string */ }
+            if (/^[0-9a-f]{40,64}$/.test(raw)) return { id: raw, build: '', at: 0 };
+        } catch (e) { /* storage off */ }
+        return null;
+    }
+    function writeReportActionCache(entry) {
+        try { if (typeof GM_setValue === 'function') GM_setValue(REPORT_ACTION_KEY, JSON.stringify(entry)); } catch (e) { /* optional */ }
+    }
+    function forgetReportAction() {
+        reportActionMem = null;
+        try { if (typeof GM_setValue === 'function') GM_setValue(REPORT_ACTION_KEY, ''); } catch (e) { /* optional */ }
+    }
+    async function discoverReportAction(win, force) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || typeof w.fetch !== 'function') return '';
+        if (force) forgetReportAction();
+        let cached = reportActionMem;
+        if (!cached && !force) cached = readReportActionCache();
+        let html = '';
+        try {
+            const origin = (w.location && w.location.origin) || 'https://rewards.bing.com';
+            const r = await w.fetch(origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
+            if (r && r.ok) html = await r.text();
+        } catch (e) { /* use the page chunks */ }
+        const build = parseBuildId(html);
+        if (cached && cached.id) {
+            if (!build || (cached.build && cached.build === build)) {
+                reportActionMem = cached;
+                return cached.id;
+            }
+        }
+        const srcs = [];
+        const add = function (url) { if (url && srcs.indexOf(url) < 0) srcs.push(url); };
+        try {
+            const re = /(?:\/_next\/)?(static\/(?:chunks|immutable|media)\/[\w\-./()]+?\.js)/g;
+            let m;
+            while ((m = re.exec(html)) && srcs.length < 90) add('/_next/' + m[1]);
+        } catch (e) { /* ignore */ }
+        try {
+            const scripts = (w.document && w.document.scripts) || [];
             for (let i = 0; i < scripts.length; i += 1) {
-                if (scripts[i].src && /\/_next\/static\/chunks\/.*\.js/.test(scripts[i].src)) srcs.push(scripts[i].src);
+                if (scripts[i].src && /\/_next\/static\/chunks\/.*\.js/.test(scripts[i].src)) add(scripts[i].src);
             }
         } catch (e) { /* ignore */ }
         try {
-            const entries = win.performance && win.performance.getEntriesByType ? win.performance.getEntriesByType('resource') : [];
+            const entries = (w.performance && w.performance.getEntriesByType) ? w.performance.getEntriesByType('resource') : [];
             for (let i = 0; i < entries.length; i += 1) {
-                if (/\/_next\/static\/chunks\/.*\.js/.test(entries[i].name) && srcs.indexOf(entries[i].name) < 0) srcs.push(entries[i].name);
+                if (/\/_next\/static\/chunks\/.*\.js/.test(entries[i].name)) add(entries[i].name);
             }
         } catch (e) { /* ignore */ }
         for (let i = 0; i < srcs.length && i < 90; i += 1) {
             try {
-                const t = await (await win.fetch(srcs[i], { credentials: 'same-origin', cache: 'force-cache' })).text();
+                const t = await (await w.fetch(srcs[i], { credentials: 'same-origin', cache: 'force-cache' })).text();
                 const id = reportActionFromChunks([t]);
                 if (id) {
-                    reportActionId = id;
-                    try { if (typeof GM_setValue === 'function') GM_setValue('ra_reportAction_v1', id); } catch (e) { /* optional */ }
+                    reportActionMem = { id: id, build: build, at: Date.now() };
+                    writeReportActionCache(reportActionMem);
                     return id;
                 }
             } catch (e) { /* try the next chunk */ }
@@ -1406,7 +1466,9 @@
                 body: JSON.stringify([item.hash, 11, { offerid: item.offerId, timezoneOffset: String(new Date().getTimezoneOffset()) }]),
             });
             const t = await r.text();
-            return r.ok && /(^|\n)1:true/.test(t);
+            if (r.ok && /(^|\n)1:true/.test(t)) return true;
+            if (actionStaleResponse(r.status, t)) reportActionStale = true;
+            return false;
         } catch (e) { return false; }
     }
     // 2.35.0: card ids for the RSC items: ChildN maps to the N-th card on the
@@ -1428,13 +1490,22 @@
         let items = null;
         try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
         if (!items) return false;
-        const ds = dailySetToday();
         let open = items.filter(function (it) { return !it.isCompleted; });
         if (open.length) {
-            const id = await discoverReportAction(w);
+            let id = await discoverReportAction(w);
             if (id) {
                 for (let i = 0; i < open.length && i < 6; i += 1) {
-                    await reportDailyCardAction(w, open[i], id);
+                    reportActionStale = false;
+                    let ok = await reportDailyCardAction(w, open[i], id);
+                    if (!ok && reportActionStale) {
+                        const fresh = await discoverReportAction(w, true);
+                        if (fresh && fresh !== id) {
+                            id = fresh;
+                            reportActionStale = false;
+                            ok = await reportDailyCardAction(w, open[i], id);
+                        }
+                    }
+                    if (!ok && reportActionStale) break;
                     await new Promise(function (res) { setTimeout(res, 1200); });
                 }
                 try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
@@ -1444,6 +1515,9 @@
         open = items.filter(function (it) { return !it.isCompleted; });
         const doneCount = items.length - open.length;
         const ids = rscCardIds(items, (function () { try { return dailySetCollect(document); } catch (e) { return []; } })());
+        // 2.47.0: a tick may have pulled a fresh state while the network calls
+        // ran. Read today's set again so the finish lands on the live state.
+        const ds = dailySetToday();
         if (!open.length) {
             // 2.35.0: every card is done on the server: this is the whole done
             // list, even when an earlier run of an older version verified only
@@ -1738,6 +1812,7 @@
                 const r = await win.fetch(tries[i].url, { method: 'POST', credentials: 'include', headers: headers, body: body });
                 const t = await r.text();
                 if (r.ok && /(^|\n)1:true/.test(t)) return true;
+                if (actionStaleResponse(r.status, t)) { reportActionStale = true; return false; }
             } catch (e) { /* try the next route */ }
         }
         return false;
@@ -1777,13 +1852,23 @@
             const offers = await fetchBonusOffersRsc(w, open);
             const picked = pickBonusOffers(offers, open, tried, todayKey());
             if (!picked.length) return false;
-            const actionId = await discoverReportAction(w);
+            let actionId = await discoverReportAction(w);
             if (!actionId) return false;
             const nowTried = tried.slice();
             let done = 0;
             for (let i = 0; i < picked.length; i += 1) {
                 const item = picked[i];
-                const ok = await reportBonusOfferAction(w, item, actionId);
+                reportActionStale = false;
+                let ok = await reportBonusOfferAction(w, item, actionId);
+                if (!ok && reportActionStale) {
+                    const fresh = await discoverReportAction(w, true);
+                    if (fresh && fresh !== actionId) {
+                        actionId = fresh;
+                        reportActionStale = false;
+                        ok = await reportBonusOfferAction(w, item, actionId);
+                    }
+                }
+                if (!ok && reportActionStale) break;
                 if (nowTried.indexOf(item.offerId) < 0) nowTried.push(item.offerId);
                 writeTriedIds(BONUS_TRIED_KEY, nowTried);
                 if (ok) {
@@ -1900,7 +1985,9 @@
                 body: JSON.stringify([child.hash, 11, { offerid: child.offerId, timezoneOffset: String(new Date().getTimezoneOffset()) }])
             });
             const t = await r.text();
-            return r.ok && /(^|\n)1:true/.test(t);
+            if (r.ok && /(^|\n)1:true/.test(t)) return true;
+            if (actionStaleResponse(r.status, t)) reportActionStale = true;
+            return false;
         } catch (e) { return false; }
     }
     async function fetchQuestOffers(win, parentId) {
@@ -1922,12 +2009,14 @@
         if (!cards.length) return false;
         punchBusy = true;
         try {
-            const actionId = await discoverReportAction(w);
+            let actionId = await discoverReportAction(w);
             if (!actionId) return false;
             const tried = readTriedIds(PUNCH_TRIED_KEY);
             const nowTried = tried.slice();
             let done = 0;
+            let staleStop = false;
             for (let i = 0; i < cards.length && i < PUNCH_MAX_PARENTS; i += 1) {
+                if (staleStop) break;
                 const card = cards[i];
                 const parentKey = 'parent:' + card.offerId;
                 if (nowTried.indexOf(parentKey) >= 0) continue;
@@ -1937,7 +2026,17 @@
                 const picked = pickPunchChildren(offers, card, nowTried);
                 for (let k = 0; k < picked.length; k += 1) {
                     const child = picked[k];
-                    const ok = await reportPunchChildAction(w, card.offerId, child, actionId);
+                    reportActionStale = false;
+                    let ok = await reportPunchChildAction(w, card.offerId, child, actionId);
+                    if (!ok && reportActionStale) {
+                        const fresh = await discoverReportAction(w, true);
+                        if (fresh && fresh !== actionId) {
+                            actionId = fresh;
+                            reportActionStale = false;
+                            ok = await reportPunchChildAction(w, card.offerId, child, actionId);
+                        }
+                    }
+                    if (!ok && reportActionStale) { staleStop = true; break; }
                     if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
                     writeTriedIds(PUNCH_TRIED_KEY, nowTried);
                     if (ok) {
@@ -1946,6 +2045,7 @@
                     }
                     if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
                 }
+                if (staleStop) break;
                 if (nowTried.indexOf(parentKey) < 0) nowTried.push(parentKey);
                 writeTriedIds(PUNCH_TRIED_KEY, nowTried);
             }
