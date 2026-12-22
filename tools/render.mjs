@@ -314,12 +314,13 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
 
 // 1c) 2.41.1: on an Earn page the sidebar counter "Bing search 0/200" is
 // points. Full auto starts by itself with a capped plan (<= 20), never 200.
+// 2.49.0: the Today section also shows the streak and the points left today.
 {
   const { ctx, page } = await pageFor(1440, 900, { autoDaily: true, earn: true, wait: 3200 });
   const earn = await page.evaluate(() => {
     const st = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}');
     const sh = document.querySelector('#ra-host').shadowRoot;
-    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent };
+    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent, streak: sh.querySelector('.streakline').textContent, streakHidden: sh.querySelector('.streakline').hidden, streakRisk: sh.querySelector('.streakline').getAttribute('data-risk'), ptsLeft: sh.querySelector('.todaypts').textContent, ptsLeftHidden: sh.querySelector('.todaypts').hidden };
   });
   result.earn = earn;
   await ctx.close();
@@ -746,7 +747,9 @@ const ok = result.errors.length === 0
   && result.rgb.on1.text === 'rgb on' && result.rgb.on1.pressed === 'true' && result.rgb.on1.attrs === 'on' && /^hsl\(/.test(result.rgb.on1.brass)
   && result.rgb.on2.brass !== result.rgb.on1.brass && /^hsl\(/.test(result.rgb.on2.brass)
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
-  && result.earn.desktopCount >= 1 && result.earn.desktopCount <= 20 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON';
+  && result.earn.desktopCount >= 1 && result.earn.desktopCount <= 20 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
+  && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)
+  && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today';
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
