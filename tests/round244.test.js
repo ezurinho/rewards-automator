@@ -70,8 +70,8 @@ test('2.44.0: setGoalText builds the big line, the hidden separator and the smal
   assert.match(source, /setGoalText\(bits\.join\(' · '\)\);/);
   assert.match(source, /refs\.goalText\.textContent = 'Sign in to Microsoft Rewards to see your points and goal\.';/);
   assert.match(source, /else if \(stats\.points == null\) refs\.goalText\.textContent = 'reading live points…';/);
-  assert.match(css, /\.goal-main\{display:block;font-size:14\.5px;font-weight:800/);
-  assert.match(css, /\.goal-sub\{display:block;margin-top:2px;font-size:11\.5px/);
+  assert.match(css, /\.goal-main\{display:block;font-size:16px;font-weight:800/);
+  assert.match(css, /\.goal-sub\{display:block;margin-top:3px;font-size:12px/);
   assert.match(css, /\.gsep\{display:none\}/);
 });
 
@@ -109,9 +109,10 @@ test('2.44.0: Simple keeps the mode picker and phase chips, Advanced keeps the r
   assert.ok(!block.includes('.card[data-ui="simple"] .goal-claim'), 'the claim pill is visible in Simple');
   assert.match(source, /const settingsHead = el\('div', \{ class: 'section-label', text: 'Settings' \}\);/);
   assert.match(source, /const weekHead = el\('div', \{ class: 'section-label', text: 'Last 7 days' \}\);/);
-  assert.match(source, /modes, progress, settingsHead, grid, autoDay/);
+  assert.match(source, /progress, modes, cta, status, goalBox, todayBox, resetNode/);
+  assert.match(source, /settingsHead, grid, autoDay, tabTitleBtn, changelog, foot/);
   assert.match(source, /weekHead, weekNode, weekNoteNode/);
-  assert.match(css, /\.section-label\{margin:12px 14px 0;font-size:10\.5px;font-weight:800;color:var\(--dim\)/);
+  assert.match(css, /\.section-label\{margin:14px 14px 0;font-size:11px;font-weight:800;color:var\(--dim\)/);
 });
 
 test('2.44.0: modes, status, running state and the claim pill carry state attributes', () => {
@@ -121,7 +122,7 @@ test('2.44.0: modes, status, running state and the claim pill carry state attrib
   assert.match(source, /const tone = \(state\.paused \|\| state\.autoPaused\) \? 'warn'/);
   assert.match(source, /refs\.goalClaim\.setAttribute\('data-claim', claimKind\);/);
   assert.match(source, /else if \(claimTxt === 'nothing to claim'\) claimKind = 'none';/);
-  assert.match(css, /\.goal-claim\{display:inline-flex;align-items:flex-start;gap:6px;margin-top:6px;padding:4px 9px;border-radius:12px/);
+  assert.match(css, /\.goal-claim\{display:inline-flex;align-items:flex-start;gap:6px;margin-top:7px;padding:5px 10px;border-radius:999px/);
   assert.match(css, /\.goal-claim\[hidden\]\{display:none\}/);
   assert.match(css, /\.goal-claim\[data-claim="ok"\]\{color:var\(--ok\)/);
   assert.match(css, /\.goal-claim\[data-claim="none"\]\{color:var\(--dim\)/);
@@ -138,7 +139,7 @@ test('2.44.0: focus rings, dark scheme, mobile rules and reduced motion', () => 
   assert.match(css, /@keyframes ra-card-in\{from\{opacity:0;transform:translateY\(-6px\) scale\(\.985\)\}to\{opacity:1;transform:none\}\}/);
   assert.match(css, /@keyframes ra-pulse\{0%,100%\{opacity:1\}50%\{opacity:\.4\}\}/);
   assert.match(css, /@keyframes ra-ball-in\{from\{opacity:0;transform:scale\(\.9\)\}to\{opacity:1;transform:none\}\}/);
-  assert.match(css, /@media \(max-width:460px\)\{\.title\{font-size:14px\}\.minbtn\{width:26px;height:26px\}\.minbtn,\.uimode,\.rgbbtn\{height:26px\}\.uimode,\.rgbbtn\{padding:0 7px;font-size:10px\}\.hero\{gap:10px;padding:9px\}\.ringwrap,\.ring\{width:72px;height:72px\}\.meter-num\{font-size:20px\}/);
+  assert.match(css, /@media \(max-width:460px\)\{\.title\{font-size:14px\}\.minbtn\{width:28px;height:28px\}\.minbtn,\.uimode,\.rgbbtn\{height:28px\}\.uimode,\.rgbbtn\{padding:0 8px;font-size:10\.5px\}\.hero\{gap:10px;padding:10px\}\.ringwrap,\.ring\{width:72px;height:72px\}\.meter-num\{font-size:22px\}\.mode\{font-size:11\.5px;padding:7px 4px\}\.goal-main\{font-size:15px\}\}/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.card,\.ball\.show\{animation:none\}\.card\[data-running="true"\] \.fill::after\{animation:none;display:none\}\.autopill\[data-auto="on"\]::before,\.status\[data-tone="run"\]::before\{animation:none\}\.ring-fill\{transition:none\}\}/);
   assert.match(css, /\.autopill\[data-auto="on"\]::before\{animation:ra-pulse 2\.2s ease-in-out infinite\}/);
   assert.match(css, /\.ball\.show\{animation:ra-ball-in \.2s cubic-bezier\(\.22,1,\.36,1\) both\}/);
@@ -154,6 +155,6 @@ test('2.44.0: short plain copy and no filler words', () => {
 });
 
 test('2.44.0: version pins', () => {
-  assert.match(source, /@version\s+2\.49\.0/);
-  assert.match(source, /const VERSION = '2.49.0';/);
+  assert.match(source, /@version\s+2\.50\.0/);
+  assert.match(source, /const VERSION = '2.50.0';/);
 });

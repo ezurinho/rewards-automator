@@ -24,8 +24,8 @@ const extractFn = (name) => {
 };
 
 test('2.31.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+2.49.0/);
-  assert.match(source, /const VERSION = '2.49.0';/);
+  assert.match(source, /@version\s+2.50.0/);
+  assert.match(source, /const VERSION = '2.50.0';/);
 });
 
 test('2.31.0: totalsFromStats and totalsLine read live numbers only', () => {
@@ -134,7 +134,7 @@ test('2.31.0: new goals and Daily set cards are watched and shown in the panel',
   assert.match(source, /goalItems: goalItems, goalNews: goalNews \}\);/);
   assert.match(source, /if \(freshIds\[g\.id\]\) meta\.push\('new'\);/);
   assert.match(source, /\? ' fresh' : ''\)/);
-  assert.match(source, /\.gitem\.fresh\{border-color:var\(--brass\)\}/);
+  assert.match(source, /\.gitem\.fresh\{border-radius:9px;background:color-mix\(in srgb,var\(--brass\) 8%,transparent\);box-shadow:inset 2px 0 0 var\(--brass\)/);
   assert.match(source, /\.goal-news\{margin-top:5px;font-size:11px;font-weight:700;color:var\(--brass\)/);
   assert.match(source, /refs\.goalNews\.textContent = news\.length \? 'new goal · ' \+ news\[0\]\.title \+ ' · ' \+ formatTime\(news\[0\]\.at\)/);
   // live head line includes the goal count
@@ -143,7 +143,7 @@ test('2.31.0: new goals and Daily set cards are watched and shown in the panel',
 
 test('2.31.0: claims store verified/delta and the panel marks verified claims', () => {
   assert.match(source, /const chk = claimBalanceCheck\(rec\.before, after, rec\.points\);/);
-  assert.match(source, /const grew = chk\.verified;\s*const ok = grew \|\| zero;/);
+  assert.match(source, /const grew = chk\.verified;[\s\S]{0,260}const ok = grew \|\| zero \|\| clicked > 0;/);
   assert.match(source, /l2\[i\]\.verified = chk\.verified === true;/);
   assert.match(source, /l2\[i\]\.delta = chk\.delta;/);
   assert.match(source, /if \(chk\.verified\) l2\[i\]\.check = chk\.text;/);

@@ -62,7 +62,7 @@ test('2.37.0: resetCountdownText follows the 08:00 UTC winter boundary and the 0
 test('2.37.0: the countdown is visible in Simple and Advanced and painted on every tick', () => {
   // A dedicated line, not part of the Advanced-only daily line.
   assert.match(source, /const resetNode = el\('div', \{ class: 'resetline', role: 'timer'/);
-  assert.match(source, /dailyNode, resetNode, modes/);
+  assert.match(source, /todayBox, resetNode, statsLineNode/);
   assert.match(source, /resetLine: resetNode/);
   // Simple/Advanced hide rules list .dailyline only, never .resetline.
   for (const ui of ['simple', 'advanced']) {
@@ -79,6 +79,6 @@ test('2.37.0: the countdown is visible in Simple and Advanced and painted on eve
 });
 
 test('2.37.0: version pins', () => {
-  assert.match(source, /@version\s+2\.49\.0/);
-  assert.match(source, /const VERSION = '2.49.0';/);
+  assert.match(source, /@version\s+2\.50\.0/);
+  assert.match(source, /const VERSION = '2.50.0';/);
 });
