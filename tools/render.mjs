@@ -105,6 +105,7 @@ document.addEventListener('click', function (e) {
 }
 
 const searchHtml = '<!doctype html><html><head><title>search</title></head><body><div id="b_results"><ol id="b_results"><li class="b_algo"><h2>result</h2></li></ol></div></body></html>';
+const earnHtml = "<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today's points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>";
 
 const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, workerClose: {}, errors: [] };
 const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
@@ -115,7 +116,7 @@ async function pageFor(w, h, opts = {}) {
   const releaseStatus = opts.release === 'error' ? 500 : 200;
   const signedOut = opts.signedOut === true;
   await ctx.route('https://api.github.com/**', (route) => route.fulfill({ status: releaseStatus, contentType: 'application/json', body: JSON.stringify(release) }));
-  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: rewardsHtml(opts.daily !== false, signedOut, opts.claim === true) }));
+  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: opts.earn ? earnHtml : rewardsHtml(opts.daily !== false, signedOut, opts.claim === true) }));
   await ctx.route('https://www.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: searchHtml }));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
@@ -253,6 +254,43 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   const advanced = await metrics(page);
   result.views[`${w}x${h}`] = { simple, advanced };
   await page.screenshot({ path: path.join(outDir, `panel-advanced-${w}x${h}.png`) });
+  await ctx.close();
+}
+
+// 1b) 2.41.1: the RGB button really repaints the accent. Click turns it on:
+// --brass is an hsl() color that changes over time and the button reads
+// 'rgb on'; a second click restores the brass theme.
+{
+  const { ctx, page } = await pageFor(1440, 900);
+  const rgbOf = () => page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const c = sh.querySelector('.card'); const b = sh.querySelector('.rgbbtn');
+    return { text: b.textContent, pressed: b.getAttribute('aria-pressed'), attrs: c.getAttribute('data-rgb'), brass: c.style.getPropertyValue('--brass') };
+  });
+  const before = await rgbOf();
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.rgbbtn').click(); });
+  await page.waitForTimeout(200);
+  const on1 = await rgbOf();
+  await page.waitForTimeout(300);
+  const on2 = await rgbOf();
+  await page.screenshot({ path: path.join(outDir, 'panel-rgb-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.rgbbtn').click(); });
+  await page.waitForTimeout(150);
+  const off = await rgbOf();
+  result.rgb = { before, on1, on2, off };
+  await ctx.close();
+}
+
+// 1c) 2.41.1: on an Earn page the sidebar counter "Bing search 0/200" is
+// points. Full auto starts by itself with a capped plan (<= 20), never 200.
+{
+  const { ctx, page } = await pageFor(1440, 900, { autoDaily: true, earn: true, wait: 3200 });
+  const earn = await page.evaluate(() => {
+    const st = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}');
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent };
+  });
+  result.earn = earn;
   await ctx.close();
 }
 
@@ -513,7 +551,12 @@ const ok = result.errors.length === 0
   && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true
   && result.workerClose.finish.closed === true && result.workerClose.finish.running === false && result.workerClose.finish.workTab === false && result.workerClose.finish.workTabPing === 0 && result.workerClose.finish.closeRequested > 0 && result.workerClose.finish.pending === null && result.workerClose.finish.pages === 1
   && result.workerClose.captcha.closed === true && result.workerClose.captcha.paused === 'captcha' && result.workerClose.captcha.workTabPing === 0 && result.workerClose.captcha.pages === 1
-  && result.workerClose.daily.closed === true && result.workerClose.daily.running === false && result.workerClose.daily.dailyOnly === false && result.workerClose.daily.workTabPing === 0 && result.workerClose.daily.pages === 1;
+  && result.workerClose.daily.closed === true && result.workerClose.daily.running === false && result.workerClose.daily.dailyOnly === false && result.workerClose.daily.workTabPing === 0 && result.workerClose.daily.pages === 1
+  && result.rgb.before.text === 'rgb' && result.rgb.before.attrs === 'off' && result.rgb.before.brass === ''
+  && result.rgb.on1.text === 'rgb on' && result.rgb.on1.pressed === 'true' && result.rgb.on1.attrs === 'on' && /^hsl\(/.test(result.rgb.on1.brass)
+  && result.rgb.on2.brass !== result.rgb.on1.brass && /^hsl\(/.test(result.rgb.on2.brass)
+  && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
+  && result.earn.desktopCount >= 1 && result.earn.desktopCount <= 20 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON';
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);

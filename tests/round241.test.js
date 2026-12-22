@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.41.0 checks (no browser, no network): full auto without a Start button.
+// 2.41.1 checks (no browser, no network): full auto without a Start button.
 // Auto is on by default, starts on every Bing and Rewards tab, falls back to
 // the plain daily plan when live counters do not arrive, retries by itself
 // after a verification pause, and the panel button only pauses or resumes it.
@@ -30,7 +30,7 @@ const baseState = (extra) => Object.assign({
   autoCooldownUntil: 0, fallbackDay: ''
 }, extra || {});
 
-test('2.41.0: fallback plan starts after the grace period when live counters are missing', () => {
+test('2.41.1: fallback plan starts after the grace period when live counters are missing', () => {
   const auto = fallback(false);
   const now = 1000000;
   assert.deepEqual(auto(now, 'rewards.bing.com', null, baseState(), now - 9000),
@@ -41,7 +41,7 @@ test('2.41.0: fallback plan starts after the grace period when live counters are
   assert.equal(auto(now, 'rewards.bing.com', null, baseState(), 0), null, 'no boot time: no fallback');
 });
 
-test('2.41.0: fallback never runs with live numbers, signed out, paused, on other hosts or twice a day', () => {
+test('2.41.1: fallback never runs with live numbers, signed out, paused, on other hosts or twice a day', () => {
   const auto = fallback(false);
   const now = 1000000;
   const boot = now - 20000;
@@ -59,7 +59,7 @@ test('2.41.0: fallback never runs with live numbers, signed out, paused, on othe
   assert.equal(fallback(true)(now, 'rewards.bing.com', null, baseState(), boot), null, 'today already finished');
 });
 
-test('2.41.0: autoStartPlan stays silent when the user paused auto', () => {
+test('2.41.1: autoStartPlan stays silent when the user paused auto', () => {
   const auto = new Function('todayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY);
   const now = 1000000;
   const live = { at: now, left: 5, desktopLeft: 5, mobileLeft: 0 };
@@ -68,14 +68,51 @@ test('2.41.0: autoStartPlan stays silent when the user paused auto', () => {
   assert.equal(auto(now, 'rewards.bing.com', live, baseState({ autoPaused: true })), null);
 });
 
-test('2.41.0: autoStartDue marks the fallback day and leaves a fresh worker ping alone', () => {
+test('2.41.1: a fresh worker ping blocks auto start without burning the fallback day', () => {
   assert.match(source, /plan = autoFallbackPlan\(now, host, live, state, bootAt\);/);
-  assert.match(source, /if \(plan\) state\.fallbackDay = todayKey\(\);/);
-  assert.match(source, /const ping = Number\(GM_getValue\(ROOT_KEY \+ '_ping', 0\)\) \|\| 0;/);
-  assert.match(source, /if \(ping && now - ping < 30000\) return false;/);
+  assert.match(source, /if \(usedFallback\) state\.fallbackDay = todayKey\(\);/);
+  const now = 1000000;
+  const st = baseState();
+  let ping = now - 1000;
+  const makeDue = (autoPlan, autoFallback) => new Function('state', 'stats', 'livePlanFromStats', 'autoStartPlan', 'autoFallbackPlan', 'bootAt', 'GM_getValue', 'ROOT_KEY', 'todayKey',
+    extractFn('autoStartDue') + '\nreturn autoStartDue;')(st, {}, () => ({ at: 0, left: null }), autoPlan, autoFallback, now - 20000, () => ping, 'ra_state', () => TODAY);
+  const fb = () => ({ searches: 20, desktop: 20, mobile: 0, fallback: true });
+  const due = makeDue(() => null, fb);
+  assert.equal(due(now, 'rewards.bing.com'), false, 'another tab is working: blocked');
+  assert.equal(st.fallbackDay, '', 'the fallback day was not consumed while blocked');
+  ping = 0;
+  assert.equal(due(now, 'rewards.bing.com'), true, 'ping cleared: the fallback still starts');
+  assert.equal(st.fallbackDay, TODAY);
+  assert.equal(st.autoPlan.fallback, true);
+  st.fallbackDay = '';
+  const dueGoal = makeDue(() => ({ searches: 15, desktop: 15, mobile: 0, goal: true }), fb);
+  assert.equal(dueGoal(now, 'rewards.bing.com'), true);
+  assert.equal(st.goalSearchDay, TODAY);
+  assert.equal(st.fallbackDay, '', 'a goal plan does not consume the fallback day');
 });
 
-test('2.41.0: a captcha pause clears itself after 10 minutes and schedules a retry', () => {
+test('2.41.1: the Earn counter (points) never plans 200 searches; plans stay at the daily cap', () => {
+  const auto = new Function('todayKey', 'SOFT_DAILY_CAP', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, 20);
+  const now = 1000000;
+  const st = baseState();
+  const live = { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 };
+  assert.deepEqual(auto(now, 'rewards.bing.com', live, st), { searches: 20, desktop: 20, mobile: 0 }, '200 points -> 20 searches');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 19, mobileLeft: 8 }, st), { searches: 20, desktop: 19, mobile: 1 }, 'combined cap 20');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 12, desktopLeft: 12, mobileLeft: 0 }, st), { searches: 12, desktop: 12, mobile: 0 });
+  assert.equal(auto(now, 'rewards.bing.com', { at: now, left: 5, desktopLeft: -3, mobileLeft: 0 }, st), null, 'no negative plan');
+  const st2 = { mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 4, mobile: 0 } };
+  const apply = new Function('state', extractFn('applyAutoPlan') + '\nreturn applyAutoPlan;')(st2);
+  assert.equal(apply({ searches: 250, desktop: 250, mobile: 0 }, st2), true);
+  assert.equal(st2.desktopCount, 100, 'applyAutoPlan clamps to MAX_COUNT');
+  assert.equal(apply({ searches: 20, desktop: 20, mobile: 0 }, st2), true);
+  assert.equal(st2.desktopCount, 20);
+  const toInt = (v) => { const n = parseInt(String(v).replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? n : null; };
+  const parsed = new Function('toInt', extractFn('parseRewardsText') + '\nreturn parseRewardsText;')(toInt)("Today's points 60\nBing search\n0/200\n+60");
+  assert.equal(parsed.desktop, 0);
+  assert.equal(parsed.desktopMax, 200, 'the Earn counter is points (200 max), not searches');
+});
+
+test('2.41.1: a captcha pause clears itself after 10 minutes and schedules a retry', () => {
   const st = { paused: 'captcha', pausedAt: 500000, running: false, workTab: true, dailyOnly: true, pending: {}, autoCooldownUntil: 0 };
   let saved = 0; let rendered = 0;
   const retry = new Function('state', 'AUTO_CAPTCHA_RETRY_MS', 'save', 'render',
@@ -98,8 +135,8 @@ test('2.41.0: a captcha pause clears itself after 10 minutes and schedules a ret
   assert.match(source, /state\.pausedAt = Date\.now\(\);/);
 });
 
-test('2.41.0: the panel button pauses and resumes auto; Start auto is gone', () => {
-  assert.match(source, /autoPaused: false,   \/\/ 2\.41\.0/);
+test('2.41.1: the panel button pauses and resumes auto; Start auto is gone', () => {
+  assert.match(source, /autoPaused: false,/);
   assert.match(source, /function pauseAuto\(\) \{/);
   assert.match(source, /function resumeAuto\(\) \{/);
   assert.match(source, /if \(state\.autoPaused\) resumeAuto\(\); else pauseAuto\(\);/);
@@ -116,7 +153,7 @@ test('2.41.0: the panel button pauses and resumes auto; Start auto is gone', () 
   assert.match(source, /refs\.autoPill\.setAttribute\('data-auto', autoState\);/);
 });
 
-test('2.41.0: every Bing and Rewards tab gets live stats and the Daily set', () => {
+test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () => {
   assert.match(source, /if \(onRewardsHost\(\) \|\| isBingHost\(\)\) \{\n            \/\/ 2\.41\.0: live counters on every Bing and Rewards tab/);
   assert.match(source, /if \(!state\.autoDaily \|\| state\.autoPaused\) return;/);
   assert.match(source, /const offCardsPage = !onDashboardPage\(document\);/);
@@ -127,7 +164,7 @@ test('2.41.0: every Bing and Rewards tab gets live stats and the Daily set', () 
   assert.match(boot, /autoTimer = setInterval\(function \(\) \{\n            autoRetryPaused\(Date\.now\(\)\);\n            if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);\n        \}, 6000\);/);
 });
 
-test('2.41.0: version pins', () => {
-  assert.match(source, /@version\s+2\.41\.0/);
-  assert.match(source, /const VERSION = '2\.41\.0';/);
+test('2.41.1: version pins', () => {
+  assert.match(source, /@version\s+2\.41\.1/);
+  assert.match(source, /const VERSION = '2\.41\.1';/);
 });

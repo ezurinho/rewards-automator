@@ -39,3 +39,11 @@ streak 7/7, Edge browsing, Bing app streak).
 5. **Kept out:** mobile device spoofing through the debugger and guessed quiz
    answers from community lists. Both exist in paid tools, both add account
    risk without adding points.
+
+## 2.41.1 addendum
+
+Audit follow-up: the fallback plan is only consumed after the cross-tab worker
+ping clears, and auto plans are capped at 20 searches because the live Rewards
+counter is points (the Earn sidebar shows `Bing search 0/200`). Headless
+Chromium checks in `tools/render.mjs` now click the RGB button and open an
+Earn-like page to verify both paths in a real browser.

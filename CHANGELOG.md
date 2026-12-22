@@ -1,4 +1,12 @@
 # Changelog
+## 2.41.1 - 2026-12-22
+
+- **Fallback day not wasted while another tab works.** `autoStartDue()` now runs the fresh worker-ping check before it commits `autoPlan`, `goalSearchDay` or `fallbackDay`; a blocked tab no longer marks the fallback day used, so the 20-search fallback still starts when the ping clears (behavioral test in `tests/round241.test.js`).
+- **Auto plan capped at 20 searches.** The live counters are points (`Bing search 0/200` on Earn), so `autoStartPlan()` caps the plan at the 20-search daily ceiling (desktop first, then mobile) and `applyAutoPlan()` clamps counts to 100. Before, full auto could plan 200 searches by itself on the Earn page.
+- **RGB under reduced motion.** `paintRgb()` applies one fixed violet accent (`hsl(262, 76%, 64%)`) when reduced motion is on, instead of leaving `data-rgb="on"` with no visible change; the cycle stays off.
+- **Browser checks in `tools/render.mjs`.** New section 1b clicks `rgb` in headless Chromium and verifies `--brass` changes over time, the button reads `rgb on`, and the second click restores brass (`docs/renders/panel-rgb-1440x900.png`). New section 1c loads an Earn-like page (`Bing search 0/200`) and verifies full auto starts by itself with a capped plan (`desktopCount` 20, running, `AUTO ON`).
+- **Docs:** fixed the stale `press Start auto` line in the README captcha section. Tests: 171 checks.
+
 ## 2.41.0 - 2026-12-22
 
 - **Full auto, no Start button.** Auto is on by default and starts by itself on every Bing and Microsoft Rewards tab (Dashboard, Earn, Redeem, About, Refer and Earn, Sweepstakes). `fetchStatsApi` now runs on every Bing host, so live counters arrive outside the dashboard too. If counters do not arrive within 9 s, `autoFallbackPlan()` runs one 20-search desktop plan per day (never when signed out or when today's run already finished). A captcha pause clears itself after 10 minutes (`autoRetryPaused()`), and a fresh `ra_state_ping` stops a second tab from opening another worker.
