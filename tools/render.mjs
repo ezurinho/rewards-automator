@@ -651,7 +651,9 @@ for (const kind of ['same', 'error']) {
     window.GM_xmlhttpRequest = function (o) { setTimeout(function () { o.onerror && o.onerror(); }, 5); };
     window.fetch = function () { return Promise.reject(new Error('offline in render')); };
   })();`;
-  const withWorker = (html) => html.replace('</head>', '<script>' + stubs + '</script><script>' + source.replace(/<\/script>/g, '<\/script>') + '</script></head>');
+  // 2.51.0: a function replacement keeps "$'" and "$&" inside the script
+  // (e.g. let symbol = '$';) from being read as String.replace patterns.
+  const withWorker = (html) => html.replace('</head>', () => '<script>' + stubs + '</script><script>' + source.replace(/<\/script>/g, '<\\/script>') + '</script></head>');
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
   const early = [];
   ctx.on('page', (p) => { p.on('pageerror', (e) => early.push('pageerror: ' + e)); p.on('console', (m) => { if (m.type() === 'error') early.push('console: ' + m.text()); }); });

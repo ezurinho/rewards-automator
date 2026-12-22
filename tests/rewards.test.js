@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.50.0/);
-  assert.match(source, /const VERSION = '2.50.0';/);
+  assert.match(source, /@version\s+2.51.0/);
+  assert.match(source, /const VERSION = '2.51.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -171,12 +171,12 @@ test('2.6.0: the run history is stored per day and trimmed to the last two weeks
   assert.match(source, /function readRuns\(\)/);
   assert.match(source, /function writeRuns\(runs\)/);
   assert.match(source, /keys\.slice\(-14\)\.forEach/);
-  assert.match(source, /function recordRun\(done, planned\)/);
+  assert.match(source, /function recordRun\(done, planned, extra\)/);
   assert.match(source, /if \(!done \|\| done < 1\) return;/);
-  assert.match(source, /runs\[key\] = \{ done: Math\.max\(prev\.done \|\| 0, done\)/);
+  assert.match(source, /const out = \{ done: Math\.max\(prev\.done \|\| 0, done\), planned: Math\.max\(prev\.planned \|\| 0, planned \|\| done\) \};/);
   // both finish and a manual stop record the run before saving
-  assert.match(source, /markDailyDone\(\);\s*recordRun\(totalDone\(\), totalPlanned\(\)\);\s*save\(\);/);
-  assert.match(source, /activityToken \+= 1;[\s\S]{0,400}recordRun\(totalDone\(\), totalPlanned\(\)\);/);
+  assert.match(source, /markDailyDone\(\);\s*recordRun\(totalDone\(\), totalPlanned\(\), runExtra\(\)\);\s*save\(\);/);
+  assert.match(source, /activityToken \+= 1;[\s\S]{0,400}recordRun\(totalDone\(\), totalPlanned\(\), runExtra\(\)\);/);
   assert.match(source, /closeWorkTab\(\);\s*if \(workerHere\) shutdownWorker\(\); else save\(\);/);
 });
 
@@ -1129,15 +1129,18 @@ test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hand
 });
 
 test('2.16.0: searchesLeft reads the real Bing counters and statsLine shows searches left today', () => {
-  const f = fnOf(['searchesLeft', 'statsLine']);
-  const fn = new Function(f.src + '\nreturn { searchesLeft: searchesLeft, statsLine: statsLine };')();
-  assert.equal(fn.searchesLeft({ desktop: 1, desktopMax: 20 }), 19);
-  assert.equal(fn.searchesLeft({ desktop: 1, desktopMax: 20, mobile: 2, mobileMax: 10 }), 27);
+  const f = fnOf(['pointsPerSearchOf', 'searchesLeft', 'statsLine']);
+  const fn = new Function('const POINTS_PER_SEARCH = 5;\n' + f.src + '\nreturn { searchesLeft: searchesLeft, statsLine: statsLine };')();
+  // 2.51.0: the counters are points (5 points per search): 19 points = 4 searches.
+  assert.equal(fn.searchesLeft({ desktop: 1, desktopMax: 20 }), 4);
+  assert.equal(fn.searchesLeft({ desktop: 1, desktopMax: 20, mobile: 2, mobileMax: 10 }), 6);
   assert.equal(fn.searchesLeft({ desktop: 20, desktopMax: 20 }), 0);
   assert.equal(fn.searchesLeft({ desktop: 25, desktopMax: 20 }), 0, 'never negative');
+  assert.equal(fn.searchesLeft({ desktop: 20, desktopMax: 30 }), 2, '10 points left = 2 searches');
+  assert.equal(fn.searchesLeft({ desktop: 0, desktopMax: 30, pointsPerSearch: 3 }), 10, 'points per search from the page');
   assert.equal(fn.searchesLeft({ points: 9346 }), null);
   assert.equal(fn.searchesLeft(null), null);
-  assert.equal(fn.statsLine({ points: 9346, today: 120, desktop: 1, desktopMax: 20, offers: 110 }), '9,346 pts · today 120 · 1/20 · offers 110 · 19 searches left');
+  assert.equal(fn.statsLine({ points: 9346, today: 120, desktop: 1, desktopMax: 20, offers: 110 }), '9,346 pts · today 120 · 1/20 · offers 110 · 4 searches left');
   assert.equal(fn.statsLine({ points: 9346, desktop: 20, desktopMax: 20 }), '9,346 pts · 20/20');
   assert.equal(fn.statsLine({ desktop: 0, desktopMax: 1 }), '0/1 · 1 search left');
 });
@@ -1356,9 +1359,9 @@ test('2.19.0: the claim waits for Pending to clear, retries the CTA and opens th
 });
 
 test('2.19.0: live page numbers win over cached API values and the panel shows the real counter breakdown', () => {
-  const f0 = fnOf(['mergeStats', 'statsLine', 'searchesLeft']);
+  const f0 = fnOf(['pointsPerSearchOf', 'mergeStats', 'statsLine', 'searchesLeft']);
   let now = 1000;
-  const api = new Function('stats', 'Date', 'pageStats', 'pageStatsAt', 'claimClickedAt', 'mergeStats', 'statsLine', 'searchesLeft', f0.src + '\nreturn { mergeStats: mergeStats, statsLine: statsLine, seeds: { s: stats, get pageStats(){ return pageStats; }, set pageStats(v){ pageStats = v; }, get pageStatsAt(){ return pageStatsAt; }, set pageStatsAt(v){ pageStatsAt = v; } } };');
+  const api = new Function('stats', 'Date', 'pageStats', 'pageStatsAt', 'claimClickedAt', 'mergeStats', 'statsLine', 'searchesLeft', 'const POINTS_PER_SEARCH = 5;\n' + f0.src + '\nreturn { mergeStats: mergeStats, statsLine: statsLine, seeds: { s: stats, get pageStats(){ return pageStats; }, set pageStats(v){ pageStats = v; }, get pageStatsAt(){ return pageStatsAt; }, set pageStatsAt(v){ pageStatsAt = v; } } };');
   const g = { pageStats: null, pageStatsAt: 0 };
   const api2 = api({ points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' }, { now: () => now }, g, 0, -1000000);
   api2.seeds.pageStats = null;
@@ -1543,15 +1546,15 @@ test('2.22.0: parseGoalsFromText reads every goal card on the dashboard with pro
 });
 
 test('2.22.0: planActions computes today left from live numbers only and never invents a step', () => {
-  const f = fnOf(['searchesLeft', 'fmtPts', 'goalStatusOf', 'goalFromCardText', 'parseGoalsFromText', 'goalsForDisplay', 'planActions', 'dailySetItems']);
+  const f = fnOf(['pointsPerSearchOf', 'searchesLeft', 'fmtPts', 'goalStatusOf', 'goalFromCardText', 'parseGoalsFromText', 'goalsForDisplay', 'planActions', 'dailySetItems']);
   const defs = source.match(/const GOAL_DEFS = \[[\s\S]*?\];/)[0];
-  const fn = new Function(defs + '\n' + f.src + '\nreturn { planActions: planActions, goalsForDisplay: goalsForDisplay, dailySetItems: dailySetItems };')();
+  const fn = new Function(defs + '\nconst POINTS_PER_SEARCH = 5;\n' + f.src + '\nreturn { planActions: planActions, goalsForDisplay: goalsForDisplay, dailySetItems: dailySetItems };')();
   const goals = [
     { id: 'bing-star', title: 'Bing Star', points: 50, progress: { done: 1, max: 3 }, status: 'pending' },
     { id: 'default-search', title: 'Default search', points: 100, progress: null, status: 'pending' },
     { id: 'daily-set', title: 'Daily set', points: null, progress: { done: 1, max: 3 }, status: 'pending' }
   ];
-  const plan = fn.planActions({ signedIn: true, points: 9671, desktop: 15, desktopMax: 20, mobile: null, mobileMax: null, dailySetDone: 1, dailySetMax: 3, claimable: 10, goals: goals });
+  const plan = fn.planActions({ signedIn: true, points: 9671, desktop: 0, desktopMax: 25, mobile: null, mobileMax: null, dailySetDone: 1, dailySetMax: 3, claimable: 10, goals: goals });
   assert.equal(plan.searches, 5);
   assert.equal(plan.dailySet, 2);
   assert.equal(plan.claim, 10);
