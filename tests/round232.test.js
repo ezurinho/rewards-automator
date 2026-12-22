@@ -190,7 +190,9 @@ test('2.32.0: the panel never shows a 1-card Daily set (mergeStats, goalsForDisp
 
 test('2.32.0: a pending Default search without a percent still gets its bounded push', () => {
   const live = extractFn('livePlanFromStats');
-  assert.match(live, /def\.status === 'pending' && \(!def\.progress \|\| \(def\.progress\.max === 100 && def\.progress\.done < 100\)\)\) goalSearches = 15;/);
+  assert.match(live, /const needOf = function \(g, fallback\) \{/);
+  assert.match(live, /if \(g\.progress && g\.progress\.max > 0\) \{/);
+  assert.match(live, /goalSearches = Math\.max\(needOf\(def, 15\), needOf\(exp, 10\)\);/);
   const tick = extractFn('tickDailySet');
   assert.match(tick, /if \(now - cur\.verifyAt < 6500\) \{ render\(\); return true; \}/);
   assert.match(tick, /const ptsUp = \(cur\.beforePoints != null && stNow\.points != null && Number\(stNow\.points\) > Number\(cur\.beforePoints\)\)\s*\|\| \(cur\.beforeToday != null && stNow\.today != null && Number\(stNow\.today\) > Number\(cur\.beforeToday\)\);/);

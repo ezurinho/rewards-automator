@@ -34,13 +34,21 @@ test('2.42.0: autoStartPlan never restarts a day that already finished, even aft
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
   const live = { at: 1000, left: 5, desktopLeft: 5, mobileLeft: 0 };
   assert.deepEqual(make(false)(2000, 'rewards.bing.com', live, st), { searches: 5, desktop: 5, mobile: 0 });
-  assert.equal(make(true)(2000, 'rewards.bing.com', live, st), null, 'finished day: no restart on stale counters');
+  assert.equal(make(true)(2000, 'rewards.bing.com', live, st), null, 'finished day with no work left: no restart on stale counters');
   assert.equal(make(true)(9999999, 'rewards.bing.com', live, st), null, 'cooldown expiry does not bypass the daily gate');
   const goalLive = { at: 1000, left: 0, desktopLeft: 0, mobileLeft: 0, goalSearches: 15 };
   assert.equal(make(true)(2000, 'rewards.bing.com', goalLive, st), null, 'the goal-only push also waits for the next day');
   assert.deepEqual(make(false)(2000, 'rewards.bing.com', goalLive, st), { searches: 15, desktop: 15, mobile: 0, goal: true });
+  // 2.50.0: a finished run with real work left (searches, Daily set, goals, claims) keeps auto going.
+  const workLive = { at: 1000, left: 2, desktopLeft: 2, mobileLeft: 0, workLeft: true };
+  assert.deepEqual(make(true)(2000, 'rewards.bing.com', workLive, st), { searches: 2, desktop: 2, mobile: 0 }, 'pending searches restart auto');
+  const goalWork = { at: 1000, left: 0, desktopLeft: 0, mobileLeft: 0, goalSearches: 20, workLeft: true };
+  assert.deepEqual(make(true)(2000, 'rewards.bing.com', goalWork, st), { searches: 20, desktop: 20, mobile: 0, goal: true }, 'pending goal cards restart auto');
+  const capped = Object.assign({}, st, { autoRuns: 6, autoRunsDay: TODAY });
+  assert.equal(make(true)(2000, 'rewards.bing.com', workLive, capped), null, 'at most 6 auto starts a day');
   assert.match(source, /function finishRun\(\) \{[\s\S]*markDailyDone\(\);/);
-  assert.match(source, /if \(dailyDoneToday\(\)\) return null;.*2\.42\.0/);
+  assert.match(source, /if \(dailyDoneToday\(\) && !\(live && live\.workLeft\)\) return null;/);
+  assert.match(source, /if \(runs >= 6\) return null;/);
 });
 
 const SCRIPT = '// ==UserScript==\n// @name Rewards Automator\n// @version      9.9.9\n// ==/UserScript==\n';

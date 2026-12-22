@@ -217,6 +217,7 @@ async function metrics(page) {
     const shown = (node) => !!node && getComputedStyle(node).display !== 'none' && !node.hidden;
     return {
       card: r && { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+      cardScroll: card ? { h: card.clientHeight, sh: card.scrollHeight } : null,
       vw,
       inside: !!r && r.left >= 0 && r.right <= vw + 1,
       overflow,
@@ -283,7 +284,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
   await page.waitForTimeout(300);
   const advanced = await metrics(page);
-  result.views[`${w}x${h}`] = { simple, advanced };
+  result.views[`${w}x${h}`] = { w, h, simple, advanced };
   await page.screenshot({ path: path.join(outDir, `panel-advanced-${w}x${h}.png`) });
   await ctx.close();
 }
@@ -498,7 +499,25 @@ for (const kind of ['same', 'error']) {
 {
   const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, collapsed: true, wait: 1600 });
   const m = await metrics(page);
-  result.ball = { gball: m.gball, gballHidden: m.gballHidden, ballShown: m.ballShown, cardShown: m.cardShown, ballInside: m.ballInside, cardInside: m.inside };
+  // 2.50.0: the chip shares the midnight-brass theme with the card. Before,
+  // the tokens lived only on .card and the chip rendered white.
+  const ballStyles = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const ball = sh.querySelector('.ball');
+    const mark = sh.querySelector('.ballmark');
+    const badge = sh.querySelector('.badge');
+    const gball = sh.querySelector('.gball');
+    const cs = getComputedStyle(ball);
+    return {
+      bg: cs.backgroundImage,
+      color: cs.color,
+      border: cs.borderTopColor,
+      markColor: mark ? getComputedStyle(mark).color : '',
+      badgeColor: badge ? getComputedStyle(badge).color : '',
+      gballColor: gball ? getComputedStyle(gball).color : ''
+    };
+  });
+  result.ball = { gball: m.gball, gballHidden: m.gballHidden, ballShown: m.ballShown, cardShown: m.cardShown, ballInside: m.ballInside, cardInside: m.inside, styles: ballStyles };
   await page.screenshot({ path: path.join(outDir, 'panel-ball-1440x900.png') });
   await ctx.close();
 }
@@ -726,6 +745,9 @@ const ok = result.errors.length === 0
   && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalMain === null && result.signedOut.goalSub === null && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
   && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
   && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true && result.ball.cardShown === false && result.ball.ballInside === true
+  && /linear-gradient/.test(result.ball.styles.bg) && result.ball.styles.color === 'rgb(245, 241, 232)' && result.ball.styles.border !== 'rgb(255, 255, 255)'
+  && result.ball.styles.markColor === 'rgb(233, 176, 74)' && result.ball.styles.badgeColor === 'rgb(233, 176, 74)' && result.ball.styles.gballColor === 'rgb(233, 176, 74)'
+  && views.every((v) => v.w < 1000 || (v.simple.cardScroll && v.simple.cardScroll.sh <= v.simple.cardScroll.h + 1))
   && result.visibilityRewards.first.cardShown === true && result.visibilityRewards.first.ballShown === false && result.visibilityRewards.first.inside && result.visibilityRewards.first.overflow <= 1
   && result.visibilityRewards.host.hostDisplay !== 'none' && result.visibilityRewards.host.hostZ === '2147483647' && result.visibilityRewards.host.hostPos === 'fixed' && result.visibilityRewards.host.hostPE === 'none'
   && result.visibilityRewards.host.cardDisplay !== 'none' && result.visibilityRewards.host.ballDisplay === 'none' && result.visibilityRewards.host.ballExpanded === 'true'
