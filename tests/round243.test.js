@@ -31,7 +31,7 @@ const DEFAULTS = {
   running: false, mode: 'both', desktopCount: 5, mobileCount: 0, minMs: 8000, maxMs: 16000,
   autoDaily: true, autoPaused: false, pausedAt: 0, fallbackDay: '', runStartedAt: 0, tabTitle: false, recovered: 0, failStreak: 0,
   progress: { desktop: 0, mobile: 0 }, pending: null, nextAt: 0, breakUntil: 0, paused: '',
-  used: { date: '', queries: [] }, pos: null, collapsed: false, panelHidden: true, notify: false,
+  used: { date: '', queries: [] }, pos: null, panelOpen: null, notify: false,
   workTab: false, dailyOnly: false, dailyOnlyAt: 0, claimWorkerAt: 0, claimCheckDay: '',
   closeRequested: 0, autoCooldownUntil: 0, autoPlan: null, goalNews: [], goalSearchDay: '',
   dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
@@ -45,19 +45,27 @@ const makeLoadState = () => {
   return (s) => { stored = s; return loadState(); };
 };
 
-test('2.43.0: the panel is hidden by default and notifications are off and silent', () => {
-  assert.match(source, /panelHidden: true,/);
+test('2.43.0 + 2.48.0: the chip is always visible, the panel opens on Rewards, notifications are off and silent', () => {
+  assert.match(source, /panelOpen: null,/);
   assert.match(source, /notify: false,/);
   const make = makeLoadState();
   const fresh = make(null);
-  assert.equal(fresh.panelHidden, true, 'fresh install: panel hidden');
+  assert.equal(fresh.panelOpen, null, 'fresh install: auto (open on Rewards, chip on Bing)');
   assert.equal(fresh.notify, false, 'fresh install: notifications off');
-  const opened = make(JSON.stringify({ panelHidden: false, notify: true }));
-  assert.equal(opened.panelHidden, false, 'explicit false keeps the panel open');
+  const opened = make(JSON.stringify({ panelOpen: true, notify: true }));
+  assert.equal(opened.panelOpen, true, 'explicit true keeps the panel open');
   assert.equal(opened.notify, true, 'explicit true opts into notifications');
-  const junk = make(JSON.stringify({ panelHidden: 'yes', notify: 'yes' }));
-  assert.equal(junk.panelHidden, true, 'only an explicit false opens the panel');
+  const closed = make(JSON.stringify({ panelOpen: false }));
+  assert.equal(closed.panelOpen, false, 'explicit false keeps the panel closed to the chip');
+  const junk = make(JSON.stringify({ panelOpen: 'yes', notify: 'yes' }));
+  assert.equal(junk.panelOpen, null, 'junk falls back to auto');
   assert.equal(junk.notify, false, 'only an explicit true enables notifications');
+  const oldOpen = make(JSON.stringify({ panelHidden: false, collapsed: false }));
+  assert.equal(oldOpen.panelOpen, true, 'old open panel stays open');
+  const oldMin = make(JSON.stringify({ panelHidden: false, collapsed: true }));
+  assert.equal(oldMin.panelOpen, false, 'old minimized panel stays minimized');
+  const oldHidden = make(JSON.stringify({ panelHidden: true }));
+  assert.equal(oldHidden.panelOpen, null, 'old hidden default becomes auto');
 
   const calls = [];
   const notifyOff = new Function('state', 'GM_notification', extractFn('notify') + '\nreturn notify;')({ notify: false }, (o) => calls.push(o));
@@ -69,15 +77,17 @@ test('2.43.0: the panel is hidden by default and notifications are off and silen
   assert.equal(calls[0].silent, true, 'never plays a sound');
   assert.equal(calls[0].timeout, 6000);
 
-  assert.match(source, /const hidden = state\.panelHidden !== false;/);
-  assert.match(source, /if \(host\) host\.style\.display = hidden \? 'none' : '';/);
-  assert.match(source, /refs\.ball\.style\.display = \(collapsed && !hidden\) \? 'flex' : 'none';/);
+  assert.match(source, /const open = panelOpenNow\(\);/);
+  assert.match(source, /const collapsed = !open \|\| \(!!info && state\.running && !userExpandedOnResults\);/);
+  assert.match(source, /if \(host\) host\.style\.display = '';/);
+  assert.match(source, /refs\.ball\.style\.display = collapsed \? 'flex' : 'none';/);
+  assert.match(source, /refs\.ball\.setAttribute\('aria-expanded', collapsed \? 'false' : 'true'\);/);
   const startRun = extractFn('startRun');
-  assert.doesNotMatch(startRun, /state\.collapsed = false/, 'starting a run never expands the panel');
+  assert.doesNotMatch(startRun, /state\.panelOpen = true/, 'starting a run never opens the panel');
   assert.match(source, /GM_registerMenuCommand\('Show panel \(' \+ VERSION \+ '\)'/);
   assert.match(source, /GM_registerMenuCommand\('Hide panel'/);
-  assert.match(source, /state\.panelHidden = false;\s*state\.collapsed = false;/);
-  assert.match(source, /state\.panelHidden = true;/);
+  assert.match(source, /state\.panelOpen = true;\s*save\(\);\s*applyPos\(\);\s*render\(\);/);
+  assert.match(source, /state\.panelOpen = false;\s*save\(\);\s*render\(\);/);
 });
 
 test('2.43.0: no popup windows and no sounds anywhere', () => {
@@ -380,8 +390,8 @@ test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+2\.47\.0/);
-  assert.match(source, /const VERSION = '2.47.0';/);
+  assert.match(source, /@version\s+2\.48\.0/);
+  assert.match(source, /const VERSION = '2.48.0';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');
