@@ -86,8 +86,8 @@ test('2.50.0: livePlanFromStats counts pending search goals with any progress sh
   assert.match(liveSrc, /return rem > 0 \? Math\.min\(SOFT_DAILY_CAP, rem\) : 0;/);
   assert.match(liveSrc, /goalSearches = Math\.max\(needOf\(def, 15\), needOf\(exp, 10\)\);/);
   assert.match(liveSrc, /workLeft: work\.any/);
-  const fn = new Function('SOFT_DAILY_CAP', 'searchesLeft', 'goalsForDisplay', 'dayWorkLeft',
-    extractFn('livePlanFromStats') + '\nreturn livePlanFromStats;')(20, (s) => (s.desktop != null && s.desktopMax != null ? Math.max(0, s.desktopMax - s.desktop) : null), (s) => s.goals || [], (s) => ({ any: !!(s.goals && s.goals.length) || (s.desktop != null && s.desktopMax != null && s.desktopMax > s.desktop) }));
+  const fn = new Function('SOFT_DAILY_CAP', 'searchesLeft', 'goalsForDisplay', 'dayWorkLeft', 'pointsPerSearchOf',
+    extractFn('livePlanFromStats') + '\nreturn livePlanFromStats;')(20, (s) => (s.desktop != null && s.desktopMax != null ? Math.max(0, s.desktopMax - s.desktop) : null), (s) => s.goals || [], (s) => ({ any: !!(s.goals && s.goals.length) || (s.desktop != null && s.desktopMax != null && s.desktopMax > s.desktop) }), () => 5);
   const st = { at: 1000, points: 9000, signedIn: true, desktop: 30, desktopMax: 30, mobile: 0, mobileMax: 0, goals: [
     { id: 'default-search', title: 'Default search', status: 'pending', progress: { done: 100, max: 200 } },
     { id: 'explore-bing', title: 'Explore on Bing', status: 'pending', progress: { done: 0, max: 40 } }
@@ -223,7 +223,7 @@ test('2.50.0: one theme root for the card and the chip', () => {
 });
 
 test('2.50.0: the panel order puts the hero and the main button first', () => {
-  assert.match(source, /head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, changelog, foot\);/);
+  assert.match(source, /head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot\);/);
   assert.match(css, /\.modes\{display:flex;gap:4px;margin:5px 14px 0;padding:2px;border-radius:14px;/);
   assert.match(css, /\.today\{margin:8px 14px 0;padding:6px 0 0;border-top:1px solid var\(--line-soft\);background:none;border-radius:0;box-shadow:none\}/);
   assert.match(css, /\.gitem\{display:flex;align-items:center;gap:8px;font-size:12\.5px;line-height:1\.35;padding:4px 2px;border:0;border-bottom:1px solid var\(--line-soft\)/);
@@ -255,6 +255,6 @@ test('2.50.0: plain copy and no filler words', () => {
 });
 
 test('2.50.0: version pins', () => {
-  assert.match(source, /@version\s+2\.50\.0/);
-  assert.match(source, /const VERSION = '2\.50\.0';/);
+  assert.match(source, /@version\s+2\.51\.0/);
+  assert.match(source, /const VERSION = '2\.51\.0';/);
 });

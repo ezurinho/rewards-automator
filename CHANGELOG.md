@@ -1,4 +1,20 @@
 # Changelog
+## 2.51.0 - 2026-12-22
+
+- **The counters are points, not searches.** The 2026-11 Rewards page shows `Desktop 20/30` = 20 of 30 points. At 5 points per search that is 2 searches left, not 10. `searchesLeft`, the plan and the status line now convert points to searches with `pointsPerSearch` (5 by default, read from the page when it says `N points per search`). Auto no longer plans 20 searches when only 2 are left.
+- **The /earn page is the dashboard now.** The 2026-11 site moved the dashboard to `/earn` and removed `section#dailyset`. `/earn` now counts as the dashboard, so the Daily set, More activities, punch cards, claims and the RSC payload pass run there.
+- **Daily set from the new payload.** `parseDailySetRsc` reads `dailySetItems` (and `dailySetPromotions`) with offerId, hash, title, points and state. Every card counts: Wrapped quiz, Test your smarts, Warpspeed quiz, This or that, Daily poll. The old `Gamification_DailySet_*` regex stays as fallback. The panel chips and the worker fallback read the same list, and new card titles are recognized with or without a trailing `pending` / `done` / `N answers`.
+- **Server action fixed for the new site.** The Daily set action body now sends `isPromotional: "$undefined"` like the page does, tries `/dashboard` then `/earn`, and reads the RSC answer (`0:{"a":"$@1"}` → `1:true`). A stale action still gets one fresh id and one retry.
+- **Search credit report.** After a search page loads, the script reads the page `IG` and sends the same two same-origin requests the Rewards header script uses (`/rewardsapp/ncheader` and `/rewardsapp/reportActivity`). A hidden tab or frame now credits like a normal search. One report per query per 15 s.
+- **RSC counters when the DOM has none.** `parsePointsCounters` reads `pointsCounters` (`pc`, `mobile`, `dailyOffer`, `totalPoints`), `balance` and `combinedSearch` from the RSC payload. The page reader and the flight reader use it when the labels are missing or still painting.
+- **More activities and punch cards without the old API.** `/api/getuserinfo` answers 401 on the 2026-11 site. Both passes now read the offers from the RSC payload of `/dashboard` and `/earn` (`bonusOffersFromRsc`, `punchCardsFromOffers`) and no longer wait for the dead API list. The panel counts come from the same offers.
+- **Explore on Bing cards.** Each card is opened once to activate it, then searched with the right term from the community list of 41 cards (books, flights, weather, sports, movies, lyrics, stocks, ...), then verified. A card that does not move is marked tried for the day.
+- **Visual Search.** The daily Visual Search card opens `bing.com/camera`, follows the sample image link (or the default sample image) and verifies the goal. 5 points a day.
+- **Points worth in dollars.** The goal box shows `≈ $8.50` next to your points, from the cheapest dollar reward in the live catalog (USD, GBP, EUR).
+- **Last run summary.** The Today section shows `last run: 20 searches · +60 pts · 6 min`. A run that earned 0 points shows a warn line: `searches may not be counting`.
+- **Advanced debug line.** Advanced mode adds one small line: `debug · retries 0 · fail streak 0 · auto runs 1/6 · last 20 searches · +60 pts · stats api`. Simple stays clean.
+- **Tests:** 282 checks (18 in `tests/round251.test.js`). Offline only. Research: `docs/research/round-2.51.0.md`.
+
 ## 2.50.0 - 2026-12-22
 
 - **Auto keeps going while work is left.** "Done for today" now shows only when nothing is left. A finished run no longer stops auto when searches, Daily set cards, More activities, punch cards, claims or goal cards (Explore on Bing, Wrapped quiz, Test your smarts, Default search) are still open. Auto starts again after the cooldown, at most 6 starts per day, so a stuck counter never loops.
