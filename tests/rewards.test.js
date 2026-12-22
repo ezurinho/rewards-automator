@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.40.0/);
-  assert.match(source, /const VERSION = '2.40.0';/);
+  assert.match(source, /@version\s+2.41.0/);
+  assert.match(source, /const VERSION = '2.41.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -33,8 +33,8 @@ test('the userscript parses and its metadata is 2.32.0', () => {
 });
 
 test('the panel is a dark ink and brass card, not a violet gradient', () => {
-  assert.match(source, /--bg:#16150f/);
-  assert.match(source, /--brass:#d8a33c/);
+  assert.match(source, /--bg:#0f1218/);
+  assert.match(source, /--brass:#e9b04a/);
   assert.doesNotMatch(source, /#5768f5|#7460f7|#8b5cf6/, 'the old violet gradient is gone');
   assert.doesNotMatch(source, /filter:drop-shadow\(0 4px 10px/);
   assert.match(source, /prefers-reduced-motion:reduce/);
@@ -1681,7 +1681,8 @@ test('2.24.0: auto start uses the live counters and runs only the missing search
   assert.deepEqual(st2.progress, { desktop: 0, mobile: 0 }); assert.equal(st2.autoPlan, null);
   assert.equal(apply({ searches: 0 }, st2), false, 'never plans zero searches');
   assert.match(source, /if \(state\.autoPlan\) applyAutoPlan\(state\.autoPlan\);/);
-  assert.match(source, /const plan = autoStartPlan\(now, host, livePlanFromStats\(stats\), state\);/);
+  assert.match(source, /const live = livePlanFromStats\(stats\);/);
+  assert.match(source, /let plan = autoStartPlan\(now, host, live, state\);/);
   assert.match(source, /function livePlanFromStats\(st\)/);
 });
 

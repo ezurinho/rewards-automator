@@ -264,25 +264,33 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
-// 3) One-tab contract on 1440x900: Start opens ONE background tab, never the dashboard.
+// 3) One-tab contract on 1440x900 (2.41.0): the main button pauses and resumes
+// auto. Pause opens nothing; Resume opens ONE background tab, never the
+// dashboard; Pause again closes the hidden tab.
 {
-  const { ctx, page } = await pageFor(1440, 900);
+  const { ctx, page } = await pageFor(1440, 900, { autoDaily: true });
   await page.evaluate(() => { window.__before = location.href; document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
-  await page.waitForTimeout(300);
-  const first = await page.evaluate(() => ({
-    href: location.href, before: window.__before,
-    open: window.__ra.openCalls.map((h) => ({ url: h.url, closed: h.closed, features: h.features || '', active: h.opts && h.opts.active })),
+  await page.waitForTimeout(250);
+  const paused = await page.evaluate(() => ({
+    label: document.querySelector('#ra-host').shadowRoot.querySelector('.ctalabel').textContent,
+    paused: JSON.parse(window.__ra.store.ra_state_v1 || '{}').autoPaused === true,
     status: document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent,
-    running: JSON.parse(window.__ra.store.ra_state_v1 || '{}').running
+    open: window.__ra.openCalls.length, href: location.href, before: window.__before
   }));
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
-  await page.waitForTimeout(200);
-  const afterStop = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
-  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
-  await page.waitForTimeout(300);
-  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.url), active: window.__ra.openCalls.map((h) => (h.opts && h.opts.active === false) || (/left=-32000/.test(h.features || '') && /popup=yes/.test(h.features || ''))), closedBeforeNext: window.__ra.openCalls.map((h) => h.closed), href: location.href }));
-  result.tab = { first, afterStop, again };
+  await page.waitForTimeout(350);
+  const resumed = await page.evaluate(() => ({
+    href: location.href, before: window.__before,
+    label: document.querySelector('#ra-host').shadowRoot.querySelector('.ctalabel').textContent,
+    open: window.__ra.openCalls.map((h) => ({ url: h.url, closed: h.closed, features: h.features || '', active: h.opts && h.opts.active })),
+    status: document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent,
+    running: JSON.parse(window.__ra.store.ra_state_v1 || '{}').running === true
+  }));
   await page.screenshot({ path: path.join(outDir, 'panel-1440x900-running.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
+  await page.waitForTimeout(250);
+  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.closed), href: location.href, paused: JSON.parse(window.__ra.store.ra_state_v1 || '{}').autoPaused === true }));
+  result.tab = { paused, resumed, again };
   await ctx.close();
 }
 
@@ -478,17 +486,17 @@ const views = Object.values(result.views);
 const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
-  && v.simple.chartShown && v.simple.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.simple.goalDrop || '') && v.simple.goalRailShown
+  && !v.simple.chartShown && !v.simple.goalDropShown && v.simple.goalRailShown
       && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
-      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim))
+      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
+      && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || ''))
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
-  && result.tab.first.open.length === 1 && result.tab.first.open[0].url === 'https://www.bing.com/?ra=work' && result.tab.first.open[0].active === false && result.tab.first.open[0].features === ''
-  && result.tab.first.href === result.tab.first.before && result.tab.first.running === true
-  && result.tab.afterStop.open[0] === true
-  && result.tab.again.open.length === 2 && result.tab.again.open.every((u) => u === 'https://www.bing.com/?ra=work') && result.tab.again.active.every(Boolean)
-  && result.tab.again.href === result.tab.first.before
+  && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && /^Auto paused\. Press Resume auto/.test(result.tab.paused.status)
+  && result.tab.resumed.open.length === result.tab.paused.open + 1 && result.tab.resumed.open[result.tab.resumed.open.length - 1].url === 'https://www.bing.com/?ra=work' && result.tab.resumed.open[result.tab.resumed.open.length - 1].active === false && result.tab.resumed.open[result.tab.resumed.open.length - 1].features === '' && result.tab.resumed.open[result.tab.resumed.open.length - 1].closed === false && result.tab.resumed.label === 'Pause auto'
+  && result.tab.resumed.href === result.tab.resumed.before && result.tab.resumed.running === true
+  && result.tab.again.open[result.tab.again.open.length - 1] === true && result.tab.again.paused === true && result.tab.again.href === result.tab.resumed.before
   && /^https:\/\/www\.bing\.com\/search\?q=Whitsunday\+Islands\+Azure.*[?&]ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
   && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true

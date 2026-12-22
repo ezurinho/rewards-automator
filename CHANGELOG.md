@@ -1,4 +1,13 @@
 # Changelog
+## 2.41.0 - 2026-12-22
+
+- **Full auto, no Start button.** Auto is on by default and starts by itself on every Bing and Microsoft Rewards tab (Dashboard, Earn, Redeem, About, Refer and Earn, Sweepstakes). `fetchStatsApi` now runs on every Bing host, so live counters arrive outside the dashboard too. If counters do not arrive within 9 s, `autoFallbackPlan()` runs one 20-search desktop plan per day (never when signed out or when today's run already finished). A captcha pause clears itself after 10 minutes (`autoRetryPaused()`), and a fresh `ra_state_ping` stops a second tab from opening another worker.
+- **Daily set from every Rewards tab.** `maybeDailySet()` opens the hidden dashboard worker when the current Rewards page has no cards mounted (Earn, Redeem, About, Refer and Earn, Sweepstakes).
+- **Pause / Resume auto.** The main button and the menu now pause or resume automatic mode (`pauseAuto()`, `resumeAuto()`); the header pill shows `AUTO ON`, `PAUSED` or `AUTO OFF`; all `Start auto`, `Stop auto` and `Press Start` labels are gone.
+- **RGB button works.** `startRgbLoop()` sets `--brass` to a hue-wheel HSL color every 90 ms (10 s loop) so the whole accent set cycles; `rgb` turns solid brass and reads `rgb on`. Off by default (`ra_rgb_v1`), static under reduced motion, old filter animation removed.
+- **UI polish.** New midnight-brass palette, 18 px corners, pill header, boxed status line, gradient CTA with depth, scrolling card on short windows, Simple mode hides goal fine print, chart, price drop and retry row (kept in Advanced), wider card so the title fits at 1440 and 390. Renders regenerated.
+- **Tests:** 170 checks (8 new in `tests/round241.test.js`; `tests/round239.test.js` rewritten for the JS hue cycle; `tools/render.mjs` updated to the Pause/Resume contract).
+
 ## 2.40.0 - 2026-12-21
 
 - **Rollover covered by CI (2.40.0).** New `tests/round240.test.js` runs the whole two-day flow with a controllable clock: day one credits its 3/3 set and stores its offers (`ra_offerIds_v1`), the claim gate enters the 10-minute "nothing to claim" backoff, the first tick after 08:00 UTC (winter) rolls the day over and clears the stale set, chips, caches, pending work and stats, clears the claim gate (`resetClaimForNewDay()`), reloads the dashboard once per Bing day, refuses yesterday's RSC payload (nothing is credited twice), accepts and remembers the new day's payload, and the next Pacific midnight rolls over again with one new reload. The `check` workflow now runs `node --test tests/*.test.js` on every push.

@@ -2,7 +2,7 @@
 
 [![Download the latest release](https://img.shields.io/badge/%E2%AC%87%20Download-rewards--automator.user.js-d8a33c?style=for-the-badge)](https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js)
 
-Tampermonkey userscript that runs automated Bing searches for **Microsoft Rewards**, with a floating panel, human pacing, cooldown breaks and a captcha pause.
+Tampermonkey userscript that runs **Microsoft Rewards on full auto**: it starts by itself on every Bing and Microsoft Rewards tab (Dashboard, Earn, Redeem, About, Refer and Earn, Sweepstakes), finishes the Daily set (quiz, poll, explore), claims points, runs the daily searches in one hidden reused tab, and pauses only at a captcha (then retries by itself). There is no Start button.
 
 ```
 rewards-automator.user.js   single file, no dependencies, installable as-is
@@ -14,21 +14,22 @@ rewards-automator.user.js   single file, no dependencies, installable as-is
 2. Open the Tampermonkey dashboard -> **Create a new script**.
 3. Replace the template with the contents of `rewards-automator.user.js` and save (Ctrl+S).
    Or open the raw `.user.js` URL in the browser and Tampermonkey asks to install it.
-4. Open `https://www.bing.com/` or `https://rewards.bing.com/` while signed in to the Microsoft account that has Rewards.
+4. Open any Bing or Microsoft Rewards page (`bing.com`, `rewards.bing.com`, `rewards.microsoft.com`) while signed in to the account that has Rewards. Auto starts by itself: no click needed.
 
 The panel appears top-right. Drag it by the header, minimize it with `–`, reopen it with the floating pill.
 
 ## Panel
 
-The card is dark by default ("ink & brass": warm ivory text, one brass accent, a slim progress rail). Motion is 120-220 ms on opacity and transform only, and stops under `prefers-reduced-motion`.
+The card is dark by default ("midnight brass": deep blue-black surface, warm ivory text, one brass accent, a slim progress rail). A small pill in the header shows `AUTO ON`, `PAUSED` or `AUTO OFF`. Motion is 120-220 ms on opacity and transform only, and stops under `prefers-reduced-motion`.
 
 | Control | What it does |
 |---|---|
 | **Desktop / Mobile / Both** | Which pass to run. `Both` runs the desktop count first, then the mobile count. |
 | **Desktop**, **Mobile** | Searches per pass (0-100 each). Defaults: 5 desktop + 0 mobile. |
 | **Min (ms)**, **Max (ms)** | Random wait between two searches. Defaults: 8000-16000 ms. Minimum 5000 ms. |
-| **auto every day** | On by default: next day the run starts again by itself, once per day, on any Bing/Rewards page. |
-| **Start auto / Stop auto** | Starts or stops the run. |
+| **AUTO ON** | On by default (2.41.0): full auto. On any Bing or Microsoft Rewards tab the run starts by itself as soon as the live counters arrive, or after a 9 s grace period with the plain 20-search daily plan. The Daily set runs on its own even from Earn, Redeem, About, Refer and Earn or Sweepstakes. One run per day; a verification pause clears itself after 10 minutes and retries. |
+| **Pause auto / Resume auto** | The only main button (2.41.0). `Pause auto` stops the run and disarms auto; `Resume auto` arms it again and starts at once. The old `Start auto` / `Stop auto` labels are gone. |
+| **rgb** | 2.41.0: real RGB accent. The `rgb` button cycles the whole accent set through the hue wheel: a JS timer rewrites the `--brass` variable every 90 ms (10 s per full turn), so the mark, buttons, borders, rail and goal bar all move together. The button turns solid brass and reads `rgb on` while active. Remembered in `ra_rgb_v1`; under `prefers-reduced-motion: reduce` the accent stays static. |
 | Stats pill | Live numbers from rewards.bing.com: `9,346 pts · today 120 · 10/200 · offers 110` (refreshed every 5 s). |
 | **Goal box** (2.10.0–2.15.0) | Account-based and live: pick a reward from your redemption catalog or set a custom goal. With no saved goal it picks one from the live catalog (the cheapest reward not yet affordable, else the cheapest) and saves it, so it never sits on `no goal yet` when the catalog is loaded. Shows points you have, points you need, how many are missing, the percent with a bar, and the days left at your real daily pace. Advanced adds today · month · year (days recorded) · lifetime. |
 | **Claim** (2.10.0–2.19.0) | When the dashboard shows a "Ready to claim" card, the panel opens it if needed and clicks the page's own Claim button (at most once a minute). 2.13.0 reads the 2026-06 React Aria card (`button[data-rac]`, `img[alt]`, `aria-label`), parses a nested `pointClaim` with entries, says `no claim button found` when the panel has no CTA and `claim not confirmed` when the balance did not rise. The status stays visible in Simple and Advanced (`5 pts ready to claim`, `claiming…`, `claimed +423 at 14:02 · balance 9,346 → 9,769`). |
@@ -36,11 +37,11 @@ The card is dark by default ("ink & brass": warm ivory text, one brass accent, a
 | Meter + rail + phase chips | Big done count, "of N done", percent, a progress rail and one chip per phase (`0/15`, done turns green). |
 | **update vX.Y.Z** | Visible only when GitHub reports a newer release: ONE short changelog line with a download link. The download is checked against the release `SHA256SUMS.txt` before Tampermonkey opens its install page; a mismatched file is refused and the panel offers to download again. Settings, goal, history and the claim log stay in `GM_setValue`, so the update keeps them. Hidden when the account is up to date or the check failed (no `retry update`). |
 
-Settings and progress are stored with `GM_setValue`, so a run continues across the page navigations it performs. The Tampermonkey menu also has **Start/Stop**, **Check for updates**, **Reset panel position** and **Reset today's progress**.
+Settings and progress are stored with `GM_setValue`, so a run continues across the page navigations it performs. The Tampermonkey menu also has **Pause or resume auto**, **Check for updates**, **Reset panel position** and **Reset today's progress**.
 
 ## One dedicated search tab
 
-Searches never run inside the dashboard tab. From `bing.com` or `rewards.bing.com`, **Start auto** opens **one** extra Bing tab in the background (`https://www.bing.com/?ra=work`) with `GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true })`, so it never steals focus and no window pops up. If the script manager has no `GM_openInTab`, the fallback is an off-screen popup (`left=-32000,top=-32000`). That tab runs the whole loop and is **reused** for every search: it navigates to `https://www.bing.com/search?q=...`, is billed as the work tab (`workTab`), and is **closed** when the run finishes, stops or fails. No per-search tabs, ever. The dashboard tab stays where it is and only hosts the panel; it hears the work tab through a `BroadcastChannel('rewards-automator')` ping and the `ra_state_ping` storage key, so the meter moves in both tabs.
+Searches never run inside the dashboard tab. From any Bing or Rewards tab, full auto opens **one** extra Bing tab in the background (`https://www.bing.com/?ra=work`) with `GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true })`, so it never steals focus and no window pops up. A fresh worker ping in GM storage stops a second tab from opening another worker. If the script manager has no `GM_openInTab`, the fallback is an off-screen popup (`left=-32000,top=-32000`). That tab runs the whole loop and is **reused** for every search: it navigates to `https://www.bing.com/search?q=...`, is billed as the work tab (`workTab`), and is **closed** when the run finishes, stops or fails. No per-search tabs, ever. The dashboard tab stays where it is and only hosts the panel; it hears the work tab through a `BroadcastChannel('rewards-automator')` ping and the `ra_state_ping` storage key, so the meter moves in both tabs.
 
 ## How the engine works
 
@@ -76,6 +77,15 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Claim.** `claimCardInfo()` finds the "Ready to claim" card (label + `text-title1` number + the card's `bg-rewardsBgAlpha1` CTA) and clicks that real button, at most once a minute. `ra_claims_v1` keeps the last 20 records: points, balance before, and the balance after the next refresh (about 8 s later).
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
+
+## What 2.41.0 changes
+
+- **Full auto, no Start button.** Auto is on by default and starts by itself on every Bing and Microsoft Rewards tab (Dashboard, Earn, Redeem, About, Refer and Earn, Sweepstakes). Live counters come from `getuserinfo` on every Bing host now, not only the dashboard. When the counters do not arrive within 9 s, `autoFallbackPlan()` starts one plain 20-search desktop run per day; if the account is signed out or today's run already finished, it waits. A verification pause (`captcha`) clears itself after 10 minutes and retries. One hidden worker for all tabs: a fresh `ra_state_ping` stops duplicate starts.
+- **Daily set from every Rewards tab.** On a Rewards page without the cards mounted, `maybeDailySet()` now opens the hidden worker on the dashboard, so the Daily set also finishes from Earn, Redeem, About, Refer and Earn and Sweepstakes.
+- **Pause / Resume auto.** The main button and the Tampermonkey menu now pause or resume automatic mode; the status line and header pill (`AUTO ON`, `PAUSED`, `AUTO OFF`) say what auto is doing. No `Press Start` text is left.
+- **RGB button fixed (for real).** 2.39.0 only ran a CSS filter on a few pieces. Now `startRgbLoop()` rewrites the `--brass` custom property every 90 ms through a 360° hue wheel (10 s loop), so every accent piece cycles together; the button turns solid brass and reads `rgb on`. Still off by default, remembered in `ra_rgb_v1`, static under reduced motion.
+- **Prettier panel.** New "midnight brass" theme (deep blue-black surface, gradient-free flat pieces, soft shadows, 18 px corners), pill header, boxed status line, new button styles, card scrolls inside short windows, and Simple hides the goal fine print, chart, price drop and retry row (they stay in Advanced). Renders regenerated at 1920, 1440 and 390 with no horizontal overflow; title fits at all three sizes.
+- **Tests:** 170 checks (8 new in `tests/round241.test.js`, RGB checks rewritten in `tests/round239.test.js`).
 
 ## What 2.40.0 changes
 
