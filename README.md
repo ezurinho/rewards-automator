@@ -285,3 +285,7 @@ Headless checks with no browser and no network (171 checks across `tests/rewards
 - Bing mobile layouts use a different results selector; the script accepts a results page after 15 s even without the desktop selector so the run never hangs, but that search may not be credited.
 - Icons are inline SVG, styles live inside a Shadow DOM so Bing CSS cannot leak in, and the panel never uses `innerHTML` (Bing uses Trusted Types).
 - The dedicated tab needs a pop-up allowance for `bing.com` only when `GM_openInTab` is unavailable; with Tampermonkey's grant, nothing is blocked.
+
+## License and security
+
+MIT, see [LICENSE](LICENSE). Not affiliated with Microsoft. Report a security problem through the private advisory flow in [SECURITY.md](SECURITY.md); do not open a public issue. Research notes for 2.40.0 and 2.41.0 live under [`docs/research/`](docs/research/).
