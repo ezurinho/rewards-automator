@@ -161,6 +161,7 @@ test('2.47.0: reportDailyCardAction marks a stale action response', async () => 
   const code = [
     'let reportActionStale = false;',
     extractFn('actionStaleResponse'),
+    extractFn('serverActionResult'),
     extractFn('reportDailyCardAction'),
     'return { report: reportDailyCardAction, stale: () => reportActionStale, reset: () => { reportActionStale = false; } };'
   ].join('\n');
@@ -223,6 +224,7 @@ test('2.47.0: completeDailySetRsc gets a new action id, retries once and saves t
     'const render = () => {};',
     'const setTimeout = (fn) => fn();',
     extractFn('actionStaleResponse'),
+    extractFn('serverActionResult'),
     extractFn('reportDailyCardAction'),
     extractFn('rscCardIds'),
     extractFn('completeDailySetRsc'),
@@ -397,8 +399,8 @@ test('2.47.0: completePunchCardsRsc retries a stale action and reports the step'
 
 test('2.47.0: wiring and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.50\.0/);
-  assert.match(source, /const VERSION = '2\.50\.0';/);
+  assert.match(header, /@version\s+2\.51\.0/);
+  assert.match(source, /const VERSION = '2\.51\.0';/);
   assert.match(source, /const REPORT_ACTION_KEY = 'ra_reportAction_v1';/);
   assert.match(source, /function readReportActionCache\(\)/);
   assert.match(source, /function writeReportActionCache\(entry\)/);

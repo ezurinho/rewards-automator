@@ -56,12 +56,12 @@ test('2.35.0: the flow is wired: RSC payload -> server action -> completion coun
   assert.match(source, /'Next-Action': actionId/);
   assert.match(source, /'Content-Type': 'text\/plain;charset=UTF-8'/);
   assert.match(source, /'Accept': 'text\/x-component'/);
-  assert.match(source, /JSON\.stringify\(\[item\.hash, 11, \{ offerid: item\.offerId, timezoneOffset: String\(new Date\(\)\.getTimezoneOffset\(\)\) \}\]\)/);
+  assert.match(source, /JSON\.stringify\(\[item\.hash, 11, \{ offerid: item\.offerId, isPromotional: '\$undefined', timezoneOffset: String\(new Date\(\)\.getTimezoneOffset\(\)\) \}\]\)/);
   assert.match(source, /\^\(\\n\)1:true|\^\(\\n\)1:true|\(\^\|\\n\)1:true/);
   // dailySetCount prefers the RSC truth; tickDailySet and maybeDailySet trigger it.
   assert.match(extractFn('dailySetCount'), /const fromRsc = \(typeof rscDailyCount === 'function'\) \? rscDailyCount\(Date\.now\(\)\) : null;/);
   assert.match(extractFn('tickDailySet'), /if \(onDashboardPage\(document\) && typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\);/);
   assert.match(extractFn('maybeDailySet'), /typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\)/);
-  assert.match(source, /@version\s+2.50.0/);
-  assert.match(source, /const VERSION = '2.50.0';/);
+  assert.match(source, /@version\s+2.51.0/);
+  assert.match(source, /const VERSION = '2.51.0';/);
 });
