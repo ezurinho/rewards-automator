@@ -197,8 +197,8 @@ test('2.31.0: Default search 93% pending parses its percent and gets one bounded
   assert.deepEqual(g.progress, { done: 93, max: 100 });
   assert.equal(g.status, 'pending');
   assert.equal(fns.goalFromCardText('Default search 100% pending').status, 'done');
-  const auto = new Function('todayKey',
-    extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => new Date().toISOString().slice(0, 10));
+  const auto = new Function('todayKey', 'dailyDoneToday',
+    extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => new Date().toISOString().slice(0, 10), () => false);
   const today = new Date().toISOString().slice(0, 10);
   const st = { autoDaily: true, workTab: false, running: false, paused: '', goalSearchDay: '' };
   const live = { at: 1000, left: 0, desktopLeft: 0, mobileLeft: 0, dailyLeft: 0, claimable: 0, goalSearches: 15 };
