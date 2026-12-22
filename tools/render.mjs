@@ -141,6 +141,8 @@ async function pageFor(w, h, opts = {}) {
     if (goal) store['ra_goal_v1'] = JSON.stringify(goal);
     const seedObj = seed ? JSON.parse(seed) : {};
     if (seedObj.autoDaily === undefined) seedObj.autoDaily = autoDaily === true;
+    // 2.43.0: the panel is hidden by default; renders opt in so the card is visible.
+    if (seedObj.panelHidden === undefined) seedObj.panelHidden = false;
     store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { collapsed: true }));
     window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0 };

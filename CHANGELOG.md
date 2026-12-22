@@ -1,4 +1,13 @@
 # Changelog
+## 2.43.0 - 2026-12-22
+
+- **Invisible by default.** The panel is hidden on install (`panelHidden: true`) and never opens by itself. `startRun()` no longer opens it. Use **Show panel (2.43.0)** and **Hide panel** in the Tampermonkey menu. Notifications are off by default (`notify: false`). If you turn them on, they are silent (`GM_notification({ silent: true })`). No sounds and no `window.open` popups anywhere.
+- **Zero-tab searches on Bing pages.** The search loop runs in a hidden same-origin iframe (`ra-search-frame`). It is 1x1, off-screen, `aria-hidden` and `tabindex=-1`. It loads real `/search?q=...&form=QBLH` pages with the account cookies. No tab is created and your page is never changed. The frame runner resumes after a reload through `sessionStorage` (`ra_frame_runner`) and `runStartedAt` from `loadState()`. The watchdog retries a stuck step. After two failures it falls back to the background work tab. `shutdownWorker()` and `endFrameRun()` remove the frame, clear local worker flags, and never close or blank your tab. This also holds when another tab stops or pauses the run.
+- **Daily set and claims from plain Bing tabs.** `maybeClaimWorker()` opens the hidden dashboard worker directly on `https://rewards.bing.com/?ra=work` from a Bing tab. It does this when `claimable > 0` (10-minute cooldown) or when the count is unknown (once per Bing day). The silent-worker recovery does the same for claim-only workers. The worker stays alive while a claim is in progress (8 s grace window) and closes itself after.
+- **Native Tampermonkey auto-update.** The header has `@updateURL` and `@downloadURL` pointing at `raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js`. Tampermonkey now updates the script by itself. In Tampermonkey settings, set **Check Interval** to 6 hours and turn on **Don't ask me for simple script updates** to keep it silent. The verified in-panel updater stays as a manual fallback.
+- **Signed-out guard.** `autoStartPlan()` returns `null` when the live payload says `signedIn === false`. A signed-out tab never starts searches.
+- **Tests:** 191 checks (11 new in `tests/round243.test.js`). Offline only. The hidden-frame credit path was not tested on live Bing.
+
 ## 2.42.0 - 2026-12-22
 
 - **Daily gate in `autoStartPlan()`.** `finishRun()` marks the day done, but `autoStartPlan()` never checked `dailyDoneToday()`, so stale live counters could restart a run every 5 minutes. It now returns `null` for a finished day (goal-only push included), matching `autoFallbackPlan()`. The marker is keyed to `dailyDayKey()` (midnight Pacific), so the Bing-day rollover clears the gate even when the local date is unchanged (behavioral tests in `tests/round242.test.js`).
