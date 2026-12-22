@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.47.0
-// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring.
+// @version      2.48.0
+// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.47.0';
+    const VERSION = '2.48.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -151,8 +151,7 @@
         paused: '',
         used: { date: '', queries: [] },
         pos: null,
-        collapsed: false,
-        panelHidden: true,   // 2.43.0: panel hidden by default; show it from the Tampermonkey menu
+        panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
         notify: false,       // 2.43.0: notifications off by default (silent mode)
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
@@ -220,7 +219,17 @@
         out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
         out.fallbackDay = s && typeof s === 'object' && s.fallbackDay ? String(s.fallbackDay) : '';
         out.runStartedAt = s && typeof s === 'object' ? Number(s.runStartedAt) || 0 : 0;
-        out.panelHidden = s && typeof s === 'object' ? s.panelHidden !== false : true;
+        // 2.48.0: panelOpen replaces panelHidden. null means auto: the panel opens
+        // on Rewards pages and stays a small chip on Bing pages. Old panelHidden:
+        // false meant the user opened the panel, so keep it open (or closed when
+        // it was minimized). Old panelHidden: true was the default, so use auto.
+        if (s && typeof s === 'object' && (s.panelOpen === true || s.panelOpen === false)) {
+            out.panelOpen = s.panelOpen;
+        } else if (s && typeof s === 'object' && s.panelHidden === false) {
+            out.panelOpen = s.collapsed === true ? false : true;
+        } else {
+            out.panelOpen = null;
+        }
         out.notify = s && typeof s === 'object' ? s.notify === true : false;
         out.dailyOnlyAt = s && typeof s === 'object' ? Number(s.dailyOnlyAt) || 0 : 0;
         out.claimWorkerAt = s && typeof s === 'object' ? Number(s.claimWorkerAt) || 0 : 0;
@@ -542,6 +551,13 @@
     // and every same-origin API/HTML call follows the host the tab is on.
     const REWARDS_HOST = /(^|\.)(rewards\.bing\.com|rewards\.microsoft\.com)$/i;
     function onRewardsHost() { return REWARDS_HOST.test(location.hostname); }
+    // 2.48.0: the panel opens by itself on Rewards pages and stays a small
+    // floating chip on Bing pages. The user can open or close it at any time.
+    function panelOpenNow() {
+        if (state.panelOpen === true) return true;
+        if (state.panelOpen === false) return false;
+        return onRewardsHost();
+    }
     function rewardsBase() {
         try { if (onRewardsHost()) return 'https://' + location.hostname; } catch (e) { /* no location */ }
         return 'https://rewards.bing.com';
@@ -4907,7 +4923,7 @@
         const saved = loadState();
         st.mode = saved.mode; st.desktopCount = saved.desktopCount; st.mobileCount = saved.mobileCount;
         st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle;
-        st.notify = saved.notify === true; st.panelHidden = saved.panelHidden !== false;
+        st.notify = saved.notify === true; st.panelOpen = saved.panelOpen === true ? true : (saved.panelOpen === false ? false : null);
         return st;
     }
     // The saved auto setting starts the run by itself once a day: on a Bing tab,
@@ -6592,7 +6608,7 @@
         if (host && document.documentElement.contains(host)) return true;
         host = document.createElement('div');
         host.id = 'ra-host';
-        host.style.cssText = 'position:fixed;inset:0;width:0;height:0;z-index:2147483647;pointer-events:none';
+        host.style.cssText = 'all:initial;position:fixed;inset:0;width:0;height:0;z-index:2147483647;pointer-events:none';
         shadow = host.attachShadow ? host.attachShadow({ mode: 'open' }) : null;
         if (!shadow) return false;
 
@@ -6604,7 +6620,7 @@
 
         // ---- card ----
         const title = el('h1', { class: 'title', text: 'Rewards Automator' });
-        const minBtn = el('button', { class: 'minbtn', type: 'button', title: 'Minimize', 'aria-label': 'Minimize', text: '–' });
+        const minBtn = el('button', { class: 'minbtn', type: 'button', title: 'Minimize to the floating button', 'aria-label': 'Minimize panel', text: '–' });
         const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
         const rgbBtn = el('button', { class: 'rgbbtn', type: 'button', 'aria-pressed': 'false', title: 'Cycle the accent color through the hue wheel (RGB)', 'aria-label': 'Toggle RGB accent cycling', text: 'rgb' });
         const autoPill = el('span', { class: 'autopill', 'data-auto': 'on', text: 'AUTO ON' });
@@ -6753,7 +6769,7 @@
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
         const ballGoal = el('span', { class: 'gball', hidden: true, text: '' });
-        const ball = el('button', { class: 'ball', type: 'button', title: 'Open Rewards Automator', 'aria-label': 'Open Rewards Automator' },
+        const ball = el('button', { class: 'ball', type: 'button', title: 'Open Rewards Automator', 'aria-label': 'Open Rewards Automator', 'aria-expanded': 'false' },
             icon('trophy', 18), el('span', { text: 'Rewards' }), ballBadge, ballGoal);
 
         wrap.appendChild(card);
@@ -6891,14 +6907,14 @@
 
         minBtn.addEventListener('click', function (ev) {
             ev.stopPropagation();
-            state.collapsed = true;
+            state.panelOpen = false;
             save();
             render();
         });
 
         ball.addEventListener('click', function () {
             if (dragMoved) { dragMoved = false; return; }
-            state.collapsed = false;
+            state.panelOpen = true;
             userExpandedOnResults = true;
             save();
             render();
@@ -7080,15 +7096,18 @@
     function render() {
         if (!refs.card) return;
         const info = searchInfo();
-        // 2.43.0: the panel is hidden by default and never opens by itself.
-        // You can open it from the Tampermonkey menu (Show panel).
-        const hidden = state.panelHidden !== false;
-        if (host) host.style.display = hidden ? 'none' : '';
-        const collapsed = hidden || state.collapsed || (!!info && state.running && !userExpandedOnResults);
+        // 2.48.0: the floating chip is always there. The panel opens by itself
+        // on Rewards pages, stays closed on Bing pages, and the user can open
+        // or close it at any time. On search results while a run is active the
+        // panel folds into the chip unless the user opened it there.
+        const open = panelOpenNow();
+        const collapsed = !open || (!!info && state.running && !userExpandedOnResults);
+        if (host) host.style.display = '';
         refs.card.classList.toggle('min', collapsed);
-        refs.ball.classList.toggle('show', collapsed && !hidden);
+        refs.ball.classList.toggle('show', collapsed);
         refs.card.style.display = collapsed ? 'none' : '';
-        refs.ball.style.display = (collapsed && !hidden) ? 'flex' : 'none';
+        refs.ball.style.display = collapsed ? 'flex' : 'none';
+        refs.ball.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
         // 2.9.0: Simple (default) or Advanced, remembered.
         refs.card.setAttribute('data-ui', uiMode);
         refs.card.setAttribute('data-running', state.running ? 'true' : 'false');
@@ -7212,14 +7231,13 @@
     try {
         if (typeof GM_registerMenuCommand === 'function') {
             GM_registerMenuCommand('Show panel (' + VERSION + ')', function () {
-                state.panelHidden = false;
-                state.collapsed = false;
+                state.panelOpen = true;
                 save();
                 applyPos();
                 render();
             });
             GM_registerMenuCommand('Hide panel', function () {
-                state.panelHidden = true;
+                state.panelOpen = false;
                 save();
                 render();
             });

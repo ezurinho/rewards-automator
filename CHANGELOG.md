@@ -1,4 +1,13 @@
 # Changelog
+## 2.48.0 - 2026-12-22
+
+- **The UI is easy to see now.** A small floating `Rewards` chip is always on every Bing and Rewards page. It shows today's searches (`0/20`) and the goal percent. Click it to open the panel. Click `–` in the panel header to close the panel back to the chip.
+- **The panel opens by itself on Rewards pages.** On `rewards.bing.com` and `rewards.microsoft.com` the full panel is open when the page loads. On Bing pages only the chip shows, so search pages stay clean. Full auto still runs by itself with no popups, no sounds and no new tabs.
+- **Open or close is saved.** The new `panelOpen` state stores `null` (auto: open on Rewards, chip on Bing), `true` (open) or `false` (closed to the chip). Old `panelHidden` values move over: an old open panel stays open, an old minimized panel stays minimized, and the old hidden default becomes auto.
+- **Menu commands.** **Show panel (2.48.0)** opens the panel and **Hide panel** closes it to the chip. The chip stays visible.
+- **Panel stays on top.** The host resets page styles (`all: initial`) and keeps `z-index: 2147483647`, so loud Rewards CSS does not move, shrink or hide the panel.
+- **Tests:** 239 checks (7 new in `tests/round248.test.js`). `tools/render.mjs` checks the chip on Bing, the open panel on Rewards, minimize and reopen, the search-page fold, and a loud CSS page in headless Chromium. New renders: `docs/renders/panel-bing-chip-1440x900.png`, `docs/renders/panel-bing-open-1440x900.png`, `docs/renders/panel-rewards-chip-1440x900.png`, `docs/renders/panel-rewards-loud-css-1440x900.png`. Research: `docs/research/round-2.48.0.md`.
+
 ## 2.47.0 - 2026-12-22
 
 - **Action id stays fresh across site builds.** Next.js changes server action ids on every build. The script now stores the action id with the build id in `ra_reportAction_v1`. It reads the build id from the dashboard HTML and gets a new id when the build changes. Old plain id values still load.
