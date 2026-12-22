@@ -1,4 +1,15 @@
 # Changelog
+## 2.49.0 - 2026-12-22
+
+- **Fresh queries from Bing suggestions.** The script now asks Bing autosuggest (`api.bing.com/osjson.aspx`) for related queries in the background. New queries go into a small queue (up to 24) and are used before the built-in list. The call never blocks a search: if it fails or is slow, the built-in list is used. The queue skips queries already used today and drops links, short junk and duplicates.
+- **Spanish queries for Spanish browsers.** When the browser language starts with `es`, the script uses a Spanish topic list (120+ queries) instead of the English one. English stays the default.
+- **Streak pill and "at risk" warning.** The Today section shows `streak 12 days` from the live account. When the Bing day ends in 6 hours or less and today has no search yet, it reads `streak 12 days · at risk` in the warn color. After today's searches it reads `streak 12 days · kept today`.
+- **Points left today.** A small pill shows `~80 pts left today`: search points left, open More activities points and ready-to-claim points, from live numbers only. It hides when there is nothing left or no data.
+- **Status line tells the truth after a finished day.** When the day is done and the live counters still show searches left (lagging counters or a search that did not credit), the status line now says `Done for today. Next run starts after reset.` instead of `Starting automatically on this tab: N searches left.` It also says `Searches done. Daily set still to do.` when the Daily set is pending and `Daily set: working in the hidden tab…` while the hidden worker runs.
+- **Resume auto never restarts a finished day.** `resumeAuto()` now checks `dailyDoneToday()` before the fallback start, so a finished day does not run again after Pause/Resume.
+- **Docs in simple English.** README top sections, this changelog and the research note use short, easy sentences. The README now matches the code: the autosuggest call is real again.
+- **Tests:** 251 checks (12 new in `tests/round249.test.js`). Offline only. Research: `docs/research/round-2.49.0.md`.
+
 ## 2.48.0 - 2026-12-22
 
 - **The UI is easy to see now.** A small floating `Rewards` chip is always on every Bing and Rewards page. It shows today's searches (`0/20`) and the goal percent. Click it to open the panel. Click `–` in the panel header to close the panel back to the chip.

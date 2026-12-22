@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.48.0
-// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring, and a floating Rewards chip on every page.
+// @version      2.49.0
+// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.48.0';
+    const VERSION = '2.49.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -72,6 +72,12 @@
     const PUNCH_MAX_PARENTS = 2;                   // Punch cards opened in one pass
     const PUNCH_MAX_CHILDREN = 4;                  // Steps reported per punch card
     const BING_SIGNIN_URL = 'https://www.bing.com/fd/auth/signin?action=interactive&provider=windows_live_id&return_url=https%3A%2F%2Fwww.bing.com%2F';
+    // 2.49.0: Bing autosuggest fills a small queue of fresh queries. The call
+    // runs in the background and never blocks a search.
+    const SUGGEST_URL = 'https://api.bing.com/osjson.aspx?query=';
+    const SUGGEST_MAX = 10;
+    const SUGGEST_QUEUE_MAX = 24;
+    const STREAK_RISK_MS = 6 * 3600 * 1000; // warn when the Bing day ends in 6 hours or less
     // 2.39.0: RGB accent toggle helpers. Any stored value other than 'on' reads
     // as 'off', so a corrupt key never turns the motion on by accident.
     function rgbModeOf(v) {
@@ -150,6 +156,7 @@
         breakUntil: 0,
         paused: '',
         used: { date: '', queries: [] },
+        suggestQueue: [],    // 2.49.0: fresh queries from Bing autosuggest, used before the corpus
         pos: null,
         panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
         notify: false,       // 2.43.0: notifications off by default (silent mode)
@@ -214,6 +221,7 @@
             };
         }
         out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
+        out.suggestQueue = Array.isArray(out.suggestQueue) ? out.suggestQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-SUGGEST_QUEUE_MAX) : [];
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.autoPaused = s && typeof s === 'object' ? s.autoPaused === true : false;
         out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
@@ -478,6 +486,64 @@
         'best laptop deals', 'phone deals this week', 'flight deals this weekend', 'hotel deals this weekend'
     ];
 
+    // 2.49.0: Spanish queries for a Spanish browser. Bing credits searches in
+    // any language, but a Spanish account looks more natural with Spanish
+    // queries. navigator.language picks the list; English is the default.
+    const CORPUS_ES = [
+        'clima hoy', 'clima mañana', 'noticias de hoy', 'noticias de última hora', 'noticias del mundo hoy',
+        'precio del dólar hoy', 'tipo de cambio euro dólar', 'precio del oro hoy', 'precio del bitcoin hoy',
+        'mejores laptops 2026', 'mejores celulares 2026', 'mejores audífonos inalámbricos 2026', 'mejores relojes inteligentes 2026',
+        'mejor cafetera 2026', 'mejor freidora de aire 2026', 'mejor teclado mecánico 2026', 'mejor monitor gamer 2026',
+        'mejores zapatillas para correr 2026', 'mejor aspiradora 2026', 'mejores series 2026', 'mejores películas 2026',
+        'cómo hacer pasta carbonara', 'cómo hacer panqueques', 'cómo cocinar arroz', 'cómo hacer pan en casa',
+        'cómo hacer masa para pizza', 'cómo hacer café frío', 'cómo cocinar salmón al horno', 'cómo hacer guacamole',
+        'cómo hacer un nudo de corbata', 'cómo quitar manchas de la ropa', 'cómo limpiar el lavavajillas', 'cómo arreglar una llave que gotea',
+        'cómo dormir mejor', 'cómo reducir el estrés', 'cómo empezar a correr', 'cómo hacer una plancha correctamente',
+        'cómo aprender python', 'cómo aprender javascript', 'cómo aprender inglés rápido', 'cómo aprender a tocar guitarra',
+        'ejemplos de listas en python', 'métodos de arreglos en javascript', 'flexbox vs grid en css', 'tipos de join en sql',
+        'qué es la inteligencia artificial', 'qué es una red neuronal', 'qué es la computación cuántica', 'qué es la inflación',
+        'qué es un fondo indexado', 'qué es el interés compuesto', 'qué es el historial crediticio',
+        'resultados de la liga mx', 'partidos de la champions hoy', 'resultados de la nba anoche', 'calendario de la nfl',
+        'ranking de tenis', 'calendario de fórmula 1', 'posiciones de fórmula 1', 'pelea de box hoy',
+        'mejores lugares para visitar en méxico', 'mejores lugares para visitar en españa', 'vuelos baratos a cancún', 'vuelos baratos a madrid',
+        'lista para un viaje por carretera', 'qué llevar a la playa', 'mejor época para viajar a japón', 'mejores playas de méxico',
+        'estrenos de cine esta semana', 'mejores películas de netflix 2026', 'mejores series de televisión 2026', 'mejores podcasts 2026',
+        'mejores libros 2026', 'nueva música esta semana', 'mejores videojuegos 2026', 'mejores anime 2026',
+        'noticias del espacio', 'misión de la nasa a marte', 'eclipse solar 2026', 'cómo se forman los agujeros negros',
+        'por qué el cielo es azul', 'cuántos huesos tiene el cuerpo humano', 'qué tan lejos está la luna', 'qué tan profundo es el océano',
+        'desayunos saludables', 'snacks altos en proteína', 'cuánta agua debes tomar al día', 'beneficios de caminar diario',
+        'cómo bajar la presión arterial naturalmente', 'alimentos con vitamina d', 'mejores estiramientos para el dolor de espalda', 'cómo fortalecer el sistema inmune',
+        'cómo ahorrar dinero cada mes', 'cómo hacer un presupuesto', 'cómo invertir en fondos indexados', 'cómo crear un fondo de emergencia',
+        'cómo mejorar el historial crediticio', 'cómo negociar un aumento de sueldo', 'cómo hacer un currículum', 'cómo prepararse para una entrevista',
+        'cómo empezar un pequeño negocio', 'cómo crear una página web', 'cómo escribir un blog', 'cómo crecer en youtube',
+        'cómo tomar mejores fotos con el celular', 'cómo editar videos para principiantes', 'cómo usar fórmulas de excel', 'cómo usar chatgpt en el trabajo',
+        'mejor época para comprar un auto', 'cómo cambiar una rueda', 'cómo revisar el aceite del auto', 'híbrido vs auto eléctrico',
+        'cómo entrenar a un cachorro', 'mejores razas de perro para departamento', 'cómo cuidar a un gato', 'por qué ronronean los gatos',
+        'cómo cultivar tomates', 'cómo cuidar las plantas de interior', 'mejores plantas de interior', 'cómo podar rosales',
+        'noticias de tecnología', 'noticias de autos eléctricos', 'noticias de energía renovable', 'noticias de ciberseguridad hoy',
+        'cómo funcionan los paneles solares', 'cómo funcionan los autos eléctricos', 'cómo funciona el wifi', 'cómo funciona el gps',
+        'historia de internet', 'historia de roma', 'historia de la segunda guerra mundial', 'quién inventó el teléfono',
+        'tradiciones de año nuevo', 'tradiciones de navidad en el mundo', 'ideas de disfraces de halloween 2026', 'recetas de pavo'
+    ];
+
+    const CATEGORY_HINTS_ES = [
+        'clima en ciudad de méxico', 'clima en guadalajara', 'clima en monterrey', 'clima en madrid', 'clima en nueva york',
+        'mejores restaurantes cerca de mí', 'cafeterías cerca de mí', 'horarios de cine hoy', 'noticias locales hoy',
+        'cómo hacer licuados', 'mejores podcasts para correr', 'recetas fáciles para cenar', 'ideas de comida rápida',
+        'mejores ofertas de laptops', 'ofertas de celulares esta semana', 'ofertas de vuelos este fin de semana', 'ofertas de hoteles este fin de semana'
+    ];
+
+    function queryLang(nav) {
+        try {
+            const n = nav || (typeof navigator !== 'undefined' ? navigator : null);
+            const raw = n ? String(n.language || (Array.isArray(n.languages) && n.languages[0]) || '') : '';
+            return /^es\b/i.test(raw) ? 'es' : 'en';
+        } catch (e) { return 'en'; }
+    }
+    function corpusFor(lang) {
+        return lang === 'es' ? { corpus: CORPUS_ES, hints: CATEGORY_HINTS_ES } : { corpus: CORPUS, hints: CATEGORY_HINTS };
+    }
+
     function cleanQuery(text) {
         return String(text || '').replace(/\s+/g, ' ').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80);
     }
@@ -496,7 +562,8 @@
         rotateUsed();
         const used = new Set(state.used.queries.map(q => q.toLowerCase()));
         const hour = new Date().getHours();
-        const pool = (hour < 8 || hour > 18) ? CORPUS.concat(CATEGORY_HINTS) : CORPUS;
+        const list = corpusFor(queryLang());
+        const pool = (hour < 8 || hour > 18) ? list.corpus.concat(list.hints) : list.corpus;
         const fresh = pool.filter(q => !used.has(q.toLowerCase()));
         if (fresh.length > 0) return fresh[randInt(0, fresh.length - 1)];
         const hint = pool[randInt(0, pool.length - 1)];
@@ -504,12 +571,118 @@
         return cleanQuery(hint + ' ' + year + ' guide');
     }
 
+    // 2.49.0: Bing autosuggest gives fresh, related queries. The endpoint is
+    // the same one Bing's own search box calls: ["seed", ["suggestion", ...]].
+    // The call runs in the background and never blocks a search: when it fails
+    // or is slow, the built-in corpus is used.
+    let suggestBusy = false;
+
+    function cleanSuggestion(text) {
+        let s = String(text == null ? '' : text).replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+        if (!s) return '';
+        if (/^https?:\/\//i.test(s) || /www\./i.test(s)) return '';
+        if (s.length > 80) s = s.slice(0, 80).trim();
+        if (s.length < 3) return '';
+        return s;
+    }
+    function parseSuggestions(text) {
+        let data = null;
+        try { data = JSON.parse(String(text == null ? '' : text)); } catch (e) { return []; }
+        if (!Array.isArray(data) || !Array.isArray(data[1])) return [];
+        const seed = String(data[0] == null ? '' : data[0]).trim().toLowerCase();
+        const out = [];
+        const seen = {};
+        for (let i = 0; i < data[1].length && out.length < SUGGEST_MAX; i += 1) {
+            const s = cleanSuggestion(data[1][i]);
+            if (!s) continue;
+            const key = s.toLowerCase();
+            if (key === seed || seen[key]) continue;
+            seen[key] = true;
+            out.push(s);
+        }
+        return out;
+    }
+    function suggestUrl(query) {
+        return SUGGEST_URL + encodeURIComponent(String(query || ''));
+    }
+    function queueSuggestions(list) {
+        if (!Array.isArray(list) || !list.length) return 0;
+        const used = {};
+        (Array.isArray(state.used.queries) ? state.used.queries : []).forEach(function (q) { used[String(q).toLowerCase()] = true; });
+        const queue = Array.isArray(state.suggestQueue) ? state.suggestQueue.slice() : [];
+        const have = {};
+        queue.forEach(function (q) { have[String(q).toLowerCase()] = true; });
+        let added = 0;
+        list.forEach(function (raw) {
+            const s = cleanSuggestion(raw);
+            if (!s) return;
+            const key = s.toLowerCase();
+            if (used[key] || have[key]) return;
+            have[key] = true;
+            queue.push(s);
+            added += 1;
+        });
+        state.suggestQueue = queue.slice(-SUGGEST_QUEUE_MAX);
+        if (added > 0) { try { save(); } catch (e) { /* storage blocked */ } }
+        return added;
+    }
+    function takeSuggestion() {
+        const queue = Array.isArray(state.suggestQueue) ? state.suggestQueue.slice() : [];
+        if (!queue.length) return '';
+        const used = {};
+        (Array.isArray(state.used.queries) ? state.used.queries : []).forEach(function (q) { used[String(q).toLowerCase()] = true; });
+        while (queue.length) {
+            const s = cleanSuggestion(queue.shift());
+            if (!s) continue;
+            if (used[s.toLowerCase()]) continue;
+            state.suggestQueue = queue;
+            return s;
+        }
+        state.suggestQueue = [];
+        return '';
+    }
+    function prefetchSuggestions(query) {
+        if (suggestBusy) return false;
+        const q = cleanQuery(query);
+        if (!q) return false;
+        suggestBusy = true;
+        const done = function (ok, text) {
+            suggestBusy = false;
+            if (!ok) return;
+            try { queueSuggestions(parseSuggestions(text)); } catch (e) { /* optional */ }
+        };
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: suggestUrl(q), timeout: 4000,
+                    onload: function (res) { done(res && res.status >= 200 && res.status < 300, res ? res.responseText : ''); },
+                    onerror: function () { done(false, ''); },
+                    ontimeout: function () { done(false, ''); }
+                });
+                return true;
+            }
+            if (typeof fetch === 'function') {
+                fetch(suggestUrl(q), { cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
+                    .then(function (t) { done(true, t); })
+                    .catch(function () { done(false, ''); });
+                return true;
+            }
+        } catch (e) { /* optional */ }
+        suggestBusy = false;
+        return false;
+    }
+
     // Synchronous pick so a query ALWAYS exists; the run never waits on a
-    // suggestion request that can stall for many seconds.
+    // suggestion request that can stall for many seconds. 2.49.0: a queued
+    // Bing suggestion goes first, then the corpus. The next suggestion is
+    // fetched in the background after the pick.
     function pickQueryNow() {
         rotateUsed();
-        const query = corpusPick();
+        let query = takeSuggestion();
+        if (!query) query = corpusPick();
         state.used.queries.push(query);
+        try { prefetchSuggestions(query); } catch (e) { /* optional */ }
         return query;
     }
 
@@ -3232,6 +3405,8 @@
         if (autoStartDue(Date.now())) { startRun(); return; }
         // No live plan yet: run the planned searches right away; the auto timer
         // refines the plan as soon as the live counters arrive.
+        // 2.49.0: a finished day never starts again from Resume auto.
+        if (dailyDoneToday()) { render(); return; }
         if (totalPlanned() > 0 && totalDone() < totalPlanned()) startRun(); else render();
     }
 
@@ -4903,6 +5078,53 @@
         else out.text = 'all done for today';
         return out;
     }
+    // 2.49.0: the 2026 Rewards streak is kept by one search or the Daily set
+    // each Bing day. Show the streak and warn when the day is close to its end
+    // and today has no search yet.
+    function streakInfo(st, now, doneToday) {
+        const s = st || {};
+        const raw = s.streak != null ? Number(s.streak) : NaN;
+        const days = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : null;
+        if (days == null) return null;
+        const t = now == null ? Date.now() : now;
+        const resetIn = Math.max(0, dailyDayResetAt(t) - t);
+        const done = !!doneToday;
+        const atRisk = !done && resetIn <= STREAK_RISK_MS;
+        let text = 'streak ' + days + (days === 1 ? ' day' : ' days');
+        if (done) text += ' · kept today';
+        else if (atRisk) text += ' · at risk';
+        return { days: days, atRisk: atRisk, doneToday: done, resetIn: resetIn, text: text };
+    }
+    // 2.49.0: points still on the table today from live numbers only: search
+    // points left, open More activities points and ready-to-claim points.
+    function pointsLeftToday(st) {
+        const s = st || {};
+        let total = 0;
+        let known = false;
+        if (s.desktop != null && s.desktopMax != null) {
+            total += Math.max(0, Number(s.desktopMax) - Number(s.desktop));
+            known = true;
+        }
+        if (s.mobile != null && s.mobileMax != null) {
+            total += Math.max(0, Number(s.mobileMax) - Number(s.mobile));
+            known = true;
+        }
+        if (Array.isArray(s.bonusOffers)) {
+            known = true;
+            s.bonusOffers.forEach(function (o) {
+                if (!o || o.complete) return;
+                if (typeof bonusOfferBase === 'function' && !bonusOfferBase(o)) return;
+                const pts = Number(o.points) || 0;
+                if (pts > 0) total += pts;
+            });
+        }
+        if (s.claimable != null) {
+            known = true;
+            const c = Number(s.claimable);
+            if (Number.isFinite(c) && c > 0) total += c;
+        }
+        return known ? Math.round(total) : null;
+    }
     // Daily set items: the cards found on the page joined with today's done list.
     function dailySetItems(cards, doneIds) {
         const done = Array.isArray(doneIds) ? doneIds : [];
@@ -5479,6 +5701,28 @@
         if (refs.planLine) {
             refs.planLine.textContent = signedOut ? 'Sign in to see today’s plan.' : (plan ? plan.text : '');
         }
+        // 2.49.0: streak pill and points left today, from live numbers only.
+        if (refs.streakLine) {
+            const doneToday = dailyDoneToday() || searchesLeft(stats) === 0;
+            const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
+            refs.streakLine.hidden = !info;
+            if (info) {
+                refs.streakLine.textContent = info.text;
+                refs.streakLine.setAttribute('data-risk', info.atRisk ? 'true' : 'false');
+                refs.streakLine.title = info.atRisk
+                    ? 'The Bing day resets in ' + fmtResetIn(info.resetIn) + '. Do one search or the Daily set to keep the streak.'
+                    : 'Daily streak from your Rewards account';
+            }
+        }
+        if (refs.todayPts) {
+            const left = signedOut ? null : pointsLeftToday(stats);
+            refs.todayPts.hidden = left == null || left <= 0;
+            if (left != null && left > 0) {
+                refs.todayPts.textContent = '~' + fmtPts(left) + ' pts left today';
+                refs.todayPts.title = 'Search points left, open More activities and ready-to-claim points from your live numbers';
+            }
+        }
+        if (refs.todayMeta) refs.todayMeta.hidden = !!(refs.streakLine && refs.streakLine.hidden) && !!(refs.todayPts && refs.todayPts.hidden);
         const dayKey = todayKey();
         if (refs.dailyItems) {
             const ds = state.dailySet && state.dailySet.date === dayKey ? state.dailySet : null;
@@ -5958,6 +6202,12 @@
         '.today-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}',
         '.today-title{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--brass);text-transform:uppercase}',
         '.plan-line{font-size:12px;font-weight:600;color:var(--ink);line-height:1.35}',
+        '.today-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}',
+        '.today-meta[hidden]{display:none}',
+        '.streakline,.todaypts{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:10.5px;font-weight:700;color:var(--dim);background:var(--panel)}',
+        '.streakline[data-risk="true"]{border-color:color-mix(in srgb,var(--warn) 60%,var(--line));color:var(--warn)}',
+        '.todaypts{border-color:color-mix(in srgb,var(--brass) 45%,var(--line));color:var(--brass)}',
+        '.streakline[hidden],.todaypts[hidden]{display:none}',
         '.daily-items{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}',
         '.daily-items[hidden]{display:none}',
         '.di{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:99px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--dim);background:var(--panel);transition:transform .16s ease,border-color .16s ease,color .16s ease}',
@@ -6729,11 +6979,14 @@
 
         const todayTitle = el('span', { class: 'today-title', text: 'Today' });
         const planLine = el('span', { class: 'plan-line', text: '' });
+        const streakLine = el('span', { class: 'streakline', hidden: true, text: '' });
+        const todayPts = el('span', { class: 'todaypts', hidden: true, text: '' });
+        const todayMeta = el('div', { class: 'today-meta', hidden: true }, streakLine, todayPts);
         const dailyItems = el('div', { class: 'daily-items', role: 'list', 'aria-label': 'Daily set items' });
         const goalItems = el('div', { class: 'goals-list', role: 'list', 'aria-label': 'Rewards goals' });
         const goalNews = el('div', { class: 'goal-news', role: 'status', hidden: true, text: '' });
         const todayBox = el('section', { class: 'today', 'aria-label': 'Today' },
-            el('div', { class: 'today-head' }, todayTitle, planLine), dailyItems, goalItems, goalNews);
+            el('div', { class: 'today-head' }, todayTitle, planLine), todayMeta, dailyItems, goalItems, goalNews);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekHead = el('div', { class: 'section-label', text: 'Last 7 days' });
@@ -6776,7 +7029,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -7058,6 +7311,7 @@
             if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
             if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it in Bing; auto retries by itself.';
             if (state.autoPaused) return 'Auto paused. Press Resume auto: ' + done + '/' + total + ' done today.';
+            if (state.dailyOnly) return 'Daily set: working in the hidden tab…';
             const left = searchesLeft(stats);
             const dsLeft = stats.dailySetDone != null && stats.dailySetMax != null ? Math.max(0, Number(stats.dailySetMax) - Number(stats.dailySetDone)) : null;
             const claimable = stats.claimable != null ? Number(stats.claimable) : null;
@@ -7065,10 +7319,14 @@
             // 2.24.0: Ready to claim 0 with nothing left: never claim, never
             // ask for a click. Just say there is nothing to claim and wait.
             if (left === 0 && dailyDone && claimable === 0) return 'nothing to claim';
+            // 2.49.0: a finished day stays finished even when the live counters
+            // still show searches left (they lag or the search did not credit).
+            if (dailyDoneToday()) return 'Done for today. Next run starts after reset.';
             if (left != null && left > 0) {
                 const n = left === 1 ? '1 search left' : left + ' searches left';
                 return state.autoDaily ? 'Starting automatically on this tab: ' + n + '.' : 'Auto is off. Switch it on to run ' + n + '.';
             }
+            if (left === 0 && !dailyDone) return 'Searches done. Daily set still to do.';
             if (total === 0) return 'Set at least one search first.';
             if (done >= total && total > 0) return left === 0 ? 'nothing to claim' : 'Run done (' + done + '/' + total + '). Next run starts by itself after reset.';
             if (done > 0) return 'Stopped at ' + done + '/' + total + '. Auto resumes by itself.';
