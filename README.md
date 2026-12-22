@@ -80,12 +80,12 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 
 ## What 2.42.0 changes
 
-- **One run per day, even when counters lag.** `autoStartPlan()` now checks `dailyDoneToday()` before planning, so a finished day never restarts every 5 minutes on stale live counters; the goal-only push waits for the next day too. `finishRun()` still marks the day done.
-- **Update checksum is fail-closed.** `startUpdateDownload()` refuses to install when `SHA256SUMS.txt` is unavailable, when the local hash cannot be computed, or when the hash does not match. The raw `main` fallback is verified against `main`'s `SHA256SUMS.txt` and opens the verified raw URL; the old `checksum n/a` path is gone.
+- **One run per day, even when counters lag.** `autoStartPlan()` now checks `dailyDoneToday()` before planning, so a finished day never restarts every 5 minutes on stale live counters; the goal-only push waits for the next day too. `finishRun()` still marks the day done, and the marker is keyed to the Bing day (`dailyDayKey()`, midnight Pacific) so the 08:00/07:00 UTC rollover clears the gate even when the local date has not changed.
+- **Update checksum is fail-closed.** `startUpdateDownload()` refuses to install when `SHA256SUMS.txt` is unavailable, when the local hash cannot be computed, or when the hash does not match. The raw fallback is pinned to the release tag (`v<latest>`), verified against that tag's `SHA256SUMS.txt`, and hands the exact verified tag URL to the installer; the old `checksum n/a` path is gone.
 - **`state.recovered` counts real retries.** A step that the watchdog retried and that then credits increments `state.recovered` and resets `failStreak`; `startRun()` resets the counter for the new run.
 - **Parser fixes.** `toInt()` no longer turns `1.5` into `15` (decimals truncate, locale thousands still parse), and `catalogFromFlight()` scans JSON strings so a `]` or escaped quote inside a title no longer truncates the catalog.
 - **Dead code removed.** Unused `sync()`, `fetchSuggestions()`, `pickQuery()`, `const wanted = true;` and the duplicate `out.dailySetMax` assignment are gone. Tested pure helpers (`claimCtaNodes`, `claimClickStep`, `settingsSnapshot`, `settingsFromJson`, `totalsLine`) stay because the existing suite covers them.
-- **Tests:** 179 checks (8 new in `tests/round242.test.js`). Offline only; nothing was run against Bing or Microsoft Rewards.
+- **Tests:** 180 checks (9 new in `tests/round242.test.js`). Offline only; nothing was run against Bing or Microsoft Rewards.
 
 ## What 2.41.1 changes
 
@@ -283,7 +283,7 @@ node --test tests/*.test.js
 
 CI (`.github/workflows/check.yml`) runs `node --check`, `sha256sum -c SHA256SUMS.txt`, a `_rel/` staging-copy check, the userscript header check and the full test suite on every push to `main` and every pull request.
 
-Headless checks with no browser and no network (179 checks across `tests/rewards.test.js` and `tests/round*.test.js`, metadata 2.42.0): the script parses, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the midnight-brass card with the reduced-motion rule, the meter and phases, the deadline/watchdog, the named work tab, full auto (auto plan, 20-search cap, fallback plan, Pause/Resume, captcha auto-retry, daily gate), the RGB accent cycle, the stats reader, the Daily set server-action flow and the Bing-day rollover (stale payload refusal, one reload per Bing day, claim backoff reset), the update button and fail-closed checksum path, the parser edge cases (`toInt`, `catalogFromFlight`), and the dedicated `?ra=work` tab.
+Headless checks with no browser and no network (180 checks across `tests/rewards.test.js` and `tests/round*.test.js`, metadata 2.42.0): the script parses, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the midnight-brass card with the reduced-motion rule, the meter and phases, the deadline/watchdog, the named work tab, full auto (auto plan, 20-search cap, fallback plan, Pause/Resume, captcha auto-retry, Bing-day daily gate), the RGB accent cycle, the stats reader, the Daily set server-action flow and the Bing-day rollover (stale payload refusal, one reload per Bing day, claim backoff reset), the update button and fail-closed tag-pinned checksum path, the parser edge cases (`toInt`, `catalogFromFlight`), and the dedicated `?ra=work` tab.
 
 `tools/render.mjs` drives the userscript in headless Chromium against a local Bing replica (renders at 1920, 1440 and 390, RGB cycle, Earn-page full auto, Daily set cards and cleanup); it needs Playwright and is not part of the unit CI job.
 

@@ -738,12 +738,12 @@
 
     function markDailyDone() {
         try {
-            if (typeof GM_setValue === 'function') GM_setValue(DAILY_DONE_KEY, todayKey());
+            if (typeof GM_setValue === 'function') GM_setValue(DAILY_DONE_KEY, dailyDayKey());
         } catch (e) { /* storage blocked */ }
     }
     function dailyDoneToday() {
         try {
-            if (typeof GM_getValue === 'function') return String(GM_getValue(DAILY_DONE_KEY, '') || '') === todayKey();
+            if (typeof GM_getValue === 'function') return String(GM_getValue(DAILY_DONE_KEY, '') || '') === dailyDayKey();
         } catch (e) { /* storage blocked */ }
         return false;
     }
@@ -5168,18 +5168,23 @@
             const accept = function (ok2, buf, err) {
                 if (ok2 && buf) { finalize(buf, want, asset); return; }
                 // 2.21.0: "download failed (network error)" on the release asset:
-                // fall back to the raw main userscript (same code, CORS-open host).
-                // 2.42.0: the fallback is verified against main's SHA256SUMS.txt
-                // too, and the install page opens the verified raw URL.
-                fetchBufferRetry(UPDATE_RAW + '?t=' + Date.now(), 2, function () {}, function (ok3, buf3) {
+                // fall back to the raw userscript (same code, CORS-open host).
+                // 2.42.0: pin the fallback to the release tag, verify it against
+                // that tag's SHA256SUMS.txt, and hand the exact verified URL to
+                // the installer (main can move between the two requests).
+                const tag = updateState.latest ? 'v' + updateState.latest : '';
+                const rawScript = tag ? UPDATE_RAW.replace('/main/', '/' + tag + '/') : UPDATE_RAW;
+                const rawSums = tag ? UPDATE_SUMS_RAW.replace('/main/', '/' + tag + '/') : UPDATE_SUMS_RAW;
+                const rawUrl = rawScript + '?t=' + Date.now();
+                fetchBufferRetry(rawUrl, 2, function () {}, function (ok3, buf3) {
                     if (!ok3 || !buf3) {
                         updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
                         paintUpdate();
                         return;
                     }
-                    fetchTextRetry(UPDATE_SUMS_RAW + '?t=' + Date.now(), 2, function (ok4, text4) {
+                    fetchTextRetry(rawSums + '?t=' + Date.now(), 2, function (ok4, text4) {
                         const rawWant = ok4 && text4 ? parseShaSums(text4, 'rewards-automator.user.js') : '';
-                        finalize(buf3, rawWant, UPDATE_RAW);
+                        finalize(buf3, rawWant, rawUrl);
                     });
                 });
             };

@@ -132,15 +132,18 @@ test('2.42.0: update fails closed when the checksum file or the local hash is un
   assert.deepEqual(noHash.calls.assign, []);
 });
 
-test('2.42.0: raw fallback is verified against main SHA256SUMS.txt and installs the verified raw URL', () => {
-  const raw = 'https://raw.example.test/main/rewards-automator.user.js';
-  const isRaw = (url) => url.indexOf('raw.example.test/main/rewards-automator.user.js') >= 0;
+test('2.42.0: raw fallback is verified against the tag SHA256SUMS.txt and installs the exact verified tag URL', () => {
+  const rawBase = 'https://raw.example.test/v9.9.9/rewards-automator.user.js';
+  const isRaw = (url) => url.indexOf(rawBase) >= 0;
   const ok = makeUpdate({
     text: (url) => (url.indexOf('raw.example.test') >= 0 ? { ok: true, text: SUM } : { ok: false }),
     buf: (url) => (isRaw(url) ? { ok: true, buf: new Uint8Array([4]) } : { ok: false, err: 'HTTP 404' })
   });
   assert.equal(ok.dl.state, 'ok');
-  assert.deepEqual(ok.calls.assign, [raw], 'the verified raw file is the one handed to Tampermonkey');
+  assert.equal(ok.calls.assign.length, 1);
+  assert.ok(ok.calls.assign[0].startsWith(rawBase + '?t='), 'installs the tag-pinned URL, not mutable main');
+  assert.equal(ok.calls.assign[0], ok.calls.buf[ok.calls.buf.length - 1], 'the install URL is the exact URL that was fetched');
+  assert.ok(ok.calls.text.some((u) => u.indexOf('https://raw.example.test/v9.9.9/SHA256SUMS.txt?t=') === 0), 'checksum comes from the same tag');
 
   const noRawSums = makeUpdate({
     text: (url, n) => (n === 1 ? { ok: true, text: SUM } : { ok: false }),
@@ -157,6 +160,21 @@ test('2.42.0: raw fallback is verified against main SHA256SUMS.txt and installs 
   assert.equal(rawMismatch.dl.state, 'error');
   assert.equal(rawMismatch.dl.note, 'checksum mismatch · download again');
   assert.deepEqual(rawMismatch.calls.assign, []);
+});
+
+test('2.42.0: daily completion marker follows the Bing day, not the local date', () => {
+  let day = '2026-12-21';
+  const store = {};
+  const fns = new Function('GM_getValue', 'GM_setValue', 'DAILY_DONE_KEY', 'dailyDayKey', 'todayKey',
+    extractFn('markDailyDone') + '\n' + extractFn('dailyDoneToday') + '\nreturn { markDailyDone, dailyDoneToday };')(
+    (k, d) => (k in store ? store[k] : d), (k, v) => { store[k] = v; }, 'ra_done_v1', () => day, () => '2026-12-22');
+  fns.markDailyDone();
+  assert.equal(store.ra_done_v1, '2026-12-21', 'stored with the Bing-day key');
+  assert.equal(fns.dailyDoneToday(), true);
+  day = '2026-12-22';
+  assert.equal(fns.dailyDoneToday(), false, 'Bing-day rollover clears the gate even when the local date is unchanged');
+  assert.match(source, /GM_setValue\(DAILY_DONE_KEY, dailyDayKey\(\)\)/);
+  assert.match(source, /GM_getValue\(DAILY_DONE_KEY, ''\) \|\| ''\) === dailyDayKey\(\)/);
 });
 
 test('2.42.0: a watchdog retry that credits increments state.recovered and resets failStreak', () => {

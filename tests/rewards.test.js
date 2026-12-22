@@ -1106,7 +1106,7 @@ test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hand
   assert.match(source, /function startUpdateDownload\(\) \{/);
   assert.match(source, /if \(ok\) \{ done\(parseShaSums\(text, 'rewards-automator\.user\.js'\)\); return; \}/);
   assert.match(source, /fetchTextRetry\(UPDATE_SUMS_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(ok2, text2\)/);
-  assert.match(source, /fetchBufferRetry\(UPDATE_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(\) \{\}, function \(ok3, buf3\)/);
+  assert.match(source, /fetchBufferRetry\(rawUrl, 2, function \(\) \{\}, function \(ok3, buf3\)/);
   assert.match(source, /fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
   assert.match(source, /if \(!want\) \{ fail\('checksum unavailable · retry'\); return; \}/);
   assert.match(source, /if \(!gotHex\) \{ fail\('checksum unavailable · retry'\); return; \}/);
@@ -1486,10 +1486,14 @@ test('2.21.0: download falls back to raw.githubusercontent.com when the release 
   const start = source.indexOf('function startUpdateDownload() {');
   const block = source.slice(start, source.indexOf('function shortNoteOf(body) {', start));
   assert.ok(block.indexOf('fetchTextRetry(sumsUrl, 3') > 0 && block.indexOf('fetchTextRetry(sumsUrl, 3') < block.indexOf('UPDATE_SUMS_RAW'));
-  assert.match(block, /const accept = function \(ok2, buf, err\) \{[\s\S]*fetchBufferRetry\(UPDATE_RAW[\s\S]*fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
+  assert.match(block, /const accept = function \(ok2, buf, err\) \{[\s\S]*fetchBufferRetry\(rawUrl[\s\S]*fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
   assert.match(block, /if \(ok2 && buf\) \{ finalize\(buf, want, asset\); return; \}/);
-  assert.match(block, /fetchBufferRetry\(UPDATE_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(\) \{\}, function \(ok3, buf3\) \{[\s\S]*fetchTextRetry\(UPDATE_SUMS_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(ok4, text4\) \{[\s\S]*finalize\(buf3, rawWant, UPDATE_RAW\);/);
-  assert.doesNotMatch(block, /finalize\(buf3, ''\)/, 'raw fallback is verified against main SHA256SUMS.txt too');
+  assert.match(block, /const tag = updateState\.latest \? 'v' \+ updateState\.latest : '';/);
+  assert.match(block, /const rawScript = tag \? UPDATE_RAW\.replace\('\/main\/', '\/' \+ tag \+ '\/'\) : UPDATE_RAW;/);
+  assert.match(block, /const rawSums = tag \? UPDATE_SUMS_RAW\.replace\('\/main\/', '\/' \+ tag \+ '\/'\) : UPDATE_SUMS_RAW;/);
+  assert.match(block, /const rawUrl = rawScript \+ '\?t=' \+ Date\.now\(\);/);
+  assert.match(block, /fetchBufferRetry\(rawUrl, 2, function \(\) \{\}, function \(ok3, buf3\) \{[\s\S]*fetchTextRetry\(rawSums \+ '\?t=' \+ Date\.now\(\), 2, function \(ok4, text4\) \{[\s\S]*finalize\(buf3, rawWant, rawUrl\);/);
+  assert.doesNotMatch(block, /finalize\(buf3, ''\)/, 'raw fallback is verified against the tag SHA256SUMS.txt too');
 });
 
 test('2.21.0: update check runs by itself on open, every 10 minutes and on focus/visibility', () => {
