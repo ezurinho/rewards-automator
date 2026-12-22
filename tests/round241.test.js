@@ -60,7 +60,7 @@ test('2.41.1: fallback never runs with live numbers, signed out, paused, on othe
 });
 
 test('2.41.1: autoStartPlan stays silent when the user paused auto', () => {
-  const auto = new Function('todayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY);
+  const auto = new Function('todayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => false);
   const now = 1000000;
   const live = { at: now, left: 5, desktopLeft: 5, mobileLeft: 0 };
   const st = baseState();
@@ -92,7 +92,7 @@ test('2.41.1: a fresh worker ping blocks auto start without burning the fallback
 });
 
 test('2.41.1: the Earn counter (points) never plans 200 searches; plans stay at the daily cap', () => {
-  const auto = new Function('todayKey', 'SOFT_DAILY_CAP', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, 20);
+  const auto = new Function('todayKey', 'SOFT_DAILY_CAP', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, 20, () => false);
   const now = 1000000;
   const st = baseState();
   const live = { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 };
@@ -165,6 +165,6 @@ test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () 
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+2\.41\.1/);
-  assert.match(source, /const VERSION = '2\.41\.1';/);
+  assert.match(source, /@version\s+2\.42\.0/);
+  assert.match(source, /const VERSION = '2.42.0';/);
 });

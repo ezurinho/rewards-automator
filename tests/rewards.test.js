@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.41.1/);
-  assert.match(source, /const VERSION = '2.41.1';/);
+  assert.match(source, /@version\s+2.42.0/);
+  assert.match(source, /const VERSION = '2.42.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1106,14 +1106,16 @@ test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hand
   assert.match(source, /function startUpdateDownload\(\) \{/);
   assert.match(source, /if \(ok\) \{ done\(parseShaSums\(text, 'rewards-automator\.user\.js'\)\); return; \}/);
   assert.match(source, /fetchTextRetry\(UPDATE_SUMS_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(ok2, text2\)/);
-  assert.match(source, /fetchBufferRetry\(UPDATE_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(\) \{\}, function \(ok3, buf3\)/);
+  assert.match(source, /fetchBufferRetry\(rawUrl, 2, function \(\) \{\}, function \(ok3, buf3\)/);
   assert.match(source, /fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
-  assert.match(source, /if \(want && gotHex && gotHex !== want\) \{/);
-  assert.match(source, /note: 'checksum mismatch · download again'/);
-  assert.match(source, /if \(!want\) \{ finish\(''\); return; \}\s*sha256Hex\(buf, finish\);/);
-  const fin = source.slice(source.indexOf('const finish = function (gotHex) {'), source.indexOf("if (!want) { finish(''); return; }"));
-  assert.ok(fin.indexOf('checksum mismatch') > 0 && fin.indexOf('checksum mismatch') < fin.indexOf('location.assign(asset)'));
-  assert.match(source, /try \{ location\.assign\(asset\); \} catch \(e\) \{ window\.open\(asset, '_blank', 'noopener,noreferrer'\); \}/);
+  assert.match(source, /if \(!want\) \{ fail\('checksum unavailable · retry'\); return; \}/);
+  assert.match(source, /if \(!gotHex\) \{ fail\('checksum unavailable · retry'\); return; \}/);
+  assert.match(source, /if \(gotHex !== want\) \{ fail\('checksum mismatch · download again'\); return; \}/);
+  assert.match(source, /fail\('checksum mismatch · download again'\)/);
+  assert.doesNotMatch(source, /checksum n\/a/);
+  const fin = source.slice(source.indexOf('const finalize = function (buf, want, target) {'), source.indexOf('const getSums = function (done) {'));
+  assert.ok(fin.indexOf('checksum mismatch') > 0 && fin.indexOf('checksum mismatch') < fin.indexOf('location.assign(url)'));
+  assert.match(source, /try \{ location\.assign\(url\); \} catch \(e\) \{ window\.open\(url, '_blank', 'noopener,noreferrer'\); \}/);
   assert.match(source, /note: 'download failed \(' \+ \(err \|\| 'network'\) \+ '\) · retry'/);
   assert.match(source, /if \(updateDownload\.state === 'checking' \|\| updateDownload\.state === 'downloading' \|\| updateDownload\.state === 'ok'\) return;/);
   assert.match(source, /if \(typeof GM_xmlhttpRequest === 'function'\) \{ startUpdateDownload\(\); return; \}/);
@@ -1484,10 +1486,14 @@ test('2.21.0: download falls back to raw.githubusercontent.com when the release 
   const start = source.indexOf('function startUpdateDownload() {');
   const block = source.slice(start, source.indexOf('function shortNoteOf(body) {', start));
   assert.ok(block.indexOf('fetchTextRetry(sumsUrl, 3') > 0 && block.indexOf('fetchTextRetry(sumsUrl, 3') < block.indexOf('UPDATE_SUMS_RAW'));
-  assert.match(block, /const accept = function \(ok2, buf, err\) \{[\s\S]*fetchBufferRetry\(UPDATE_RAW[\s\S]*fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
-  assert.ok(block.indexOf('finalize(buf3, \'\')') > 0, 'raw fallback skips the release checksum (different file)');
-  assert.match(block, /if \(ok2 && buf\) \{ finalize\(buf, want\); return; \}/);
-  assert.match(block, /fetchBufferRetry\(UPDATE_RAW \+ '\?t=' \+ Date\.now\(\), 2, function \(\) \{\}, function \(ok3, buf3\) \{\s*if \(ok3 && buf3\) \{ finalize\(buf3, ''\); return; \}/);
+  assert.match(block, /const accept = function \(ok2, buf, err\) \{[\s\S]*fetchBufferRetry\(rawUrl[\s\S]*fetchBufferRetry\(asset, 3, function \(got, total\) \{/);
+  assert.match(block, /if \(ok2 && buf\) \{ finalize\(buf, want, asset\); return; \}/);
+  assert.match(block, /const tag = updateState\.latest \? 'v' \+ updateState\.latest : '';/);
+  assert.match(block, /const rawScript = tag \? UPDATE_RAW\.replace\('\/main\/', '\/' \+ tag \+ '\/'\) : UPDATE_RAW;/);
+  assert.match(block, /const rawSums = tag \? UPDATE_SUMS_RAW\.replace\('\/main\/', '\/' \+ tag \+ '\/'\) : UPDATE_SUMS_RAW;/);
+  assert.match(block, /const rawUrl = rawScript \+ '\?t=' \+ Date\.now\(\);/);
+  assert.match(block, /fetchBufferRetry\(rawUrl, 2, function \(\) \{\}, function \(ok3, buf3\) \{[\s\S]*fetchTextRetry\(rawSums \+ '\?t=' \+ Date\.now\(\), 2, function \(ok4, text4\) \{[\s\S]*finalize\(buf3, rawWant, rawUrl\);/);
+  assert.doesNotMatch(block, /finalize\(buf3, ''\)/, 'raw fallback is verified against the tag SHA256SUMS.txt too');
 });
 
 test('2.21.0: update check runs by itself on open, every 10 minutes and on focus/visibility', () => {
@@ -1636,9 +1642,9 @@ test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.b
     if (source[i] === '{') depth += 1;
     else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
   }
-  const make = new Function('state', source.slice(start, end) + '\nreturn autoStartPlan;');
+  const make = new Function('state', 'dailyDoneToday', source.slice(start, end) + '\nreturn autoStartPlan;');
   const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', autoCooldownUntil: 0, progress: { desktop: 0, mobile: 0 } };
-  const due = make(fresh);
+  const due = make(fresh, () => false);
   const live = { at: Date.now(), left: 5, desktopLeft: 5, mobileLeft: 0 };
   assert.deepEqual(due(Date.now(), 'rewards.microsoft.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
   assert.deepEqual(due(Date.now(), 'rewards.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
@@ -1660,11 +1666,11 @@ function extractFn(name) {
 }
 
 test('2.24.0: auto start uses the live counters and runs only the missing searches', () => {
-  const due = new Function('state', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true });
+  const due = new Function('state', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true }, () => false);
   const now = 1000000;
   const st = { autoDaily: true, workTab: false, running: false, paused: '', autoCooldownUntil: 0, autoPlan: null };
-  const make = new Function('state', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
-  const call = make(st);
+  const make = new Function('state', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
+  const call = make(st, () => false);
   const live = { at: now - 1000, left: 9, desktopLeft: 9, mobileLeft: 0, claimable: 0 };
   assert.deepEqual(call(now, 'rewards.microsoft.com', live, st), { searches: 9, desktop: 9, mobile: 0 }, 'only the 9 missing searches (Bing search 90/300)');
   assert.equal(call(now, 'rewards.microsoft.com', { at: now - 1000, left: 0, desktopLeft: 0, mobileLeft: 0 }, st), null, 'nothing left: no start');

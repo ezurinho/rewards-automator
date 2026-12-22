@@ -1,4 +1,13 @@
 # Changelog
+## 2.42.0 - 2026-12-22
+
+- **Daily gate in `autoStartPlan()`.** `finishRun()` marks the day done, but `autoStartPlan()` never checked `dailyDoneToday()`, so stale live counters could restart a run every 5 minutes. It now returns `null` for a finished day (goal-only push included), matching `autoFallbackPlan()`. The marker is keyed to `dailyDayKey()` (midnight Pacific), so the Bing-day rollover clears the gate even when the local date is unchanged (behavioral tests in `tests/round242.test.js`).
+- **Update checksum fail-closed.** `startUpdateDownload()` no longer installs when `SHA256SUMS.txt` is missing (`checksum n/a` removed), when `sha256Hex` returns empty, or when the hash differs. The raw fallback is pinned to the release tag (`v<latest>`), verified against that tag's `SHA256SUMS.txt`, and opens the exact verified tag URL instead of mutable `main`.
+- **`state.recovered` counts successful retries.** `creditPending()` increments it when `failStreak > 0` and resets `failStreak`; `startRun()` resets `recovered` for the new run.
+- **Parser edge cases.** `toInt()` truncates decimals (`1.5` -> `1`, not `15`) while still reading `1,234` / `1.234` thousands; `catalogFromFlight()` scans JSON strings so `]` or escaped quotes inside a title no longer truncate the catalog.
+- **Dead code removed.** Unused `sync()`, `fetchSuggestions()`, `pickQuery()`, `const wanted = true;` and the duplicate `out.dailySetMax` assignment. Tested pure helpers stay because the suite covers them.
+- **Tests:** 180 checks (9 new in `tests/round242.test.js`). Offline only; no Bing/Rewards calls.
+
 ## 2.41.1 - 2026-12-22
 
 - **Fallback day not wasted while another tab works.** `autoStartDue()` now runs the fresh worker-ping check before it commits `autoPlan`, `goalSearchDay` or `fallbackDay`; a blocked tab no longer marks the fallback day used, so the 20-search fallback still starts when the ping clears (behavioral test in `tests/round241.test.js`).
