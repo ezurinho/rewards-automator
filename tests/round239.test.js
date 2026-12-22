@@ -54,7 +54,7 @@ test('2.41.1: header button, storage key and paint wiring are present', () => {
   assert.match(source, /refs\.rgbBtn\.setAttribute\('aria-pressed', rgbModeOf\(rgbMode\) === 'on' \? 'true' : 'false'\);/);
 });
 
-test('2.41.1: RGB drives the --brass variable from JS and stops under reduced motion', () => {
+test('2.41.1: RGB drives the --brass variable from JS and keeps cycling under reduced motion', () => {
   const fns = new Function('RGB_PERIOD_MS', extractFn('rgbHue') + '\n' + extractFn('rgbAccent') + '\nreturn { rgbHue, rgbAccent };')(10000);
   assert.equal(fns.rgbHue(0), 0);
   assert.equal(fns.rgbHue(2500), 90);
@@ -78,14 +78,18 @@ test('2.41.1: RGB drives the --brass variable from JS and stops under reduced mo
   assert.equal(btnOff.textContent, 'rgb');
   const cardR = mkCard(); const btnR = { textContent: 'rgb' };
   mk('on', true, cardR, btnR)(2500);
-  assert.equal(cardR.style.props['--brass'], 'hsl(262, 76%, 64%)', 'reduced motion uses one fixed hue, no cycle');
+  assert.equal(cardR.style.props['--brass'], 'hsl(90, 76%, 59%)', '2.50.0: RGB keeps cycling under reduced motion, never a fixed violet');
   assert.equal(btnR.textContent, 'rgb on');
   assert.equal(cardR.attrs['data-rgb'], 'on');
+  const wrapR = mkCard(); const cardW = mkCard();
+  new Function('refs', 'rgbMode', 'RGB_PERIOD_MS', extractFn('rgbModeOf') + '\n' + extractFn('rgbHue') + '\n' + extractFn('rgbAccent') + '\n' + extractFn('paintRgb') + '\nreturn paintRgb;')({ card: cardW, wrap: wrapR, rgbBtn: { textContent: 'rgb' } }, 'on', 10000)(2500);
+  assert.equal(wrapR.style.props['--brass'], 'hsl(90, 76%, 59%)', 'the chip follows the RGB accent too');
   assert.ok(!/@keyframes ra-hue|animation:ra-hue/.test(source), 'the old filter animation is gone');
-  assert.match(source, /\.rgbbtn\[aria-pressed="true"\]\{border-color:var\(--brass\);color:var\(--brass-ink\);background:var\(--brass\)/);
+  assert.match(source, /\.rgbbtn\[aria-pressed="true"\]\{border-color:transparent;color:#141005;background:linear-gradient\(90deg,#ff6b6b,#f7c948,#67d391,#5aa9f7,#b07cf7\)/);
+  assert.match(source, /if \(rgbModeOf\(rgbMode\) !== 'on' \|\| typeof setInterval !== 'function'\) return;/);
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+2\.49\.0/);
-  assert.match(source, /const VERSION = '2.49.0';/);
+  assert.match(source, /@version\s+2\.50\.0/);
+  assert.match(source, /const VERSION = '2.50.0';/);
 });

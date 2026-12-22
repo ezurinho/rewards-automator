@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.49.0
-// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring, and a floating Rewards chip on every page.
+// @version      2.50.0
+// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.49.0';
+    const VERSION = '2.50.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -98,29 +98,35 @@
     function rgbAccent(ms) {
         return 'hsl(' + rgbHue(ms) + ', 76%, 59%)';
     }
-    function rgbReduced() {
-        try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
-    }
     function paintRgb(now) {
         if (!refs || !refs.card) return;
         const on = rgbModeOf(rgbMode) === 'on';
         refs.card.setAttribute('data-rgb', on ? 'on' : 'off');
+        const setVar = function (name, value) {
+            refs.card.style.setProperty(name, value);
+            if (refs.wrap && refs.wrap.style) refs.wrap.style.setProperty(name, value);
+        };
+        const clearVar = function (name) {
+            refs.card.style.removeProperty(name);
+            if (refs.wrap && refs.wrap.style) refs.wrap.style.removeProperty(name);
+        };
         if (!on) {
-            refs.card.style.removeProperty('--brass');
-            refs.card.style.removeProperty('--brass-ink');
+            clearVar('--brass');
+            clearVar('--brass-ink');
             if (refs.rgbBtn) refs.rgbBtn.textContent = 'rgb';
             return;
         }
-        // 2.41.1: with reduced motion the accent still changes, but to one
-        // fixed violet hue instead of a cycle, so the toggle has a visible effect.
-        refs.card.style.setProperty('--brass', rgbReduced() ? 'hsl(262, 76%, 64%)' : rgbAccent(now));
-        refs.card.style.setProperty('--brass-ink', '#141005');
+        // 2.50.0: RGB always cycles when it is on, also under reduced motion.
+        // The old fixed violet looked like "RGB is broken, it is only purple".
+        // The user turned RGB on, so the hue moves on the card and the chip.
+        setVar('--brass', rgbAccent(now));
+        setVar('--brass-ink', '#141005');
         if (refs.rgbBtn) refs.rgbBtn.textContent = 'rgb on';
     }
     function startRgbLoop() {
         if (rgbLoop) { clearInterval(rgbLoop); rgbLoop = null; }
         paintRgb(Date.now());
-        if (rgbModeOf(rgbMode) !== 'on' || rgbReduced() || typeof setInterval !== 'function') return;
+        if (rgbModeOf(rgbMode) !== 'on' || typeof setInterval !== 'function') return;
         rgbLoop = setInterval(function () { paintRgb(Date.now()); }, 90);
     }
     // 2.10.0: account-based goal, daily point snapshots and the claim log. All
@@ -171,6 +177,8 @@
         goalNews: [],          // 2.29.0: goals first seen today [{ id, title, at, day }]
         goalSearchDay: '',     // 2.30.0: day the extra goal-only search push ran (Default search 93%)
         bonusDay: '',          // 2.46.0: Bing day the More activities and punch card pass ran
+        autoRuns: 0,           // 2.50.0: auto starts on autoRunsDay (bounded by AUTO_MAX_RUNS)
+        autoRunsDay: '',       // 2.50.0: Bing day of autoRuns
         // 2.9.0: Daily set cards of the day { date, done:[ids], finished, current, nextClickAt }
         dailySet: { date: '', done: [], finished: false, current: null, nextClickAt: 0 }
     };
@@ -242,6 +250,8 @@
         out.dailyOnlyAt = s && typeof s === 'object' ? Number(s.dailyOnlyAt) || 0 : 0;
         out.claimWorkerAt = s && typeof s === 'object' ? Number(s.claimWorkerAt) || 0 : 0;
         out.claimCheckDay = s && typeof s === 'object' && s.claimCheckDay ? String(s.claimCheckDay) : '';
+        out.autoRuns = s && typeof s === 'object' ? clampInt(s.autoRuns, 0, 50, 0) : 0;
+        out.autoRunsDay = s && typeof s === 'object' && s.autoRunsDay ? String(s.autoRunsDay) : '';
         out.mode = ['desktop', 'mobile', 'both'].includes(out.mode) ? out.mode : 'both';
         out.desktopCount = clampInt(out.desktopCount, 0, MAX_COUNT, DEFAULTS.desktopCount);
         out.mobileCount = clampInt(out.mobileCount, 0, MAX_COUNT, DEFAULTS.mobileCount);
@@ -1152,6 +1162,41 @@
             if (typeof GM_getValue === 'function') return String(GM_getValue(DAILY_DONE_KEY, '') || '') === dailyDayKey();
         } catch (e) { /* storage blocked */ }
         return false;
+    }
+    // 2.50.0: real work still open today, from live numbers only. A finished run
+    // never hides a pending search, Daily set card, activity, punch card, goal
+    // card or claim: auto keeps going while something is left.
+    function dayWorkLeft(st) {
+        const s = st || {};
+        const left = searchesLeft(s);
+        const searches = left != null ? Math.max(0, Number(left)) : 0;
+        let dailySet = 0;
+        const dsd = s.dailySetDone != null ? Number(s.dailySetDone) : (s.dailySet != null ? Number(s.dailySet) : null);
+        if (s.dailySetMax != null && dsd != null) dailySet = Math.max(0, Number(s.dailySetMax) - dsd);
+        const extras = Math.max(0, Number(s.bonusOpen) || 0) + Math.max(0, Number(s.punchOpen) || 0);
+        let goals = [];
+        try {
+            goals = goalsForDisplay(s).filter(function (g) {
+                return (g.status === 'pending' || g.status === 'claim') && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards';
+            });
+        } catch (e) { goals = []; }
+        const claim = s.claimable != null ? Math.max(0, Number(s.claimable) || 0) : 0;
+        return { searches: searches, dailySet: dailySet, extras: extras, goals: goals, claim: claim, any: searches > 0 || dailySet > 0 || extras > 0 || goals.length > 0 || claim > 0 };
+    }
+    // 2.50.0: the day is done only when a run finished AND nothing is left.
+    function dayDoneToday(st) {
+        if (!dailyDoneToday()) return false;
+        return !dayWorkLeft(st).any;
+    }
+    // 2.50.0: short names of what is still open, for the status line.
+    function pendingTaskNames(st) {
+        const w = dayWorkLeft(st);
+        const names = [];
+        if (w.dailySet > 0) names.push(w.dailySet + ' daily set ' + (w.dailySet === 1 ? 'card' : 'cards'));
+        if (w.extras > 0) names.push(w.extras + ' ' + (w.extras === 1 ? 'activity' : 'activities'));
+        w.goals.forEach(function (g) { names.push(g.title); });
+        if (w.claim > 0) names.push('claim ' + fmtPts(w.claim) + ' pts');
+        return names;
     }
 
     function finishRun() {
@@ -3406,7 +3451,8 @@
         // No live plan yet: run the planned searches right away; the auto timer
         // refines the plan as soon as the live counters arrive.
         // 2.49.0: a finished day never starts again from Resume auto.
-        if (dailyDoneToday()) { render(); return; }
+        // 2.50.0: a finished run with real work left still resumes.
+        if (dayDoneToday(stats)) { render(); return; }
         if (totalPlanned() > 0 && totalDone() < totalPlanned()) startRun(); else render();
     }
 
@@ -4568,6 +4614,23 @@
         if (workerHere) shutdownWorker(); else save();
         render();
     }
+    // 2.50.0: a sent claim turns verified when the balance rises later, even
+    // after the first confirmation window closed.
+    function verifyLastClaim() {
+        const list = readClaims();
+        const last = list[list.length - 1];
+        if (!last || last.verified || last.before == null || stats.points == null) return;
+        if (Date.now() - (Number(last.at) || 0) > 30 * 60 * 1000) return;
+        const chk = claimBalanceCheck(last.before, stats.points, last.points);
+        if (!chk.verified) return;
+        last.after = stats.points;
+        last.ok = true;
+        last.verified = true;
+        last.delta = chk.delta;
+        last.check = chk.text;
+        writeClaims(list);
+        render();
+    }
     function maybeClaim() {
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
@@ -4642,8 +4705,11 @@
                     const zero = (stats.claimable === 0) || dropped === 0 || (rec.points != null && rec.points > 0 && dropped != null && dropped < rec.points);
                     const chk = claimBalanceCheck(rec.before, after, rec.points);
                     const grew = chk.verified;
-                    const ok = grew || zero;
-                    if (!ok && !last) { confirmAt(5000, true); return; }
+                    // 2.50.0: a claim the page accepted (clicked > 0) is a sent
+                    // claim even when the balance takes a minute to update. The
+                    // record turns verified as soon as the balance rises.
+                    const ok = grew || zero || clicked > 0;
+                    if (!grew && !zero && !last) { confirmAt(5000, true); return; }
                     const l2 = readClaims();
                     for (let i = l2.length - 1; i >= 0; i -= 1) {
                         if (l2[i].at === rec.at) {
@@ -4768,7 +4834,7 @@
     const LBL_AVAILABLE = /(available points|puntos disponibles|points disponibles|verfügbare punkte|pontos disponíveis|available)/i;
     // 2.32.0: no bare "today": the Daily set quiz card says "today's Bing homepage
     // quiz" and its +10 was read as today's points.
-    const LBL_TODAY = /(today'?s points|today points|points earned today|puntos de hoy|puntos ganados hoy|points du jour|punkte von heute|pontos de hoje)/i;
+    const LBL_TODAY = /(today['\u2019]?s points|today points|points earned today|puntos de hoy|puntos ganados hoy|points du jour|punkte von heute|pontos de hoje)/i;
     const LBL_SEARCH = /(bing search|búsqueda de bing|buscar en bing|recherche bing|bing-suche|pesquisa do bing)/i;
 
     function readPointsByLabel(labelRe) {
@@ -4802,21 +4868,30 @@
 
     function readSearchCounter() {
         // progress bars and text like "10/200", "10 / 200", "10 of 200"
+        // 2.50.0: the 2026 dashboard shows "Desktop 28/30" and "Mobile 0/0".
+        // Read those labels first, and never pick a goal card ("Explore on Bing
+        // 0/40") as the search counter.
         try {
+            const text = document.body ? document.body.innerText || '' : '';
+            const dm = text.match(/\bdesktop\b[^\d]{0,12}(\d{1,4})\s*\/\s*(\d{1,4})/i);
+            if (dm) return { done: parseInt(dm[1], 10), max: parseInt(dm[2], 10) };
             const bars = document.querySelectorAll('[role="progressbar"]');
             for (let i = 0; i < bars.length; i += 1) {
                 const b = bars[i];
                 const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('aria-valuetext') || '')).toLowerCase();
-                if (!/bing|search|búsqueda|buscar|recherche|suche|pesquisa/.test(label)) continue;
+                if (!/bing search|searches|search points|búsqueda|buscar|recherche|suche|pesquisa/.test(label)) continue;
+                if (/explore|quiz|punch|daily|level|streak|wrapped|smarts|default/.test(label)) continue;
                 const max = toInt(b.getAttribute('aria-valuemax'));
                 const nowV = toInt(b.getAttribute('aria-valuenow'));
                 if (max && max >= 10) return { done: nowV != null ? nowV : 0, max: max };
             }
-            const text = document.body ? document.body.innerText || '' : '';
-            const m = text.match(/\b(\d{1,3})\s*\/\s*(\d{1,4})\b/);
-            if (m && parseInt(m[2], 10) >= 20 && parseInt(m[2], 10) <= 1000) return { done: parseInt(m[1], 10), max: parseInt(m[2], 10) };
             const m2 = text.match(/(?:bing search|búsqueda de bing|buscar en bing)[^\d]{0,30}(\d{1,3})\D{1,12}(\d{1,4})/i);
             if (m2) return { done: parseInt(m2[1], 10), max: parseInt(m2[2], 10) };
+            const m = text.match(/\b(\d{1,3})\s*\/\s*(\d{1,4})\b/);
+            if (m && parseInt(m[2], 10) >= 20 && parseInt(m[2], 10) <= 1000) {
+                const around = text.slice(Math.max(0, m.index - 60), m.index + m[0].length + 20).toLowerCase();
+                if (!/explore|quiz|daily set|level|punch|wrapped|smarts|default/.test(around)) return { done: parseInt(m[1], 10), max: parseInt(m[2], 10) };
+            }
         } catch (e) { /* ignore */ }
         return null;
     }
@@ -4849,7 +4924,9 @@
         { id: 'daily-set', title: 'Daily set', re: /daily set/i },
         { id: 'explore-bing', title: 'Explore on Bing', re: /explore on bing/i },
         { id: 'level-up', title: 'Level up activities', re: /level up activities/i },
-        { id: 'mobile-search', title: 'Mobile search', re: /mobile search/i }
+        { id: 'mobile-search', title: 'Mobile search', re: /mobile search/i },
+        { id: 'wrapped-quiz', title: 'Wrapped quiz', re: /wrapped quiz/i },
+        { id: 'test-your-smarts', title: 'Test your smarts', re: /test your smarts/i }
     ];
     function goalStatusOf(text) {
         const t = String(text || '');
@@ -4887,26 +4964,37 @@
         };
     }
     function parseGoalsFromText(text) {
-        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ');
+        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ').replace(/[\u2018\u2019]/g, "'");
         const lines = raw.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
         const out = [];
         const seen = {};
-        for (let d = 0; d < GOAL_DEFS.length; d += 1) {
-            const def = GOAL_DEFS[d];
-            for (let i = 0; i < lines.length && i < 800; i += 1) {
-                if (!def.re.test(lines[i])) continue;
-                // Context: this line plus the next few lines until another goal starts.
-                const ctx = [lines[i]];
-                for (let k = 1; k <= 4 && i + k < lines.length; k += 1) {
-                    const nx = lines[i + k];
-                    if (GOAL_DEFS.some(function (g) { return g !== def && g.re.test(nx); })) break;
-                    if (/^(available points|today'?s points|daily streak|bing search|this month|this year|lifetime|ready to claim|mobile search)\b/i.test(nx)) break;
-                    ctx.push(nx);
-                }
-                const g = goalFromCardText(ctx.join(' '));
-                if (g && !seen[g.id]) { seen[g.id] = true; g.title = def.title; if (def.id === 'daily-set') g.points = null; out.push(g); }
-                break;
+        const stopRe = /^(available points|today'?s points|daily streak|bing search|searches today|this month|this year|lifetime|ready to claim|mobile search|desktop|mobile)\b/i;
+        const statusRe = /\b(pending|claim|claimable|completed|done|earned|to do|in progress|not started)\b|✔|✓/i;
+        const progRe = /\b\d{1,4}\s*(?:\/|of|de)\s*\d{1,4}\b/;
+        const titleRe = /^[A-Za-z][A-Za-z '&:+-]{1,40}$/;
+        // 2.50.0: read every card, not only the known names. A known card starts
+        // at any matching line. An unknown card ("Wrapped quiz 30 pts pending")
+        // starts at a title line (no digits, no status word) and needs a status
+        // or a progress bar in its context, so plain offer lines stay out.
+        for (let i = 0; i < lines.length && i < 800; i += 1) {
+            const line = lines[i];
+            if (stopRe.test(line)) continue;
+            const def = GOAL_DEFS.find(function (d) { return d.re.test(line); }) || null;
+            if (!def && (/\d/.test(line) || !titleRe.test(line) || statusRe.test(line))) continue;
+            const ctx = [line];
+            for (let k = 1; k <= 4 && i + k < lines.length; k += 1) {
+                const nx = lines[i + k];
+                if (stopRe.test(nx)) break;
+                if (GOAL_DEFS.some(function (g) { return g !== def && g.re.test(nx); })) break;
+                ctx.push(nx);
             }
+            const joined = ctx.join(' ');
+            if (!def && !statusRe.test(joined) && !progRe.test(joined)) continue;
+            const g = goalFromCardText(joined);
+            if (!g || seen[g.id]) continue;
+            seen[g.id] = true;
+            if (def) { g.title = def.title; if (def.id === 'daily-set') g.points = null; }
+            out.push(g);
         }
         return out;
     }
@@ -5165,17 +5253,28 @@
         const dsLeft = (st.dailySetDone != null && st.dailySetMax != null) ? Math.max(0, Number(st.dailySetMax) - Number(st.dailySetDone)) : null;
         // 2.30.0: a search-based goal still pending below 100% ("Default search 93%")
         // is real work left even when the daily counters are full.
+        // 2.50.0: any pending search goal counts, with or without a progress bar
+        // ("Explore on Bing 0/40", "Default search 100/200"), capped at the daily
+        // search ceiling so one push stays small.
         let goalSearches = 0;
         try {
             const gs = goalsForDisplay(st);
             const def = gs.find(function (g) { return g.id === 'default-search'; });
             const exp = gs.find(function (g) { return g.id === 'explore-bing'; });
             if (st.points != null && st.signedIn !== false) {
-                if (def && def.status === 'pending' && (!def.progress || (def.progress.max === 100 && def.progress.done < 100))) goalSearches = 15;
-                else if (exp && exp.status === 'pending') goalSearches = 10;
+                const needOf = function (g, fallback) {
+                    if (!g || g.status !== 'pending') return 0;
+                    if (g.progress && g.progress.max > 0) {
+                        const rem = Number(g.progress.max) - Number(g.progress.done);
+                        return rem > 0 ? Math.min(SOFT_DAILY_CAP, rem) : 0;
+                    }
+                    return fallback;
+                };
+                goalSearches = Math.max(needOf(def, 15), needOf(exp, 10));
             }
         } catch (e) { goalSearches = 0; }
-        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null, goalSearches: goalSearches, signedIn: st.signedIn !== false };
+        const work = dayWorkLeft(st);
+        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null, goalSearches: goalSearches, workLeft: work.any, signedIn: st.signedIn !== false };
     }
     // Pure decision: may the saved auto setting start a search run right now?
     // Returns the plan to apply (only the missing searches) or null.
@@ -5183,10 +5282,16 @@
         st = st || state;
         if (!st.autoDaily || st.autoPaused || st.workTab || st.running || st.paused) return null;
         if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return null;
-        if (dailyDoneToday()) return null;                         // 2.42.0: one run per day, even if counters lag
+        // 2.50.0: a finished run only stops auto when nothing is left. Pending
+        // searches, Daily set cards, activities, punch cards, goals or claims
+        // keep auto going, with a small cap of starts per Bing day.
+        if (dailyDoneToday() && !(live && live.workLeft)) return null;
         if (!live || !live.at) return null;                       // wait for live numbers
         if (live.signedIn === false) return null;                 // 2.43.0: signed out, nothing to earn
         if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
+        const day = todayKey();
+        const runs = st.autoRunsDay === day ? Number(st.autoRuns) || 0 : 0;
+        if (runs >= 6) return null;                                // 2.50.0: at most 6 auto starts a day, so a stuck counter never loops
         const left = live.left;
         if (left == null) return null;
         if (Number(left) <= 0) {
@@ -5264,6 +5369,9 @@
         state.autoPlan = plan;
         if (plan.goal) state.goalSearchDay = todayKey();
         if (usedFallback) state.fallbackDay = todayKey();
+        const day = todayKey();
+        state.autoRuns = (state.autoRunsDay === day ? Number(state.autoRuns) || 0 : 0) + 1;
+        state.autoRunsDay = day;
         return true;
     }
     // Put the live plan in force: only the missing searches, from zero progress.
@@ -5285,7 +5393,7 @@
     // 97,421, Available points, Ready to claim 10, Explore on Bing / Level up
     // activities pending. Reads live text only; returns only what is present.
     function parseRewardsText(text) {
-        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ');
+        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ').replace(/[\u2018\u2019]/g, "'");
         const lines = raw.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
         const out = {};
         const firstNum = function (t) {
@@ -5342,6 +5450,13 @@
         // Daily set x/y: the label and the ring value, or "Daily set 3/3"
         const ds = raw.match(/daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/i);
         if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); out.dailySetDone = parseInt(ds[1], 10); }
+        // 2.50.0: 2026 dashboard shape: "Searches today 28 of 90", "Desktop 28/30", "Mobile 0/0".
+        const stm = raw.match(/searches today[^\d]{0,20}(\d{1,4})\s*(?:of|\/|de)\s*(\d{1,4})/i);
+        if (stm) { out.searches = parseInt(stm[1], 10); out.searchesMax = parseInt(stm[2], 10); }
+        const dkm = raw.match(/\bdesktop\b[^\d]{0,12}(\d{1,4})\s*\/\s*(\d{1,4})/i);
+        if (dkm) { out.desktop = parseInt(dkm[1], 10); out.desktopMax = parseInt(dkm[2], 10); }
+        const mbm = raw.match(/\bmobile\b[^\d]{0,12}(\d{1,4})\s*\/\s*(\d{1,4})/i);
+        if (mbm) { out.mobile = parseInt(mbm[1], 10); out.mobileMax = parseInt(mbm[2], 10); }
         // Pending special activities: label present with Pending / not started nearby
         const near = function (re) {
             const m = re.exec(raw);
@@ -5391,7 +5506,7 @@
             const ctr = readSearchCounter();
             if (ctr) { out.desktop = ctr.done; out.desktopMax = ctr.max; }
             const txt = (document.body && document.body.innerText) ? document.body.innerText : '';
-            const mob = txt.match(/mobile search[^\d]{0,20}(\d{1,3})\D{1,10}(\d{1,4})/i);
+            const mob = txt.match(/\bmobile(?:\s+search)?\b[^\d]{0,20}(\d{1,3})\D{1,10}(\d{1,4})/i);
             if (mob) { out.mobile = parseInt(mob[1], 10); out.mobileMax = parseInt(mob[2], 10); }
             // streak
             const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
@@ -5520,6 +5635,7 @@
                 }
                 mergeStats(out, 'api');
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
+                try { verifyLastClaim(); } catch (e) { /* optional */ }
                 maybeClaim();
                 render();
                 if (out.points == null) fetchFlightStats();
@@ -5703,7 +5819,8 @@
         }
         // 2.49.0: streak pill and points left today, from live numbers only.
         if (refs.streakLine) {
-            const doneToday = dailyDoneToday() || searchesLeft(stats) === 0;
+            const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+            const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone;
             const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
             refs.streakLine.hidden = !info;
             if (info) {
@@ -5899,7 +6016,7 @@
         if (claimNote && !(claimNote === 'nothing to claim' && ((stats.claimable != null && Number(stats.claimable) > 0) || workPendingN || dsPendingN))) claimTxt = claimNote;
         else if (last && last.at) {
             const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
-            const bal = last.before != null && last.after != null ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) + (last.verified ? ' (verified +' + fmtPts(last.after - last.before) + ')' : '') : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
+            const bal = last.before != null && last.after != null && (last.after !== last.before || last.verified) ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) + (last.verified ? ' (verified +' + fmtPts(last.after - last.before) + ')' : '') : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
         } else if (knownZero) {
             claimTxt = 'nothing to claim';
@@ -6022,206 +6139,174 @@
     const CSS = [
         ':host{all:initial}',
         '*{box-sizing:border-box;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}',
-        '.wrap{position:fixed;z-index:2147483647;pointer-events:none;top:0;left:0;width:100vw;height:100vh}',
-        '.card{--bg:#0f1218;--panel:#181d27;--panel2:#1f2634;--line:#2b3445;--ink:#f5f1e8;--dim:#9aa4b4;--brass:#e9b04a;--brass-ink:#1a1305;--ok:#67d391;--warn:#f0c55a;--bad:#ef7b6b;',
-        'position:fixed;pointer-events:auto;top:16px;right:16px;width:392px;max-width:calc(100vw - 24px);',
+        // 2.50.0: the theme tokens live on .wrap, the one root for the card and
+        // the floating chip. Before, .ball had no colors and rendered white.
+        '.wrap{--bg:#0f1218;--panel:#181d27;--panel2:#1f2634;--line:#2b3445;--line-soft:rgba(255,255,255,.07);--ink:#f5f1e8;--dim:#9aa4b4;--brass:#e9b04a;--brass-ink:#1a1305;--ok:#67d391;--warn:#f0c55a;--bad:#ef7b6b;position:fixed;z-index:2147483647;pointer-events:none;top:0;left:0;width:100vw;height:100vh}',
+        '.card{position:fixed;pointer-events:auto;top:16px;right:16px;width:392px;max-width:calc(100vw - 24px);',
         'border-radius:18px;padding:0 0 14px;color:var(--ink);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 24px);scrollbar-width:thin;',
         'background:linear-gradient(180deg,#141925 0%,var(--bg) 42%);border:1px solid var(--line);',
         'box-shadow:0 22px 52px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05);',
         'user-select:none;-webkit-user-select:none;transition:opacity .18s ease,transform .18s ease}',
         '.card.min{opacity:0;transform:translateY(-8px) scale(.97);pointer-events:none;display:none}',
-        '.head{position:relative;display:flex;align-items:center;gap:6px;padding:13px 10px 11px 13px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line)}',
+
+        // ---- header ---------------------------------------------------------
+        '.head{position:relative;display:flex;align-items:center;gap:8px;padding:9px 11px 8px 14px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line-soft);background:linear-gradient(180deg,rgba(255,255,255,.035),transparent)}',
         '.head:active{cursor:grabbing}',
-        '.mark{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;',
-        'background:var(--brass);color:var(--brass-ink);box-shadow:0 6px 16px color-mix(in srgb,var(--brass) 28%,transparent);transition:background-color .12s linear}',
+        '.mark{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 90%,#fff) 0%,var(--brass) 100%);color:var(--brass-ink);box-shadow:0 6px 16px color-mix(in srgb,var(--brass) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.45);transition:background-color .12s linear}',
         '.headtext{min-width:0;flex:1}',
-        '.title{font-size:14.5px;font-weight:800;letter-spacing:0;line-height:1.15;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-        '.subrow{display:flex;align-items:center;gap:6px;margin-top:4px;min-width:0}',
-        '.autopill{flex:0 0 auto;font:800 9px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.7px;padding:3px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);white-space:nowrap;transition:color .18s ease,border-color .18s ease,background .18s ease}',
+        '.title{font-size:15px;font-weight:800;letter-spacing:-.15px;line-height:1.15;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.subrow{display:flex;align-items:center;gap:7px;margin-top:4px;min-width:0}',
+        '.autopill{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;font:800 9.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.6px;padding:4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);white-space:nowrap;transition:color .18s ease,border-color .18s ease,background .18s ease}',
+        '.autopill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}',
+        '.autopill[data-auto="on"]::before{animation:ra-pulse 2.2s ease-in-out infinite}',
+        '@keyframes ra-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
         '.autopill[data-auto="paused"]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}',
         '.autopill[data-auto="off"]{color:var(--dim);border-color:var(--line);background:transparent}',
-        '.subtitle{font-size:11px;color:var(--dim);margin:0;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-        '.minbtn{flex:0 0 auto;width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;',
-        'color:var(--ink);font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;transition:transform .12s ease,background .12s ease}',
-        '.minbtn:hover{background:var(--panel);transform:translateY(-1px)}',
-        '.modes{display:flex;gap:6px;padding:12px 14px 6px}',
-        '.mode{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px 4px 8px;color:var(--dim);cursor:pointer;background:var(--panel);',
-        'display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;font-weight:700;',
-        'transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
-        '.mode:hover{transform:translateY(-1px);color:var(--ink)}',
-        '.mode.active{border-color:var(--brass);color:var(--ink);background:color-mix(in srgb,var(--brass) 15%,var(--panel));transform:translateY(-1px)}',
-        '.meter{padding:8px 14px 2px}',
-        '.meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 6px}',
-        '.meter-num{font:700 20px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.5px}',
-        '.meter-of{font-size:11.5px;color:var(--dim);font-weight:600;margin-left:4px}',
-        '.meter-pct{font-size:11.5px;color:var(--brass);font-weight:700;white-space:nowrap}',
-        '.rail{height:6px;border-radius:99px;background:var(--panel);overflow:hidden;border:1px solid var(--line)}',
-        '.fill{height:100%;width:0%;border-radius:99px;background:var(--brass);transition:width .4s cubic-bezier(.22,1,.36,1)}',
-        '.phases{display:flex;gap:6px;margin-top:7px}',
-        '.phase{flex:1;min-width:0;font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:7px;background:var(--panel);border:1px solid var(--line)}',
+        '.subtitle{font-size:11.5px;font-weight:600;color:var(--dim);margin:0;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.minbtn,.uimode,.rgbbtn{flex:0 0 auto;height:30px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--dim);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .12s ease,background .12s ease,border-color .12s ease,color .12s ease}',
+        '.minbtn{width:30px;font-size:17px;line-height:1}',
+        '.uimode,.rgbbtn{padding:0 10px;font-size:11px;font-weight:800;letter-spacing:0}',
+        '.minbtn:hover,.uimode:hover,.rgbbtn:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);transform:translateY(-1px)}',
+        '.minbtn:active,.uimode:active,.rgbbtn:active{transform:scale(.95)}',
+        '.uimode[aria-pressed="true"]{border-color:color-mix(in srgb,var(--brass) 60%,var(--line));color:var(--brass);background:color-mix(in srgb,var(--brass) 10%,var(--panel))}',
+        '.rgbbtn[aria-pressed="true"]{border-color:transparent;color:#141005;background:linear-gradient(90deg,#ff6b6b,#f7c948,#67d391,#5aa9f7,#b07cf7);font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.3)}',
+
+        // ---- hero: today's searches -----------------------------------------
+        '.meter{padding:8px 14px 0}',
+        '.hero{display:flex;align-items:center;gap:12px;padding:9px;border-radius:18px;background:linear-gradient(155deg,color-mix(in srgb,var(--brass) 10%,var(--panel2)) 0%,var(--panel) 52%,var(--bg) 100%);border:1px solid color-mix(in srgb,var(--brass) 22%,var(--line));box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 24px rgba(0,0,0,.22)}',
+        '.ringwrap{position:relative;width:80px;height:80px;flex:0 0 auto}',
+        '.ring{display:block;width:80px;height:80px;transform:rotate(-90deg)}',
+        '.ring-track{fill:none;stroke:#0b0e14;stroke-width:8}',
+        '.ring-fill{fill:none;stroke:var(--brass);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s cubic-bezier(.22,1,.36,1),stroke .12s linear}',
+        '.ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}',
+        '.meter-num{font:800 26px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-1px;color:var(--ink)}',
+        '.meter-of{font-size:11px;font-weight:700;color:var(--dim);margin:0;letter-spacing:.2px}',
+        '.hero-main{flex:1;min-width:0}',
+        '.meter-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}',
+        '.hero-label{font-size:12.5px;font-weight:700;color:var(--ink);letter-spacing:0}',
+        '.meter-pct{font:800 12px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);padding:4px 8px;border-radius:99px;background:color-mix(in srgb,var(--brass) 12%,transparent);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}',
+        '.rail{height:8px;border-radius:99px;background:#0b0e14;border:1px solid var(--line);overflow:hidden}',
+        '.fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 76%,#000) 0%,var(--brass) 100%);transition:width .4s cubic-bezier(.22,1,.36,1);position:relative;overflow:hidden}',
+        '.card[data-running="true"] .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.35) 50%,transparent 80%);transform:translateX(-100%);animation:ra-sheen 1.8s linear infinite}',
+        '@keyframes ra-sheen{to{transform:translateX(100%)}}',
+        '.card[data-running="true"] .ring-fill{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--brass) 55%,transparent))}',
+        '.phases{display:flex;gap:6px;margin-top:8px}',
+        '.phase{flex:1;min-width:0;font-size:11px;font-weight:600;color:var(--dim);display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:9px;background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line)}',
         '.phase b{margin-left:auto;color:var(--ink);font:700 11px ui-monospace,monospace}',
         '.phase.off{opacity:.45}',
-        '.phase.done{border-color:var(--ok)}',
+        '.phase.done{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent)}',
         '.phase.done b{color:var(--ok)}',
-        '.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px;padding:10px 14px 0}',
-        '.field{min-width:0}',
-        '.field label{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--dim);margin:0 0 4px 1px;letter-spacing:.2px}',
-        '.field input{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 9px;',
-        'font:700 13.5px ui-monospace,SFMono-Regular,Consolas,monospace;outline:none;transition:border-color .12s ease}',
-        '.field input:focus{border-color:var(--brass)}',
-        '.field input::-webkit-outer-spin-button,.field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
-        '.field input[type=number]{-moz-appearance:textfield;appearance:textfield}',
-        '.cta{width:calc(100% - 28px);margin:12px 14px 0;border:0;border-radius:12px;padding:12px 14px;cursor:pointer;color:var(--brass-ink);',
-        'font-size:13.5px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;justify-content:center;gap:8px;',
-        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 86%,#fff) 0%,var(--brass) 100%);',
-        'box-shadow:0 10px 24px color-mix(in srgb,var(--brass) 24%,transparent),inset 0 1px 0 rgba(255,255,255,.28);',
-        'transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}',
-        '.cta:hover{transform:translateY(-1px);filter:brightness(1.06)}',
-        '.cta:active{transform:translateY(0) scale(.99)}',
-        '.cta.stop{background:#a63d32;color:#fff4ee;box-shadow:0 10px 24px rgba(166,61,50,.28)}',
-        '.cta.resume{background:linear-gradient(180deg,#7fe0a4 0%,var(--ok) 100%);color:#072011;box-shadow:0 10px 24px color-mix(in srgb,var(--ok) 26%,transparent)}',
-        '.status{margin:10px 14px 0;padding:9px 11px;border-radius:11px;background:var(--panel);border:1px solid var(--line);font-size:12px;line-height:1.45;color:var(--ink);font-weight:600}',
-        '.signinwarn{display:flex;align-items:center;gap:8px;margin:10px 14px 0;padding:9px 11px;border-radius:11px;background:color-mix(in srgb,var(--warn) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);font-size:12px;line-height:1.35;color:var(--ink);font-weight:600}',
-        '.signinwarn[hidden]{display:none}',
-        '.signintext{flex:1;min-width:0}',
-        '.signinbtn{flex:0 0 auto;border:1px solid var(--warn);background:var(--warn);color:#1a1305;font-weight:800;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;transition:transform .12s ease,filter .12s ease}',
-        '.signinbtn:hover{filter:brightness(1.06);transform:translateY(-1px)}',
-        '.status .warn{display:inline-block;margin-top:4px;background:rgba(230,193,90,.14);border:1px solid rgba(230,193,90,.5);',
-        'color:var(--warn);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700}',
-        '.foot{display:flex;align-items:center;justify-content:space-between;margin:10px 14px 0;padding-top:10px;border-top:1px solid var(--line)}',
-        '.foot-left{display:flex;align-items:center;gap:8px;min-width:0}',
-        '.ver{font:600 11px ui-monospace,monospace;color:var(--dim);white-space:nowrap}',
-        '.upd{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,border-color .12s ease}',
-        '.upd:hover{border-color:var(--brass);transform:translateY(-1px)}',
-        '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass)}',
-        '.upd[hidden]{display:none}',
-        '.uimode{flex:0 0 auto;height:26px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
-        'font-size:10.5px;font-weight:800;letter-spacing:0;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
-        '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
-        '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
-        '.rgbbtn{flex:0 0 auto;height:26px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
-        'font-size:10.5px;font-weight:800;letter-spacing:0;display:flex;align-items:center;white-space:nowrap;transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
-        '.rgbbtn:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
-        '.rgbbtn[aria-pressed="true"]{border-color:var(--brass);color:var(--brass-ink);background:var(--brass);font-weight:800}',
-        '.card[data-rgb="on"] .mark{box-shadow:0 0 0 2px color-mix(in srgb,var(--brass) 32%,transparent),0 6px 18px color-mix(in srgb,var(--brass) 34%,transparent)}',
-        '.card[data-rgb="on"] .rail,.card[data-rgb="on"] .goal-rail{border-color:color-mix(in srgb,var(--brass) 55%,var(--line))}',
-        '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
-        '.resetline{margin:2px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
-        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
-        '.card[data-ui="simple"] .livedata,.card[data-ui="simple"] .breakdown,.card[data-ui="simple"] .goal-chart,.card[data-ui="simple"] .goal-drop,.card[data-ui="simple"] .goal-retry,.card[data-ui="simple"] .goal-news,',
-        '.card[data-ui="simple"] .section-label,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
-        '.card[data-ui="simple"] .status{min-height:0}',
-        '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
-        '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:ra-reveal .16s ease both}',
-        '@keyframes ra-reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}',
-        '.changelog{margin:6px 14px 0;padding:7px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--ink)}',
-        '.changelog[hidden]{display:none}',
-        '.changelog{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;justify-content:space-between}',
-        '.changelog a{color:var(--brass);font-weight:700;text-decoration:none}',
-        '.changelog a[data-dl="error"]{color:var(--warn)}',
-        '.changelog-dl{font-weight:700;color:var(--dim)}',
-        '.changelog-err{flex-basis:100%;font-size:10.5px;font-weight:700;color:var(--warn)}',
-        '.socials{display:flex;gap:4px}',
-        '.social{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;',
-        'color:var(--dim);text-decoration:none;transition:color .12s ease,transform .12s ease}',
-        '.social:hover{color:var(--brass);transform:translateY(-1px)}',
-        '.ball{position:fixed;pointer-events:auto;right:16px;top:16px;height:44px;padding:0 12px;border-radius:99px;',
-        'border:1px solid var(--brass);cursor:pointer;color:var(--brass-ink);display:none;align-items:center;gap:8px;font-weight:800;font-size:12px;',
-        'background:var(--brass);box-shadow:0 10px 24px rgba(0,0,0,.4);transition:transform .15s ease;touch-action:none}',
-        '.ball:hover{transform:translateY(-1px)}',
-        '.ball.show{display:flex}',
-        '.ball .badge{background:rgba(0,0,0,.2);border-radius:99px;padding:2px 7px;font:700 11px ui-monospace,monospace}',
-        '.statsline{margin:8px 14px 0;padding:6px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);',
-        'font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:normal;overflow-wrap:anywhere}',
-        '.statsline[hidden]{display:none}',
-        '.weekstrip{display:flex;gap:5px;align-items:center;margin:7px 14px 0;padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}',
-        '.weekstrip .wk{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border-radius:6px;border:1px solid transparent;color:var(--dim);font-size:10px;line-height:1}',
-        '.weekstrip .wk b{font-weight:700;font-size:10px}',
-        '.weekstrip .wk i{font-style:normal;font-weight:800;font-size:11px;color:var(--dim)}',
-        '.weekstrip .wk.hit{border-color:var(--brass);color:var(--brass)}',
-        '.weekstrip .wk.hit i{color:var(--brass)}',
-        '.weekstrip .wk.full{background:var(--brass);color:var(--brass-ink)}',
-        '.weekstrip .wk.full i{color:var(--brass-ink)}',
-        '.weekstrip .wk.today{border-style:dashed}',
-        '.weekstrip .wk.today.full{border-style:solid}',
-        '.weekstrip .wk{transition:border-color .16s ease,background .16s ease,color .16s ease}',
-        '.weeknote{margin:4px 14px 0;font-size:10.5px;font-weight:700;color:var(--dim);text-align:right}',
-        '.weeknote{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}',
-        '.wkbest{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;border:1px solid var(--brass);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);font-weight:800;animation:ra-best-in .18s ease both}',
-        '.wkbest.none{border-color:var(--dim);color:var(--dim);background:none;animation:none;font-weight:700}',
-        '@keyframes ra-best-in{from{opacity:0;transform:translateY(3px) scale(.96)}to{opacity:1;transform:none}}',
-        '.wkstreak{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:none;font-weight:700;animation:ra-streak-in .16s ease both}',
-        '@keyframes ra-streak-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}',
 
-        '.goal{margin:10px 14px 0;padding:9px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}',
-        '.livedata{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font:700 11px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);line-height:1.5;overflow-wrap:anywhere}',
-        '.livedata[hidden],.breakdown[hidden]{display:none}',
-        '.breakdown{margin-top:2px;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);line-height:1.45;overflow-wrap:anywhere}',
-        '.goal-head{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;font-weight:800;letter-spacing:.3px;color:var(--dim);text-transform:uppercase}',
-        '.goal-name-text{flex:1;min-width:0;color:var(--ink);text-transform:none;letter-spacing:0;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-        '.goal-edit{margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:7px;padding:2px 7px;font-size:10.5px;font-weight:800;cursor:pointer;text-transform:none;letter-spacing:0;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
-        '.goal-edit:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
-        '.goal-rail{height:5px;border-radius:99px;background:#12110c;overflow:hidden;border:1px solid var(--line);margin:7px 0 6px}',
+        // ---- mode picker: one segmented control ------------------------------
+        '.modes{display:flex;gap:4px;margin:5px 14px 0;padding:2px;border-radius:14px;background:color-mix(in srgb,var(--bg) 70%,transparent);border:1px solid var(--line)}',
+        '.mode{flex:1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;padding:7px 6px;border-radius:10px;border:1px solid transparent;background:transparent;font-size:12px;font-weight:700;color:var(--dim);cursor:pointer;transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease,box-shadow .15s ease}',
+        '.mode svg{flex:0 0 auto;opacity:.85}',
+        '.mode:hover{background:color-mix(in srgb,var(--panel2) 80%,transparent);color:var(--ink)}',
+        '.mode:active{transform:scale(.97)}',
+        '.mode.active{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:color-mix(in srgb,var(--brass) 14%,var(--panel));box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 8px rgba(0,0,0,.25)}',
+        '.mode.active svg{color:var(--brass);opacity:1}',
+
+        // ---- main button and status line -------------------------------------
+        '.cta{width:calc(100% - 28px);margin:7px 14px 0;border:0;border-radius:14px;padding:9px 14px;cursor:pointer;color:var(--brass-ink);',
+        'font-size:14.5px;font-weight:800;letter-spacing:0;display:flex;align-items:center;justify-content:center;gap:8px;',
+        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 88%,#fff) 0%,var(--brass) 100%);',
+        'box-shadow:0 10px 24px color-mix(in srgb,var(--brass) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.18);',
+        'transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}',
+        '.cta:hover{transform:translateY(-1px);filter:brightness(1.05)}',
+        '.cta:active{transform:translateY(0) scale(.985)}',
+        '.cta.stop{background:linear-gradient(180deg,#b8483c 0%,#9c372d 100%);color:#fff4ee;box-shadow:0 10px 24px rgba(166,61,50,.26),inset 0 1px 0 rgba(255,255,255,.18)}',
+        '.cta.resume{background:linear-gradient(180deg,#7fe0a4 0%,var(--ok) 100%);color:#072011;box-shadow:0 10px 24px color-mix(in srgb,var(--ok) 24%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}',
+        '.status{margin:6px 14px 0;padding:6px 11px 6px 29px;border-radius:12px;background:color-mix(in srgb,var(--panel) 72%,transparent);border:1px solid var(--line-soft);font-size:12.5px;line-height:1.45;color:var(--ink);font-weight:600;position:relative}',
+        '.status::before{content:"";position:absolute;left:11px;top:11px;width:8px;height:8px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
+        '.status[data-tone="run"]::before{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 18%,transparent);animation:ra-pulse 1.8s ease-in-out infinite}',
+        '.status[data-tone="warn"]::before{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 18%,transparent)}',
+        '.status[data-tone="ok"]::before{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
+        '.status .warn{display:inline-block;margin-top:5px;background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn);border-radius:7px;padding:3px 8px;font-size:11px;font-weight:700}',
+
+        // ---- goal card -------------------------------------------------------
+        '.goal{margin:8px 14px 0;padding:8px 11px;border-radius:16px;background:linear-gradient(180deg,var(--panel2) 0%,var(--panel) 100%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}',
+        '.goal-head{display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;font-weight:800;letter-spacing:.2px;color:var(--dim);text-transform:none}',
+        '.goal-head>svg{width:24px;height:24px;padding:5px;border-radius:8px;background:color-mix(in srgb,var(--brass) 14%,transparent);color:var(--brass);flex:0 0 auto}',
+        '.goal-label{font-size:11px;font-weight:800;color:var(--dim);letter-spacing:.2px}',
+        '.goal-name-text{flex:1;min-width:0;color:var(--ink);text-transform:none;letter-spacing:0;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.goal-edit{margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);border-radius:9px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;text-transform:none;letter-spacing:0;transition:border-color .15s ease,color .15s ease,transform .15s ease,background .15s ease}',
+        '.goal-edit:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}',
+        '.goal-edit:active{transform:scale(.96)}',
+        '.goal-rail{height:8px;border-radius:99px;background:#0b0e14;overflow:hidden;border:1px solid var(--line);margin:7px 0 6px}',
         '.goal-fill{height:100%;width:0%;border-radius:99px;background:var(--brass);transition:width .4s cubic-bezier(.22,1,.36,1)}',
-        '.goal-text{font-size:13px;font-weight:800;line-height:1.35;color:var(--ink)}',
-        '.goal-claim{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--ok)}',
-        '.goal-chart{margin:6px 0 2px;height:38px}',
+        '.goal-text{font-size:12px;font-weight:600;line-height:1.4;color:var(--dim)}',
+        '.goal-main{display:block;font-size:16px;font-weight:800;color:var(--ink);letter-spacing:-.2px;line-height:1.25}',
+        '.goal-sub{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--dim)}',
+        '.gsep{display:none}',
+        '.goal.reached .goal-main{color:var(--ok)}',
+        '.goal.reached .goal-fill{background:var(--ok)}',
+        '.goal.reached .goal-text{color:var(--ok)}',
+        '.goal-claim{display:inline-flex;align-items:flex-start;gap:6px;margin-top:7px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.35;color:var(--brass);background:color-mix(in srgb,var(--brass) 10%,transparent);border:1px solid color-mix(in srgb,var(--brass) 28%,transparent);width:fit-content;max-width:100%}',
+        '.goal-claim[hidden]{display:none}',
+        '.goal-claim::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto;margin-top:3px}',
+        '.goal-claim[data-claim="ok"]{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}',
+        '.goal-claim[data-claim="none"]{color:var(--dim);background:transparent;border-color:var(--line)}',
+        '.goal-claim[data-claim="warn"]{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}',
+        '.goal-claim[data-claim="info"]{color:var(--ink);background:color-mix(in srgb,var(--panel2) 80%,transparent);border-color:var(--line)}',
+        '.goal-claim[data-claim="info"]::before{animation:ra-pulse 1.2s ease-in-out infinite}',
+        '.goal-claim[data-claim="ready"]{color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);border-color:color-mix(in srgb,var(--brass) 40%,transparent)}',
+        '.goal-retry{margin-top:7px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:9px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '.goal-retry:hover{border-color:var(--brass);transform:translateY(-1px)}',
+        '.goal-retry[hidden]{display:none}',
+        '.goal-drop{margin-top:7px;font-size:11px;font-weight:800;color:var(--warn)}',
+        '.goal-drop[hidden]{display:none}',
+        '.goal-chart{margin:8px 0 2px;height:38px}',
         '.goal-chart[hidden]{display:none}',
         '.goal-chart svg{display:block;width:100%;height:38px;animation:ra-reveal .18s ease both}',
         '.goal-chart polyline{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.95}',
         '.goal-chart .goal-dot{fill:var(--brass)}',
-        '.goal-retry{margin-top:5px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:7px;padding:2px 8px;font-size:10.5px;font-weight:800;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
-        '.goal-retry:hover{border-color:var(--brass);transform:translateY(-1px)}',
-        '.goal-retry[hidden]{display:none}',
-        '.goal-drop{margin-top:5px;font-size:10.5px;font-weight:800;color:var(--warn)}',
-        '.goal-drop[hidden]{display:none}',
-        '.goal-form{margin-top:8px;display:flex;flex-direction:column;gap:6px;animation:ra-reveal .16s ease both}',
+        '.goal-form{margin-top:10px;display:flex;flex-direction:column;gap:8px;animation:ra-reveal .16s ease both}',
         '.goal-form[hidden]{display:none}',
-        '.goal-select,.goal-cname,.goal-cpts{width:100%;background:#12110c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:600;outline:none;min-width:0}',
-        '.goal-select:focus,.goal-cname:focus,.goal-cpts:focus{border-color:var(--brass)}',
-        '.goal-custom{display:flex;gap:6px}',
+        '.goal-select,.goal-cname,.goal-cpts{width:100%;background:#0b0e14;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:12px;font-weight:600;outline:none;min-width:0;transition:border-color .12s ease,box-shadow .12s ease}',
+        '.goal-select:focus,.goal-cname:focus,.goal-cpts:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.goal-custom{display:flex;gap:8px}',
         '.goal-custom[hidden]{display:none}',
-        '.goal-actions{display:flex;gap:6px}',
-        '.goal-save{flex:1;border:0;border-radius:8px;padding:6px 9px;background:var(--brass);color:var(--brass-ink);font-size:11.5px;font-weight:800;cursor:pointer;transition:transform .15s ease,filter .15s ease}',
+        '.goal-actions{display:flex;gap:8px}',
+        '.goal-save{flex:1;border:0;border-radius:10px;padding:9px 11px;background:var(--brass);color:var(--brass-ink);font-size:12px;font-weight:800;cursor:pointer;transition:transform .15s ease,filter .15s ease}',
         '.goal-save:hover{transform:translateY(-1px);filter:brightness(1.06)}',
-        '.goal-clear{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease}',
+        '.goal-save:active{transform:scale(.98)}',
+        '.goal-clear{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:10px;padding:9px 11px;font-size:12px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease}',
         '.goal-clear:hover{color:var(--ink);border-color:var(--brass)}',
-        '.goal.reached .goal-fill{background:var(--ok)}',
-        '.goal.reached .goal-text{color:var(--ok)}',
-        '.ball .gball{background:rgba(0,0,0,.2);border-radius:99px;padding:2px 7px;font:700 11px ui-monospace,monospace}',
-        '.ball .gball[hidden]{display:none}',
-        '.ptsline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);line-height:1.4}',
-        '.autoday{width:calc(100% - 28px);margin:9px 14px 0;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;',
-        'padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;',
-        'transition:border-color .16s ease,color .16s ease,transform .16s ease}',
-        '.autoday:hover{transform:translateY(-1px);color:var(--ink)}',
-        '.autoday .dot{width:6px;height:6px;border-radius:50%;background:var(--dim);display:inline-block}',
-        '.autoday.on{border-color:var(--brass);color:var(--ink)}',
-        '.autoday.on .dot{background:var(--ok)}',
-        '.today{margin:10px 14px 0;padding-top:9px;border-top:1px solid var(--line)}',
-        '.today-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}',
-        '.today-title{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--brass);text-transform:uppercase}',
-        '.plan-line{font-size:12px;font-weight:600;color:var(--ink);line-height:1.35}',
-        '.today-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}',
+        '.goal-clear:active{transform:scale(.98)}',
+        '.livedata{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font:600 11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}',
+        '.livedata[hidden],.breakdown[hidden]{display:none}',
+        '.breakdown{margin-top:3px;font:600 10.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);overflow-wrap:anywhere}',
+
+        // ---- today: flat ledger rows ----------------------------------------
+        '.today{margin:8px 14px 0;padding:6px 0 0;border-top:1px solid var(--line-soft);background:none;border-radius:0;box-shadow:none}',
+        '.today-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}',
+        '.today-title{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--brass)}',
+        '.today-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brass)}',
+        '.plan-line{font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.4}',
+        '.today-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
         '.today-meta[hidden]{display:none}',
-        '.streakline,.todaypts{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:10.5px;font-weight:700;color:var(--dim);background:var(--panel)}',
+        '.streakline,.todaypts{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:99px;padding:4px 9px;font-size:11px;font-weight:700;color:var(--dim);background:var(--panel)}',
         '.streakline[data-risk="true"]{border-color:color-mix(in srgb,var(--warn) 60%,var(--line));color:var(--warn)}',
         '.todaypts{border-color:color-mix(in srgb,var(--brass) 45%,var(--line));color:var(--brass)}',
         '.streakline[hidden],.todaypts[hidden]{display:none}',
-        '.daily-items{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}',
+        '.daily-items{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
         '.daily-items[hidden]{display:none}',
-        '.di{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:99px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--dim);background:var(--panel);transition:transform .16s ease,border-color .16s ease,color .16s ease}',
+        '.di{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:99px;padding:4px 9px;font-size:11px;font-weight:700;color:var(--dim);background:var(--panel);transition:transform .16s ease,border-color .16s ease,color .16s ease,background .16s ease}',
         '.di b{font-weight:800;color:var(--dim)}',
-        '.di.done{border-color:rgba(127,191,122,.55);color:var(--ink)}',
+        '.di.done{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 9%,transparent);color:var(--ink)}',
         '.di.done b{color:var(--ok)}',
-        '.goals-list{display:flex;flex-direction:column;gap:4px;margin-top:8px}',
+        '.goals-list{display:flex;flex-direction:column;gap:0;margin-top:4px;border-top:1px solid var(--line-soft)}',
         '.goals-list[hidden]{display:none}',
-        '.gitem{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.35;padding:4px 7px;border-radius:8px;background:var(--panel);border:1px solid var(--line);animation:ra-reveal .18s ease both}',
-        '.gitem.fresh{border-color:var(--brass)}',
-        '.gitem.fresh .gt::after{content:"new";margin-left:6px;padding:0 5px;border-radius:99px;background:var(--brass);color:#16150f;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}',
-        '.goal-news{margin-top:5px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.4;overflow-wrap:anywhere}',
-        '.gitem .gt{font-weight:700;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-        '.gitem .gm{color:var(--dim);font-weight:600;white-space:nowrap}',
+        '.gitem{display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.35;padding:4px 2px;border:0;border-bottom:1px solid var(--line-soft);border-radius:0;background:transparent;animation:ra-reveal .18s ease both}',
+        '.gitem:last-child{border-bottom:0}',
+        '.gitem::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--dim)}',
+        '.gitem[data-status="pending"]::before{background:var(--warn)}',
+        '.gitem[data-status="claim"]::before{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 18%,transparent)}',
+        '.gitem[data-status="done"]::before{background:var(--ok)}',
+        '.gitem.fresh{border-radius:9px;background:color-mix(in srgb,var(--brass) 8%,transparent);box-shadow:inset 2px 0 0 var(--brass);padding-left:9px;padding-right:9px}',
+        '.gitem.fresh .gt::after{content:"new";margin-left:6px;padding:1px 6px;border-radius:99px;background:var(--brass);color:#16150f;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}',
+        '.gitem .gt{flex:1;min-width:0;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gitem .gm{font-size:11px;font-weight:700;color:var(--dim);white-space:nowrap}',
         '.gitem[data-status="pending"] .gm{color:var(--warn)}',
         '.gitem[data-status="claim"] .gm{color:var(--brass)}',
         '.gitem[data-status="done"] .gm{color:var(--ok)}',
@@ -6229,18 +6314,109 @@
         '.gitem .gbar{flex:1 1 100%;display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}',
         '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
         '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
-        '@media (prefers-reduced-motion:reduce){.gitem .gbar i{transition:none}}',
-        '@media (prefers-reduced-motion:reduce){.card[data-rgb="on"] .mark{box-shadow:none}}',
-        '@media (prefers-reduced-motion:reduce){.di,.gitem{transition:none;animation:none}}',
-        '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto}.ball{right:8px;top:8px}}',
-        '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.goal-fill,.goal-edit,.goal-save,.goal-clear,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
-        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form,.goal-chart svg{animation:none}.uimode{transition:none}}',
+        '.goal-news{margin-top:5px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.4;overflow-wrap:anywhere}',
 
-        // ---- 2.44.0: Night Pass refresh -------------------------------------
-        // Same midnight-brass tokens, new layout: a ring hero for today's
-        // searches, a goal card with a big line and a small line, a checklist
-        // for today, a segmented mode picker, and clear focus rings.
+        // ---- advanced: stats, week, settings --------------------------------
+        '.statsline{margin:12px 14px 0;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font:700 11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:normal;overflow-wrap:anywhere}',
+        '.statsline[hidden]{display:none}',
+        '.ptsline{margin:8px 14px 0;font:600 11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.section-label{margin:14px 14px 0;font-size:11px;font-weight:800;color:var(--dim);letter-spacing:.2px}',
+        '.weekstrip{display:flex;gap:6px;align-items:center;margin:8px 14px 0;padding:8px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}',
+        '.weekstrip .wk{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 6px;border-radius:9px;border:1px solid transparent;color:var(--dim);font-size:10px;line-height:1;background:color-mix(in srgb,var(--bg) 50%,transparent)}',
+        '.weekstrip .wk b{font-weight:700;font-size:10px;letter-spacing:.3px}',
+        '.weekstrip .wk i{font-style:normal;font-weight:800;font-size:13px;color:var(--dim)}',
+        '.weekstrip .wk.hit{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,transparent);color:var(--brass)}',
+        '.weekstrip .wk.hit i{color:var(--brass)}',
+        '.weekstrip .wk.full{background:var(--brass);color:var(--brass-ink);border-color:var(--brass)}',
+        '.weekstrip .wk.full i{color:var(--brass-ink)}',
+        '.weekstrip .wk.full b{color:var(--brass-ink)}',
+        '.weekstrip .wk.today{border-style:dashed}',
+        '.weekstrip .wk.today.full{border-style:solid}',
+        '.weekstrip .wk{transition:border-color .16s ease,background .16s ease,color .16s ease}',
+        '.weeknote{margin:8px 14px 0;font-size:11px;font-weight:700;color:var(--dim);text-align:right;display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}',
+        '.wkbest{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--brass);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);font-weight:800;animation:ra-best-in .18s ease both}',
+        '.wkbest.none{border-color:var(--dim);color:var(--dim);background:none;animation:none;font-weight:700}',
+        '@keyframes ra-best-in{from{opacity:0;transform:translateY(3px) scale(.96)}to{opacity:1;transform:none}}',
+        '.wkstreak{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:color-mix(in srgb,var(--panel) 70%,transparent);font-weight:700;animation:ra-streak-in .16s ease both}',
+        '@keyframes ra-streak-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}',
+        '.dailyline{margin:10px 14px 0;font:600 11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.resetline{margin:6px 14px 0;font:600 11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
+        '.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:10px 14px 0}',
+        '.field{min-width:0}',
+        '.field label{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--dim);margin:0 0 5px 1px;letter-spacing:.2px}',
+        '.field input{width:100%;background:#0b0e14;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:700 13.5px ui-monospace,SFMono-Regular,Consolas,monospace;outline:none;transition:border-color .12s ease,box-shadow .12s ease}',
+        '.field input:hover{border-color:color-mix(in srgb,var(--brass) 40%,var(--line))}',
+        '.field input:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.field input::-webkit-outer-spin-button,.field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
+        '.field input[type=number]{-moz-appearance:textfield;appearance:textfield}',
+        '.autoday{width:calc(100% - 28px);margin:10px 14px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--dim);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;gap:8px;transition:border-color .16s ease,color .16s ease,background .16s ease,transform .16s ease}',
+        '.autoday:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 45%,var(--line));color:var(--ink);transform:translateY(-1px)}',
+        '.autoday:active{transform:scale(.99)}',
+        '.autoday.on{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,var(--panel));color:var(--ink)}',
+        '.autoday .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
+        '.autoday.on .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
+
+        // ---- update card and footer -----------------------------------------
+        '.changelog{margin:6px 14px 0;padding:6px 9px;border-radius:14px;background:color-mix(in srgb,var(--brass) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));font-size:12px;line-height:1.45;color:var(--ink);display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;justify-content:space-between}',
+        '.changelog[hidden]{display:none}',
+        '.changelog a{color:var(--brass);font-weight:700;text-decoration:none}',
+        '.changelog a.changelog-link{padding:5px 9px;border-radius:9px;background:var(--brass);color:var(--brass-ink);font-size:11.5px;font-weight:800;text-decoration:none;white-space:nowrap;transition:transform .12s ease,filter .12s ease}',
+        '.changelog a.changelog-link:hover{filter:brightness(1.06);transform:translateY(-1px)}',
+        '.changelog a.changelog-link:active{transform:scale(.97)}',
+        '.changelog a.changelog-link[data-dl="error"]{background:var(--warn);color:#1a1305}',
+        '.changelog a.changelog-link[data-dl="ok"]{background:var(--ok);color:#072011}',
+        '.changelog-dl{font-weight:700;color:var(--dim)}',
+        '.changelog-dl::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brass);margin-right:6px;animation:ra-pulse 1.2s ease-in-out infinite}',
+        '.changelog-err{flex-basis:100%;font-size:11px;font-weight:700;color:var(--warn)}',
+        '.foot{display:flex;align-items:center;justify-content:space-between;margin:6px 14px 0;padding-top:5px;border-top:1px solid var(--line-soft)}',
+        '.foot-left{display:flex;align-items:center;gap:8px;min-width:0}',
+        '.ver{font:600 11px ui-monospace,monospace;color:var(--dim);white-space:nowrap}',
+        '.upd{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--ink);border-radius:10px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,border-color .12s ease,background .12s ease}',
+        '.upd:hover{border-color:var(--brass);transform:translateY(-1px)}',
+        '.upd:active{transform:scale(.97)}',
+        '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass-ink);background:var(--brass);font-weight:800;box-shadow:0 6px 16px color-mix(in srgb,var(--brass) 22%,transparent)}',
+        '.upd-dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}',
+        '.upd[data-state="newer"] .upd-dot{animation:ra-pulse 1.8s ease-in-out infinite}',
+        '.upd[hidden]{display:none}',
+
+        // ---- floating chip: dark pill with brass accents ---------------------
+        '.ball{position:fixed;pointer-events:auto;right:16px;top:16px;height:46px;padding:0 14px 0 9px;border-radius:99px;',
+        'border:1px solid color-mix(in srgb,var(--brass) 55%,var(--line));cursor:pointer;color:var(--ink);display:none;align-items:center;gap:8px;font-weight:800;font-size:12.5px;',
+        'background:linear-gradient(180deg,#1e2534 0%,#12161f 100%);box-shadow:0 14px 32px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07);transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease;touch-action:none}',
+        '.ballmark{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:color-mix(in srgb,var(--brass) 18%,transparent);color:var(--brass)}',
+        '.ball:hover{transform:translateY(-1px);border-color:var(--brass);box-shadow:0 16px 36px rgba(0,0,0,.55),0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.ball:active{transform:scale(.97)}',
+        '.ball.show{display:flex}',
+        '.ball.show{animation:ra-ball-in .2s cubic-bezier(.22,1,.36,1) both}',
+        '@keyframes ra-ball-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}',
+        '.ball .badge,.ball .gball{background:color-mix(in srgb,var(--brass) 16%,transparent);color:var(--brass);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent);border-radius:99px;padding:3px 8px;font:800 11px ui-monospace,monospace}',
+        '.ball .gball[hidden]{display:none}',
+
+        // ---- sign-in bar and old social row ---------------------------------
+        '.signinwarn{display:flex;align-items:center;gap:8px;margin:10px 14px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--warn) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);font-size:12px;line-height:1.4;color:var(--ink);font-weight:600}',
+        '.signinwarn[hidden]{display:none}',
+        '.signintext{flex:1;min-width:0}',
+        '.signinbtn{flex:0 0 auto;border:1px solid var(--warn);background:var(--warn);color:#1a1305;font-weight:800;font-size:11.5px;padding:6px 11px;border-radius:9px;cursor:pointer;transition:transform .12s ease,filter .12s ease}',
+        '.signinbtn:hover{filter:brightness(1.06);transform:translateY(-1px)}',
+        '.signinbtn:active{transform:scale(.97)}',
+        '.socials{display:flex;gap:4px}',
+        '.social{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--dim);text-decoration:none;transition:color .12s ease,transform .12s ease}',
+        '.social:hover{color:var(--brass);transform:translateY(-1px)}',
+
+        // ---- simple / advanced visibility and reveal -------------------------
+        '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
+        '.card[data-ui="simple"] .livedata,.card[data-ui="simple"] .breakdown,.card[data-ui="simple"] .goal-chart,.card[data-ui="simple"] .goal-drop,.card[data-ui="simple"] .goal-retry,.card[data-ui="simple"] .goal-news,',
+        '.card[data-ui="simple"] .section-label,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
+        '.card[data-ui="simple"] .status{min-height:0}',
+        '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
+        '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:ra-reveal .16s ease both}',
+        '@keyframes ra-reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}',
+
+        // ---- RGB accent ------------------------------------------------------
+        '.card[data-rgb="on"] .mark{box-shadow:0 0 0 2px color-mix(in srgb,var(--brass) 32%,transparent),0 6px 18px color-mix(in srgb,var(--brass) 34%,transparent)}',
+        '.card[data-rgb="on"] .rail,.card[data-rgb="on"] .goal-rail{border-color:color-mix(in srgb,var(--brass) 55%,var(--line))}',
+
+        // ---- 2.44.0 Night Pass card: kept as the base of the 2.50.0 refresh --
         '.card{width:400px;border-radius:22px;padding:0 0 14px;color-scheme:dark;',
         'background:radial-gradient(120% 70% at 100% 0%,color-mix(in srgb,var(--brass) 8%,transparent) 0%,transparent 58%),linear-gradient(180deg,#151b28 0%,var(--bg) 46%);',
         'border:1px solid color-mix(in srgb,var(--line) 85%,#fff 6%);',
@@ -6251,161 +6427,19 @@
         '.card::-webkit-scrollbar-track{background:transparent}',
         '@keyframes ra-card-in{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}',
         'button:focus-visible,.mode:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
-        '.head{padding:14px 12px 12px 14px;gap:8px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:linear-gradient(180deg,rgba(255,255,255,.03),transparent)}',
-        '.mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 90%,#fff) 0%,var(--brass) 100%);box-shadow:0 6px 16px color-mix(in srgb,var(--brass) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.45)}',
-        '.title{font-size:14.5px;font-weight:800;letter-spacing:-.1px}',
-        '.subrow{margin-top:5px;gap:7px}',
-        '.autopill{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;padding:4px 7px;letter-spacing:.6px}',
-        '.autopill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}',
-        '.autopill[data-auto="on"]::before{animation:ra-pulse 2.2s ease-in-out infinite}',
-        '@keyframes ra-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
-        '.subtitle{font-size:11px}',
-        '.minbtn,.uimode,.rgbbtn{height:28px;border-radius:9px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--dim);transition:transform .12s ease,background .12s ease,border-color .12s ease,color .12s ease}',
-        '.minbtn{width:28px;font-size:16px}',
-        '.uimode,.rgbbtn{padding:0 9px;font-size:10.5px}',
-        '.minbtn:hover,.uimode:hover,.rgbbtn:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);transform:translateY(-1px)}',
-        '.uimode[aria-pressed="true"]{border-color:color-mix(in srgb,var(--brass) 60%,var(--line));color:var(--brass);background:color-mix(in srgb,var(--brass) 10%,var(--panel))}',
-        '.meter{padding:10px 14px 0}',
-        '.hero{display:flex;align-items:center;gap:12px;padding:10px 11px;border-radius:16px;background:linear-gradient(180deg,var(--panel2) 0%,var(--panel) 100%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}',
-        '.ringwrap{position:relative;width:80px;height:80px;flex:0 0 auto}',
-        '.ring{display:block;width:80px;height:80px;transform:rotate(-90deg)}',
-        '.ring-track{fill:none;stroke:#0b0e14;stroke-width:8}',
-        '.ring-fill{fill:none;stroke:var(--brass);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s cubic-bezier(.22,1,.36,1),stroke .12s linear}',
-        '.ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}',
-        '.meter-num{font:800 22px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-1px}',
-        '.meter-of{font-size:10px;font-weight:700;color:var(--dim);margin:0;letter-spacing:.2px}',
-        '.hero-main{flex:1;min-width:0}',
-        '.meter-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}',
-        '.hero-label{font-size:11.5px;font-weight:700;color:var(--dim)}',
-        '.meter-pct{font:800 12px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);padding:4px 7px;border-radius:99px;background:color-mix(in srgb,var(--brass) 12%,transparent);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}',
-        '.rail{height:8px;border-radius:99px;background:#0b0e14;border:1px solid var(--line)}',
-        '.fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 76%,#000) 0%,var(--brass) 100%);transition:width .4s cubic-bezier(.22,1,.36,1);position:relative;overflow:hidden}',
-        '.card[data-running="true"] .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.35) 50%,transparent 80%);transform:translateX(-100%);animation:ra-sheen 1.8s linear infinite}',
-        '@keyframes ra-sheen{to{transform:translateX(100%)}}',
-        '.card[data-running="true"] .ring-fill{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--brass) 55%,transparent))}',
-        '.phases{display:flex;gap:6px;margin-top:7px}',
-        '.phase{flex:1;min-width:0;font-size:10.5px;padding:5px 7px;border-radius:8px;background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line);gap:5px}',
-        '.phase b{margin-left:auto;font:700 10.5px ui-monospace,monospace}',
-        '.phase.done{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent)}',
-        '.modes{display:flex;gap:4px;padding:8px 14px 0}',
-        '.mode{flex:1;flex-direction:row;gap:6px;padding:7px 6px;border-radius:10px;border:1px solid transparent;background:color-mix(in srgb,var(--panel) 70%,transparent);font-size:11.5px;font-weight:700;color:var(--dim);transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
-        '.mode:hover{background:var(--panel2);color:var(--ink);transform:none}',
-        '.mode.active{border-color:color-mix(in srgb,var(--brass) 60%,var(--line));color:var(--ink);background:color-mix(in srgb,var(--brass) 14%,var(--panel));box-shadow:inset 0 1px 0 rgba(255,255,255,.05);transform:none}',
-        '.mode.active svg{color:var(--brass)}',
-        '.goal{margin:10px 14px 0;padding:9px 11px;border-radius:16px;background:linear-gradient(180deg,var(--panel2) 0%,var(--panel) 100%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}',
-        '.goal-head{gap:7px;font-size:11px;letter-spacing:0;text-transform:none}',
-        '.goal-head>svg{width:24px;height:24px;padding:5px;border-radius:8px;background:color-mix(in srgb,var(--brass) 14%,transparent);color:var(--brass);flex:0 0 auto}',
-        '.goal-label{font-size:10.5px;font-weight:800;color:var(--dim);letter-spacing:.2px}',
-        '.goal-name-text{font-size:12.5px;font-weight:800}',
-        '.goal-edit{padding:3px 8px;border-radius:8px;font-size:10.5px;background:color-mix(in srgb,var(--bg) 40%,transparent)}',
-        '.goal-rail{height:8px;background:#0b0e14;margin:7px 0 6px}',
-        '.goal-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 76%,#000) 0%,var(--brass) 100%);transition:width .4s cubic-bezier(.22,1,.36,1)}',
-        '.goal-text{font-size:11.5px;font-weight:600;line-height:1.4;color:var(--dim)}',
-        '.goal-main{display:block;font-size:14.5px;font-weight:800;color:var(--ink);letter-spacing:-.1px;line-height:1.25}',
-        '.goal-sub{display:block;margin-top:2px;font-size:11.5px;font-weight:600;color:var(--dim)}',
-        '.gsep{display:none}',
-        '.goal.reached .goal-main{color:var(--ok)}',
-        '.goal-claim{display:inline-flex;align-items:flex-start;gap:6px;margin-top:6px;padding:4px 9px;border-radius:12px;font-size:10.5px;font-weight:800;line-height:1.35;color:var(--brass);background:color-mix(in srgb,var(--brass) 10%,transparent);border:1px solid color-mix(in srgb,var(--brass) 28%,transparent);width:fit-content;max-width:100%}',
-        '.goal-claim[hidden]{display:none}',
-        '.goal-claim::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto;margin-top:4px}',
-        '.goal-claim[data-claim="ok"]{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}',
-        '.goal-claim[data-claim="none"]{color:var(--dim);background:transparent;border-color:var(--line)}',
-        '.goal-claim[data-claim="warn"]{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}',
-        '.goal-claim[data-claim="info"]{color:var(--ink);background:color-mix(in srgb,var(--panel2) 80%,transparent);border-color:var(--line)}',
-        '.today{margin:10px 14px 0;padding:9px 11px;border-radius:16px;background:var(--panel);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}',
-        '.today-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}',
-        '.today-title{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--brass)}',
-        '.today-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brass)}',
-        '.plan-line{font-size:12px;font-weight:600;color:var(--ink);line-height:1.4}',
-        '.daily-items{gap:5px;margin-top:6px}',
-        '.di{padding:3px 8px;font-size:10.5px;background:color-mix(in srgb,var(--bg) 45%,transparent);border-color:var(--line)}',
-        '.di.done{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 9%,transparent);color:var(--ink)}',
-        '.di.done b{color:var(--ok)}',
-        '.goals-list{gap:0;margin-top:7px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:color-mix(in srgb,var(--bg) 40%,transparent)}',
-        '.gitem{display:flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid transparent;border-bottom-color:color-mix(in srgb,var(--line) 70%,transparent);border-radius:0;background:transparent;font-size:11.5px;animation:ra-reveal .18s ease both}',
-        '.gitem:last-child{border-bottom-color:transparent}',
-        '.gitem::before{content:"";flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--dim)}',
-        '.gitem[data-status="pending"]::before{background:var(--warn)}',
-        '.gitem[data-status="claim"]::before{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 18%,transparent)}',
-        '.gitem[data-status="done"]::before{background:var(--ok)}',
-        '.gitem.fresh{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 8%,transparent)}',
-        '.gitem .gt{flex:1;min-width:0}',
-        '.gitem .gm{font-size:10px}',
-        '.gitem.has-bar{flex-wrap:wrap;row-gap:5px}',
-        '.gitem .gbar{flex:1 1 100%;display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}',
-        '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
-        '.goal-news{margin-top:7px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.4;overflow-wrap:anywhere}',
-        '.statsline{margin:10px 14px 0;padding:8px 10px;border-radius:11px;background:var(--panel);border:1px solid var(--line);font-size:11px;color:var(--ink);white-space:normal;overflow-wrap:anywhere}',
-        '.ptsline{margin:6px 14px 0;font-size:10.5px;color:var(--dim)}',
-        '.weekstrip{gap:6px;padding:8px;border-radius:13px;background:var(--panel);border:1px solid var(--line)}',
-        '.weekstrip .wk{flex:1;padding:6px 0 5px;border-radius:8px;background:color-mix(in srgb,var(--bg) 50%,transparent);border:1px solid transparent;gap:2px}',
-        '.weekstrip .wk b{font-size:9.5px;font-weight:700;color:var(--dim);letter-spacing:.3px}',
-        '.weekstrip .wk i{font-size:12px;font-weight:800}',
-        '.weekstrip .wk.hit{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,transparent);color:var(--brass)}',
-        '.weekstrip .wk.hit i{color:var(--brass)}',
-        '.weekstrip .wk.full{background:var(--brass);color:var(--brass-ink);border-color:var(--brass)}',
-        '.weekstrip .wk.full i{color:var(--brass-ink)}',
-        '.weekstrip .wk.full b{color:var(--brass-ink)}',
-        '.weeknote{margin:6px 14px 0;font-size:10.5px}',
-        '.wkbest{padding:2px 7px;border-radius:999px;border:1px solid var(--brass);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);font-weight:800}',
-        '.wkstreak{padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:color-mix(in srgb,var(--panel) 70%,transparent);font-weight:700}',
-        '.dailyline{margin:8px 14px 0;font-size:10.5px;color:var(--dim)}',
-        '.resetline{margin:2px 14px 0;font-size:10.5px;color:var(--dim)}',
-        '.section-label{margin:12px 14px 0;font-size:10.5px;font-weight:800;color:var(--dim);letter-spacing:.2px}',
-        '.grid{gap:9px 10px;padding:8px 14px 0}',
-        '.field label{font-size:10.5px;color:var(--dim);margin:0 0 5px 1px}',
-        '.field input{padding:9px 10px;border-radius:10px;background:#0b0e14;border:1px solid var(--line);font-size:13px}',
-        '.field input:hover{border-color:color-mix(in srgb,var(--brass) 40%,var(--line))}',
-        '.field input:focus{border-color:var(--brass)}',
-        '.autoday{width:calc(100% - 28px);margin:8px 14px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--panel) 70%,transparent);font-size:11.5px;justify-content:flex-start;gap:8px}',
-        '.autoday:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 45%,var(--line))}',
-        '.autoday.on{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,var(--panel));color:var(--ink)}',
-        '.autoday .dot{width:7px;height:7px;box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
-        '.autoday.on .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
-        '.cta{width:calc(100% - 28px);margin:10px 14px 0;border-radius:14px;padding:12px 14px;font-size:14px;letter-spacing:0;',
-        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 88%,#fff) 0%,var(--brass) 100%);',
-        'box-shadow:0 10px 24px color-mix(in srgb,var(--brass) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.18);',
-        'transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}',
-        '.cta:hover{transform:translateY(-1px);filter:brightness(1.05)}',
-        '.cta:active{transform:translateY(0) scale(.985)}',
-        '.cta.stop{background:linear-gradient(180deg,#b8483c 0%,#9c372d 100%);color:#fff4ee;box-shadow:0 10px 24px rgba(166,61,50,.26),inset 0 1px 0 rgba(255,255,255,.18)}',
-        '.cta.resume{background:linear-gradient(180deg,#7fe0a4 0%,var(--ok) 100%);color:#072011;box-shadow:0 10px 24px color-mix(in srgb,var(--ok) 24%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}',
-        '.status{margin:8px 14px 0;padding:9px 11px 9px 28px;border-radius:12px;background:color-mix(in srgb,var(--panel) 80%,transparent);border:1px solid var(--line);font-size:12px;line-height:1.45;color:var(--ink);font-weight:600;position:relative}',
-        '.status::before{content:"";position:absolute;left:11px;top:13px;width:7px;height:7px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
-        '.status[data-tone="run"]::before{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 18%,transparent);animation:ra-pulse 1.8s ease-in-out infinite}',
-        '.status[data-tone="warn"]::before{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 18%,transparent)}',
-        '.status[data-tone="ok"]::before{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
-        '.status .warn{margin-top:6px}',
-        '.changelog{margin:6px 14px 0;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--brass) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--brass) 32%,var(--line));font-size:11.5px;line-height:1.45}',
-        '.changelog a.changelog-link{padding:4px 9px;border-radius:8px;background:var(--brass);color:var(--brass-ink);font-weight:800;text-decoration:none;white-space:nowrap}',
-        '.changelog a.changelog-link:hover{filter:brightness(1.06)}',
-        '.changelog a.changelog-link[data-dl="error"]{background:var(--warn);color:#1a1305}',
-        '.changelog a.changelog-link[data-dl="ok"]{background:var(--ok);color:#072011}',
-        '.changelog-dl{font-weight:700;color:var(--dim)}',
-        '.changelog-err{flex-basis:100%;font-size:10.5px;font-weight:700;color:var(--warn)}',
-        '.foot{margin:8px 14px 0;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}',
-        '.ver{font-size:10.5px;letter-spacing:.2px}',
-        '.upd{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:5px 10px;font-size:11px}',
-        '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass-ink);background:var(--brass);font-weight:800}',
-        '.upd-dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}',
-        '.ball{height:46px;padding:0 14px;border-radius:99px;border:1px solid color-mix(in srgb,var(--brass) 70%,#fff);color:var(--brass-ink);gap:8px;font-weight:800;font-size:12.5px;',
-        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 88%,#fff) 0%,var(--brass) 100%);box-shadow:0 12px 28px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .15s ease}',
-        '.ball.show{animation:ra-ball-in .2s cubic-bezier(.22,1,.36,1) both}',
-        '@keyframes ra-ball-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}',
-        '.ball .badge,.ball .gball{background:rgba(26,19,5,.16);color:var(--brass-ink);border-radius:99px;padding:3px 8px;font:800 11px ui-monospace,monospace}',
-        '.goal-chart{margin:8px 0 2px;height:42px}',
-        '.goal-chart svg{display:block;width:100%;height:42px;animation:ra-reveal .18s ease both}',
-        '.goal-chart polyline{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.95}',
-        '.goal-drop{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--warn)}',
-        '.goal-retry{margin-top:6px;padding:4px 9px;border-radius:8px;font-size:10.5px}',
-        '.livedata{margin-top:8px;padding-top:8px;font-size:10.5px;line-height:1.5}',
-        '.breakdown{margin-top:3px;font-size:10px;line-height:1.45}',
-        '.goal-form{margin-top:9px;gap:7px}',
-        '.goal-select,.goal-cname,.goal-cpts{background:#0b0e14;border-radius:9px;padding:8px 9px;font-size:11.5px}',
-        '.goal-save,.goal-clear{padding:8px 10px;border-radius:9px;font-size:11.5px}',
+
+        // ---- responsive and reduced motion ----------------------------------
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:18px}.ball{right:8px;top:8px}}',
-        '@media (max-width:460px){.title{font-size:14px}.minbtn{width:26px;height:26px}.minbtn,.uimode,.rgbbtn{height:26px}.uimode,.rgbbtn{padding:0 7px;font-size:10px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:20px}.mode{font-size:11px;padding:6px 4px}}',
-        '@media (prefers-reduced-motion:reduce){.card,.ball.show{animation:none}.card[data-running="true"] .fill::after{animation:none;display:none}.autopill[data-auto="on"]::before,.status[data-tone="run"]::before{animation:none}.ring-fill{transition:none}}'
+        '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
+        '@media (max-width:460px){.title{font-size:14px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:10px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}',
+        '@media (max-height:820px){.head{padding:11px 11px 10px 14px}.meter{padding:10px 14px 0}.hero{padding:11px}.goal{margin-top:10px;padding:10px 12px}.today{margin-top:12px;padding-top:10px}.cta{margin-top:9px;padding:11px 14px}.status{margin-top:7px;padding:8px 12px 8px 30px}.changelog{margin-top:8px;padding:8px 10px}.foot{margin-top:10px;padding-top:8px}}',
+        '@media (prefers-reduced-motion:reduce){.gitem .gbar i{transition:none}}',
+        '@media (prefers-reduced-motion:reduce){.card[data-rgb="on"] .mark{box-shadow:none}}',
+        '@media (prefers-reduced-motion:reduce){.di,.gitem{transition:none;animation:none}}',
+        '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.goal-fill,.goal-edit,.goal-save,.goal-clear,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
+        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form,.goal-chart svg{animation:none}.uimode{transition:none}}',
+        '@media (prefers-reduced-motion:reduce){.card,.ball.show{animation:none}.card[data-running="true"] .fill::after{animation:none;display:none}.autopill[data-auto="on"]::before,.status[data-tone="run"]::before{animation:none}.ring-fill{transition:none}}',
+        '@media (prefers-reduced-motion:reduce){.goal-claim[data-claim="info"]::before,.changelog-dl::before,.upd[data-state="newer"] .upd-dot{animation:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -7016,20 +7050,22 @@
             upd
         );
 
+        // 2.50.0: the main number and the main button come first: hero, mode
+        // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, signinWarn, goalBox, todayBox, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, resetNode, modes, progress, settingsHead, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
+            head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
         const ballGoal = el('span', { class: 'gball', hidden: true, text: '' });
         const ball = el('button', { class: 'ball', type: 'button', title: 'Open Rewards Automator', 'aria-label': 'Open Rewards Automator', 'aria-expanded': 'false' },
-            icon('trophy', 18), el('span', { text: 'Rewards' }), ballBadge, ballGoal);
+            el('span', { class: 'ballmark', 'aria-hidden': 'true' }, icon('trophy', 16)), el('span', { text: 'Rewards' }), ballBadge, ballGoal);
 
         wrap.appendChild(card);
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -7316,17 +7352,21 @@
             const dsLeft = stats.dailySetDone != null && stats.dailySetMax != null ? Math.max(0, Number(stats.dailySetMax) - Number(stats.dailySetDone)) : null;
             const claimable = stats.claimable != null ? Number(stats.claimable) : null;
             const dailyDone = dsLeft === null || dsLeft === 0;
-            // 2.24.0: Ready to claim 0 with nothing left: never claim, never
-            // ask for a click. Just say there is nothing to claim and wait.
-            if (left === 0 && dailyDone && claimable === 0) return 'nothing to claim';
+            const work = dayWorkLeft(stats);
             // 2.49.0: a finished day stays finished even when the live counters
             // still show searches left (they lag or the search did not credit).
-            if (dailyDoneToday()) return 'Done for today. Next run starts after reset.';
+            // 2.50.0: only when nothing is left. Pending tasks keep auto going.
+            if (dayDoneToday(stats)) return 'Done for today. Next run starts after reset.';
+            // 2.24.0: Ready to claim 0 with nothing left: never claim, never
+            // ask for a click. Just say there is nothing to claim and wait.
+            if (left === 0 && dailyDone && claimable === 0 && !work.goals.length && !work.extras) return 'nothing to claim';
             if (left != null && left > 0) {
                 const n = left === 1 ? '1 search left' : left + ' searches left';
                 return state.autoDaily ? 'Starting automatically on this tab: ' + n + '.' : 'Auto is off. Switch it on to run ' + n + '.';
             }
             if (left === 0 && !dailyDone) return 'Searches done. Daily set still to do.';
+            const todo = pendingTaskNames(stats);
+            if (todo.length) return 'Still to do: ' + todo.slice(0, 3).join(', ') + (todo.length > 3 ? ' (+' + (todo.length - 3) + ' more)' : '') + '.';
             if (total === 0) return 'Set at least one search first.';
             if (done >= total && total > 0) return left === 0 ? 'nothing to claim' : 'Run done (' + done + '/' + total + '). Next run starts by itself after reset.';
             if (done > 0) return 'Stopped at ' + done + '/' + total + '. Auto resumes by itself.';

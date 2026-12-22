@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.49.0/);
-  assert.match(source, /const VERSION = '2.49.0';/);
+  assert.match(source, /@version\s+2.50.0/);
+  assert.match(source, /const VERSION = '2.50.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -509,7 +509,7 @@ test('2.10.0: goal box and floating ball show the live goal, Simple keeps it and
   assert.match(source, /claimTxt = pts \+ ' at ' \+ formatTime\(last\.at\) \+ bal;/);
   assert.match(source, /refs\.goalClaim\.hidden = !claimTxt;/);
   assert.doesNotMatch(source, /\.card\[data-ui="simple"\] \.goal-claim/, 'the claim status stays visible in Simple');
-  assert.match(source, /\.goal\{margin:10px 14px 0/);
+  assert.match(source, /\.goal\{margin:8px 14px 0/);
   assert.match(source, /\.goal\.reached \.goal-fill\{background:var\(--ok\)\}/);
   assert.match(source, /\.goal-fill\{height:100%;width:0%;border-radius:99px;background:var\(--brass\);transition:width \.4s/);
   assert.match(source, /@media \(prefers-reduced-motion:reduce\)\{\.card,\.mode,\.cta,\.fill,\.goal-fill/);
@@ -1644,9 +1644,9 @@ test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.b
     if (source[i] === '{') depth += 1;
     else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
   }
-  const make = new Function('state', 'dailyDoneToday', source.slice(start, end) + '\nreturn autoStartPlan;');
+  const make = new Function('state', 'dailyDoneToday', 'todayKey', source.slice(start, end) + '\nreturn autoStartPlan;');
   const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', autoCooldownUntil: 0, progress: { desktop: 0, mobile: 0 } };
-  const due = make(fresh, () => false);
+  const due = make(fresh, () => false, () => '2026-12-22');
   const live = { at: Date.now(), left: 5, desktopLeft: 5, mobileLeft: 0 };
   assert.deepEqual(due(Date.now(), 'rewards.microsoft.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
   assert.deepEqual(due(Date.now(), 'rewards.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
@@ -1668,11 +1668,11 @@ function extractFn(name) {
 }
 
 test('2.24.0: auto start uses the live counters and runs only the missing searches', () => {
-  const due = new Function('state', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true }, () => false);
+  const due = new Function('state', 'dailyDoneToday', 'todayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true }, () => false, () => '2026-12-22');
   const now = 1000000;
   const st = { autoDaily: true, workTab: false, running: false, paused: '', autoCooldownUntil: 0, autoPlan: null };
-  const make = new Function('state', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
-  const call = make(st, () => false);
+  const make = new Function('state', 'dailyDoneToday', 'todayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
+  const call = make(st, () => false, () => '2026-12-22');
   const live = { at: now - 1000, left: 9, desktopLeft: 9, mobileLeft: 0, claimable: 0 };
   assert.deepEqual(call(now, 'rewards.microsoft.com', live, st), { searches: 9, desktop: 9, mobile: 0 }, 'only the 9 missing searches (Bing search 90/300)');
   assert.equal(call(now, 'rewards.microsoft.com', { at: now - 1000, left: 0, desktopLeft: 0, mobileLeft: 0 }, st), null, 'nothing left: no start');
@@ -1704,7 +1704,7 @@ test('2.24.0: Ready to claim 0 never triggers a claim and says nothing to claim'
   assert.equal(decide({ claimableKnown: true, claimable: 10, pending: true }), 'pending');
   assert.match(source, /if \(decision === 'none'\) \{/);
   assert.match(source, /claimNote = 'nothing to claim'; render\(\); \}/);
-  assert.match(source, /if \(left === 0 && dailyDone && claimable === 0\) return 'nothing to claim';/);
+  assert.match(source, /if \(left === 0 && dailyDone && claimable === 0 && !work\.goals\.length && !work\.extras\) return 'nothing to claim';/);
   assert.match(source, /if \(left === 0\) return 'nothing to claim';/);
 });
 

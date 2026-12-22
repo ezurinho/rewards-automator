@@ -209,7 +209,8 @@ test('2.31.0: Default search 93% pending parses its percent and gets one bounded
   assert.equal(auto(Date.now(), 'rewards.bing.com', Object.assign({}, live, { goalSearches: 0 }), { autoDaily: true, workTab: false, running: false, paused: '', goalSearchDay: '' }), null);
   // the live plan exposes goalSearches from the parsed goals
   const liveSrc = extractFn('livePlanFromStats');
-  assert.match(liveSrc, /def\.status === 'pending' && \(!def\.progress \|\| \(def\.progress\.max === 100 && def\.progress\.done < 100\)\)\) goalSearches = 15/);
+  assert.match(liveSrc, /const needOf = function \(g, fallback\) \{/);
+  assert.match(liveSrc, /goalSearches = Math\.max\(needOf\(def, 15\), needOf\(exp, 10\)\);/);
   assert.match(source, /if \(plan\.goal\) state\.goalSearchDay = todayKey\(\);/);
   assert.match(source, /goalSearchDay: '',     \/\/ 2\.30\.0/);
 });

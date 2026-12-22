@@ -232,7 +232,7 @@ async function runCase(browser, name, opts) {
     } catch (e) {
       claim = claim || { clicks: 0, claims: [], points: 0, claimable: 0, goalText: '', panelClosed: false, openCalls: 0, navError: String(e) };
     }
-    if (claim.claims.some((c) => c && c.ok === true && c.after === 9769)) break;
+    if (claim.claims.some((c) => c && c.ok === true && c.after === 9769) && claim.panelClosed) break;
     await page.waitForTimeout(200);
   }
   const last = claim && claim.claims && claim.claims[claim.claims.length - 1];

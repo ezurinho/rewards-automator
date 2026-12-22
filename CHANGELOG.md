@@ -1,4 +1,15 @@
 # Changelog
+## 2.50.0 - 2026-12-22
+
+- **Auto keeps going while work is left.** "Done for today" now shows only when nothing is left. A finished run no longer stops auto when searches, Daily set cards, More activities, punch cards, claims or goal cards (Explore on Bing, Wrapped quiz, Test your smarts, Default search) are still open. Auto starts again after the cooldown, at most 6 starts per day, so a stuck counter never loops.
+- **Real task detection.** The page reader now handles curly apostrophes (`Today’s points 65`), the 2026 labels `Searches today 28 of 90`, `Desktop 28/30` and `Mobile 0/0`, and every goal card on the page, known or new: `Explore on Bing 0/40 0% pending`, `Wrapped quiz 30 pts pending`, `Test your smarts 30 pts pending`, `Default search 100/200 50% pending`, `Monthly level-up 4/2 100% done`. The search counter reader no longer picks `Explore on Bing 0/40` as the search counter.
+- **Search goals get a real push.** A pending `Default search` or `Explore on Bing` card with any progress shape (`100/200`, `0/40`, `93%` or no bar) plans up to 20 searches, capped at the daily ceiling.
+- **Status line tells the truth.** When searches are done but tasks are open it says `Still to do: Explore on Bing, Wrapped quiz, Test your smarts (+1 more).` instead of "Done for today".
+- **Claim status.** A claim the page accepted shows `claimed +N at HH:MM · balance X` instead of `claim not confirmed`. The record turns verified when the balance rises later. A balance that did not move yet shows one number, not `X → X`.
+- **RGB works.** The fixed violet under reduced motion is gone. When RGB is on, the hue always cycles on the card and the chip, and the `rgb on` button shows a rainbow. The chip now shares the midnight-brass theme with the card (before, the theme variables lived only on the card and the chip rendered white).
+- **Panel refresh.** New order: hero ring and phase chips, mode picker, Pause/Resume, status, goal card, Today list, then the Advanced extras. Bigger type (title 15 px, ring number 26 px, goal line 16 px, plan and status 12.5 px), one lit hero card, flat Today rows with hairline dividers, a segmented mode picker, clear hover/pressed/focus/loading/error states, and a `max-height: 820px` rule. The Simple view fits a 1440x900 screen with the update card open.
+- **Tests:** 264 checks (13 new in `tests/round250.test.js`). `tools/render.mjs` checks the chip colors and the panel fit. Research: `docs/research/round-2.50.0.md`.
+
 ## 2.49.0 - 2026-12-22
 
 - **Fresh queries from Bing suggestions.** The script now asks Bing autosuggest (`api.bing.com/osjson.aspx`) for related queries in the background. New queries go into a small queue (up to 24) and are used before the built-in list. The call never blocks a search: if it fails or is slow, the built-in list is used. The queue skips queries already used today and drops links, short junk and duplicates.

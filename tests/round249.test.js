@@ -244,32 +244,49 @@ test('2.49.0: pointsLeftToday adds search points, open More activities and claim
 });
 
 test('2.49.0: statusText tells the truth on a finished day and while the Daily set works', () => {
-  const make = (state, stats, doneToday) => new Function(
-    'state', 'stats', 'searchesLeft', 'dailyDoneToday', 'totalDone', 'totalPlanned', 'todayKey', 'formatTime', 'fmtClock',
-    extractFn('statusText') + '\nreturn statusText;'
-  )(state, stats, (s) => s.left, () => !!doneToday, () => state.done || 0, () => state.total || 0, () => '2026-12-22', () => '12:00', () => '1m 00s');
+  const make = (state, stats, doneToday) => {
+    const dailyDoneToday = () => !!doneToday;
+    const searchesLeft = (s) => s.left;
+    const fmtPts = (n) => String(n);
+    const work = new Function('dailyDoneToday', 'searchesLeft', 'fmtPts',
+      extractFn('goalsForDisplay') + '\n' + extractFn('dayWorkLeft') + '\n' + extractFn('dayDoneToday') + '\n' + extractFn('pendingTaskNames') + '\nreturn { dayWorkLeft: dayWorkLeft, dayDoneToday: dayDoneToday, pendingTaskNames: pendingTaskNames };'
+    )(dailyDoneToday, searchesLeft, fmtPts);
+    return new Function(
+      'state', 'stats', 'searchesLeft', 'dailyDoneToday', 'totalDone', 'totalPlanned', 'todayKey', 'formatTime', 'fmtClock', 'dayWorkLeft', 'dayDoneToday', 'pendingTaskNames', 'fmtPts',
+      extractFn('statusText') + '\nreturn statusText;'
+    )(state, stats, searchesLeft, dailyDoneToday, () => state.done || 0, () => state.total || 0, () => '2026-12-22', () => '12:00', () => '1m 00s', work.dayWorkLeft, work.dayDoneToday, work.pendingTaskNames, fmtPts);
+  };
 
   const idle = { running: false, autoDaily: true, autoPaused: false, paused: '', dailyOnly: false, workTab: false, done: 0, total: 5 };
-  assert.equal(make(idle, { left: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, true)(), 'Done for today. Next run starts after reset.');
+  assert.equal(make(idle, { left: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, true)(), 'Starting automatically on this tab: 20 searches left.', '2.50.0: pending searches beat the finished mark');
+  assert.equal(make(idle, { left: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, true)(), 'Done for today. Next run starts after reset.');
   assert.equal(make(idle, { left: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'Starting automatically on this tab: 20 searches left.');
   assert.equal(make(idle, { left: 1, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'Starting automatically on this tab: 1 search left.');
   assert.equal(make(idle, { left: 0, dailySetDone: 1, dailySetMax: 3, claimable: 0 }, false)(), 'Searches done. Daily set still to do.');
   assert.equal(make(idle, { left: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'nothing to claim');
+  assert.equal(make(idle, { left: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: [{ id: 'explore-bing', title: 'Explore on Bing', status: 'pending', progress: { done: 0, max: 40 } }] }, true)(), 'Still to do: Explore on Bing.');
+  assert.equal(make(idle, { left: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: [
+    { id: 'wrapped-quiz', title: 'Wrapped quiz', status: 'pending', points: 30 },
+    { id: 'test-your-smarts', title: 'Test your smarts', status: 'pending', points: 30 },
+    { id: 'default-search', title: 'Default search', status: 'pending', progress: { done: 100, max: 200 } },
+    { id: 'explore-bing', title: 'Explore on Bing', status: 'pending', progress: { done: 0, max: 40 } }
+  ] }, true)(), 'Still to do: Wrapped quiz, Test your smarts, Default search (+1 more).');
   assert.equal(make(Object.assign({}, idle, { dailyOnly: true }), { left: 20, dailySetDone: 0, dailySetMax: 3, claimable: 0 }, false)(), 'Daily set: working in the hidden tab…');
   assert.equal(make(Object.assign({}, idle, { autoPaused: true }), { left: 20 }, false)(), 'Auto paused. Press Resume auto: 0/5 done today.');
   assert.equal(make(Object.assign({}, idle, { paused: 'signin' }), { left: 20 }, false)(), 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.');
   assert.equal(make(Object.assign({}, idle, { autoDaily: false }), { left: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'Auto is off. Switch it on to run 20 searches left.');
-  assert.match(source, /if \(dailyDoneToday\(\)\) return 'Done for today\. Next run starts after reset\.';/);
+  assert.match(source, /if \(dayDoneToday\(stats\)\) return 'Done for today\. Next run starts after reset\.';/);
   assert.match(source, /if \(left === 0 && !dailyDone\) return 'Searches done\. Daily set still to do\.';/);
   assert.match(source, /if \(state\.dailyOnly\) return 'Daily set: working in the hidden tab…';/);
+  assert.match(source, /if \(todo\.length\) return 'Still to do: ' \+ todo\.slice\(0, 3\)\.join\(', '\)/);
 });
 
 test('2.49.0: resumeAuto never starts a run on a finished day', () => {
   const make = (opts) => {
     const calls = { start: 0, render: 0, save: 0 };
     const state = { autoPaused: true, paused: 'x', pausedAt: 5, autoCooldownUntil: 99 };
-    const fn = new Function('state', 'save', 'render', 'autoStartDue', 'startRun', 'dailyDoneToday', 'totalPlanned', 'totalDone', 'Date',
-      extractFn('resumeAuto') + '\nreturn resumeAuto;')(state, () => { calls.save += 1; }, () => { calls.render += 1; }, () => !!opts.due, () => { calls.start += 1; }, () => !!opts.doneToday, () => opts.planned, () => opts.done, { now: () => 1000 });
+    const fn = new Function('state', 'save', 'render', 'autoStartDue', 'startRun', 'dayDoneToday', 'totalPlanned', 'totalDone', 'Date', 'stats',
+      extractFn('resumeAuto') + '\nreturn resumeAuto;')(state, () => { calls.save += 1; }, () => { calls.render += 1; }, () => !!opts.due, () => { calls.start += 1; }, () => !!opts.doneToday, () => opts.planned, () => opts.done, { now: () => 1000 }, {});
     fn();
     return { calls, state };
   };
@@ -281,7 +298,7 @@ test('2.49.0: resumeAuto never starts a run on a finished day', () => {
   assert.equal(midRun.calls.start, 1, 'paused mid-run: Resume auto starts again');
   const due = make({ due: true, doneToday: false, planned: 20, done: 0 });
   assert.equal(due.calls.start, 1);
-  assert.match(source, /if \(dailyDoneToday\(\)\) \{ render\(\); return; \}\s*if \(totalPlanned\(\) > 0 && totalDone\(\) < totalPlanned\(\)\) startRun\(\); else render\(\);/);
+  assert.match(source, /if \(dayDoneToday\(stats\)\) \{ render\(\); return; \}\s*if \(totalPlanned\(\) > 0 && totalDone\(\) < totalPlanned\(\)\) startRun\(\); else render\(\);/);
 });
 
 test('2.49.0: loadState keeps only clean suggestion strings, capped at 24', () => {
@@ -319,6 +336,6 @@ test('2.49.0: panel wiring, CSS and version pins', () => {
   assert.match(source, /\.streakline\[hidden\],\.todaypts\[hidden\]\{display:none\}/);
   assert.match(source, /function pickQueryNow\(\) \{[\s\S]{0,400}let query = takeSuggestion\(\);[\s\S]{0,200}prefetchSuggestions\(query\);/);
   assert.match(source, /suggestQueue: \[\],\s*\/\/ 2\.49\.0/);
-  assert.match(source, /@version\s+2\.49\.0/);
-  assert.match(source, /const VERSION = '2\.49\.0';/);
+  assert.match(source, /@version\s+2\.50\.0/);
+  assert.match(source, /const VERSION = '2\.50\.0';/);
 });
