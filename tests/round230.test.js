@@ -230,7 +230,7 @@ test('2.31.0: the panel never hides pending Daily set or searches behind "nothin
 test('2.31.0: maybeDailySet only closes a set on the live 3/3 count and rests otherwise', () => {
   const m = extractFn('maybeDailySet');
   assert.match(m, /const prog = dailySetCount\(document\);/);
-  assert.match(m, /if \(ds\.giveUpAt && now < ds\.giveUpAt\) return;/);
+  assert.match(m, /if \(ds\.giveUpAt && now < ds\.giveUpAt\) \{/);
   assert.match(m, /ds\.giveUpAt = now \+ 5 \* 60 \* 1000;\s*ds\.startedAt = 0;/);
   assert.match(m, /\(tries\[c\.id\] \|\| 0\) < 3/);
   assert.doesNotMatch(m, /if \(!cards\.length\) \{\s*ds\.finished = true;/);

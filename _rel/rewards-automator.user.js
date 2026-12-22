@@ -1,13 +1,16 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.42.0
-// @description  Full-auto Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), one hidden reused tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, RGB accent, clean panel.
+// @version      2.43.0
+// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set and claims, verified updates, live totals, goal watch, RGB accent.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
 // @match        https://rewards.bing.com/*
 // @match        https://rewards.microsoft.com/*
+// @updateURL    https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js
+// @downloadURL  https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js
+// @supportURL   https://github.com/ezurinho/rewards-automator/issues
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -33,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.42.0';
+    const VERSION = '2.43.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -130,6 +133,7 @@
         autoPaused: false,   // 2.41.0: the user paused automatic mode from the panel
         pausedAt: 0,         // 2.41.0: when the run paused (drives the captcha auto-retry)
         fallbackDay: '',     // 2.41.0: the day the counter-free default plan was used
+        runStartedAt: 0,     // 2.43.0: run start time (frame reload marker)
         tabTitle: false,     // 2.17.0: append the searches-left count to the browser tab title
         recovered: 0,        // successful retries in this run (diagnostics only)
         failStreak: 0,       // consecutive failed steps (diagnostics only)
@@ -141,8 +145,13 @@
         used: { date: '', queries: [] },
         pos: null,
         collapsed: false,
+        panelHidden: true,   // 2.43.0: panel hidden by default; show it from the Tampermonkey menu
+        notify: false,       // 2.43.0: notifications off by default (silent mode)
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
+        dailyOnlyAt: 0,      // 2.43.0: when the hidden dashboard worker started (claim grace)
+        claimWorkerAt: 0,    // 2.43.0: last time a claim worker was opened
+        claimCheckDay: '',   // 2.43.0: Bing day of the last claim check (no API number)
         closeRequested: 0,   // 2.17.0: a finished worker asks the dashboard to close it by handle
         autoCooldownUntil: 0, // 2.24.0: no auto start again until this time (ms)
         autoPlan: null,        // 2.24.0: searches the live counters still miss, set by autoStartDue
@@ -202,6 +211,12 @@
         out.autoPaused = s && typeof s === 'object' ? s.autoPaused === true : false;
         out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
         out.fallbackDay = s && typeof s === 'object' && s.fallbackDay ? String(s.fallbackDay) : '';
+        out.runStartedAt = s && typeof s === 'object' ? Number(s.runStartedAt) || 0 : 0;
+        out.panelHidden = s && typeof s === 'object' ? s.panelHidden !== false : true;
+        out.notify = s && typeof s === 'object' ? s.notify === true : false;
+        out.dailyOnlyAt = s && typeof s === 'object' ? Number(s.dailyOnlyAt) || 0 : 0;
+        out.claimWorkerAt = s && typeof s === 'object' ? Number(s.claimWorkerAt) || 0 : 0;
+        out.claimCheckDay = s && typeof s === 'object' && s.claimCheckDay ? String(s.claimCheckDay) : '';
         out.mode = ['desktop', 'mobile', 'both'].includes(out.mode) ? out.mode : 'both';
         out.desktopCount = clampInt(out.desktopCount, 0, MAX_COUNT, DEFAULTS.desktopCount);
         out.mobileCount = clampInt(out.mobileCount, 0, MAX_COUNT, DEFAULTS.mobileCount);
@@ -394,8 +409,11 @@
         const d = new Date(ts);
         return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     }
+    // 2.43.0: silent by default. Notifications are opt-in (state.notify).
+    // They never play a sound. The normal mode is invisible.
     function notify(title, text) {
-        try { GM_notification({ title: title, text: text, timeout: 6000 }); } catch (e) { /* not available */ }
+        if (!state.notify) return;
+        try { GM_notification({ title: title, text: text, timeout: 6000, silent: true }); } catch (e) { /* not available */ }
     }
 
     // ---- query corpus ------------------------------------------------------
@@ -552,19 +570,123 @@
     // Bing keeps changing the result markup. Accept any of the known result
     // containers plus the "results" count line, so a redesign does not make the
     // run ignore a page that did load.
-    function hasResults() {
-        if (document.querySelector('#b_results .b_algo, #b_results li.b_algo, #b_algo, .b_algo, #b_results > li.b_algo, ol#b_results > li')) return true;
-        if (document.querySelector('#b_results')) {
-            const box = document.querySelector('#b_results');
+    function hasResults(doc) {
+        const d = doc || document;
+        if (!d || !d.querySelector) return false;
+        if (d.querySelector('#b_results .b_algo, #b_results li.b_algo, #b_algo, .b_algo, #b_results > li.b_algo, ol#b_results > li')) return true;
+        if (d.querySelector('#b_results')) {
+            const box = d.querySelector('#b_results');
             if (box && box.children && box.children.length > 0) return true;
         }
-        const text = (document.body && document.body.innerText) ? document.body.innerText : '';
+        const text = (d.body && d.body.innerText) ? d.body.innerText : '';
         return /about\s+[\d,.]+\s+results/i.test(text);
     }
-    function isChallenge() {
-        if (document.querySelector('#captcha, .captcha, #b_captcha, iframe[src*="captcha"], #b_challenge, #challenge-form, form[action*="challenge"]')) return true;
-        const text = (document.body && document.body.innerText) ? document.body.innerText.slice(0, 4000).toLowerCase() : '';
+    function isChallenge(doc) {
+        const d = doc || document;
+        if (!d || !d.querySelector) return false;
+        if (d.querySelector('#captcha, .captcha, #b_captcha, iframe[src*="captcha"], #b_challenge, #challenge-form, form[action*="challenge"]')) return true;
+        const text = (d.body && d.body.innerText) ? d.body.innerText.slice(0, 4000).toLowerCase() : '';
         return /unusual traffic|verify you are human|are you a robot|unusual search activity|unusual amount of traffic|please solve the challenge|prove you are human/.test(text);
+    }
+
+    // ---- 2.43.0: invisible same-origin search frame ------------------------
+    // Bing sends X-Frame-Options: SAMEORIGIN. So a bing.com page can load its
+    // own /search pages in a hidden 1x1 iframe. It is a real page load with
+    // the signed-in cookies, like a tab. But it opens no tab, takes no focus
+    // and never changes the page you are reading. Rewards hosts cannot frame
+    // www.bing.com, so they keep the background work tab as the fallback.
+    let iframeRun = false;
+    let searchFrame = null;
+    let frameLoadedAt = 0;
+    function canFrameSearch() {
+        return isBingHost() && !onRewardsHost() && typeof document !== 'undefined' && !!document.createElement;
+    }
+    function buildFrameSearchUrl(query) {
+        return location.origin + '/search?q=' + encodeURIComponent(query) + '&form=QBLH';
+    }
+    function ensureSearchFrame() {
+        if (searchFrame && searchFrame.isConnected) return searchFrame;
+        const f = document.createElement('iframe');
+        f.id = 'ra-search-frame';
+        f.setAttribute('aria-hidden', 'true');
+        f.setAttribute('tabindex', '-1');
+        f.style.cssText = 'position:fixed;left:-10000px;top:-10000px;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+        f.addEventListener('load', function () { frameLoadedAt = Date.now(); });
+        (document.body || document.documentElement).appendChild(f);
+        searchFrame = f;
+        return f;
+    }
+    function removeSearchFrame() {
+        try { if (searchFrame && searchFrame.parentNode) searchFrame.parentNode.removeChild(searchFrame); } catch (e) { /* already gone */ }
+        searchFrame = null;
+        frameLoadedAt = 0;
+    }
+    function frameDoc() {
+        try { return searchFrame && searchFrame.contentDocument ? searchFrame.contentDocument : null; } catch (e) { return null; }
+    }
+    function frameInfo() {
+        try {
+            const w = searchFrame && searchFrame.contentWindow;
+            if (!w) return null;
+            const loc = w.location;
+            if (!loc || loc.pathname !== '/search') return null;
+            const q = new URLSearchParams(loc.search).get('q');
+            return q ? { q: q } : null;
+        } catch (e) { return null; }
+    }
+    function endFrameRun() {
+        iframeRun = false;
+        removeSearchFrame();
+        try { sessionStorage.removeItem('ra_frame_runner'); } catch (e) { /* storage blocked */ }
+        state.workTab = false;
+        state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = 0;
+        state.workTabPing = 0;
+        save();
+    }
+    function startFrameRun() {
+        if (iframeRun || !canFrameSearch()) return false;
+        if (!state.running || state.paused) return false;
+        iframeRun = true;
+        state.workTab = true;
+        state.workTabPing = Date.now();
+        if (state.pending && !state.pending.credited) { state.pending = null; state.pendingSince = 0; }
+        if (!state.nextAt) state.nextAt = Date.now() + 400;
+        try { sessionStorage.setItem('ra_frame_runner', String(state.runStartedAt || Date.now())); } catch (e) { /* storage blocked */ }
+        save();
+        render();
+        return true;
+    }
+    function resumeFrameRun() {
+        if (iframeRun || state.workTab || !canFrameSearch()) return false;
+        if (!state.running || state.paused) return false;
+        let mark = '';
+        try { mark = sessionStorage.getItem('ra_frame_runner') || ''; } catch (e) { mark = ''; }
+        if (!mark || mark !== String(state.runStartedAt || '')) return false;
+        iframeRun = true;
+        state.workTab = true;
+        if (state.pending && !state.pending.credited) { state.pending = null; state.pendingSince = 0; }
+        if (!state.nextAt) state.nextAt = Date.now() + 400;
+        save();
+        render();
+        return true;
+    }
+    function fallbackToWorkTab() {
+        if (!iframeRun) return false;
+        iframeRun = false;
+        removeSearchFrame();
+        try { sessionStorage.removeItem('ra_frame_runner'); } catch (e) { /* storage blocked */ }
+        state.workTab = false;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = Date.now() + 400;
+        save();
+        const opened = openWorkTab(true);
+        render();
+        return opened;
     }
 
     // ---- dedicated work tab ------------------------------------------------
@@ -579,15 +701,13 @@
     function workTabActive() {
         return !!state.workTab;
     }
-    function openWorkTab() {
-        const url = 'https://www.bing.com/?ra=work';
+    function openBackgroundTab(url) {
         state.workTabPing = Date.now();
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing); } catch (e) { /* storage blocked */ }
-        // Reuse the ONE work tab: keep the handle GM_openInTab returns (or the
-        // named window) and close it on stop/finish so the next run opens the
-        // same slot again instead of stacking tabs.
+        // Reuse the ONE work tab: keep the handle GM_openInTab returns and
+        // close it on stop/finish so the next run opens the same slot again
+        // instead of stacking tabs.
         let opened = false;
-        let handle = null;
         if (workTabHandle && typeof workTabHandle.close === 'function') {
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
             workTabHandle = null;
@@ -607,26 +727,26 @@
         } catch (e) { opened = false; workTabId = null; }
         // 2.25.0: ZERO visible windows. The hidden worker is a BACKGROUND tab
         // (GM_openInTab with active:false + loadInBackground): no popup window,
-        // no focus change, nothing covering the screen. Tried right after
-        // chrome.tabs; a window.open popup is only the last resort. One handle
-        // is kept and closed on stop/finish; the next run opens the same single
-        // slot again (never two workers).
+        // no focus change, nothing covering the screen. 2.43.0: the off-screen
+        // window.open popup fallback is gone. A manager without GM_openInTab
+        // does not open a window.
         if (!opened && typeof GM_openInTab === 'function') {
             try {
                 workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true });
                 if (workTabHandle) opened = true;
             } catch (e) { opened = false; workTabHandle = null; }
         }
-        if (!opened) {
-            try {
-                handle = window.open(url, WORK_NAME, 'popup=yes,width=900,height=700,left=-32000,top=-32000');
-                if (handle) {
-                    opened = true;
-                    workTabHandle = handle;
-                    try { handle.blur(); } catch (e) { /* ignore */ }
-                }
-            } catch (e) { opened = false; handle = null; }
+        return opened;
+    }
+    function openWorkTab(forceTab, targetUrl) {
+        const url = 'https://www.bing.com/?ra=work';
+        // 2.43.0: on a Bing page, run the search loop in the hidden frame
+        // instead of a tab. Daily set workers and Rewards tabs (which cannot
+        // frame www.bing.com) still use the background work tab.
+        if (!forceTab && state.running && !state.dailyOnly && canFrameSearch() && !iframeRun) {
+            return startFrameRun();
         }
+        const opened = openBackgroundTab(targetUrl || url);
         return opened;
     }
     let workTabHandle = null;
@@ -666,11 +786,27 @@
         autoTimer = null;
     }
     function shutdownWorker() {
+        // 2.43.0: the frame runner lives in your own tab. It must never call
+        // window.close() or go to about:blank. It only drops the frame and
+        // clears the run flags.
+        if (typeof iframeRun !== 'undefined' && iframeRun) {
+            if (typeof endFrameRun === 'function') endFrameRun();
+            state.workTab = false;
+            state.dailyOnly = false;
+            state.dailyOnlyAt = 0;
+            state.pending = null;
+            state.pendingSince = 0;
+            state.nextAt = 0;
+            state.workTabPing = 0;
+            save();
+            return;
+        }
         if (workerShut) return;
         workerShut = true;
         clearEngineTimers();
         state.workTab = false;
         state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
         state.pending = null;
         state.pendingSince = 0;
         state.nextAt = 0;
@@ -811,15 +947,22 @@
             if (token !== activityToken) return;
             if (Date.now() >= endAt) return;
             try {
+                // 2.43.0: in frame mode the activity runs in the frame.
+                // The page you are reading is never scrolled.
+                const fw = iframeRun ? (searchFrame && searchFrame.contentWindow) : null;
+                const fd = iframeRun ? (searchFrame && searchFrame.contentDocument) : null;
+                if (iframeRun && (!fw || !fd)) return;
+                const win = iframeRun ? fw : window;
+                const doc = iframeRun ? fd : document;
                 const delta = randInt(120, 420);
                 const dir = Math.random() < 0.65 ? 1 : -1;
-                window.scrollBy({ top: delta * dir, behavior: 'smooth' });
-                const x = randInt(60, Math.max(120, window.innerWidth - 60));
-                const y = randInt(80, Math.max(120, window.innerHeight - 80));
-                const target = document.elementFromPoint(x, y) || document.body;
+                win.scrollBy({ top: delta * dir, behavior: 'smooth' });
+                const x = randInt(60, Math.max(120, win.innerWidth - 60));
+                const y = randInt(80, Math.max(120, win.innerHeight - 80));
+                const target = doc.elementFromPoint(x, y) || doc.body;
                 if (target) {
                     const mk = function (type) {
-                        return new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window });
+                        return new win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: win });
                     };
                     target.dispatchEvent(mk('mousemove'));
                     target.dispatchEvent(mk('mouseover'));
@@ -1878,14 +2021,47 @@
         return true;
     }
 
+    // 2.43.0: on a tab that is not the dashboard (a Bing page or another
+    // Rewards page), open the hidden dashboard worker when there are points
+    // to claim. The worker runs maybeClaim() on the dashboard and closes itself.
+    function maybeClaimWorker(now) {
+        if (state.workTab || state.running || state.paused) return false;
+        if (!state.autoDaily || state.autoPaused) return false;
+        if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
+        const claimable = stats.claimable != null ? Number(stats.claimable) : null;
+        const needClaim = claimable != null && claimable > 0 && now - (state.claimWorkerAt || 0) > 10 * 60 * 1000;
+        const needCheck = claimable == null && state.claimCheckDay !== todayKey();
+        if (!needClaim && !needCheck) return false;
+        state.dailyOnlyAt = now;
+        state.dailyOnly = true;
+        state.workTabPing = now;
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
+        save();
+        const opened = openWorkTab(true, DAILY_URL);
+        if (!opened) {
+            state.dailyOnly = false;
+            state.dailyOnlyAt = 0;
+            state.workTabPing = 0;
+            save();
+            render();
+            return false;
+        }
+        if (needClaim) state.claimWorkerAt = now;
+        if (needCheck) state.claimCheckDay = todayKey();
+        save();
+        render();
+        return true;
+    }
+
     // 2.15.0: the Daily set is completed silently even without pressing Start.
-    // The dashboard tab opens the SAME off-screen work popup in daily-only mode
-    // (one hidden window, no focus, nothing in the tab strip); the work tab opens
-    // each pending card in that window, waits the dwell, returns to the dashboard
-    // and closes itself when the cards are done.
+    // The dashboard tab opens the SAME hidden work tab in daily-only mode (no
+    // focus, no window); the work tab opens each pending card, waits the dwell,
+    // returns to the dashboard and closes itself when the cards are done.
+    // 2.43.0: a plain Bing tab also opens the hidden dashboard worker.
+    // So the Daily set and claims run without visiting the dashboard.
     let dailyCheckAt = 0;
     function maybeDailySet() {
-        if (!onRewardsHost() || state.workTab || state.running || state.paused) return;
+        if ((!onRewardsHost() && !isBingHost()) || state.workTab || state.running || state.paused) return;
         if (!state.autoDaily || state.autoPaused) return;
         const now = Date.now();
         if (now - dailyCheckAt < 5000) return;
@@ -1896,8 +2072,14 @@
         // 2.35.0: sync with the RSC payload before the finished gate (see
         // tickDailySet).
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
-        if (ds.finished) return;
-        if (ds.giveUpAt && now < ds.giveUpAt) return;
+        if (ds.finished) {
+            if (!onRewardsHost()) maybeClaimWorker(now);
+            return;
+        }
+        if (ds.giveUpAt && now < ds.giveUpAt) {
+            if (!onRewardsHost()) maybeClaimWorker(now);
+            return;
+        }
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; ds.startedAt = 0; }
         const prog = dailySetCount(document);
         if (prog && prog.done >= prog.max) {
@@ -1912,6 +2094,7 @@
         // 2.41.0: on a Rewards tab without the cards mounted (Earn, Redeem,
         // About, Refer and Earn, Sweepstakes) open the hidden worker on the
         // dashboard. The Daily set then runs on its own from every Rewards tab.
+        // 2.43.0: the same worker opens from any Bing tab.
         const offCardsPage = !onDashboardPage(document);
         if (!cards.length && !offCardsPage) return;
         const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
@@ -1927,11 +2110,18 @@
         }
         ds.startedAt = now;
         ds.giveUpAt = 0;
+        state.dailyOnlyAt = now;
         state.dailyOnly = true;
         state.workTabPing = now;
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
         save();
-        openWorkTab();
+        const opened = openWorkTab();
+        if (!opened) {
+            state.dailyOnly = false;
+            state.dailyOnlyAt = 0;
+            state.workTabPing = 0;
+            save();
+        }
         render();
     }
 
@@ -1969,7 +2159,10 @@
         state.nextAt = 0;
         save();
         try {
-            if (state.workTab) location.assign(buildSearchUrl(query));
+            if (iframeRun) {
+                const f = ensureSearchFrame();
+                f.src = buildFrameSearchUrl(query);
+            } else if (state.workTab) location.assign(buildSearchUrl(query));
             else { window.location.href = buildSearchUrl(query); }
         } catch (e) { /* navigation blocked: the watchdog will retry */ }
     }
@@ -2001,16 +2194,61 @@
         if (state.running && state.nextAt) simulateActivity(state.nextAt);
     }
 
+    // 2.43.0: search loop for the hidden frame. The pending search is
+    // credited from the frame document (results or accept timeout). A
+    // challenge pauses the run. The next search loads in the same frame.
+    function tickFrame(now) {
+        pull();
+        if (!iframeRun || !state.running || state.paused) {
+            if (iframeRun) endFrameRun();
+            render();
+            return;
+        }
+        const doc = frameDoc();
+        if (doc && isChallenge(doc)) { pauseRun('captcha'); return; }
+        const p = state.pending;
+        const info = frameInfo();
+        if (p && !p.credited && info && frameLoadedAt >= (p.at || 0)) {
+            if (info.q === p.query) {
+                const ready = hasResults(doc) || now - p.at > SEARCH_ACCEPT_MS;
+                if (ready) {
+                    if (hasResults(doc)) creditPending(p, 'results');
+                    else creditPending(p, 'timeout');
+                    return;
+                }
+            } else if (hasResults(doc)) {
+                creditPending(p, 'redirect');
+                return;
+            }
+        }
+        if (state.breakUntil && now < state.breakUntil) {
+            if (state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+        } else if (state.nextAt && now >= state.nextAt && (!state.pending || now >= (state.pending.deadlineAt || 0))) {
+            startNextSearch();
+        } else if (!state.nextAt && !state.pending) {
+            state.nextAt = now + 300;
+            save();
+        }
+        render();
+    }
+
     function tick() {
         const now = Date.now();
         // 2.36.0: drop yesterday's daily set as soon as the Bing day changes.
         if (typeof maybeDailyRollover === 'function') maybeDailyRollover(now);
         if (state.running || (state.workTab && state.dailyOnly)) tickPing();
         if (state.running && !state.workTab) pull();
+        // 2.43.0: the frame runner lives in a normal Bing tab.
+        // Its search loop never touches the page you are reading.
+        if (iframeRun) { tickFrame(now); return; }
         if (state.workTab && !state.paused && (state.running || state.dailyOnly)) {
             pull();
             if (state.workTab && tickDailySet(now)) { render(); return; }
             if (state.workTab && state.dailyOnly) {
+                // 2.43.0: keep the hidden dashboard worker alive while a claim
+                // runs. Give the first claim check a short grace window.
+                if (claimBusy || claimTimer) { render(); return; }
+                if (Date.now() - (state.dailyOnlyAt || 0) < 8000) { render(); return; }
                 // 2.15.0: daily-only worker finished the cards: close the hidden window.
                 // 2.17.0: shutdownWorker clears every timer and closes it for real.
                 shutdownWorker();
@@ -2117,6 +2355,7 @@
     // growing backoff and a visible status line.
     function watchdog() {
         if (!state.running || state.paused || !state.workTab) return;
+        if (iframeRun) { watchdogFrame(); return; }
         // 2.9.0: while the Daily set cards are being worked the step clock is
         // owned by tickDailySet (its own dwell and back-off); never let the
         // search watchdog navigate away in the middle of a card.
@@ -2162,6 +2401,38 @@
         }
     }
 
+    // 2.43.0: watchdog for the frame runner. A frame that never loads
+    // (blocked, offline, slow) is retried with the same growing backoff.
+    // After two failed steps it falls back to the background work tab, so
+    // the run still finishes.
+    function watchdogFrame() {
+        const now = Date.now();
+        if (state.breakUntil && now < state.breakUntil) {
+            if (!state.nextAt || state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+            return;
+        }
+        const p = state.pending;
+        if (p && !p.credited) {
+            const since = p.at || now;
+            if (now - since > (p.deadlineAt ? Math.max(STEP_TIMEOUT_MS, p.deadlineAt - since) : STEP_TIMEOUT_MS) + 1500) {
+                state.failStreak = (state.failStreak || 0) + 1;
+                state.pending = null;
+                state.pendingSince = 0;
+                state.lastRecovered = 'step retry #' + state.failStreak + ' at ' + formatTime(now);
+                const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
+                state.nextAt = now + backoff;
+                save();
+                render();
+                if (state.failStreak >= 2 && typeof GM_openInTab === 'function') fallbackToWorkTab();
+                return;
+            }
+        }
+        if (!state.pending) {
+            if (!state.nextAt) { state.nextAt = now + 250; save(); }
+            else if (now >= state.nextAt) startNextSearch();
+        }
+    }
+
     function startRun() {
         if (state.autoPlan) applyAutoPlan(state.autoPlan);
         if (totalPlanned() <= 0) {
@@ -2174,6 +2445,7 @@
         state.autoCooldownUntil = Date.now() + 120000;
         state.running = true;
         state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
         state.paused = '';
         state.pausedAt = 0;
         state.pending = null;
@@ -2185,11 +2457,17 @@
         state.runStartedAt = Date.now();
         state.autoDailyStarted = todayKey();
         try { if (typeof GM_setValue === 'function') GM_setValue('ra_autostart_v1', todayKey()); } catch (e) { /* ignore */ }
-        state.collapsed = false;
         save();
-        // The dashboard tab stays untouched: the loop runs in ONE dedicated Bing
-        // tab that is reused for every search of the run.
+        // The dashboard tab stays untouched. On a Bing page the loop runs in
+        // this tab in the hidden frame (2.43.0: no tab, no window, no page
+        // change). Rewards tabs use the background work tab.
         if (!state.workTab) {
+            if (canFrameSearch()) {
+                startFrameRun();
+                startNextSearch();
+                render();
+                return;
+            }
             const opened = openWorkTab();
             if (!opened) flashStatus('Allow background tabs for Bing to open the hidden search tab.');
             render();
@@ -2204,6 +2482,7 @@
         state.running = false;
         state.workTab = false;
         state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
         state.pending = null;
         state.pendingSince = 0;
         state.nextAt = 0;
@@ -3375,6 +3654,7 @@
         state.running = false;
         state.workTab = false;
         state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
         state.pending = null;
         state.pendingSince = 0;
         state.nextAt = 0;
@@ -3896,6 +4176,7 @@
         const saved = loadState();
         st.mode = saved.mode; st.desktopCount = saved.desktopCount; st.mobileCount = saved.mobileCount;
         st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle;
+        st.notify = saved.notify === true; st.panelHidden = saved.panelHidden !== false;
         return st;
     }
     // The saved auto setting starts the run by itself once a day: on a Bing tab,
@@ -3935,6 +4216,7 @@
         if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return null;
         if (dailyDoneToday()) return null;                         // 2.42.0: one run per day, even if counters lag
         if (!live || !live.at) return null;                       // wait for live numbers
+        if (live.signedIn === false) return null;                 // 2.43.0: signed out, nothing to earn
         if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
         const left = live.left;
         if (left == null) return null;
@@ -5144,7 +5426,7 @@
                 updateDownload = { state: 'ok', got: 100, total: 0, note: 'sha256 ' + gotHex.slice(0, 12) + '…' };
                 paintUpdate();
                 const url = target || asset;
-                try { location.assign(url); } catch (e) { window.open(url, '_blank', 'noopener,noreferrer'); }
+                try { location.assign(url); } catch (e) { /* install page blocked */ }
             });
         };
         const getSums = function (done) {
@@ -5394,12 +5676,11 @@
         });
 
         upd.addEventListener('click', function () {
-            // Only shown when a newer release exists. With GM_xmlhttpRequest the
-            // file is downloaded with retries and checked against SHA256SUMS.txt
-            // before Tampermonkey installs it; without it, the release asset opens.
+            // Only shown when a newer release exists. The file is downloaded with
+            // retries and checked against SHA256SUMS.txt before Tampermonkey
+            // installs it; no popup window is ever opened.
             if (updateState.state === 'newer' && updateState.url) {
                 if (typeof GM_xmlhttpRequest === 'function') { startUpdateDownload(); return; }
-                window.open(updateState.asset || updateState.url, '_blank', 'noopener,noreferrer');
             }
         });
         changelog.addEventListener('click', function (ev) {
@@ -5695,11 +5976,15 @@
     function render() {
         if (!refs.card) return;
         const info = searchInfo();
-        const collapsed = state.collapsed || (!!info && state.running && !userExpandedOnResults);
+        // 2.43.0: the panel is hidden by default and never opens by itself.
+        // You can open it from the Tampermonkey menu (Show panel).
+        const hidden = state.panelHidden !== false;
+        if (host) host.style.display = hidden ? 'none' : '';
+        const collapsed = hidden || state.collapsed || (!!info && state.running && !userExpandedOnResults);
         refs.card.classList.toggle('min', collapsed);
-        refs.ball.classList.toggle('show', collapsed);
+        refs.ball.classList.toggle('show', collapsed && !hidden);
         refs.card.style.display = collapsed ? 'none' : '';
-        refs.ball.style.display = collapsed ? 'flex' : 'none';
+        refs.ball.style.display = (collapsed && !hidden) ? 'flex' : 'none';
         // 2.9.0: Simple (default) or Advanced, remembered.
         refs.card.setAttribute('data-ui', uiMode);
         if (refs.uiBtn) {
@@ -5808,6 +6093,18 @@
     // ---- menu commands -----------------------------------------------------
     try {
         if (typeof GM_registerMenuCommand === 'function') {
+            GM_registerMenuCommand('Show panel (' + VERSION + ')', function () {
+                state.panelHidden = false;
+                state.collapsed = false;
+                save();
+                applyPos();
+                render();
+            });
+            GM_registerMenuCommand('Hide panel', function () {
+                state.panelHidden = true;
+                save();
+                render();
+            });
             GM_registerMenuCommand('Pause or resume auto (' + VERSION + ')', function () {
                 if (state.autoPaused) resumeAuto(); else pauseAuto();
             });
@@ -5835,6 +6132,7 @@
         if (!buildPanel()) return;
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
+        resumeFrameRun();
         applyPos();
         render();
         startRgbLoop();
@@ -5893,9 +6191,11 @@
                         dsx.nextClickAt = 0;
                         dsx.startedAt = Date.now();
                     }
+                    const claimOnly = !dsx || dsx.finished || (dsx.giveUpAt && Date.now() < dsx.giveUpAt);
+                    state.dailyOnlyAt = Date.now();
                     state.workTabPing = Date.now();
                     save();
-                    openWorkTab();
+                    if (claimOnly) openWorkTab(true, DAILY_URL); else openWorkTab();
                     render();
                 }
             }
