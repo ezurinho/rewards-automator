@@ -127,7 +127,7 @@ test('2.46.0: pickBonusOffers picks only live offers, skips tried and bad cards,
 });
 
 test('2.46.0: bonusOfferPayload and reportBonusOfferAction post the reportActivity body and fall back to /earn', async () => {
-  const fns = new Function('nextRouterStateTree', extractFn('bonusOfferPayload') + '\n' + extractFn('reportBonusOfferAction')
+  const fns = new Function('nextRouterStateTree', extractFn('bonusOfferPayload') + '\n' + extractFn('actionStaleResponse') + '\n' + extractFn('reportBonusOfferAction')
     + '\nreturn { bonusOfferPayload: bonusOfferPayload, reportBonusOfferAction: reportBonusOfferAction };')((seg) => 'TREE:' + seg);
   assert.deepEqual(fns.bonusOfferPayload({ offerId: 'A', hash: 'h', activityType: 0, isPromotional: false }, 300), ['h', 11, { offerid: 'A', timezoneOffset: '300' }]);
   assert.deepEqual(fns.bonusOfferPayload({ offerId: 'A', hash: 'h', activityType: 12, isPromotional: true }, 0), ['h', 12, { offerid: 'A', timezoneOffset: '0', isPromotional: true }]);
@@ -472,8 +472,8 @@ test('2.46.0: pauseForSignIn stops the run and noteBingSignIn resumes after logi
 
 test('2.46.0: wiring, menu commands and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.46\.0/);
-  assert.match(source, /const VERSION = '2\.46\.0';/);
+  assert.match(header, /@version\s+2\.47\.0/);
+  assert.match(source, /const VERSION = '2\.47\.0';/);
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /function parseOffersRsc\(html\)/);
   assert.match(source, /function completeBonusOffersRsc\(win\)/);

@@ -1,4 +1,12 @@
 # Changelog
+## 2.47.0 - 2026-12-22
+
+- **Action id stays fresh across site builds.** Next.js changes server action ids on every build. The script now stores the action id with the build id in `ra_reportAction_v1`. It reads the build id from the dashboard HTML and gets a new id when the build changes. Old plain id values still load.
+- **Stale action retry.** If a report call gets `Failed to find Server Action` or a 404, the script clears the cached id, reads the new id from the page chunks, and retries the card once. If the id is still stale, the pass stops. More activities and punch card steps are not marked tried, so the next pass can retry them.
+- **Daily set finish saved on the live state.** A tick can pull a fresh state while the Daily set pass waits on the network. The finish block now reads today's set again, so the finished flag and the done list are saved.
+- **Browser check in CI.** New `tools/browser-check.mjs` runs the real userscript in headless Chromium against a local Rewards mock. It checks the stale action retry for two Daily set cards and the claim click flow. The new `browser` job in `.github/workflows/check.yml` installs Playwright 1.66.1 and Chromium and runs it. No account, no network.
+- **Tests:** 232 checks (9 new in `tests/round247.test.js`). Offline only. Research: `docs/research/round-2.47.0.md`.
+
 ## 2.46.0 - 2026-12-22
 
 - **More activities are done for you.** The 2026 dashboard has "More activities" cards next to the Daily set. The script reads the live list from `getuserinfo` (`dashboard.morePromotions`) and the card hashes from the dashboard payload. It reports each safe card through the page's own `reportActivity` server action, the same way it credits the Daily set. It skips search tasks, punch cards, claim cards, locked cards, promotional cards, zero-point cards and app install cards. At most 6 cards per pass, 1.2 s apart. A tried list per Bing day stops retries. The payload is read again to confirm. The Today checklist gets a `More activities 1/2` row and the plan line says `1 more activity`.
