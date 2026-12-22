@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.40.0
-// @description  Microsoft Rewards automator: one hidden reused Bing tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, clean panel.
+// @version      2.41.0
+// @description  Full-auto Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), one hidden reused tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, RGB accent, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.40.0';
+    const VERSION = '2.41.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -59,6 +59,9 @@
     const DAILY_URL = 'https://rewards.bing.com/?ra=work';
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
     const RGB_KEY = 'ra_rgb_v1'; // 2.39.0: 'on' cycles the accent hue, 'off' (default) keeps brass
+    const AUTO_FALLBACK_DELAY_MS = 9000;     // 2.41.0: wait for live counters before the default plan
+    const AUTO_FALLBACK_SEARCHES = 20;       // 2.41.0: Bing desktop searches per day (typical cap)
+    const AUTO_CAPTCHA_RETRY_MS = 10 * 60000; // 2.41.0: retry by itself after a verification pause
     // 2.39.0: RGB accent toggle helpers. Any stored value other than 'on' reads
     // as 'off', so a corrupt key never turns the motion on by accident.
     function rgbModeOf(v) {
@@ -66,6 +69,41 @@
     }
     function nextRgbMode(v) {
         return rgbModeOf(v) === 'on' ? 'off' : 'on';
+    }
+    // 2.41.0: real RGB accent cycle. The old filter animation only touched a few
+    // pieces and was easy to miss. Now the hue drives the --brass variable
+    // itself every 90 ms, so every accent piece in the card changes together.
+    const RGB_PERIOD_MS = 10000;
+    let rgbLoop = null;
+    function rgbHue(ms) {
+        const t = Number(ms) || 0;
+        return Math.round(((t % RGB_PERIOD_MS) + RGB_PERIOD_MS) % RGB_PERIOD_MS / RGB_PERIOD_MS * 360) % 360;
+    }
+    function rgbAccent(ms) {
+        return 'hsl(' + rgbHue(ms) + ', 76%, 59%)';
+    }
+    function rgbReduced() {
+        try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+    }
+    function paintRgb(now) {
+        if (!refs || !refs.card) return;
+        const on = rgbModeOf(rgbMode) === 'on';
+        refs.card.setAttribute('data-rgb', on ? 'on' : 'off');
+        if (!on || rgbReduced()) {
+            refs.card.style.removeProperty('--brass');
+            refs.card.style.removeProperty('--brass-ink');
+            if (refs.rgbBtn) refs.rgbBtn.textContent = 'rgb';
+            return;
+        }
+        refs.card.style.setProperty('--brass', rgbAccent(now));
+        refs.card.style.setProperty('--brass-ink', '#141005');
+        if (refs.rgbBtn) refs.rgbBtn.textContent = 'rgb on';
+    }
+    function startRgbLoop() {
+        if (rgbLoop) { clearInterval(rgbLoop); rgbLoop = null; }
+        paintRgb(Date.now());
+        if (rgbModeOf(rgbMode) !== 'on' || rgbReduced() || typeof setInterval !== 'function') return;
+        rgbLoop = setInterval(function () { paintRgb(Date.now()); }, 90);
     }
     // 2.10.0: account-based goal, daily point snapshots and the claim log. All
     // read live from the signed-in account; nothing here is a sample number.
@@ -86,7 +124,10 @@
         mobileCount: 0,
         minMs: 8000,
         maxMs: 16000,
-        autoDaily: true,     // next day: run again without pressing Start
+        autoDaily: true,     // full auto: start by itself on any Bing/Rewards tab, every day
+        autoPaused: false,   // 2.41.0: the user paused automatic mode from the panel
+        pausedAt: 0,         // 2.41.0: when the run paused (drives the captcha auto-retry)
+        fallbackDay: '',     // 2.41.0: the day the counter-free default plan was used
         tabTitle: false,     // 2.17.0: append the searches-left count to the browser tab title
         recovered: 0,        // successful retries in this run (diagnostics only)
         failStreak: 0,       // consecutive failed steps (diagnostics only)
@@ -156,6 +197,9 @@
         }
         out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
+        out.autoPaused = s && typeof s === 'object' ? s.autoPaused === true : false;
+        out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
+        out.fallbackDay = s && typeof s === 'object' && s.fallbackDay ? String(s.fallbackDay) : '';
         out.mode = ['desktop', 'mobile', 'both'].includes(out.mode) ? out.mode : 'both';
         out.desktopCount = clampInt(out.desktopCount, 0, MAX_COUNT, DEFAULTS.desktopCount);
         out.mobileCount = clampInt(out.mobileCount, 0, MAX_COUNT, DEFAULTS.mobileCount);
@@ -780,6 +824,7 @@
         state.nextAt = 0;
         state.breakUntil = 0;
         state.paused = '';
+        state.pausedAt = 0;
         state.failStreak = 0;
         state.autoCooldownUntil = Date.now() + 300000;
         markDailyDone();
@@ -793,11 +838,12 @@
     function pauseRun(reason) {
         const workerHere = !!state.workTab;
         state.paused = reason || 'paused';
+        state.pausedAt = Date.now();
         state.nextAt = 0;
         state.pending = null;
         state.pendingSince = 0;
         save();
-        notify('Rewards Automator', 'Paused: verification page detected. Open Bing, clear it and press Start.');
+        notify('Rewards Automator', 'Paused: verification page detected. Clear it in Bing; the run retries by itself.');
         // 2.17.0: a failed/paused run never leaves a hidden Bing window behind.
         if (workerHere) shutdownWorker();
     }
@@ -1906,7 +1952,7 @@
     let dailyCheckAt = 0;
     function maybeDailySet() {
         if (!onRewardsHost() || state.workTab || state.running || state.paused) return;
-        if (!state.autoDaily) return;
+        if (!state.autoDaily || state.autoPaused) return;
         const now = Date.now();
         if (now - dailyCheckAt < 5000) return;
         dailyCheckAt = now;
@@ -1929,10 +1975,14 @@
         }
         let cards = dailySetCollect(document);
         if (!cards.length && dailySetExpand(document)) return;
-        if (!cards.length) return;
+        // 2.41.0: on a Rewards tab without the cards mounted (Earn, Redeem,
+        // About, Refer and Earn, Sweepstakes) open the hidden worker on the
+        // dashboard. The Daily set then runs on its own from every Rewards tab.
+        const offCardsPage = !onDashboardPage(document);
+        if (!cards.length && !offCardsPage) return;
         const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
         cards = cards.filter(function (c) { return ds.done.indexOf(c.id) < 0 && (tries[c.id] || 0) < 3; });
-        if (!cards.length) {
+        if (!cards.length && !offCardsPage) {
             // Every card was visited and the live count is still short: rest five
             // minutes and try again. Never say finished without the real count.
             ds.giveUpAt = now + 5 * 60 * 1000;
@@ -2186,6 +2236,7 @@
         state.running = true;
         state.dailyOnly = false;
         state.paused = '';
+        state.pausedAt = 0;
         state.pending = null;
         state.pendingSince = 0;
         state.breakUntil = 0;
@@ -2218,6 +2269,7 @@
         state.nextAt = 0;
         state.breakUntil = 0;
         state.paused = '';
+        state.pausedAt = 0;
         state.failStreak = 0;
         activityToken += 1;
         recordRun(totalDone(), totalPlanned());
@@ -2226,6 +2278,28 @@
         closeWorkTab();
         if (workerHere) shutdownWorker(); else save();
         render();
+    }
+
+    // 2.41.0: the main button pauses or resumes the automatic mode. There is no
+    // manual Start step: auto is on by default and starts on any tab by itself.
+    function pauseAuto() {
+        if (state.running || state.dailyOnly || state.workTab) stopRun();
+        state.autoPaused = true;
+        state.paused = '';
+        state.pausedAt = 0;
+        save();
+        render();
+    }
+    function resumeAuto() {
+        state.autoPaused = false;
+        state.paused = '';
+        state.pausedAt = 0;
+        state.autoCooldownUntil = 0;
+        save();
+        if (autoStartDue(Date.now())) { startRun(); return; }
+        // No live plan yet: run the planned searches right away; the auto timer
+        // refines the plan as soon as the live counters arrive.
+        if (totalPlanned() > 0 && totalDone() < totalPlanned()) startRun(); else render();
     }
 
     // ---- live Rewards stats ------------------------------------------------
@@ -3356,6 +3430,7 @@
         state.nextAt = 0;
         state.breakUntil = 0;
         state.paused = '';
+        state.pausedAt = 0;
         state.failStreak = 0;
         activityToken += 1;
         closeWorkTab();
@@ -3883,13 +3958,13 @@
                 else if (exp && exp.status === 'pending') goalSearches = 10;
             }
         } catch (e) { goalSearches = 0; }
-        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null, goalSearches: goalSearches };
+        return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null, goalSearches: goalSearches, signedIn: st.signedIn !== false };
     }
     // Pure decision: may the saved auto setting start a search run right now?
     // Returns the plan to apply (only the missing searches) or null.
     function autoStartPlan(now, host, live, st) {
         st = st || state;
-        if (!st.autoDaily || st.workTab || st.running || st.paused) return null;
+        if (!st.autoDaily || st.autoPaused || st.workTab || st.running || st.paused) return null;
         if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return null;
         if (!live || !live.at) return null;                       // wait for live numbers
         if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
@@ -3906,9 +3981,54 @@
         const mobileLeft = live.mobileLeft != null ? Number(live.mobileLeft) : 0;
         return { searches: Number(left), desktop: Math.max(0, desktopLeft), mobile: Math.max(0, mobileLeft) };
     }
+    // 2.41.0: full auto without a click. When live counters are not there yet
+    // (a non-dashboard Rewards tab, a slow API, a Bing page), after a short
+    // grace period the run starts with the plain daily plan once per day.
+    let bootAt = 0;
+    function autoFallbackPlan(now, host, live, st, boot) {
+        st = st || state;
+        if (!st.autoDaily || st.autoPaused || st.workTab || st.running || st.paused) return null;
+        if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return null;
+        if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
+        if (live && live.at) return null;                      // live numbers exist: autoStartPlan decides
+        if (live && live.signedIn === false) return null;      // signed out: no searches
+        if (dailyDoneToday()) return null;                     // today's run already finished
+        if (!boot || now - boot < AUTO_FALLBACK_DELAY_MS) return null;
+        if (st.fallbackDay === todayKey()) return null;        // once per day
+        return { searches: AUTO_FALLBACK_SEARCHES, desktop: AUTO_FALLBACK_SEARCHES, mobile: 0, fallback: true };
+    }
+    // 2.41.0: a verification pause never needs a manual click: after 10 minutes
+    // the pause clears itself and the normal auto start retries once.
+    function autoRetryPaused(now) {
+        if (state.paused !== 'captcha' || !state.pausedAt) return false;
+        if (now - state.pausedAt < AUTO_CAPTCHA_RETRY_MS) return false;
+        state.paused = '';
+        state.pausedAt = 0;
+        state.running = false;
+        state.workTab = false;
+        state.dailyOnly = false;
+        state.pending = null;
+        state.autoCooldownUntil = now + 45000;
+        save();
+        render();
+        return true;
+    }
     function autoStartDue(now, host) {
-        const plan = autoStartPlan(now, host, livePlanFromStats(stats), state);
+        const live = livePlanFromStats(stats);
+        let plan = autoStartPlan(now, host, live, state);
+        if (!plan) {
+            plan = autoFallbackPlan(now, host, live, state, bootAt);
+            if (plan) state.fallbackDay = todayKey();
+        }
         if (!plan) return false;
+        // 2.41.0: one worker for all tabs: if another tab just opened the hidden
+        // worker (fresh ping in GM storage), this tab leaves the run alone.
+        try {
+            if (typeof GM_getValue === 'function') {
+                const ping = Number(GM_getValue(ROOT_KEY + '_ping', 0)) || 0;
+                if (ping && now - ping < 30000) return false;
+            }
+        } catch (e) { /* storage blocked */ }
         state.autoPlan = plan;
         if (plan.goal) state.goalSearchDay = todayKey();
         return true;
@@ -4199,9 +4319,10 @@
         // On the dashboard tab the API gives the numbers even before the React
         // tree finishes painting; on other pages the same-origin fetch only works
         // on rewards.bing.com, so there the page text is used on bing.com.
-        if (onRewardsHost()) {
+        if (onRewardsHost() || isBingHost()) {
+            // 2.41.0: live counters on every Bing and Rewards tab, not only the dashboard.
             fetchStatsApi(!!force);
-            if (!catalog.length) fetchCatalog();
+            if (onRewardsHost() && !catalog.length) fetchCatalog();
         }
         maybeClaim();
         maybeDailySet();
@@ -4602,28 +4723,31 @@
     }
 
     // ---- styles ------------------------------------------------------------
-    // "Ink & Brass": a dark ledger card, warm ivory text, a brass accent and a
-    // slim progress rail. No gradients, no glass, no glow: the panel reads like
-    // a well-kept logbook.
+    // "Midnight brass": a deep blue-black ledger card, warm ivory text, one
+    // brass accent and a slim progress rail. Flat surfaces, no glass.
     const CSS = [
         ':host{all:initial}',
         '*{box-sizing:border-box;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}',
         '.wrap{position:fixed;z-index:2147483647;pointer-events:none;top:0;left:0;width:100vw;height:100vh}',
-        '.card{--bg:#16150f;--panel:#1f1d15;--line:#343021;--ink:#f3eedf;--dim:#a8a08a;--brass:#d8a33c;--brass-ink:#1a1407;--ok:#7fbf7a;--warn:#e6c15a;--bad:#e0705f;',
-        'position:fixed;pointer-events:auto;top:16px;right:16px;width:372px;max-width:calc(100vw - 24px);',
-        'border-radius:14px;padding:0 0 12px;color:var(--ink);overflow:hidden;',
-        'background:var(--bg);border:1px solid var(--line);',
-        'box-shadow:0 18px 40px rgba(0,0,0,.45);',
+        '.card{--bg:#0f1218;--panel:#181d27;--panel2:#1f2634;--line:#2b3445;--ink:#f5f1e8;--dim:#9aa4b4;--brass:#e9b04a;--brass-ink:#1a1305;--ok:#67d391;--warn:#f0c55a;--bad:#ef7b6b;',
+        'position:fixed;pointer-events:auto;top:16px;right:16px;width:392px;max-width:calc(100vw - 24px);',
+        'border-radius:18px;padding:0 0 14px;color:var(--ink);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 24px);scrollbar-width:thin;',
+        'background:linear-gradient(180deg,#141925 0%,var(--bg) 42%);border:1px solid var(--line);',
+        'box-shadow:0 22px 52px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05);',
         'user-select:none;-webkit-user-select:none;transition:opacity .18s ease,transform .18s ease}',
         '.card.min{opacity:0;transform:translateY(-8px) scale(.97);pointer-events:none;display:none}',
-        '.head{position:relative;display:flex;align-items:center;gap:10px;padding:12px 12px 10px 14px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line)}',
+        '.head{position:relative;display:flex;align-items:center;gap:6px;padding:13px 10px 11px 13px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line)}',
         '.head:active{cursor:grabbing}',
-        '.mark{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;',
-        'background:var(--brass);color:var(--brass-ink)}',
+        '.mark{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;',
+        'background:var(--brass);color:var(--brass-ink);box-shadow:0 6px 16px color-mix(in srgb,var(--brass) 28%,transparent);transition:background-color .12s linear}',
         '.headtext{min-width:0;flex:1}',
-        '.title{font-size:15px;font-weight:800;letter-spacing:.2px;line-height:1.15;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-        '.subtitle{font-size:11.5px;color:var(--dim);margin:2px 0 0;line-height:1.3}',
-        '.minbtn{flex:0 0 auto;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;',
+        '.title{font-size:14.5px;font-weight:800;letter-spacing:0;line-height:1.15;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.subrow{display:flex;align-items:center;gap:6px;margin-top:4px;min-width:0}',
+        '.autopill{flex:0 0 auto;font:800 9px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.7px;padding:3px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);white-space:nowrap;transition:color .18s ease,border-color .18s ease,background .18s ease}',
+        '.autopill[data-auto="paused"]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}',
+        '.autopill[data-auto="off"]{color:var(--dim);border-color:var(--line);background:transparent}',
+        '.subtitle{font-size:11px;color:var(--dim);margin:0;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.minbtn{flex:0 0 auto;width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;',
         'color:var(--ink);font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;transition:transform .12s ease,background .12s ease}',
         '.minbtn:hover{background:var(--panel);transform:translateY(-1px)}',
         '.modes{display:flex;gap:6px;padding:12px 14px 6px}',
@@ -4631,7 +4755,7 @@
         'display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;font-weight:700;',
         'transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
         '.mode:hover{transform:translateY(-1px);color:var(--ink)}',
-        '.mode.active{border-color:var(--brass);color:var(--ink);background:#26231a;transform:translateY(-1px)}',
+        '.mode.active{border-color:var(--brass);color:var(--ink);background:color-mix(in srgb,var(--brass) 15%,var(--panel));transform:translateY(-1px)}',
         '.meter{padding:8px 14px 2px}',
         '.meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 6px}',
         '.meter-num{font:700 20px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.5px}',
@@ -4653,13 +4777,16 @@
         '.field input:focus{border-color:var(--brass)}',
         '.field input::-webkit-outer-spin-button,.field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
         '.field input[type=number]{-moz-appearance:textfield;appearance:textfield}',
-        '.cta{width:calc(100% - 28px);margin:12px 14px 0;border:0;border-radius:10px;padding:11px 14px;cursor:pointer;color:var(--brass-ink);',
+        '.cta{width:calc(100% - 28px);margin:12px 14px 0;border:0;border-radius:12px;padding:12px 14px;cursor:pointer;color:var(--brass-ink);',
         'font-size:13.5px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;justify-content:center;gap:8px;',
-        'background:var(--brass);transition:transform .15s ease,filter .15s ease}',
+        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 86%,#fff) 0%,var(--brass) 100%);',
+        'box-shadow:0 10px 24px color-mix(in srgb,var(--brass) 24%,transparent),inset 0 1px 0 rgba(255,255,255,.28);',
+        'transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}',
         '.cta:hover{transform:translateY(-1px);filter:brightness(1.06)}',
         '.cta:active{transform:translateY(0) scale(.99)}',
-        '.cta.stop{background:#a33d32;color:#fff4ee}',
-        '.status{margin:9px 14px 0;font-size:12px;line-height:1.45;min-height:32px;color:var(--ink);font-weight:600}',
+        '.cta.stop{background:#a63d32;color:#fff4ee;box-shadow:0 10px 24px rgba(166,61,50,.28)}',
+        '.cta.resume{background:linear-gradient(180deg,#7fe0a4 0%,var(--ok) 100%);color:#072011;box-shadow:0 10px 24px color-mix(in srgb,var(--ok) 26%,transparent)}',
+        '.status{margin:10px 14px 0;padding:9px 11px;border-radius:11px;background:var(--panel);border:1px solid var(--line);font-size:12px;line-height:1.45;color:var(--ink);font-weight:600}',
         '.status .warn{display:inline-block;margin-top:4px;background:rgba(230,193,90,.14);border:1px solid rgba(230,193,90,.5);',
         'color:var(--warn);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700}',
         '.foot{display:flex;align-items:center;justify-content:space-between;margin:10px 14px 0;padding-top:10px;border-top:1px solid var(--line)}',
@@ -4669,19 +4796,20 @@
         '.upd:hover{border-color:var(--brass);transform:translateY(-1px)}',
         '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass)}',
         '.upd[hidden]{display:none}',
-        '.uimode{flex:0 0 auto;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
-        'font-size:11px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
+        '.uimode{flex:0 0 auto;height:26px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
+        'font-size:10.5px;font-weight:800;letter-spacing:0;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
         '.uimode:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
         '.uimode[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
-        '.rgbbtn{flex:0 0 auto;height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
-        'font-size:11px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;transition:transform .15s ease,border-color .15s ease,color .15s ease}',
+        '.rgbbtn{flex:0 0 auto;height:26px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;',
+        'font-size:10.5px;font-weight:800;letter-spacing:0;display:flex;align-items:center;white-space:nowrap;transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
         '.rgbbtn:hover{border-color:var(--brass);color:var(--ink);transform:translateY(-1px)}',
-        '.rgbbtn[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}',
-        '@keyframes ra-hue{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}',
-        '.card[data-rgb="on"] .mark,.card[data-rgb="on"] .cta,.card[data-rgb="on"] .fill,.card[data-rgb="on"] .goal-fill,.card[data-rgb="on"] .gbar i{animation:ra-hue 6s linear infinite}',
+        '.rgbbtn[aria-pressed="true"]{border-color:var(--brass);color:var(--brass-ink);background:var(--brass);font-weight:800}',
+        '.card[data-rgb="on"] .mark{box-shadow:0 0 0 2px color-mix(in srgb,var(--brass) 32%,transparent),0 6px 18px color-mix(in srgb,var(--brass) 34%,transparent)}',
+        '.card[data-rgb="on"] .rail,.card[data-rgb="on"] .goal-rail{border-color:color-mix(in srgb,var(--brass) 55%,var(--line))}',
         '.dailyline{margin:4px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
         '.resetline{margin:2px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
         '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
+        '.card[data-ui="simple"] .livedata,.card[data-ui="simple"] .breakdown,.card[data-ui="simple"] .goal-chart,.card[data-ui="simple"] .goal-drop,.card[data-ui="simple"] .goal-retry,.card[data-ui="simple"] .goal-news,',
         '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
         '.card[data-ui="simple"] .status{min-height:0}',
         '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
@@ -4797,7 +4925,7 @@
         '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
         '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
         '@media (prefers-reduced-motion:reduce){.gitem .gbar i{transition:none}}',
-        '@media (prefers-reduced-motion:reduce){.card[data-rgb="on"] .mark,.card[data-rgb="on"] .cta,.card[data-rgb="on"] .fill,.card[data-rgb="on"] .goal-fill,.card[data-rgb="on"] .gbar i{animation:none}}',
+        '@media (prefers-reduced-motion:reduce){.card[data-rgb="on"] .mark{box-shadow:none}}',
         '@media (prefers-reduced-motion:reduce){.di,.gitem{transition:none;animation:none}}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
@@ -5126,9 +5254,10 @@
         const minBtn = el('button', { class: 'minbtn', type: 'button', title: 'Minimize', 'aria-label': 'Minimize', text: '–' });
         const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
         const rgbBtn = el('button', { class: 'rgbbtn', type: 'button', 'aria-pressed': 'false', title: 'Cycle the accent color through the hue wheel (RGB)', 'aria-label': 'Toggle RGB accent cycling', text: 'rgb' });
+        const autoPill = el('span', { class: 'autopill', 'data-auto': 'on', text: 'AUTO ON' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
-            el('div', { class: 'headtext' }, title, el('p', { class: 'subtitle', text: 'Bing searches · one tab, reused' })),
+            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'one hidden tab' }))),
             rgbBtn,
             uiBtn,
             minBtn
@@ -5173,7 +5302,7 @@
             field('Max (ms)', 'hourglass', 'maxMs', { min: String(MIN_DELAY), max: '300000', step: '500' })
         );
 
-        const ctaLabel = el('span', { text: 'Start auto' });
+        const ctaLabel = el('span', { class: 'ctalabel', text: 'Pause auto' });
         const cta = el('button', { class: 'cta', type: 'button' },
             icon('flag', 15), ctaLabel, el('span', { text: '→' })
         );
@@ -5249,7 +5378,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -5280,6 +5409,7 @@
         rgbBtn.addEventListener('click', function () {
             rgbMode = nextRgbMode(rgbMode);
             try { if (typeof GM_setValue === 'function') GM_setValue(RGB_KEY, rgbMode); } catch (e) { /* storage blocked */ }
+            startRgbLoop();
             render();
         });
         uiBtn.addEventListener('click', function () {
@@ -5358,11 +5488,12 @@
         });
 
         cta.addEventListener('click', function () {
-            if (state.running) stopRun(); else startRun();
+            if (state.autoPaused) resumeAuto(); else pauseAuto();
         });
 
         autoDay.addEventListener('click', function () {
             state.autoDaily = !state.autoDaily;
+            if (!state.autoDaily && (state.running || state.dailyOnly || state.workTab)) stopRun();
             save();
             render();
         });
@@ -5523,25 +5654,26 @@
         const done = totalDone();
         const total = totalPlanned();
         if (!state.running) {
-            if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it, then press Start.';
+            if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it in Bing; auto retries by itself.';
+            if (state.autoPaused) return 'Auto paused. Press Resume auto: ' + done + '/' + total + ' done today.';
             const left = searchesLeft(stats);
             const dsLeft = stats.dailySetDone != null && stats.dailySetMax != null ? Math.max(0, Number(stats.dailySetMax) - Number(stats.dailySetDone)) : null;
             const claimable = stats.claimable != null ? Number(stats.claimable) : null;
             const dailyDone = dsLeft === null || dsLeft === 0;
-            // 2.24.0: Ready to claim 0 with nothing left: never ask for Start, never
-            // offer a claim. Just say there is nothing to claim and wait.
+            // 2.24.0: Ready to claim 0 with nothing left: never claim, never
+            // ask for a click. Just say there is nothing to claim and wait.
             if (left === 0 && dailyDone && claimable === 0) return 'nothing to claim';
             if (left != null && left > 0) {
                 const n = left === 1 ? '1 search left' : left + ' searches left';
-                return state.autoDaily ? 'Starting automatically: ' + n + '.' : 'Ready. Press Start: ' + n + '.';
+                return state.autoDaily ? 'Starting automatically on this tab: ' + n + '.' : 'Auto is off. Switch it on to run ' + n + '.';
             }
-            if (total === 0) return 'Set at least one search to start.';
-            if (done >= total && total > 0) return left === 0 ? 'nothing to claim' : 'Done for this run (' + done + '/' + total + '). Press Start to run again.';
-            if (done > 0) return 'Stopped at ' + done + '/' + total + '. Press Start to continue.';
+            if (total === 0) return 'Set at least one search first.';
+            if (done >= total && total > 0) return left === 0 ? 'nothing to claim' : 'Run done (' + done + '/' + total + '). Next run starts by itself after reset.';
+            if (done > 0) return 'Stopped at ' + done + '/' + total + '. Auto resumes by itself.';
             if (left === 0) return 'nothing to claim';
-            return 'Ready. Press Start: one extra Bing tab runs every search.';
+            return 'Auto is on. It starts by itself on any Bing or Rewards tab.';
         }
-        if (state.paused) return 'Paused: verification page detected. Clear it, then press Start again.';
+        if (state.paused) return 'Paused: verification page detected. Auto retries by itself.';
         if (state.workTab && state.dailySet && state.dailySet.date === todayKey() && !state.dailySet.finished) {
             const ds = state.dailySet;
             const dn = Array.isArray(ds.done) ? ds.done.length : 0;
@@ -5573,11 +5705,18 @@
             refs.uiBtn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
             refs.uiBtn.setAttribute('aria-label', uiMode === 'simple' ? 'Show advanced controls' : 'Show the simple interface');
         }
-        // 2.39.0: RGB accent cycle. Off by default; the choice is remembered.
-        refs.card.setAttribute('data-rgb', rgbModeOf(rgbMode));
+        // 2.41.0: RGB accent cycle. Off by default; the choice is remembered.
+        // paintRgb sets data-rgb and drives the hue of the whole accent set.
+        refs.card.setAttribute('data-rgb', rgbModeOf(rgbMode) === 'on' ? 'on' : 'off');
         if (refs.rgbBtn) {
             refs.rgbBtn.setAttribute('aria-pressed', rgbModeOf(rgbMode) === 'on' ? 'true' : 'false');
             refs.rgbBtn.setAttribute('aria-label', rgbModeOf(rgbMode) === 'on' ? 'Stop RGB accent cycling' : 'Cycle the accent color through the hue wheel (RGB)');
+        }
+        paintRgb(Date.now());
+        if (refs.autoPill) {
+            const autoState = !state.autoDaily ? 'off' : ((state.autoPaused || state.paused) ? 'paused' : 'on');
+            refs.autoPill.setAttribute('data-auto', autoState);
+            refs.autoPill.textContent = autoState === 'on' ? 'AUTO ON' : (autoState === 'paused' ? 'PAUSED' : 'AUTO OFF');
         }
 
         const done = totalDone();
@@ -5634,9 +5773,11 @@
         }
         tickPing();
 
-        // cta
+        // cta: the button pauses or resumes the automatic mode (2.41.0).
         refs.cta.classList.toggle('stop', !!state.running);
-        refs.ctaLabel.textContent = state.running ? 'Stop auto' : 'Start auto';
+        refs.cta.classList.toggle('resume', !!state.autoPaused);
+        refs.ctaLabel.textContent = state.autoPaused ? 'Resume auto' : 'Pause auto';
+        refs.cta.setAttribute('aria-label', state.autoPaused ? 'Resume automatic mode' : 'Pause automatic mode');
 
         // status
         let over = '';
@@ -5665,8 +5806,8 @@
     // ---- menu commands -----------------------------------------------------
     try {
         if (typeof GM_registerMenuCommand === 'function') {
-            GM_registerMenuCommand(state.running ? 'Stop auto (' + VERSION + ')' : 'Start auto (' + VERSION + ')', function () {
-                if (state.running) stopRun(); else startRun();
+            GM_registerMenuCommand('Pause or resume auto (' + VERSION + ')', function () {
+                if (state.autoPaused) resumeAuto(); else pauseAuto();
             });
             GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
             GM_registerMenuCommand('Reset panel position', function () {
@@ -5687,12 +5828,14 @@
 
     // ---- boot --------------------------------------------------------------
     function boot() {
+        bootAt = Date.now();
         if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
         applyPos();
         render();
+        startRgbLoop();
         try {
             if (typeof window.BroadcastChannel === 'function') {
                 const ch = new BroadcastChannel('rewards-automator');
@@ -5765,12 +5908,16 @@
             save();
             render();
         }, 5000);
-        // Next day: the daily run starts again by itself (no click) on any Bing
-        // or Rewards page, once per day, when autoDaily is on.
+        // 2.41.0: full auto on every Bing and Rewards tab. The run starts by
+        // itself as soon as the numbers arrive, or with the plain daily plan
+        // after a 9 s grace period when they do not; a verification pause
+        // retries by itself after 10 minutes.
         autoTimer = setInterval(function () {
+            autoRetryPaused(Date.now());
             if (autoStartDue(Date.now())) startRun();
-        }, 10000);
+        }, 6000);
         setTimeout(function () {
+            autoRetryPaused(Date.now());
             if (autoStartDue(Date.now())) startRun();
         }, 2500);
         tick();

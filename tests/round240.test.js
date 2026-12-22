@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.40.0 checks (no browser, no network): the whole rollover flow of a tab
+// 2.41.0 checks (no browser, no network): the whole rollover flow of a tab
 // left open across the Bing midnight, end to end. Day one credits its set and
 // remembers its offers; the tab then hits yesterday's 10-minute "nothing to
 // claim" backoff; at 08:00 UTC (winter) the tick rolls the day over once:
@@ -110,7 +110,7 @@ const T1 = Date.parse('2026-12-21T08:00:05Z'); // 2026-12-21 00:00:05 in Pacific
 const T2 = Date.parse('2026-12-22T08:00:02Z'); // 2026-12-22 00:00:02 in Pacific
 const T3 = Date.parse('2026-12-22T12:00:00Z');
 
-test('2.40.0: day one credits its set, remembers its offers and enters the claim backoff', async () => {
+test('2.41.0: day one credits its set, remembers its offers and enters the claim backoff', async () => {
   const s = flowScope();
   s.setNow(T0);
   assert.equal(s.maybeDailyRollover(T0), false, 'first tick only records the Bing day');
@@ -134,7 +134,7 @@ test('2.40.0: day one credits its set, remembers its offers and enters the claim
   assert.equal(s.getClaim().tried, T0 + 600000, 'the backoff still holds inside the same Bing day');
 });
 
-test('2.40.0: the boundary tick rolls the day over once, clears the claim gate and reloads once', () => {
+test('2.41.0: the boundary tick rolls the day over once, clears the claim gate and reloads once', () => {
   const s = flowScope();
   s.setNow(T0);
   s.maybeDailyRollover(T0);
@@ -185,7 +185,7 @@ test('2.40.0: the boundary tick rolls the day over once, clears the claim gate a
   assert.ok(s.getRolloverAt() >= nextMidnight + 50 && s.getRolloverAt() < nextMidnight + 1050, 'next boundary is the next Pacific midnight');
 });
 
-test('2.40.0: yesterday payload is refused after the rollover, the new day payload is accepted and remembered', async () => {
+test('2.41.0: yesterday payload is refused after the rollover, the new day payload is accepted and remembered', async () => {
   const s = flowScope();
   s.setNow(T0);
   s.maybeDailyRollover(T0);
@@ -217,7 +217,7 @@ test('2.40.0: yesterday payload is refused after the rollover, the new day paylo
   assert.deepEqual(s.getStale(), []);
 });
 
-test('2.40.0: the next Bing midnight rolls over again with one new reload and a fresh stale set', async () => {
+test('2.41.0: the next Bing midnight rolls over again with one new reload and a fresh stale set', async () => {
   const s = flowScope();
   s.setNow(T0);
   s.maybeDailyRollover(T0);
@@ -242,7 +242,7 @@ test('2.40.0: the next Bing midnight rolls over again with one new reload and a 
   assert.equal(await s.fetchDailySetRsc(s.fakeWin), null, 'yesterday payload refused again');
 });
 
-test('2.40.0: no reload outside the dashboard; a blocked reload falls back to the payload pass', () => {
+test('2.41.0: no reload outside the dashboard; a blocked reload falls back to the payload pass', () => {
   const other = flowScope();
   other.setNow(T0);
   other.maybeDailyRollover(T0);
@@ -267,7 +267,7 @@ test('2.40.0: no reload outside the dashboard; a blocked reload falls back to th
   assert.equal(blocked.gmStore['ra_rollover_reload_v1'], '2026-12-22');
 });
 
-test('2.40.0: wiring, CI runs the tests on every push, and version pins', () => {
+test('2.41.0: wiring, CI runs the tests on every push, and version pins', () => {
   const maybe = extractFn('maybeDailyRollover');
   assert.match(maybe, /if \(rolled\) \{ try \{ if \(typeof resetClaimForNewDay === 'function'\) resetClaimForNewDay\(\); \} catch \(e\) \{ \/\* optional \*\/ \} \}/);
   const reset = extractFn('resetClaimForNewDay');
@@ -280,6 +280,6 @@ test('2.40.0: wiring, CI runs the tests on every push, and version pins', () => 
   const daily = tick.indexOf('tickDailySet(now)');
   assert.ok(hook > 0 && daily > 0 && hook < daily, 'rollover runs before the daily work');
   assert.match(workflow, /- name: Run tests\n\s+run: node --test tests\/\*\.test\.js/);
-  assert.match(source, /@version\s+2\.40\.0/);
-  assert.match(source, /const VERSION = '2\.40\.0';/);
+  assert.match(source, /@version\s+2\.41\.0/);
+  assert.match(source, /const VERSION = '2\.41\.0';/);
 });
