@@ -377,11 +377,11 @@ test('2.43.0: Daily set and claims run from plain Bing tabs and the worker waits
 });
 
 test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
-  assert.match(source, /@updateURL\s+https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/rewards-automator\.user\.js/);
-  assert.match(source, /@downloadURL\s+https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/rewards-automator\.user\.js/);
+  assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
+  assert.match(source, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+2\.44\.0/);
-  assert.match(source, /const VERSION = '2\.44\.0';/);
+  assert.match(source, /@version\s+2\.45\.0/);
+  assert.match(source, /const VERSION = '2\.45\.0';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');

@@ -1,4 +1,14 @@
 # Changelog
+## 2.45.0 - 2026-12-22
+
+- **Auto-update from GitHub releases.** `@updateURL` and `@downloadURL` now point at `https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js`. Tampermonkey checks the latest published release and updates the script by itself. It no longer reads the moving `main` branch. Grants and matches did not change, so small updates stay silent with **Don't ask me for simple script updates** on.
+- **Every update is a release.** New `tools/release.mjs` checks the version, the checksum files and the tests, then pushes the tag `vX.Y.Z` and creates the GitHub release with `rewards-automator.user.js` and `SHA256SUMS.txt`. The missing releases 2.42.0, 2.43.0 and 2.44.0 are published too.
+- **Tag-pinned downloads.** Every update URL is pinned to the release tag: the asset, `SHA256SUMS.txt` and the raw fallback. The old raw checksum fallback read `main`; now it reads the same tag. A tag cannot move between the check and the download.
+- **Version check before install.** The downloaded file must carry the exact release `@version`. A file with another version is refused even when its checksum matches.
+- **SHA-256 works everywhere.** `sha256Hex` still uses `crypto.subtle` first. When `crypto.subtle` is missing or fails, a small pure-JS SHA-256 computes the same hash. The update check never fails open.
+- **Rollback safety net.** The script remembers the last version that booted fine and the one before it. The Tampermonkey menu shows **Roll back to vX** when a previous good version exists. The rollback downloads that old tag, checks it against the old tag's `SHA256SUMS.txt`, checks its `@version`, and only then opens the install page.
+- **Tests:** 212 checks (13 new in `tests/round245.test.js`). Offline only: no browser, no network. They cover the release header, tag-pinned URLs, SHA-256 vectors against Node crypto, the pure-JS fallback, the version check, the tag-only checksum fallback, the raw fallback, rollback, and `tools/release.mjs --dry-run`. Research: `docs/research/round-2.45.0.md`.
+
 ## 2.44.0 - 2026-12-22
 
 - **Night Pass panel.** Same midnight-brass colors, new layout. The card is 400 px wide with 22 px corners and a soft top glow. Sections are cards: the goal card, the today checklist, the ring hero and the settings grid.
