@@ -116,11 +116,11 @@ async function pageFor(w, h, opts = {}) {
   const releaseStatus = opts.release === 'error' ? 500 : 200;
   const signedOut = opts.signedOut === true;
   await ctx.route('https://api.github.com/**', (route) => route.fulfill({ status: releaseStatus, contentType: 'application/json', body: JSON.stringify(release) }));
-  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: opts.earn ? earnHtml : rewardsHtml(opts.daily !== false, signedOut, opts.claim === true) }));
+  await ctx.route('https://rewards.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: opts.rewardsHtml || (opts.earn ? earnHtml : rewardsHtml(opts.daily !== false, signedOut, opts.claim === true)) }));
   await ctx.route('https://www.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: searchHtml }));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
-  await page.goto(opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/', { waitUntil: 'domcontentloaded' });
+  await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
   await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -141,10 +141,10 @@ async function pageFor(w, h, opts = {}) {
     if (goal) store['ra_goal_v1'] = JSON.stringify(goal);
     const seedObj = seed ? JSON.parse(seed) : {};
     if (seedObj.autoDaily === undefined) seedObj.autoDaily = autoDaily === true;
-    // 2.43.0: the panel is hidden by default; renders opt in so the card is visible.
-    if (seedObj.panelHidden === undefined) seedObj.panelHidden = false;
+    // 2.48.0: the panel opens by itself on Rewards pages and stays a chip on
+    // Bing pages. The chip test closes the panel with panelOpen: false.
     store['ra_state_v1'] = JSON.stringify(seedObj);
-    if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { collapsed: true }));
+    if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { panelOpen: false }));
     window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0 };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
@@ -210,7 +210,9 @@ async function metrics(page) {
     const r = card && card.getBoundingClientRect();
     const u = upd && upd.getBoundingClientRect();
     const g = goal && goal.getBoundingClientRect();
+    const br = ball && ball.getBoundingClientRect();
     const vw = window.innerWidth;
+    const hostStyle = host ? getComputedStyle(host) : null;
     const overflow = card ? card.scrollWidth - card.clientWidth : -1;
     const shown = (node) => !!node && getComputedStyle(node).display !== 'none' && !node.hidden;
     return {
@@ -246,7 +248,14 @@ async function metrics(page) {
       ptsLine: ptsLine && ptsLine.textContent,
       ptsLineShown: shown(ptsLine),
       statsHidden: !stats || stats.hidden || getComputedStyle(stats).display === 'none',
+      cardShown: shown(card),
       ballShown: shown(ball),
+      ballInside: !!br && br.left >= 0 && br.right <= vw + 1 && br.top >= 0 && br.bottom <= window.innerHeight + 1,
+      ballExpanded: ball && ball.getAttribute('aria-expanded'),
+      hostDisplay: host ? host.style.display : '',
+      hostZ: hostStyle ? hostStyle.zIndex : '',
+      hostPos: hostStyle ? hostStyle.position : '',
+      hostPE: hostStyle ? hostStyle.pointerEvents : '',
       gball: gball && gball.textContent,
       gballHidden: !gball || gball.hidden || getComputedStyle(gball).display === 'none',
       ringShown: !!ring && shown(ring),
@@ -488,8 +497,117 @@ for (const kind of ['same', 'error']) {
 {
   const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, collapsed: true, wait: 1600 });
   const m = await metrics(page);
-  result.ball = { gball: m.gball, gballHidden: m.gballHidden, ballShown: m.ballShown, cardInside: m.inside };
+  result.ball = { gball: m.gball, gballHidden: m.gballHidden, ballShown: m.ballShown, cardShown: m.cardShown, ballInside: m.ballInside, cardInside: m.inside };
   await page.screenshot({ path: path.join(outDir, 'panel-ball-1440x900.png') });
+  await ctx.close();
+}
+
+// 9) 2.48.0: the UI is easy to see. On Rewards pages the panel opens by
+// itself; on Bing pages a floating chip opens it. Minimize closes the panel
+// back to the chip. The choice is saved. The host stays above page CSS.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  const first = await metrics(page);
+  const hostInfo = await page.evaluate(() => {
+    const host = document.getElementById('ra-host');
+    const cs = getComputedStyle(host);
+    const sh = host.shadowRoot;
+    const card = sh.querySelector('.card');
+    const ball = sh.querySelector('.ball');
+    return {
+      hostDisplay: host.style.display,
+      hostZ: cs.zIndex,
+      hostPos: cs.position,
+      hostPE: cs.pointerEvents,
+      cardDisplay: getComputedStyle(card).display,
+      ballDisplay: getComputedStyle(ball).display,
+      ballExpanded: ball.getAttribute('aria-expanded'),
+      minTitle: sh.querySelector('.minbtn').getAttribute('title'),
+      minLabel: sh.querySelector('.minbtn').getAttribute('aria-label')
+    };
+  });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.minbtn').click(); });
+  await page.waitForTimeout(150);
+  const minimized = await metrics(page);
+  const storedMin = await page.evaluate(() => JSON.parse(window.__ra.store.ra_state_v1 || '{}').panelOpen);
+  await page.screenshot({ path: path.join(outDir, 'panel-rewards-chip-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(150);
+  const reopened = await metrics(page);
+  const storedOpen = await page.evaluate(() => JSON.parse(window.__ra.store.ra_state_v1 || '{}').panelOpen);
+  result.visibilityRewards = {
+    first: { cardShown: first.cardShown, ballShown: first.ballShown, inside: first.inside, overflow: first.overflow, ballExpanded: first.ballExpanded },
+    host: hostInfo,
+    minimized: { cardShown: minimized.cardShown, ballShown: minimized.ballShown, ballExpanded: minimized.ballExpanded, stored: storedMin, ballInside: minimized.ballInside },
+    reopened: { cardShown: reopened.cardShown, ballShown: reopened.ballShown, stored: storedOpen, inside: reopened.inside, overflow: reopened.overflow }
+  };
+  await ctx.close();
+}
+
+// 9b) Bing page: chip only by default, click opens the panel, minimize closes it.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, url: 'https://www.bing.com/search?q=weather+today', wait: 1600 });
+  const first = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-bing-chip-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(150);
+  const opened = await metrics(page);
+  const storedOpen = await page.evaluate(() => JSON.parse(window.__ra.store.ra_state_v1 || '{}').panelOpen);
+  await page.screenshot({ path: path.join(outDir, 'panel-bing-open-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.minbtn').click(); });
+  await page.waitForTimeout(150);
+  const closed = await metrics(page);
+  const storedClosed = await page.evaluate(() => JSON.parse(window.__ra.store.ra_state_v1 || '{}').panelOpen);
+  result.visibilityBing = {
+    first: { cardShown: first.cardShown, ballShown: first.ballShown, ballInside: first.ballInside, ballExpanded: first.ballExpanded, hostDisplay: first.hostDisplay },
+    opened: { cardShown: opened.cardShown, ballShown: opened.ballShown, stored: storedOpen, inside: opened.inside, overflow: opened.overflow },
+    closed: { cardShown: closed.cardShown, ballShown: closed.ballShown, stored: storedClosed, ballExpanded: closed.ballExpanded }
+  };
+  await ctx.close();
+}
+
+// 9c) Bing search page while a run is active: the panel folds into the chip
+// unless the user opens it there.
+{
+  const state = JSON.stringify({ running: true, mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 1, mobile: 0 }, panelOpen: true });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, url: 'https://www.bing.com/search?q=weather+today', state: state, wait: 1200 });
+  const folded = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(150);
+  const opened = await metrics(page);
+  result.visibilitySearch = {
+    folded: { cardShown: folded.cardShown, ballShown: folded.ballShown, ballExpanded: folded.ballExpanded },
+    opened: { cardShown: opened.cardShown, ballShown: opened.ballShown, inside: opened.inside, overflow: opened.overflow }
+  };
+  await ctx.close();
+}
+
+// 9d) Rewards page with loud page CSS: the host and the card keep their
+// position, size and top z-index.
+{
+  const loud = '<!doctype html><html><head><meta charset="utf-8"><style>'
+    + 'html{font-size:22px}body{margin:0;font-family:serif;color:#222;line-height:2}'
+    + '*{box-sizing:border-box}div{max-width:100%}button{font-size:30px}'
+    + 'header{position:fixed;top:0;left:0;right:0;height:64px;z-index:999999;background:#fff;border-bottom:2px solid #000}'
+    + '</style></head><body><header>Rewards header</header><main><h1>Rewards</h1><p>Available points 9,346</p></main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, rewardsHtml: loud, wait: 1600 });
+  const m = await metrics(page);
+  const hostInfo = await page.evaluate(() => {
+    const host = document.getElementById('ra-host');
+    const cs = getComputedStyle(host);
+    const sh = host.shadowRoot;
+    const card = sh.querySelector('.card');
+    const r = card.getBoundingClientRect();
+    return {
+      hostZ: cs.zIndex, hostPos: cs.position, hostPE: cs.pointerEvents,
+      card: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+      cardZ: getComputedStyle(sh.querySelector('.wrap')).zIndex,
+      cardFont: getComputedStyle(card).fontFamily,
+      cardColor: getComputedStyle(card).color
+    };
+  });
+  result.visibilityLoud = { cardShown: m.cardShown, ballShown: m.ballShown, inside: m.inside, overflow: m.overflow, host: hostInfo };
+  await page.screenshot({ path: path.join(outDir, 'panel-rewards-loud-css-1440x900.png') });
   await ctx.close();
 }
 
@@ -606,7 +724,21 @@ const ok = result.errors.length === 0
   && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalMain === 'goal reached' && result.custom.goalSub === '9,346 pts' && result.custom.goalSepShown === false && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
   && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalMain === null && result.signedOut.goalSub === null && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
   && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
-  && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true
+  && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true && result.ball.cardShown === false && result.ball.ballInside === true
+  && result.visibilityRewards.first.cardShown === true && result.visibilityRewards.first.ballShown === false && result.visibilityRewards.first.inside && result.visibilityRewards.first.overflow <= 1
+  && result.visibilityRewards.host.hostDisplay !== 'none' && result.visibilityRewards.host.hostZ === '2147483647' && result.visibilityRewards.host.hostPos === 'fixed' && result.visibilityRewards.host.hostPE === 'none'
+  && result.visibilityRewards.host.cardDisplay !== 'none' && result.visibilityRewards.host.ballDisplay === 'none' && result.visibilityRewards.host.ballExpanded === 'true'
+  && result.visibilityRewards.host.minTitle === 'Minimize to the floating button' && result.visibilityRewards.host.minLabel === 'Minimize panel'
+  && result.visibilityRewards.minimized.cardShown === false && result.visibilityRewards.minimized.ballShown === true && result.visibilityRewards.minimized.ballExpanded === 'false' && result.visibilityRewards.minimized.stored === false && result.visibilityRewards.minimized.ballInside === true
+  && result.visibilityRewards.reopened.cardShown === true && result.visibilityRewards.reopened.ballShown === false && result.visibilityRewards.reopened.stored === true && result.visibilityRewards.reopened.inside && result.visibilityRewards.reopened.overflow <= 1
+  && result.visibilityBing.first.cardShown === false && result.visibilityBing.first.ballShown === true && result.visibilityBing.first.ballInside === true && result.visibilityBing.first.ballExpanded === 'false' && result.visibilityBing.first.hostDisplay !== 'none'
+  && result.visibilityBing.opened.cardShown === true && result.visibilityBing.opened.ballShown === false && result.visibilityBing.opened.stored === true && result.visibilityBing.opened.inside && result.visibilityBing.opened.overflow <= 1
+  && result.visibilityBing.closed.cardShown === false && result.visibilityBing.closed.ballShown === true && result.visibilityBing.closed.stored === false && result.visibilityBing.closed.ballExpanded === 'false'
+  && result.visibilitySearch.folded.cardShown === false && result.visibilitySearch.folded.ballShown === true && result.visibilitySearch.folded.ballExpanded === 'false'
+  && result.visibilitySearch.opened.cardShown === true && result.visibilitySearch.opened.ballShown === false && result.visibilitySearch.opened.inside && result.visibilitySearch.opened.overflow <= 1
+  && result.visibilityLoud.cardShown === true && result.visibilityLoud.ballShown === false && result.visibilityLoud.inside && result.visibilityLoud.overflow <= 1
+  && result.visibilityLoud.host.hostZ === '2147483647' && result.visibilityLoud.host.cardZ === '2147483647' && result.visibilityLoud.host.card.w === 400 && result.visibilityLoud.host.card.x >= 0 && result.visibilityLoud.host.card.x + result.visibilityLoud.host.card.w <= 1441
+  && /Segoe UI/.test(result.visibilityLoud.host.cardFont) && result.visibilityLoud.host.cardColor === 'rgb(245, 241, 232)'
   && result.workerClose.finish.closed === true && result.workerClose.finish.running === false && result.workerClose.finish.workTab === false && result.workerClose.finish.workTabPing === 0 && result.workerClose.finish.closeRequested > 0 && result.workerClose.finish.pending === null && result.workerClose.finish.pages === 1
   && result.workerClose.captcha.closed === true && result.workerClose.captcha.paused === 'captcha' && result.workerClose.captcha.workTabPing === 0 && result.workerClose.captcha.pages === 1
   && result.workerClose.daily.closed === true && result.workerClose.daily.running === false && result.workerClose.daily.dailyOnly === false && result.workerClose.daily.workTabPing === 0 && result.workerClose.daily.pages === 1

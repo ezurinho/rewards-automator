@@ -83,7 +83,7 @@ document.addEventListener('click', function (e) {
 </script></body></html>`;
 }
 
-const releaseJson = JSON.stringify({ tag_name: 'v2.47.0', html_url: '', body: '' });
+const releaseJson = JSON.stringify({ tag_name: 'v2.48.0', html_url: '', body: '' });
 
 async function runCase(browser, name, opts) {
   const state = {

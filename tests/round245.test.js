@@ -84,8 +84,8 @@ const makeUpdate = (opts) => {
 
 test('2.45.0: header points Tampermonkey at the latest release asset and keeps the silent grants', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.47\.0/);
-  assert.match(source, /const VERSION = '2.47.0';/);
+  assert.match(header, /@version\s+2\.48\.0/);
+  assert.match(source, /const VERSION = '2.48.0';/);
   assert.match(header, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(header, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.doesNotMatch(header, /@updateURL\s+https:\/\/raw\.githubusercontent\.com/);
@@ -360,11 +360,11 @@ test('2.45.0: release files match and tools/release.mjs --dry-run plans the rele
 
   const out = execFileSync(process.execPath, [path.join(root, 'tools', 'release.mjs'), '--dry-run'], { cwd: root, encoding: 'utf8' });
   const plan = JSON.parse(out);
-  assert.equal(plan.version, '2.47.0');
-  assert.equal(plan.tag, 'v2.47.0');
-  assert.equal(plan.title, 'rewards-automator 2.47.0');
+  assert.equal(plan.version, '2.48.0');
+  assert.equal(plan.tag, 'v2.48.0');
+  assert.equal(plan.title, 'rewards-automator 2.48.0');
   assert.deepEqual(plan.assets, ['rewards-automator.user.js', 'SHA256SUMS.txt']);
   assert.equal(plan.sha256, hash);
-  assert.match(plan.notes, /^## 2\.47\.0 /);
+  assert.match(plan.notes, /^## 2\.48\.0 /);
   assert.equal(plan.dryRun, true);
 });
