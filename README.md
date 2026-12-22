@@ -272,7 +272,7 @@ The footer **update vX.Y.Z** button (menu: **Check for updates**) appears only w
 node --test tests/*.test.js
 ```
 
-CI (`.github/workflows/check.yml`) runs `node --check`, `sha256sum -c SHA256SUMS.txt`, the userscript header check and the full test suite on every push to `main` and every pull request.
+CI (`.github/workflows/check.yml`) runs `node --check`, `sha256sum -c SHA256SUMS.txt`, a `_rel/` staging-copy check, the userscript header check and the full test suite on every push to `main` and every pull request.
 
 Headless checks with no browser and no network (171 checks across `tests/rewards.test.js` and `tests/round*.test.js`, metadata 2.41.1): the script parses, the goal math (`goalMath`, `goalLine`, `paceOf`, `periodTotals`), the live catalog reader (`catalogItemsFrom`), the claim flow contract, the goal box and ball markup, the signed-out message, the midnight-brass card with the reduced-motion rule, the meter and phases, the deadline/watchdog, the named work tab, full auto (auto plan, 20-search cap, fallback plan, Pause/Resume, captcha auto-retry), the RGB accent cycle, the stats reader, the Daily set server-action flow and the Bing-day rollover (stale payload refusal, one reload per Bing day, claim backoff reset), the update button and checksum path, and the dedicated `?ra=work` tab.
 
