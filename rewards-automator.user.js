@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.43.0
-// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set and claims, verified updates, live totals, goal watch, RGB accent.
+// @version      2.44.0
+// @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set and claims, verified updates, live totals, goal watch, RGB accent, clean panel with a progress ring.
 // @author       ezurinho
 // @match        https://www.bing.com/*
 // @match        https://*.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.43.0';
+    const VERSION = '2.44.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -3059,6 +3059,14 @@
         const tail = g.percent < 100 ? g.percent + '% · ' + step : step;
         return head + fmtPts(g.missing) + ' pts to go · ' + fmtPts(g.have) + ' of ' + fmtPts(g.need) + ' pts · ' + tail;
     }
+    // 2.44.0: split the goal line into a big first part and a small rest. The
+    // panel joins them again with the same text, so the full line never changes.
+    function splitGoalLine(text) {
+        const s = String(text || '');
+        const cut = s.indexOf(' · ');
+        if (cut < 0) return { main: s, sep: '', sub: '' };
+        return { main: s.slice(0, cut), sep: ' · ', sub: s.slice(cut + 3) };
+    }
     function goalPointsLive(goal) {
         if (!goal) return null;
         if (goal.kind === 'reward' && goal.id) {
@@ -4834,6 +4842,17 @@
         wrap.appendChild(svg);
         wrap.title = 'Points recorded the last ' + ch.points.length + ' days: ' + fmtPts(ch.lo) + ' → ' + fmtPts(ch.hi) + ' pts';
     }
+    // 2.44.0: paint the goal line as a big first part and a small rest. The
+    // hidden separator keeps textContent identical to the full line.
+    function setGoalText(text) {
+        if (!refs.goalText) return;
+        const parts = splitGoalLine(text);
+        refs.goalText.textContent = '';
+        if (!parts.sep) { refs.goalText.textContent = parts.main; return; }
+        refs.goalText.appendChild(el('b', { class: 'goal-main', text: parts.main }));
+        refs.goalText.appendChild(el('span', { class: 'gsep', text: parts.sep }));
+        refs.goalText.appendChild(el('span', { class: 'goal-sub', text: parts.sub }));
+    }
     // 2.10.0: the goal box: live points, the reward picked (or own goal), what is
     // missing, percent, days at the real pace, plus the last claim record.
     function paintGoal() {
@@ -4852,7 +4871,7 @@
             refs.goalRail.hidden = false;
             refs.goalFill.style.width = reached.percent + '%';
             refs.goalRail.setAttribute('aria-valuenow', String(Math.round(reached.percent)));
-            refs.goalText.textContent = goalLine(reached, '');
+            setGoalText(goalLine(reached, ''));
         } else {
             refs.goalRail.hidden = true;
             refs.goalFill.style.width = '0%';
@@ -4864,7 +4883,7 @@
                 if (stats.today != null) bits.push('today ' + fmtPts(stats.today));
                 if (stats.month != null) bits.push('this month ' + fmtPts(stats.month));
                 bits.push('pick a reward to see what is missing');
-                refs.goalText.textContent = bits.join(' · ');
+                setGoalText(bits.join(' · '));
             }
         }
         const last = readClaims().slice(-1)[0];
@@ -4889,6 +4908,15 @@
         if (pend > 0 && !claimNote) claimTxt = (claimTxt ? claimTxt + ' \u00b7 ' : '') + 'pending: ' + pend + (pend === 1 ? ' card' : ' cards');
         refs.goalClaim.hidden = !claimTxt;
         if (claimTxt) refs.goalClaim.textContent = claimTxt;
+        let claimKind = '';
+        if (claimTxt) {
+            if (/^(claimed|claim sent)/.test(claimTxt)) claimKind = 'ok';
+            else if (/^claim not confirmed/.test(claimTxt)) claimKind = 'warn';
+            else if (claimTxt === 'nothing to claim') claimKind = 'none';
+            else if (/ready to claim|pending:/.test(claimTxt)) claimKind = 'ready';
+            else claimKind = 'info';
+        }
+        refs.goalClaim.setAttribute('data-claim', claimKind);
         // 2.15.0: retry-claim button, price-drop alert and the points chart.
         const pds = readJsonKey(PRICE_KEY, null);
         const drop = priceDropNote || (pds && Array.isArray(pds.drops) && pds.drops[0] && Date.now() - (Number(pds.drops[0].at) || 0) < 7 * 24 * 3600 * 1000 ? priceDropText(pds.drops[0]) : '');
@@ -5074,7 +5102,7 @@
         '.resetline{margin:2px 14px 0;font:700 10.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
         '.card[data-ui="simple"] .statsline,.card[data-ui="simple"] .ptsline,.card[data-ui="simple"] .weekstrip,.card[data-ui="simple"] .weeknote,.card[data-ui="simple"] .dailyline,',
         '.card[data-ui="simple"] .livedata,.card[data-ui="simple"] .breakdown,.card[data-ui="simple"] .goal-chart,.card[data-ui="simple"] .goal-drop,.card[data-ui="simple"] .goal-retry,.card[data-ui="simple"] .goal-news,',
-        '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
+        '.card[data-ui="simple"] .section-label,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials{display:none}',
         '.card[data-ui="simple"] .status{min-height:0}',
         '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
         '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday{animation:ra-reveal .16s ease both}',
@@ -5194,7 +5222,177 @@
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.weekstrip{gap:4px;padding:5px 6px}}',
         '@media (prefers-reduced-motion:reduce){.card,.mode,.cta,.fill,.goal-fill,.goal-edit,.goal-save,.goal-clear,.minbtn,.upd,.social,.ball,.autoday,.weekstrip .wk{transition:none}.wkbest{animation:none}.wkstreak{animation:none}}',
-        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form,.goal-chart svg{animation:none}.uimode{transition:none}}'
+        '@media (prefers-reduced-motion:reduce){.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.goal-form,.goal-chart svg{animation:none}.uimode{transition:none}}',
+
+        // ---- 2.44.0: Night Pass refresh -------------------------------------
+        // Same midnight-brass tokens, new layout: a ring hero for today's
+        // searches, a goal card with a big line and a small line, a checklist
+        // for today, a segmented mode picker, and clear focus rings.
+        '.card{width:400px;border-radius:22px;padding:0 0 14px;color-scheme:dark;',
+        'background:radial-gradient(120% 70% at 100% 0%,color-mix(in srgb,var(--brass) 8%,transparent) 0%,transparent 58%),linear-gradient(180deg,#151b28 0%,var(--bg) 46%);',
+        'border:1px solid color-mix(in srgb,var(--line) 85%,#fff 6%);',
+        'box-shadow:0 24px 60px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);',
+        'transition:opacity .18s ease,transform .18s ease;animation:ra-card-in .24s cubic-bezier(.22,1,.36,1) both}',
+        '.card::-webkit-scrollbar{width:8px}',
+        '.card::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px;border:2px solid transparent;background-clip:padding-box}',
+        '.card::-webkit-scrollbar-track{background:transparent}',
+        '@keyframes ra-card-in{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}',
+        'button:focus-visible,.mode:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        '.head{padding:14px 12px 12px 14px;gap:8px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:linear-gradient(180deg,rgba(255,255,255,.03),transparent)}',
+        '.mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 90%,#fff) 0%,var(--brass) 100%);box-shadow:0 6px 16px color-mix(in srgb,var(--brass) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.45)}',
+        '.title{font-size:14.5px;font-weight:800;letter-spacing:-.1px}',
+        '.subrow{margin-top:5px;gap:7px}',
+        '.autopill{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;padding:4px 7px;letter-spacing:.6px}',
+        '.autopill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}',
+        '.autopill[data-auto="on"]::before{animation:ra-pulse 2.2s ease-in-out infinite}',
+        '@keyframes ra-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
+        '.subtitle{font-size:11px}',
+        '.minbtn,.uimode,.rgbbtn{height:28px;border-radius:9px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--dim);transition:transform .12s ease,background .12s ease,border-color .12s ease,color .12s ease}',
+        '.minbtn{width:28px;font-size:16px}',
+        '.uimode,.rgbbtn{padding:0 9px;font-size:10.5px}',
+        '.minbtn:hover,.uimode:hover,.rgbbtn:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);transform:translateY(-1px)}',
+        '.uimode[aria-pressed="true"]{border-color:color-mix(in srgb,var(--brass) 60%,var(--line));color:var(--brass);background:color-mix(in srgb,var(--brass) 10%,var(--panel))}',
+        '.meter{padding:10px 14px 0}',
+        '.hero{display:flex;align-items:center;gap:12px;padding:10px 11px;border-radius:16px;background:linear-gradient(180deg,var(--panel2) 0%,var(--panel) 100%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}',
+        '.ringwrap{position:relative;width:80px;height:80px;flex:0 0 auto}',
+        '.ring{display:block;width:80px;height:80px;transform:rotate(-90deg)}',
+        '.ring-track{fill:none;stroke:#0b0e14;stroke-width:8}',
+        '.ring-fill{fill:none;stroke:var(--brass);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s cubic-bezier(.22,1,.36,1),stroke .12s linear}',
+        '.ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}',
+        '.meter-num{font:800 22px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-1px}',
+        '.meter-of{font-size:10px;font-weight:700;color:var(--dim);margin:0;letter-spacing:.2px}',
+        '.hero-main{flex:1;min-width:0}',
+        '.meter-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}',
+        '.hero-label{font-size:11.5px;font-weight:700;color:var(--dim)}',
+        '.meter-pct{font:800 12px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);padding:4px 7px;border-radius:99px;background:color-mix(in srgb,var(--brass) 12%,transparent);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}',
+        '.rail{height:8px;border-radius:99px;background:#0b0e14;border:1px solid var(--line)}',
+        '.fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 76%,#000) 0%,var(--brass) 100%);transition:width .4s cubic-bezier(.22,1,.36,1);position:relative;overflow:hidden}',
+        '.card[data-running="true"] .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.35) 50%,transparent 80%);transform:translateX(-100%);animation:ra-sheen 1.8s linear infinite}',
+        '@keyframes ra-sheen{to{transform:translateX(100%)}}',
+        '.card[data-running="true"] .ring-fill{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--brass) 55%,transparent))}',
+        '.phases{display:flex;gap:6px;margin-top:7px}',
+        '.phase{flex:1;min-width:0;font-size:10.5px;padding:5px 7px;border-radius:8px;background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line);gap:5px}',
+        '.phase b{margin-left:auto;font:700 10.5px ui-monospace,monospace}',
+        '.phase.done{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent)}',
+        '.modes{display:flex;gap:4px;padding:8px 14px 0}',
+        '.mode{flex:1;flex-direction:row;gap:6px;padding:7px 6px;border-radius:10px;border:1px solid transparent;background:color-mix(in srgb,var(--panel) 70%,transparent);font-size:11.5px;font-weight:700;color:var(--dim);transition:transform .15s ease,border-color .15s ease,color .15s ease,background .15s ease}',
+        '.mode:hover{background:var(--panel2);color:var(--ink);transform:none}',
+        '.mode.active{border-color:color-mix(in srgb,var(--brass) 60%,var(--line));color:var(--ink);background:color-mix(in srgb,var(--brass) 14%,var(--panel));box-shadow:inset 0 1px 0 rgba(255,255,255,.05);transform:none}',
+        '.mode.active svg{color:var(--brass)}',
+        '.goal{margin:10px 14px 0;padding:9px 11px;border-radius:16px;background:linear-gradient(180deg,var(--panel2) 0%,var(--panel) 100%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}',
+        '.goal-head{gap:7px;font-size:11px;letter-spacing:0;text-transform:none}',
+        '.goal-head>svg{width:24px;height:24px;padding:5px;border-radius:8px;background:color-mix(in srgb,var(--brass) 14%,transparent);color:var(--brass);flex:0 0 auto}',
+        '.goal-label{font-size:10.5px;font-weight:800;color:var(--dim);letter-spacing:.2px}',
+        '.goal-name-text{font-size:12.5px;font-weight:800}',
+        '.goal-edit{padding:3px 8px;border-radius:8px;font-size:10.5px;background:color-mix(in srgb,var(--bg) 40%,transparent)}',
+        '.goal-rail{height:8px;background:#0b0e14;margin:7px 0 6px}',
+        '.goal-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 76%,#000) 0%,var(--brass) 100%);transition:width .4s cubic-bezier(.22,1,.36,1)}',
+        '.goal-text{font-size:11.5px;font-weight:600;line-height:1.4;color:var(--dim)}',
+        '.goal-main{display:block;font-size:14.5px;font-weight:800;color:var(--ink);letter-spacing:-.1px;line-height:1.25}',
+        '.goal-sub{display:block;margin-top:2px;font-size:11.5px;font-weight:600;color:var(--dim)}',
+        '.gsep{display:none}',
+        '.goal.reached .goal-main{color:var(--ok)}',
+        '.goal-claim{display:inline-flex;align-items:flex-start;gap:6px;margin-top:6px;padding:4px 9px;border-radius:12px;font-size:10.5px;font-weight:800;line-height:1.35;color:var(--brass);background:color-mix(in srgb,var(--brass) 10%,transparent);border:1px solid color-mix(in srgb,var(--brass) 28%,transparent);width:fit-content;max-width:100%}',
+        '.goal-claim[hidden]{display:none}',
+        '.goal-claim::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto;margin-top:4px}',
+        '.goal-claim[data-claim="ok"]{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}',
+        '.goal-claim[data-claim="none"]{color:var(--dim);background:transparent;border-color:var(--line)}',
+        '.goal-claim[data-claim="warn"]{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}',
+        '.goal-claim[data-claim="info"]{color:var(--ink);background:color-mix(in srgb,var(--panel2) 80%,transparent);border-color:var(--line)}',
+        '.today{margin:10px 14px 0;padding:9px 11px;border-radius:16px;background:var(--panel);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}',
+        '.today-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}',
+        '.today-title{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--brass)}',
+        '.today-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brass)}',
+        '.plan-line{font-size:12px;font-weight:600;color:var(--ink);line-height:1.4}',
+        '.daily-items{gap:5px;margin-top:6px}',
+        '.di{padding:3px 8px;font-size:10.5px;background:color-mix(in srgb,var(--bg) 45%,transparent);border-color:var(--line)}',
+        '.di.done{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 9%,transparent);color:var(--ink)}',
+        '.di.done b{color:var(--ok)}',
+        '.goals-list{gap:0;margin-top:7px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:color-mix(in srgb,var(--bg) 40%,transparent)}',
+        '.gitem{display:flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid transparent;border-bottom-color:color-mix(in srgb,var(--line) 70%,transparent);border-radius:0;background:transparent;font-size:11.5px;animation:ra-reveal .18s ease both}',
+        '.gitem:last-child{border-bottom-color:transparent}',
+        '.gitem::before{content:"";flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--dim)}',
+        '.gitem[data-status="pending"]::before{background:var(--warn)}',
+        '.gitem[data-status="claim"]::before{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 18%,transparent)}',
+        '.gitem[data-status="done"]::before{background:var(--ok)}',
+        '.gitem.fresh{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 8%,transparent)}',
+        '.gitem .gt{flex:1;min-width:0}',
+        '.gitem .gm{font-size:10px}',
+        '.gitem.has-bar{flex-wrap:wrap;row-gap:5px}',
+        '.gitem .gbar{flex:1 1 100%;display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}',
+        '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
+        '.goal-news{margin-top:7px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.4;overflow-wrap:anywhere}',
+        '.statsline{margin:10px 14px 0;padding:8px 10px;border-radius:11px;background:var(--panel);border:1px solid var(--line);font-size:11px;color:var(--ink);white-space:normal;overflow-wrap:anywhere}',
+        '.ptsline{margin:6px 14px 0;font-size:10.5px;color:var(--dim)}',
+        '.weekstrip{gap:6px;padding:8px;border-radius:13px;background:var(--panel);border:1px solid var(--line)}',
+        '.weekstrip .wk{flex:1;padding:6px 0 5px;border-radius:8px;background:color-mix(in srgb,var(--bg) 50%,transparent);border:1px solid transparent;gap:2px}',
+        '.weekstrip .wk b{font-size:9.5px;font-weight:700;color:var(--dim);letter-spacing:.3px}',
+        '.weekstrip .wk i{font-size:12px;font-weight:800}',
+        '.weekstrip .wk.hit{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,transparent);color:var(--brass)}',
+        '.weekstrip .wk.hit i{color:var(--brass)}',
+        '.weekstrip .wk.full{background:var(--brass);color:var(--brass-ink);border-color:var(--brass)}',
+        '.weekstrip .wk.full i{color:var(--brass-ink)}',
+        '.weekstrip .wk.full b{color:var(--brass-ink)}',
+        '.weeknote{margin:6px 14px 0;font-size:10.5px}',
+        '.wkbest{padding:2px 7px;border-radius:999px;border:1px solid var(--brass);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);font-weight:800}',
+        '.wkstreak{padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:color-mix(in srgb,var(--panel) 70%,transparent);font-weight:700}',
+        '.dailyline{margin:8px 14px 0;font-size:10.5px;color:var(--dim)}',
+        '.resetline{margin:2px 14px 0;font-size:10.5px;color:var(--dim)}',
+        '.section-label{margin:12px 14px 0;font-size:10.5px;font-weight:800;color:var(--dim);letter-spacing:.2px}',
+        '.grid{gap:9px 10px;padding:8px 14px 0}',
+        '.field label{font-size:10.5px;color:var(--dim);margin:0 0 5px 1px}',
+        '.field input{padding:9px 10px;border-radius:10px;background:#0b0e14;border:1px solid var(--line);font-size:13px}',
+        '.field input:hover{border-color:color-mix(in srgb,var(--brass) 40%,var(--line))}',
+        '.field input:focus{border-color:var(--brass)}',
+        '.autoday{width:calc(100% - 28px);margin:8px 14px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--panel) 70%,transparent);font-size:11.5px;justify-content:flex-start;gap:8px}',
+        '.autoday:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 45%,var(--line))}',
+        '.autoday.on{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,var(--panel));color:var(--ink)}',
+        '.autoday .dot{width:7px;height:7px;box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
+        '.autoday.on .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
+        '.cta{width:calc(100% - 28px);margin:10px 14px 0;border-radius:14px;padding:12px 14px;font-size:14px;letter-spacing:0;',
+        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 88%,#fff) 0%,var(--brass) 100%);',
+        'box-shadow:0 10px 24px color-mix(in srgb,var(--brass) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.18);',
+        'transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}',
+        '.cta:hover{transform:translateY(-1px);filter:brightness(1.05)}',
+        '.cta:active{transform:translateY(0) scale(.985)}',
+        '.cta.stop{background:linear-gradient(180deg,#b8483c 0%,#9c372d 100%);color:#fff4ee;box-shadow:0 10px 24px rgba(166,61,50,.26),inset 0 1px 0 rgba(255,255,255,.18)}',
+        '.cta.resume{background:linear-gradient(180deg,#7fe0a4 0%,var(--ok) 100%);color:#072011;box-shadow:0 10px 24px color-mix(in srgb,var(--ok) 24%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}',
+        '.status{margin:8px 14px 0;padding:9px 11px 9px 28px;border-radius:12px;background:color-mix(in srgb,var(--panel) 80%,transparent);border:1px solid var(--line);font-size:12px;line-height:1.45;color:var(--ink);font-weight:600;position:relative}',
+        '.status::before{content:"";position:absolute;left:11px;top:13px;width:7px;height:7px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
+        '.status[data-tone="run"]::before{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 18%,transparent);animation:ra-pulse 1.8s ease-in-out infinite}',
+        '.status[data-tone="warn"]::before{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 18%,transparent)}',
+        '.status[data-tone="ok"]::before{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
+        '.status .warn{margin-top:6px}',
+        '.changelog{margin:6px 14px 0;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--brass) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--brass) 32%,var(--line));font-size:11.5px;line-height:1.45}',
+        '.changelog a.changelog-link{padding:4px 9px;border-radius:8px;background:var(--brass);color:var(--brass-ink);font-weight:800;text-decoration:none;white-space:nowrap}',
+        '.changelog a.changelog-link:hover{filter:brightness(1.06)}',
+        '.changelog a.changelog-link[data-dl="error"]{background:var(--warn);color:#1a1305}',
+        '.changelog a.changelog-link[data-dl="ok"]{background:var(--ok);color:#072011}',
+        '.changelog-dl{font-weight:700;color:var(--dim)}',
+        '.changelog-err{flex-basis:100%;font-size:10.5px;font-weight:700;color:var(--warn)}',
+        '.foot{margin:8px 14px 0;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}',
+        '.ver{font-size:10.5px;letter-spacing:.2px}',
+        '.upd{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:5px 10px;font-size:11px}',
+        '.upd[data-state="newer"]{border-color:var(--brass);color:var(--brass-ink);background:var(--brass);font-weight:800}',
+        '.upd-dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}',
+        '.ball{height:46px;padding:0 14px;border-radius:99px;border:1px solid color-mix(in srgb,var(--brass) 70%,#fff);color:var(--brass-ink);gap:8px;font-weight:800;font-size:12.5px;',
+        'background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 88%,#fff) 0%,var(--brass) 100%);box-shadow:0 12px 28px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .15s ease}',
+        '.ball.show{animation:ra-ball-in .2s cubic-bezier(.22,1,.36,1) both}',
+        '@keyframes ra-ball-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}',
+        '.ball .badge,.ball .gball{background:rgba(26,19,5,.16);color:var(--brass-ink);border-radius:99px;padding:3px 8px;font:800 11px ui-monospace,monospace}',
+        '.goal-chart{margin:8px 0 2px;height:42px}',
+        '.goal-chart svg{display:block;width:100%;height:42px;animation:ra-reveal .18s ease both}',
+        '.goal-chart polyline{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.95}',
+        '.goal-drop{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--warn)}',
+        '.goal-retry{margin-top:6px;padding:4px 9px;border-radius:8px;font-size:10.5px}',
+        '.livedata{margin-top:8px;padding-top:8px;font-size:10.5px;line-height:1.5}',
+        '.breakdown{margin-top:3px;font-size:10px;line-height:1.45}',
+        '.goal-form{margin-top:9px;gap:7px}',
+        '.goal-select,.goal-cname,.goal-cpts{background:#0b0e14;border-radius:9px;padding:8px 9px;font-size:11.5px}',
+        '.goal-save,.goal-clear{padding:8px 10px;border-radius:9px;font-size:11.5px}',
+        '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:18px}.ball{right:8px;top:8px}}',
+        '@media (max-width:460px){.title{font-size:14px}.minbtn{width:26px;height:26px}.minbtn,.uimode,.rgbbtn{height:26px}.uimode,.rgbbtn{padding:0 7px;font-size:10px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:20px}.mode{font-size:11px;padding:6px 4px}}',
+        '@media (prefers-reduced-motion:reduce){.card,.ball.show{animation:none}.card[data-running="true"] .fill::after{animation:none;display:none}.autopill[data-auto="on"]::before,.status[data-tone="run"]::before{animation:none}.ring-fill{transition:none}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -5541,7 +5739,7 @@
         const autoPill = el('span', { class: 'autopill', 'data-auto': 'on', text: 'AUTO ON' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
-            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'one hidden tab' }))),
+            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'runs by itself' }))),
             rgbBtn,
             uiBtn,
             minBtn
@@ -5560,14 +5758,35 @@
         );
 
         const meterNum = el('b', { class: 'meter-num', text: '0' });
-        const meterOf = el('span', { class: 'meter-of', text: 'of 0 done' });
+        const meterOf = el('span', { class: 'meter-of', text: 'of 0' });
         const meterPct = el('span', { class: 'meter-pct', text: '0%' });
         const fill = el('div', { class: 'fill' });
         const rail = el('div', { class: 'rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Searches done' }, fill);
         const phaseDesk = el('div', { class: 'phase', 'data-phase': 'desktop' }, icon('monitor', 12), el('span', { text: 'Desktop' }), el('b', { text: '0/0' }));
         const phaseMob = el('div', { class: 'phase', 'data-phase': 'mobile' }, icon('phone', 12), el('span', { text: 'Mobile' }), el('b', { text: '0/0' }));
         const phases = el('div', { class: 'phases' }, phaseDesk, phaseMob);
-        const progress = el('div', { class: 'meter' }, el('div', { class: 'meter-head' }, el('div', {}, meterNum, meterOf), meterPct), rail, phases);
+        // 2.44.0: the ring shows today's searches at a glance. The rail under it
+        // keeps the same value as a progressbar for screen readers.
+        const ringSvg = document.createElementNS(SVG_NS, 'svg');
+        ringSvg.setAttribute('class', 'ring');
+        ringSvg.setAttribute('viewBox', '0 0 100 100');
+        ringSvg.setAttribute('aria-hidden', 'true');
+        const ringTrack = document.createElementNS(SVG_NS, 'circle');
+        ringTrack.setAttribute('class', 'ring-track');
+        ringTrack.setAttribute('cx', '50'); ringTrack.setAttribute('cy', '50'); ringTrack.setAttribute('r', '42');
+        const ringFill = document.createElementNS(SVG_NS, 'circle');
+        ringFill.setAttribute('class', 'ring-fill');
+        ringFill.setAttribute('cx', '50'); ringFill.setAttribute('cy', '50'); ringFill.setAttribute('r', '42');
+        ringFill.setAttribute('pathLength', '100');
+        ringFill.setAttribute('stroke-dasharray', '100');
+        ringFill.setAttribute('stroke-dashoffset', '100');
+        ringSvg.appendChild(ringTrack);
+        ringSvg.appendChild(ringFill);
+        const ringWrap = el('div', { class: 'ringwrap' }, ringSvg, el('div', { class: 'ringcenter' }, meterNum, meterOf));
+        const heroMain = el('div', { class: 'hero-main' },
+            el('div', { class: 'meter-head' }, el('span', { class: 'hero-label', text: 'Searches today' }), meterPct),
+            rail, phases);
+        const progress = el('div', { class: 'meter' }, el('div', { class: 'hero' }, ringWrap, heroMain));
 
         function field(label, ico, inputKey, attrs) {
             const input = el('input', Object.assign({ type: 'number', inputmode: 'numeric', autocomplete: 'off' }, attrs || {}));
@@ -5585,10 +5804,11 @@
             field('Min (ms)', 'hourglass', 'minMs', { min: String(MIN_DELAY), max: '120000', step: '500' }),
             field('Max (ms)', 'hourglass', 'maxMs', { min: String(MIN_DELAY), max: '300000', step: '500' })
         );
+        const settingsHead = el('div', { class: 'section-label', text: 'Settings' });
 
         const ctaLabel = el('span', { class: 'ctalabel', text: 'Pause auto' });
         const cta = el('button', { class: 'cta', type: 'button' },
-            icon('flag', 15), ctaLabel, el('span', { text: '→' })
+            icon('flag', 15), ctaLabel
         );
 
         // ---- 2.10.0: goal box (in Simple and Advanced) ----
@@ -5611,10 +5831,10 @@
         const liveNode = el('div', { class: 'livedata', hidden: true, role: 'status' });
         const liveMoreNode = el('div', { class: 'breakdown', hidden: true });
         const goalBox = el('section', { class: 'goal', 'aria-label': 'Rewards goal' },
-            el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'goal' }), goalName, goalBtnEdit),
+            el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'Goal' }), goalName, goalBtnEdit),
             goalRail, goalChart, goalText, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm);
 
-        const todayTitle = el('span', { class: 'today-title', text: 'today' });
+        const todayTitle = el('span', { class: 'today-title', text: 'Today' });
         const planLine = el('span', { class: 'plan-line', text: '' });
         const dailyItems = el('div', { class: 'daily-items', role: 'list', 'aria-label': 'Daily set items' });
         const goalItems = el('div', { class: 'goals-list', role: 'list', 'aria-label': 'Rewards goals' });
@@ -5623,6 +5843,7 @@
             el('div', { class: 'today-head' }, todayTitle, planLine), dailyItems, goalItems, goalNews);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
+        const weekHead = el('div', { class: 'section-label', text: 'Last 7 days' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
         const weekNoteNode = el('div', { class: 'weeknote' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
@@ -5650,7 +5871,7 @@
         );
 
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
-            head, goalBox, todayBox, statsLineNode, ptsLineNode, weekNode, weekNoteNode, dailyNode, resetNode, modes, progress, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
+            head, goalBox, todayBox, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, resetNode, modes, progress, settingsHead, grid, autoDay, tabTitleBtn, cta, status, changelog, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -5662,7 +5883,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
+        refs = Object.assign(refs, { card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -5987,6 +6208,7 @@
         refs.ball.style.display = (collapsed && !hidden) ? 'flex' : 'none';
         // 2.9.0: Simple (default) or Advanced, remembered.
         refs.card.setAttribute('data-ui', uiMode);
+        refs.card.setAttribute('data-running', state.running ? 'true' : 'false');
         if (refs.uiBtn) {
             refs.uiBtn.textContent = uiMode === 'simple' ? 'advanced' : 'simple';
             refs.uiBtn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
@@ -6013,7 +6235,9 @@
         // modes
         const modeBtns = refs.modes.querySelectorAll('.mode');
         for (let i = 0; i < modeBtns.length; i += 1) {
-            modeBtns[i].classList.toggle('active', modeBtns[i].getAttribute('data-mode') === state.mode);
+            const on = modeBtns[i].getAttribute('data-mode') === state.mode;
+            modeBtns[i].classList.toggle('active', on);
+            modeBtns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
         }
 
         // inputs (skip the one being edited)
@@ -6027,8 +6251,9 @@
         // progress
         const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
         refs.fill.style.width = pct + '%';
+        if (refs.ringFill) refs.ringFill.style.strokeDashoffset = String(100 - pct);
         if (refs.meterNum) refs.meterNum.textContent = String(done);
-        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total + ' done';
+        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total;
         if (refs.meterPct) refs.meterPct.textContent = pct + '%';
         if (refs.rail) refs.rail.setAttribute('aria-valuenow', String(pct));
         const phasesOn = activePhases();
@@ -6076,17 +6301,23 @@
             statusEl.appendChild(document.createElement('br'));
             statusEl.appendChild(el('span', { class: 'warn', text: over }));
         }
+        const tone = (state.paused || state.autoPaused) ? 'warn'
+            : ((state.running || state.dailyOnly || state.workTab) ? 'run'
+            : (/^(nothing to claim|Run done)/.test(statusEl.textContent) ? 'ok' : 'idle'));
+        statusEl.setAttribute('data-tone', tone);
     }
 
     function updateTotalsOnly() {
         if (!refs.fill) return;
         const total = totalPlanned();
         const done = totalDone();
-        refs.fill.style.width = (total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0) + '%';
+        const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+        refs.fill.style.width = pct + '%';
+        if (refs.ringFill) refs.ringFill.style.strokeDashoffset = String(100 - pct);
         if (refs.ballBadge) refs.ballBadge.textContent = done + '/' + total;
         if (refs.meterNum) refs.meterNum.textContent = String(done);
-        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total + ' done';
-        if (refs.meterPct) refs.meterPct.textContent = (total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0) + '%';
+        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total;
+        if (refs.meterPct) refs.meterPct.textContent = pct + '%';
         render();
     }
 

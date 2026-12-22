@@ -86,6 +86,6 @@ test('2.41.1: RGB drives the --brass variable from JS and stops under reduced mo
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+2\.43\.0/);
-  assert.match(source, /const VERSION = '2.43.0';/);
+  assert.match(source, /@version\s+2\.44\.0/);
+  assert.match(source, /const VERSION = '2.44.0';/);
 });

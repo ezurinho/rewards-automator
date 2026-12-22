@@ -1,4 +1,16 @@
 # Changelog
+## 2.44.0 - 2026-12-22
+
+- **Night Pass panel.** Same midnight-brass colors, new layout. The card is 400 px wide with 22 px corners and a soft top glow. Sections are cards: the goal card, the today checklist, the ring hero and the settings grid.
+- **Ring hero.** Today's searches show as a ring with `done` and `of N` in the middle, a percent pill, the rail and the phase chips. The ring moves with `stroke-dashoffset` (600 ms). The rail keeps `role="progressbar"` and the same value for screen readers. While a run is active the rail gets a short sheen and the ring a soft glow.
+- **Goal card with two lines.** The goal line is split at the first ` · `: `5,654 pts to go` in bold, then `9,346 of 15,000 pts · 62.3% · ~48 days at 120/day` in small dim text. The separator stays in the DOM as a hidden span, so `textContent` is still the exact full line. The claim line is a pill with a dot: green for claimed, brass for ready, dim for nothing to claim, warn for not confirmed.
+- **Simple shows the mode picker.** Before, Simple hid Desktop / Mobile / Both and the phase chips. Now Simple keeps them, so a Simple user can change the plan. Advanced adds the live stats, the last 7 days strip, the daily line, the reset countdown, the settings grid and the auto toggles. Section labels (`Last 7 days`, `Settings`) show in Advanced only.
+- **Today as a checklist.** Daily set chips stay pills. Goal rows sit in one panel with hairline dividers and a status dot: warn for pending, brass for claim, green for done. Fresh goals get a brass border and tint. The week strip is seven tiles with a `Last 7 days` label.
+- **Status dot and running state.** The status line has a dot: brass and pulsing while a run is active, warn when paused, green when the day is done, dim when idle. The card carries `data-running`; the mode buttons carry `aria-pressed`.
+- **Focus rings and motion.** Every button, input, select and link gets a 2 px brass `:focus-visible` ring. The card and the floating pill fade/scale in when shown. The card sets `color-scheme: dark`. All new motion stops under `prefers-reduced-motion: reduce`.
+- **Plain copy.** Short labels: `Goal`, `Today`, `Searches today`, `runs by itself`, `Settings`, `Last 7 days`. The `→` on the main button is gone.
+- **Tests:** 199 checks (8 new in `tests/round244.test.js`). `tools/render.mjs` adds a ring section (2/5 done -> ring offset 60, 40%, rail 40, mode `desktop` pressed) and checks the goal lines, the labels, the status tone and the running state in headless Chromium. New render: `docs/renders/panel-progress-1440x900.png`. Research: `docs/research/round-2.44.0.md`.
+
 ## 2.43.0 - 2026-12-22
 
 - **Invisible by default.** The panel is hidden on install (`panelHidden: true`) and never opens by itself. `startRun()` no longer opens it. Use **Show panel (2.43.0)** and **Hide panel** in the Tampermonkey menu. Notifications are off by default (`notify: false`). If you turn them on, they are silent (`GM_notification({ silent: true })`). No sounds and no `window.open` popups anywhere.
