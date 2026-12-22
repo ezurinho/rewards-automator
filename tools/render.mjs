@@ -199,6 +199,14 @@ async function metrics(page) {
     const stats = sh && sh.querySelector('.statsline');
     const ball = sh && sh.querySelector('.ball');
     const gball = sh && sh.querySelector('.gball');
+    const ring = sh && sh.querySelector('.ring-fill');
+    const goalMain = sh && sh.querySelector('.goal-main');
+    const goalSub = sh && sh.querySelector('.goal-sub');
+    const goalSep = sh && sh.querySelector('.gsep');
+    const claim = sh && sh.querySelector('.goal-claim');
+    const status = sh && sh.querySelector('.status');
+    const labels = sh ? Array.from(sh.querySelectorAll('.section-label')) : [];
+    const modeBtns = sh ? Array.from(sh.querySelectorAll('.mode')) : [];
     const r = card && card.getBoundingClientRect();
     const u = upd && upd.getBoundingClientRect();
     const g = goal && goal.getBoundingClientRect();
@@ -241,6 +249,18 @@ async function metrics(page) {
       ballShown: shown(ball),
       gball: gball && gball.textContent,
       gballHidden: !gball || gball.hidden || getComputedStyle(gball).display === 'none',
+      ringShown: !!ring && shown(ring),
+      ringOffset: ring && ring.style.strokeDashoffset,
+      modesShown: shown(sh.querySelector('.modes')),
+      phasesShown: shown(sh.querySelector('.phases')),
+      labelsShown: labels.filter(shown).map((n) => n.textContent),
+      goalMain: goalMain && goalMain.textContent,
+      goalSub: goalSub && goalSub.textContent,
+      goalSepShown: !!goalSep && getComputedStyle(goalSep).display !== 'none',
+      claimKind: claim && claim.getAttribute('data-claim'),
+      statusTone: status && status.getAttribute('data-tone'),
+      runningAttr: card && card.getAttribute('data-running'),
+      modePressed: modeBtns.map((n) => n.getAttribute('aria-pressed')),
       text: sh.textContent
     };
   });
@@ -296,6 +316,30 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   await ctx.close();
 }
 
+// 1d) 2.44.0: the ring hero moves with progress, the mode picker is visible in
+// Simple, and the goal line is split into a big line and a small line while
+// the full text stays the same.
+{
+  const state = JSON.stringify({ mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 2, mobile: 0 } });
+  const { ctx, page } = await pageFor(1440, 900, { state: state, goal: GOAL, wait: 1600 });
+  const m = await metrics(page);
+  const ring = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const fill = sh.querySelector('.fill');
+    return {
+      num: sh.querySelector('.meter-num').textContent,
+      of: sh.querySelector('.meter-of').textContent,
+      pct: sh.querySelector('.meter-pct').textContent,
+      fillWidth: fill && fill.style.width,
+      railNow: sh.querySelector('.rail').getAttribute('aria-valuenow'),
+      activeMode: sh.querySelector('.mode.active') && sh.querySelector('.mode.active').getAttribute('data-mode')
+    };
+  });
+  result.ring = { ring: m.ringShown, offset: m.ringOffset, main: m.goalMain, sub: m.goalSub, sep: m.goalSepShown, modes: m.modesShown, phases: m.phasesShown, labels: m.labelsShown, pressed: m.modePressed, ...ring };
+  await page.screenshot({ path: path.join(outDir, 'panel-progress-1440x900.png') });
+  await ctx.close();
+}
+
 // 2) The update control is hidden when up to date and when the check fails.
 for (const kind of ['same', 'error']) {
   const { ctx, page } = await pageFor(1440, 900, { release: kind });
@@ -315,6 +359,8 @@ for (const kind of ['same', 'error']) {
     label: document.querySelector('#ra-host').shadowRoot.querySelector('.ctalabel').textContent,
     paused: JSON.parse(window.__ra.store.ra_state_v1 || '{}').autoPaused === true,
     status: document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent,
+    tone: document.querySelector('#ra-host').shadowRoot.querySelector('.status').getAttribute('data-tone'),
+    running: document.querySelector('#ra-host').shadowRoot.querySelector('.card').getAttribute('data-running'),
     open: window.__ra.openCalls.length, href: location.href, before: window.__before
   }));
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
@@ -324,6 +370,8 @@ for (const kind of ['same', 'error']) {
     label: document.querySelector('#ra-host').shadowRoot.querySelector('.ctalabel').textContent,
     open: window.__ra.openCalls.map((h) => ({ url: h.url, closed: h.closed, features: h.features || '', active: h.opts && h.opts.active })),
     status: document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent,
+    tone: document.querySelector('#ra-host').shadowRoot.querySelector('.status').getAttribute('data-tone'),
+    runningAttr: document.querySelector('#ra-host').shadowRoot.querySelector('.card').getAttribute('data-running'),
     running: JSON.parse(window.__ra.store.ra_state_v1 || '{}').running === true
   }));
   await page.screenshot({ path: path.join(outDir, 'panel-1440x900-running.png') });
@@ -423,7 +471,7 @@ for (const kind of ['same', 'error']) {
   const m = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_goal_v1 || '{}'); } catch (e) { return {}; } });
   const formHidden = await page.evaluate(() => document.querySelector('#ra-host').shadowRoot.querySelector('.goal-form').hidden);
-  result.custom = { stored, goalText: m.goalText, goalFill: m.goalFill, goalName: m.goalName, formHidden };
+  result.custom = { stored, goalText: m.goalText, goalMain: m.goalMain, goalSub: m.goalSub, goalSepShown: m.goalSepShown, goalFill: m.goalFill, goalName: m.goalName, formHidden };
   await ctx.close();
 }
 
@@ -432,7 +480,7 @@ for (const kind of ['same', 'error']) {
   const { ctx, page } = await pageFor(1440, 900, { signedOut: true, wait: 1600 });
   const m = await metrics(page);
   const stored = await page.evaluate(() => ({ pts: window.__ra.store.ra_pts_v1 || null, claims: window.__ra.store.ra_claims_v1 || null }));
-  result.signedOut = { goalText: m.goalText, goalFill: m.goalFill, statsHidden: m.statsHidden, ptsLine: m.ptsLine, stored };
+  result.signedOut = { goalText: m.goalText, goalMain: m.goalMain, goalSub: m.goalSub, goalFill: m.goalFill, statsHidden: m.statsHidden, ptsLine: m.ptsLine, stored };
   await ctx.close();
 }
 
@@ -527,15 +575,23 @@ const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
   && !v.simple.chartShown && !v.simple.goalDropShown && v.simple.goalRailShown
-      && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim))
+      && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim)
+      && v.simple.ringShown && v.simple.ringOffset === '100' && v.simple.modesShown && v.simple.phasesShown && v.simple.labelsShown.length === 0
+      && v.simple.goalMain === '5,654 pts to go' && /^9,346 of 15,000 pts · 62\.3% · ~48 days at 120\/day$/.test(v.simple.goalSub || '') && !v.simple.goalSepShown
+      && ['info', 'ready'].includes(v.simple.claimKind) && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false'))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
-      && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || ''))
+      && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
+      && v.advanced.modesShown && v.advanced.phasesShown && v.advanced.labelsShown.includes('Last 7 days') && v.advanced.labelsShown.includes('Settings')
+      && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown)
+  && result.ring.ring === true && result.ring.offset === '60' && result.ring.num === '2' && result.ring.of === 'of 5' && result.ring.pct === '40%' && result.ring.fillWidth === '40%' && result.ring.railNow === '40'
+  && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
+  && result.ring.sep === false && result.ring.modes === true && result.ring.phases === true && result.ring.labels.length === 0
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
-  && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && /^Auto paused\. Press Resume auto/.test(result.tab.paused.status)
+  && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && /^Auto paused\. Press Resume auto/.test(result.tab.paused.status) && result.tab.paused.tone === 'warn' && result.tab.paused.running === 'false'
   && result.tab.resumed.open.length === result.tab.paused.open + 1 && result.tab.resumed.open[result.tab.resumed.open.length - 1].url === 'https://www.bing.com/?ra=work' && result.tab.resumed.open[result.tab.resumed.open.length - 1].active === false && result.tab.resumed.open[result.tab.resumed.open.length - 1].features === '' && result.tab.resumed.open[result.tab.resumed.open.length - 1].closed === false && result.tab.resumed.label === 'Pause auto'
-  && result.tab.resumed.href === result.tab.resumed.before && result.tab.resumed.running === true
+  && result.tab.resumed.href === result.tab.resumed.before && result.tab.resumed.running === true && result.tab.resumed.tone === 'run' && result.tab.resumed.runningAttr === 'true'
   && result.tab.again.open[result.tab.again.open.length - 1] === true && result.tab.again.paused === true && result.tab.again.href === result.tab.resumed.before
   && /^https:\/\/www\.bing\.com\/search\?q=Whitsunday\+Islands\+Azure.*[?&]ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
@@ -547,8 +603,8 @@ const ok = result.errors.length === 0
   && /claimed \+423 at \d\d:\d\d · balance 9,346 → 9,769/.test(result.claim.late.goalClaim) && result.claim.late.goalClaimHidden === false
   && result.claim.late.apiCalls >= 2
   && result.custom.stored.kind === 'custom' && result.custom.stored.title === 'My goal' && result.custom.stored.points === 8000
-  && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
-  && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
+  && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalMain === 'goal reached' && result.custom.goalSub === '9,346 pts' && result.custom.goalSepShown === false && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
+  && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalMain === null && result.signedOut.goalSub === null && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
   && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
   && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true
   && result.workerClose.finish.closed === true && result.workerClose.finish.running === false && result.workerClose.finish.workTab === false && result.workerClose.finish.workTabPing === 0 && result.workerClose.finish.closeRequested > 0 && result.workerClose.finish.pending === null && result.workerClose.finish.pages === 1

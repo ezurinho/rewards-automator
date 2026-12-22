@@ -380,8 +380,8 @@ test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
   assert.match(source, /@updateURL\s+https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/rewards-automator\.user\.js/);
   assert.match(source, /@downloadURL\s+https:\/\/raw\.githubusercontent\.com\/ezurinho\/rewards-automator\/main\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+2\.43\.0/);
-  assert.match(source, /const VERSION = '2\.43\.0';/);
+  assert.match(source, /@version\s+2\.44\.0/);
+  assert.match(source, /const VERSION = '2\.44\.0';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');
