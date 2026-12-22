@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.41.1
+// @version      2.42.0
 // @description  Full-auto Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), one hidden reused tab, verified Daily set (quiz, poll, explore), verified claim, live totals, goal watch, RGB accent, clean panel.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -33,7 +33,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.41.1';
+    const VERSION = '2.42.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -294,18 +294,6 @@
         try { if (typeof GM_getValue === 'function' && typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing || 0); } catch (e) { /* storage blocked */ }
     }
 
-    // The dashboard tab and the work tab each hold a copy of the state. Before any
-    // decision the copy in GM storage is the truth (the other tab may have moved
-    // progress, paused the run or stopped it). This is what makes the two tabs
-    // agree even when BroadcastChannel is missing.
-    function sync() {
-        let fresh = null;
-        try { fresh = loadState(); } catch (e) { fresh = null; }
-        if (!fresh) return false;
-        const keep = { workTab: state.workTab, workTabPing: state.workTabPing, pending: state.pending };
-        state = Object.assign(fresh, keep);
-        return true;
-    }
     // Pull the fields the other tab may have changed (progress, running, settings,
     // paused, break, pending) without touching this tab's own workTab flag.
     function pull() {
@@ -481,69 +469,13 @@
         return cleanQuery(hint + ' ' + year + ' guide');
     }
 
-    function fetchSuggestions(seed, done) {
-        let finished = false;
-        const finish = function (list) {
-            if (finished) return;
-            finished = true;
-            done(Array.isArray(list) ? list : null);
-        };
-        const timer = setTimeout(function () { finish(null); }, 1600);
-        try {
-            GM_xmlhttpRequest({
-                method: 'GET',
-                url: 'https://api.bing.com/osjson.aspx?query=' + encodeURIComponent(seed),
-                timeout: 1500,
-                headers: { 'Accept': 'application/json' },
-                onload: function (res) {
-                    clearTimeout(timer);
-                    try {
-                        const data = JSON.parse(res.responseText);
-                        const list = data && Array.isArray(data[1]) ? data[1].map(cleanQuery).filter(Boolean) : null;
-                        finish(list);
-                    } catch (e) { finish(null); }
-                },
-                onerror: function () { clearTimeout(timer); finish(null); },
-                ontimeout: function () { clearTimeout(timer); finish(null); }
-            });
-        } catch (e) {
-            clearTimeout(timer);
-            finish(null);
-        }
-    }
-
-    // Synchronous fallback so a query ALWAYS exists, even if the suggestion
-    // request never answers (GM_xmlhttpRequest can stall for many seconds).
+    // Synchronous pick so a query ALWAYS exists; the run never waits on a
+    // suggestion request that can stall for many seconds.
     function pickQueryNow() {
         rotateUsed();
         const query = corpusPick();
         state.used.queries.push(query);
         return query;
-    }
-
-    function pickQuery(callback) {
-        const seed = CATEGORY_HINTS.length > 0
-            ? CATEGORY_HINTS[randInt(0, CATEGORY_HINTS.length - 1)].replace(/ near me$/, '')
-            : 'weather today';
-        let fired = false;
-        const safeCallback = function (query) {
-            if (fired) return;
-            fired = true;
-            callback(query);
-        };
-        fetchSuggestions(seed, function (list) {
-            let query = null;
-            if (list && list.length > 0) {
-                rotateUsed();
-                const used = new Set(state.used.queries.map(q => q.toLowerCase()));
-                const fresh = list.map(cleanQuery).filter(q => q && q.length >= 8 && !used.has(q.toLowerCase()));
-                if (fresh.length > 0) query = fresh[randInt(0, fresh.length - 1)];
-            }
-            if (!query) query = corpusPick();
-            rotateUsed();
-            state.used.queries.push(query);
-            safeCallback(query);
-        });
     }
 
     // ---- phases / progress -------------------------------------------------
@@ -806,12 +738,12 @@
 
     function markDailyDone() {
         try {
-            if (typeof GM_setValue === 'function') GM_setValue(DAILY_DONE_KEY, todayKey());
+            if (typeof GM_setValue === 'function') GM_setValue(DAILY_DONE_KEY, dailyDayKey());
         } catch (e) { /* storage blocked */ }
     }
     function dailyDoneToday() {
         try {
-            if (typeof GM_getValue === 'function') return String(GM_getValue(DAILY_DONE_KEY, '') || '') === todayKey();
+            if (typeof GM_getValue === 'function') return String(GM_getValue(DAILY_DONE_KEY, '') || '') === dailyDayKey();
         } catch (e) { /* storage blocked */ }
         return false;
     }
@@ -2056,7 +1988,12 @@
         }
         state.pending = null;
         state.pendingSince = 0;
-        state.recovered = (state.recovered || 0);
+        // 2.42.0: a step the watchdog retried and that now credited is a
+        // successful retry; reset the consecutive-failure streak.
+        if (state.failStreak > 0) {
+            state.recovered = (state.recovered || 0) + 1;
+            state.failStreak = 0;
+        }
         state.nextAt = 0;
         planAfterCredit(p.phase);
         save();
@@ -2243,6 +2180,7 @@
         state.pendingSince = 0;
         state.breakUntil = 0;
         state.failStreak = 0;
+        state.recovered = 0;
         state.nextAt = Date.now() + 600;
         state.runStartedAt = Date.now();
         state.autoDailyStarted = todayKey();
@@ -2579,22 +2517,32 @@
         return out;
     }
     function catalogFromFlight(html) {
-        const text = flightText(html).replace(/\\"/g, '"');
-        const at = text.indexOf('"catalogItems"');
-        if (at < 0) return [];
-        const start = text.indexOf('[', at);
-        if (start < 0) return [];
-        let depth = 0; let end = -1;
-        for (let i = start; i < text.length && i < start + 400000; i += 1) {
-            const ch = text[i];
-            if (ch === '[') depth += 1;
-            else if (ch === ']') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
-        }
-        if (end < 0) return [];
-        try {
-            const arr = JSON.parse(text.slice(start, end));
-            return catalogItemsFrom({ catalog: { catalogItems: arr } });
-        } catch (e) { return []; }
+        const raw = flightText(html);
+        const scan = function (text) {
+            const at = text.indexOf('"catalogItems"');
+            if (at < 0) return null;
+            const start = text.indexOf('[', at);
+            if (start < 0) return null;
+            let depth = 0; let end = -1; let inStr = false; let esc = false;
+            for (let i = start; i < text.length && i < start + 400000; i += 1) {
+                const ch = text[i];
+                if (inStr) {
+                    if (esc) esc = false;
+                    else if (ch === '\\') esc = true;
+                    else if (ch === '"') inStr = false;
+                    continue;
+                }
+                if (ch === '"') { inStr = true; continue; }
+                if (ch === '[') depth += 1;
+                else if (ch === ']') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+            }
+            if (end < 0) return null;
+            try { return JSON.parse(text.slice(start, end)); } catch (e) { return null; }
+        };
+        let arr = scan(raw);
+        if (!arr) arr = scan(raw.replace(/\\"/g, '"'));
+        if (!arr) return [];
+        return catalogItemsFrom({ catalog: { catalogItems: arr } });
     }
     // Fetch the dashboard HTML once a minute at most and read the flight
     // payload: the same numbers the page renders, without depending on the
@@ -3465,7 +3413,6 @@
             return;
         }
         if (decision === 'idle') return;
-        const wanted = true;
         const now = Date.now();
         if (now - claimTriedAt < CLAIM_COOLDOWN_MS) return;
         claimTriedAt = now;
@@ -3613,8 +3560,26 @@
         claimTimer = setTimeout(step, 300);
     }
     function toInt(text) {
-        const m = String(text == null ? '' : text).replace(/[\u00a0\u202f,.\s]/g, '').match(/-?\d+/);
-        return m ? parseInt(m[0], 10) : null;
+        const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f\s]/g, '');
+        const m = raw.match(/-?\d[\d.,]*/);
+        if (!m) return null;
+        let s = m[0];
+        const lastComma = s.lastIndexOf(',');
+        const lastDot = s.lastIndexOf('.');
+        if (lastComma >= 0 && lastDot >= 0) {
+            const dec = lastComma > lastDot ? ',' : '.';
+            const thou = dec === ',' ? '.' : ',';
+            s = s.split(thou).join('').replace(dec, '.');
+        } else if (lastComma >= 0) {
+            if (/^-?\d{1,3}(,\d{3})+$/.test(s)) s = s.split(',').join('');
+            else if (s.indexOf(',') === lastComma) s = s.replace(',', '.');
+            else s = s.split(',').join('');
+        } else if (lastDot >= 0) {
+            if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.split('.').join('');
+            else if (s.indexOf('.') !== lastDot) s = s.split('.').join('');
+        }
+        const n = parseFloat(s);
+        return Number.isFinite(n) ? Math.trunc(n) : null;
     }
 
     // Labels in the languages the dashboard ships: English, Spanish (the user's
@@ -3968,6 +3933,7 @@
         st = st || state;
         if (!st.autoDaily || st.autoPaused || st.workTab || st.running || st.paused) return null;
         if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return null;
+        if (dailyDoneToday()) return null;                         // 2.42.0: one run per day, even if counters lag
         if (!live || !live.at) return null;                       // wait for live numbers
         if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
         const left = live.left;
@@ -4124,7 +4090,7 @@
         }
         // Daily set x/y: the label and the ring value, or "Daily set 3/3"
         const ds = raw.match(/daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/i);
-        if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); out.dailySetDone = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); }
+        if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); out.dailySetDone = parseInt(ds[1], 10); }
         // Pending special activities: label present with Pending / not started nearby
         const near = function (re) {
             const m = re.exec(raw);
@@ -5164,19 +5130,22 @@
         const sumsUrl = updateState.sums || UPDATE_SUMS;
         updateDownload = { state: 'checking', got: 0, total: 0, note: '' };
         paintUpdate();
-        const finalize = function (buf, want) {
-            const finish = function (gotHex) {
-                if (want && gotHex && gotHex !== want) {
-                    updateDownload = { state: 'error', got: 0, total: 0, note: 'checksum mismatch · download again' };
-                    paintUpdate();
-                    return;
-                }
-                updateDownload = { state: 'ok', got: 100, total: 0, note: want && gotHex ? 'sha256 ' + gotHex.slice(0, 12) + '…' : 'checksum n/a' };
+        const finalize = function (buf, want, target) {
+            const fail = function (note) {
+                updateDownload = { state: 'error', got: 0, total: 0, note: note };
                 paintUpdate();
-                try { location.assign(asset); } catch (e) { window.open(asset, '_blank', 'noopener,noreferrer'); }
             };
-            if (!want) { finish(''); return; }
-            sha256Hex(buf, finish);
+            // 2.42.0: fail closed. No checksum, no hash, or a mismatch never
+            // navigates to the install page.
+            if (!want) { fail('checksum unavailable · retry'); return; }
+            sha256Hex(buf, function (gotHex) {
+                if (!gotHex) { fail('checksum unavailable · retry'); return; }
+                if (gotHex !== want) { fail('checksum mismatch · download again'); return; }
+                updateDownload = { state: 'ok', got: 100, total: 0, note: 'sha256 ' + gotHex.slice(0, 12) + '…' };
+                paintUpdate();
+                const url = target || asset;
+                try { location.assign(url); } catch (e) { window.open(url, '_blank', 'noopener,noreferrer'); }
+            });
         };
         const getSums = function (done) {
             fetchTextRetry(sumsUrl, 3, function (ok, text) {
@@ -5189,17 +5158,34 @@
             });
         };
         getSums(function (want) {
+            if (!want) {
+                updateDownload = { state: 'error', got: 0, total: 0, note: 'checksum unavailable · retry' };
+                paintUpdate();
+                return;
+            }
             updateDownload = { state: 'downloading', got: 0, total: 0, note: '' };
             paintUpdate();
             const accept = function (ok2, buf, err) {
-                if (ok2 && buf) { finalize(buf, want); return; }
+                if (ok2 && buf) { finalize(buf, want, asset); return; }
                 // 2.21.0: "download failed (network error)" on the release asset:
-                // fall back to the raw main userscript (same code, CORS-open host);
-                // its checksum differs from the release sums, so skip the compare.
-                fetchBufferRetry(UPDATE_RAW + '?t=' + Date.now(), 2, function () {}, function (ok3, buf3) {
-                    if (ok3 && buf3) { finalize(buf3, ''); return; }
-                    updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
-                    paintUpdate();
+                // fall back to the raw userscript (same code, CORS-open host).
+                // 2.42.0: pin the fallback to the release tag, verify it against
+                // that tag's SHA256SUMS.txt, and hand the exact verified URL to
+                // the installer (main can move between the two requests).
+                const tag = updateState.latest ? 'v' + updateState.latest : '';
+                const rawScript = tag ? UPDATE_RAW.replace('/main/', '/' + tag + '/') : UPDATE_RAW;
+                const rawSums = tag ? UPDATE_SUMS_RAW.replace('/main/', '/' + tag + '/') : UPDATE_SUMS_RAW;
+                const rawUrl = rawScript + '?t=' + Date.now();
+                fetchBufferRetry(rawUrl, 2, function () {}, function (ok3, buf3) {
+                    if (!ok3 || !buf3) {
+                        updateDownload = { state: 'error', got: 0, total: 0, note: 'download failed (' + (err || 'network') + ') · retry' };
+                        paintUpdate();
+                        return;
+                    }
+                    fetchTextRetry(rawSums + '?t=' + Date.now(), 2, function (ok4, text4) {
+                        const rawWant = ok4 && text4 ? parseShaSums(text4, 'rewards-automator.user.js') : '';
+                        finalize(buf3, rawWant, rawUrl);
+                    });
                 });
             };
             fetchBufferRetry(asset, 3, function (got, total) {
