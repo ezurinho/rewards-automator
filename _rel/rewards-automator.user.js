@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.55.0
+// @version      2.56.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.55.0';
+    const VERSION = '2.56.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2063,6 +2063,7 @@
             stats.bonusOffers = null; stats.bonusDone = null; stats.bonusMax = null; stats.bonusOpen = null;
             stats.punchCards = null; stats.punchDone = null; stats.punchMax = null; stats.punchOpen = null;
             stats.exploreOffers = null; stats.visualActivation = null; stats.streaks = null;
+            stats.checkIn = null;
             stats.goals = []; stats.activities = []; stats.claimable = null;
         } catch (e) { /* optional */ }
         save();
@@ -4696,7 +4697,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -6563,9 +6564,24 @@
         if (/search/.test(p)) return 'search';
         return p.replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 12) || 'streak';
     }
+    // 2.56.0: short label for a daily check-in partner key.
+    function checkInLabel(key, label) {
+        const k = String(key || '').toLowerCase();
+        if (k === 'bing') return 'search';
+        if (k === 'dset') return 'daily set';
+        if (k === 'sapphire' || k === 'app') return 'app';
+        if (k === 'edge') return 'edge';
+        if (k === 'ntp') return 'new tab';
+        if (k === 'outlook') return 'outlook';
+        if (/visual/.test(k)) return 'visual';
+        const t = String(label || '').replace(/\([^)]*\)/g, '').trim();
+        return t ? t.slice(0, 12).toLowerCase() : k.slice(0, 12);
+    }
     // 2.52.0: compact streak chips from the RSC streaks: done today, day and
-    // stamp progress. Null when the payload has no streaks.
-    function streakSummary(streaks) {
+    // stamp progress. 2.56.0: when the payload has no streaks, the daily
+    // check-in partners from the flyout fill the same chips. Null when there
+    // is nothing.
+    function streakSummary(streaks, checkIn) {
         const list = Array.isArray(streaks) ? streaks : [];
         const items = [];
         list.forEach(function (s) {
@@ -6579,9 +6595,43 @@
             const text = label + ' ' + (total > 0 ? done + '/' + total : (day > 0 ? 'day ' + day : (doneToday ? 'done' : 'open')));
             items.push({ partner: String(s.partner), label: label, text: text, done: doneToday, days: done, total: total, day: day });
         });
+        if (!items.length && Array.isArray(checkIn)) {
+            checkIn.forEach(function (p) {
+                if (!p || !p.key) return;
+                const label = checkInLabel(p.key, p.label);
+                const total = Number(p.total) || 0;
+                const step = Number(p.step) || 0;
+                const done = p.done === true;
+                const text = label + ' ' + (total > 0 ? step + '/' + total : (done ? 'done' : 'open'));
+                items.push({ partner: String(p.key), label: label, text: text, done: done, days: step, total: total, day: step, prize: Number(p.prize) || 0 });
+            });
+        }
         if (!items.length) return null;
         const doneCount = items.filter(function (it) { return it.done; }).length;
         return { items: items, done: doneCount, total: items.length, text: items.map(function (it) { return (it.done ? '\u2713 ' : '\u25cb ') + it.text; }).join(' \u00b7 ') };
+    }
+    // 2.56.0: stamps, streak bonus and streak protection chips from the flyout.
+    function streakExtras(st) {
+        const s = st || {};
+        const out = [];
+        if (s.stamps && Number(s.stamps.max) > 0) {
+            const done = Number(s.stamps.done) || 0;
+            const max = Number(s.stamps.max) || 0;
+            const pts = Number(s.stamps.points) || 0;
+            out.push({ key: 'stamps', done: done >= max, text: 'stamps ' + done + '/' + max + (pts > 0 ? ' \u00b7 ' + fmtPts(pts) + ' pts' : ''), title: 'Stamp puzzle: ' + done + ' of ' + max + ' stamps' + (pts > 0 ? ' \u00b7 ' + fmtPts(pts) + ' pts when full' : '') });
+        }
+        if (s.streakBonus && Number(s.streakBonus.total) > 0) {
+            const done = Number(s.streakBonus.done) || 0;
+            const total = Number(s.streakBonus.total) || 0;
+            const pts = Number(s.streakBonus.points) || 0;
+            out.push({ key: 'bonus', done: done >= total, text: 'streak bonus ' + done + '/' + total + (pts > 0 ? ' \u00b7 ' + fmtPts(pts) + ' pts' : ''), title: s.streakBonus.text || ('Streak bonus: ' + done + ' of ' + total + ' days') });
+        }
+        if (s.streakProtection && Number(s.streakProtection.days) > 0) {
+            const days = Number(s.streakProtection.days) || 0;
+            const streak = Number(s.streakProtection.streak) || 0;
+            out.push({ key: 'protection', done: false, text: 'protection ' + days + (days === 1 ? ' day' : ' days'), title: 'Streak protection: ' + days + (days === 1 ? ' day' : ' days') + ' left this year' + (streak > 0 ? ' \u00b7 streak ' + streak + ' days' : '') });
+        }
+        return out;
     }
     // 2.52.0: did the live numbers move since the run started? true = points,
     // search counter or today's points went up; false = fresh numbers and no
@@ -7024,7 +7074,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -7164,6 +7214,208 @@
         } catch (e) { statsBusy = false; }
     }
 
+    // ---- 2.56.0: the Bing flyout endpoint -----------------------------------
+    // www.bing.com/rewards/panelflyout/getuserinfo is the same-origin endpoint
+    // that feeds the Rewards flyout in the Bing header. It returns the live
+    // balance, the search progress, the Daily set, today's points, claimable
+    // points, the tier, the stamp puzzle, streak protection, the streak bonus,
+    // the daily check-in partners and the redemption catalog in one request.
+    // Every promotion attribute is a string ("60", "True").
+    const FLYOUT_API = '/rewards/panelflyout/getuserinfo?channel=BingFlyout&partnerId=BingRewards';
+    let flyoutBusy = false;
+    let flyoutTriedAt = 0;
+    function flyoutHostOk() {
+        try {
+            const h = String(location.hostname || '');
+            return /(^|\.)bing\.com$/i.test(h) && !/^rewards\./i.test(h);
+        } catch (e) { return false; }
+    }
+    function flyoutTodaySlash(now) {
+        const d = new Date(now == null ? Date.now() : now);
+        const pad = function (n) { return String(n).padStart(2, '0'); };
+        return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + d.getFullYear();
+    }
+    function flyoutNum(v) {
+        const n = parseFloat(v);
+        return Number.isFinite(n) ? n : 0;
+    }
+    function flyoutTrue(v) {
+        return String(v).toLowerCase() === 'true';
+    }
+    function flyoutPromotions(data) {
+        const info = data && data.userInfo && typeof data.userInfo === 'object' ? data.userInfo : {};
+        return Array.isArray(info.promotions) ? info.promotions : [];
+    }
+    function flyoutSearchProgress(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const found = list.filter(function (p) { return p && p.attributes && p.attributes.type === 'search'; });
+        if (!found.length) return null;
+        const a = found[0].attributes || {};
+        const progress = flyoutNum(a.progress);
+        const max = flyoutNum(a.max) || flyoutNum(a.originalmax);
+        if (!(max > 0)) return null;
+        return { progress: progress, max: max, complete: flyoutTrue(a.complete) || progress >= max };
+    }
+    function flyoutDailySet(promos, todaySlash) {
+        const list = Array.isArray(promos) ? promos : [];
+        const all = list.filter(function (p) { const a = p && p.attributes; return a && a.daily_set_date && !flyoutTrue(a.hidden); });
+        if (!all.length) return null;
+        const key = function (d) { return String(d).replace(/^(\d+)\/(\d+)\/(\d+)$/, '$3$1$2'); };
+        let items = all.filter(function (p) { return p.attributes.daily_set_date === todaySlash; });
+        if (!items.length) {
+            const first = all.map(function (p) { return key(p.attributes.daily_set_date); }).sort()[0];
+            items = all.filter(function (p) { return key(p.attributes.daily_set_date) === first; });
+        }
+        if (!items.length) return null;
+        const done = items.filter(function (p) { return flyoutTrue(p.attributes.complete); }).length;
+        return { done: done, max: items.length };
+    }
+    function flyoutLevel(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) { return x && x.name === 'level_info'; });
+        if (!p) return null;
+        const a = p.attributes || {};
+        const out = {};
+        if (a.todays_points != null) out.today = flyoutNum(a.todays_points);
+        const pps = flyoutNum(a.points_per_pc_search || a.points_per_pc_search_new_levels);
+        if (pps >= 1 && pps <= 20) out.pointsPerSearch = Math.round(pps);
+        const raw = String(a.claimable_points_breakdown || '').trim();
+        if (raw.charAt(0) === '{') {
+            try { const j = JSON.parse(raw); const n = flyoutNum(j.TotalClaimablePoints); if (n >= 0) out.claimable = n; } catch (e) { /* not json */ }
+        }
+        const keys = String(a.level_keys || '').split(';');
+        const values = String(a.level_values || '').split(';');
+        const idx = keys.indexOf(String(a.level || ''));
+        const name = idx >= 0 && values[idx] ? values[idx].trim() : '';
+        let t = tierOf(a.level);
+        if (!t && idx >= 0) t = tierOf(String(idx + 1));
+        if (!t && name) t = tierOf(name);
+        if (t) { out.tier = t.name; out.tierLevel = t.level; }
+        const max = flyoutNum(a.max);
+        if (max > 0) out.levelProgress = { progress: flyoutNum(a.progress), max: max, name: name || (t ? t.name : '') };
+        return out;
+    }
+    function flyoutStamps(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) { return x && x.attributes && x.attributes.type === 'daily_checkin'; });
+        if (!p) return null;
+        const a = p.attributes || {};
+        const max = flyoutNum(a.activity_max);
+        if (!(max > 0)) return null;
+        return { done: flyoutNum(a.activityProgress), max: max, points: flyoutNum(a.point_max) };
+    }
+    function flyoutProtection(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) { return x && x.attributes && x.attributes.type === 'StreakProtection'; });
+        if (!p || !flyoutTrue(p.attributes.streakProtectionStatus)) return null;
+        const days = flyoutNum(p.attributes.remainingDays);
+        if (!(days > 0)) return null;
+        return { days: days, streak: flyoutNum(p.attributes.streakCount), todayDone: flyoutTrue(p.attributes.isTodayStreakComplete) };
+    }
+    function flyoutStreakBonus(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const live = list.find(function (p) {
+            const a = p && p.attributes;
+            if (!a || a.type !== 'streakbonus') return false;
+            const total = flyoutNum(a.activity_max);
+            return total > 0 && flyoutNum(a.activity_progress) <= total;
+        });
+        if (!live) return null;
+        const a = live.attributes || {};
+        const total = flyoutNum(a.activity_max);
+        const text = String(a.description || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+        const nums = (text.match(/\d+/g) || []).map(Number);
+        const prize = nums.reduce(function (m, n) { return n > m ? n : m; }, 0);
+        return { done: flyoutNum(a.activity_progress), total: total, points: prize > total ? prize : 0, text: text };
+    }
+    function flyoutCheckIn(promos, strings) {
+        const list = Array.isArray(promos) ? promos : [];
+        const promo = list.find(function (p) { return p && p.attributes && p.attributes.type === 'daily_checkin'; });
+        if (!promo) return null;
+        const a = promo.attributes || {};
+        const dict = strings && typeof strings === 'object' ? strings : {};
+        const partners = Object.keys(a).map(function (k) { return /^partner_(.+)_totalSteps$/.exec(k); }).filter(Boolean).map(function (m) {
+            const k = m[1];
+            const tpl = dict[a['partner_' + k + '_title']] || '';
+            const label = tpl.replace('{0}', a['partner_' + k + '_titleArg0'] || '0').replace('{1}', a['partner_' + k + '_titleArg1'] || '0') || (k.charAt(0).toUpperCase() + k.slice(1));
+            const pts = String(a['partner_' + k + '_points'] || '').match(/\d+/g) || [];
+            return {
+                key: k,
+                label: label,
+                done: flyoutTrue(a['partner_' + k + '_completed']),
+                step: flyoutNum(a['partner_' + k + '_currentStep']),
+                total: flyoutNum(a['partner_' + k + '_totalSteps']),
+                prize: pts.length ? flyoutNum(pts[pts.length - 1]) : 0,
+                enabled: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false',
+                url: String(a['partner_' + k + '_destinationUrl'] || '')
+            };
+        });
+        return partners.length ? partners : null;
+    }
+    function flyoutStatsFrom(data, todaySlash) {
+        const out = {};
+        if (!data || typeof data !== 'object') return out;
+        const info = data.userInfo && typeof data.userInfo === 'object' ? data.userInfo : {};
+        if (data.isRewardsUser === false || info.errorCode) { out.signedIn = false; return out; }
+        const promos = flyoutPromotions(data);
+        if (info.balance != null && Number.isFinite(Number(info.balance))) { out.points = flyoutNum(info.balance); out.signedIn = true; }
+        const search = flyoutSearchProgress(promos);
+        if (search) { out.desktop = search.progress; out.desktopMax = search.max; }
+        const ds = flyoutDailySet(promos, todaySlash);
+        if (ds) { out.dailySetDone = ds.done; out.dailySetMax = ds.max; }
+        const lvl = flyoutLevel(promos);
+        if (lvl) Object.keys(lvl).forEach(function (k) { out[k] = lvl[k]; });
+        const stamps = flyoutStamps(promos);
+        if (stamps) out.stamps = stamps;
+        const prot = flyoutProtection(promos);
+        if (prot) out.streakProtection = prot;
+        const bonus = flyoutStreakBonus(promos);
+        if (bonus) out.streakBonus = bonus;
+        const checkIn = flyoutCheckIn(promos, data.localizedStrings);
+        if (checkIn) out.checkIn = checkIn;
+        const items = catalogItemsFrom({ catalog: { catalogItems: info.catalogItems } });
+        if (items.length) out.catalogItems = items;
+        return out;
+    }
+    function fetchFlyoutStats(force) {
+        const now = Date.now();
+        if (flyoutBusy || (!force && now - flyoutTriedAt < 15000)) return;
+        if (!flyoutHostOk() || typeof fetch !== 'function') return;
+        flyoutBusy = true;
+        flyoutTriedAt = now;
+        const done = function (ok, data) {
+            flyoutBusy = false;
+            if (!ok || !data) return;
+            try {
+                const out = flyoutStatsFrom(data, flyoutTodaySlash());
+                if (out.signedIn === false) { stats.signedIn = false; delete out.signedIn; }
+                if (out.catalogItems) {
+                    const items = out.catalogItems;
+                    delete out.catalogItems;
+                    if (items.length && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) {
+                        noteCatalog(items);
+                        catalog = items;
+                        catalogAt = Date.now();
+                        writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                        autoPickGoal();
+                    }
+                }
+                if (Object.keys(out).length) {
+                    mergeStats(out, 'flyout');
+                    recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
+                    maybeClaim();
+                    render();
+                }
+            } catch (e) { /* unexpected shape */ }
+        };
+        try {
+            fetch(FLYOUT_API, { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' })
+                .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
+                .then(function (d) { done(true, d); })
+                .catch(function () { done(false, null); });
+        } catch (e) { flyoutBusy = false; }
+    }
+
     function refreshStats(force) {
         const now = Date.now();
         if (!force && now - stats.at < 4000) return;
@@ -7196,6 +7448,9 @@
         if (onRewardsHost() || isBingHost()) {
             // 2.41.0: live counters on every Bing and Rewards tab, not only the dashboard.
             fetchStatsApi(!!force);
+            // 2.56.0: on Bing pages the flyout endpoint is same-origin and gives
+            // the live numbers, stamps, protection, streak bonus and check-in.
+            if (flyoutHostOk()) fetchFlyoutStats(!!force);
             if (onRewardsHost() && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) fetchCatalog();
         }
         maybeClaim();
@@ -7399,19 +7654,29 @@
             }
         }
         // 2.52.0: streak chips from the RSC streaks (search, daily set, visual).
+        // 2.56.0: the flyout check-in partners fill the chips when the payload
+        // has no streaks, and stamps, streak bonus and protection add chips.
         if (refs.streakRow) {
-            const sum = signedOut ? null : streakSummary(stats.streaks);
-            refs.streakRow.hidden = !sum;
+            const sum = signedOut ? null : streakSummary(stats.streaks, stats.checkIn);
+            const extra = signedOut ? [] : streakExtras(stats);
+            refs.streakRow.hidden = !sum && !extra.length;
+            refs.streakRow.textContent = '';
             if (sum) {
-                refs.streakRow.textContent = '';
                 sum.items.forEach(function (it) {
-                    const chip = el('span', { class: 'st' + (it.done ? ' done' : ''), role: 'listitem', title: it.label + ' streak: ' + (it.done ? 'done today' : 'not done today') + (it.total > 0 ? ' \u00b7 ' + it.days + ' of ' + it.total + ' days' + (it.days < it.total ? ' \u00b7 stamp in ' + (it.total - it.days) + (it.total - it.days === 1 ? ' day' : ' days') : ' \u00b7 stamp earned') : '') },
+                    const chip = el('span', { class: 'st' + (it.done ? ' done' : ''), role: 'listitem', title: it.label + ' streak: ' + (it.done ? 'done today' : 'not done today') + (it.total > 0 ? ' \u00b7 ' + it.days + ' of ' + it.total + ' days' + (it.days < it.total ? ' \u00b7 stamp in ' + (it.total - it.days) + (it.total - it.days === 1 ? ' day' : ' days') : ' \u00b7 stamp earned') : '') + (it.prize > 0 ? ' \u00b7 prize ' + fmtPts(it.prize) + ' pts' : '') },
                         el('b', { text: (it.done ? '\u2713' : '\u25cb') + ' ' }),
                         el('span', { text: it.text })
                     );
                     refs.streakRow.appendChild(chip);
                 });
             }
+            extra.forEach(function (x) {
+                const chip = el('span', { class: 'st' + (x.done ? ' done' : ''), role: 'listitem', title: x.title },
+                    el('b', { text: (x.done ? '\u2713' : '\u2731') + ' ' }),
+                    el('span', { text: x.text })
+                );
+                refs.streakRow.appendChild(chip);
+            });
         }
         const dayKey = dailyDayKey();
         if (refs.dailyItems) {
@@ -7480,6 +7745,7 @@
         const last = lastRunInfo(readRuns(), todayKey());
         if (last) bits.push(last.text.replace(/^last run(?: \([^)]+\))?: /, 'last '));
         if (stats.tier) bits.push('tier ' + stats.tier);
+        if (stats.levelProgress) bits.push('level ' + fmtPts(stats.levelProgress.progress) + '/' + fmtPts(stats.levelProgress.max));
         if (stats.source) bits.push('stats ' + stats.source);
         refs.debugLine.hidden = false;
         refs.debugLine.textContent = 'debug \u00b7 ' + bits.join(' \u00b7 ');
