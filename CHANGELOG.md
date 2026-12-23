@@ -1,4 +1,15 @@
 # Changelog
+## 2.65.0 - 2026-12-23
+
+- **Today's Daily set cards stay for the website flow.** The app claim (type 101) completes the cards but does not mark the Daily Set check-in partner (`partner_dset_completed` stays `False`, 0/3), so the Daily Set check-in streak breaks. The website server action marks the partner. `dapiClaimable` now skips today's and future `Gamification_DailySet_*` cards again and claims only the old quizzes and the app bonus offers. The app day is the Pacific Bing day (`dailyDayKey`), and `dapiUtcYmd` is gone.
+- **The Daily set check no longer waits for the app pass.** `maybeDailySet` has no `dapiBusy` guard and `completeDapiOffers` does not call it, because the app pass no longer claims today's Daily set cards. The worker opens right away as before.
+- **HVA cards are skipped in the Keep earning list.** The flyout `morePromotions` list has HVA cards (the 20-point wallpaper card, the Star bonus). The report and the app list do not credit the wallpaper card for points (it went complete with +0 points), so it showed as open work and added 20 points to `pointsLeftToday` and one card to the plan. `flyoutMoreOffers` now skips every card with `HVA` in the id.
+- **The Daily Set check-in streak is its own goal.** `streakNames` now has `dset: 'Daily Set Streak'`, so the Daily Set check-in partner shows as its own goal in the Streaks group with the real progress and the 100-point prize. Before, the prize was merged into the `Daily set` goal and the streak goal was missing.
+- **The check-in partner chips show the days done.** `streakSummary` showed the current step for an open check-in partner (`edge 1/7` on day 0). It now shows the days done (`done ? step : step - 1`), like the search streaks.
+- **Read to earn flashes its points.** After the read loop `completeDapiOffers` shows `Read to earn +N pts` (3 points a call, up to 3 calls a pass).
+- **Live check.** On the real account the app claim of today's Daily set cards left the Daily Set check-in partner at 0/3 (the website server action marks it), the wallpaper HVA card went complete with +0 points, and the read task paid +3 a call. The Explore flow, the old quiz claim, the app bonus offers and the flyout report for the level-locked Keep earning cards still work.
+- **Tests:** 423 checks (11 in `tests/round264.test.js`). Offline only. Research: `docs/research/round-2.65.0.md`.
+
 ## 2.64.0 - 2026-12-23
 
 - **Today's Daily set cards from the app channel.** The Bing app day is the UTC date (`dapiUtcYmd`). `dapiClaimable` now takes today's `Gamification_DailySet_<UTC day>_*` cards and the older quizzes, and skips the next day's cards. The Daily set is claimed with no worker tab and no quiz page. The flash line says `Daily set done: <title> +N pts`.
