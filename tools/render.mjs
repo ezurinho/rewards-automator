@@ -260,7 +260,9 @@ async function metrics(page) {
     const vw = window.innerWidth;
     const hostStyle = host ? getComputedStyle(host) : null;
     const overflow = card ? card.scrollWidth - card.clientWidth : -1;
-    const shown = (node) => !!node && getComputedStyle(node).display !== 'none' && !node.hidden;
+    // 2.61.0: a child of a hidden box still has its own display value, so
+    // check the layout box: no client rects means it is not on screen.
+    const shown = (node) => !!node && !node.hidden && node.getClientRects().length > 0;
     return {
       card: r && { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
       cardScroll: card ? { h: card.clientHeight, sh: card.scrollHeight } : null,
@@ -274,7 +276,7 @@ async function metrics(page) {
       updText: upd && upd.textContent,
       updHidden: !upd || upd.hidden || getComputedStyle(upd).display === 'none' || !u || u.width === 0,
       changelogText: changelog && changelog.textContent,
-      changelogShown: !!changelog && !changelog.hidden,
+      changelogShown: shown(changelog),
       dailyText: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').textContent,
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
       plan: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
@@ -308,6 +310,21 @@ async function metrics(page) {
       gballHidden: !gball || gball.hidden || getComputedStyle(gball).display === 'none',
       ringShown: !!ring && shown(ring),
       ringOffset: ring && ring.style.strokeDashoffset,
+      pctShown: shown(sh.querySelector('.meter-pct')),
+      pillShown: shown(sh.querySelector('.autopill')),
+      subtitleShown: shown(sh.querySelector('.subtitle')),
+      railShown: shown(sh.querySelector('.rail')),
+      todayShown: shown(sh.querySelector('.today')),
+      planShown: shown(sh.querySelector('.plan-line')),
+      goalSubShown: shown(sh.querySelector('.goal-sub')),
+      goalEditShown: shown(sh.querySelector('.goal-edit')),
+      goalLabelShown: shown(sh.querySelector('.goal-label')),
+      goalClaimShown: shown(sh.querySelector('.goal-claim')),
+      weekShown: shown(sh.querySelector('.weekstrip')),
+      dailyLineShown: shown(sh.querySelector('.dailyline')),
+      debugShown: shown(sh.querySelector('.debugline')),
+      autoDayShown: shown(sh.querySelector('.autoday')),
+      statsShown: shown(sh.querySelector('.statsline')),
       modesShown: shown(sh.querySelector('.modes')),
       phasesShown: shown(sh.querySelector('.phases')),
       rgbShown: shown(sh.querySelector('.rgbbtn')),
@@ -396,7 +413,14 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
     const shown = (node) => !!node && node.getClientRects().length > 0;
     return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, runner: st.runner, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent, streak: sh.querySelector('.streakline').textContent, streakHidden: sh.querySelector('.streakline').hidden, streakShown: shown(sh.querySelector('.streakline')), streakRisk: sh.querySelector('.streakline').getAttribute('data-risk'), ptsLeft: sh.querySelector('.todaypts').textContent, ptsLeftHidden: sh.querySelector('.todaypts').hidden, ptsLeftShown: shown(sh.querySelector('.todaypts')), heroLabel: sh.querySelector('.hero-label').textContent, meterNum: sh.querySelector('.meter-num').textContent, meterOf: sh.querySelector('.meter-of').textContent, meterPct: sh.querySelector('.meter-pct').textContent, status: sh.querySelector('.status').textContent };
   });
-  result.earn = earn;
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
+  const adv = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (node) => !!node && node.getClientRects().length > 0;
+    return { status: sh.querySelector('.status').textContent, streakShown: shown(sh.querySelector('.streakline')), ptsLeftShown: shown(sh.querySelector('.todaypts')) };
+  });
+  result.earn = Object.assign({}, earn, { statusAdvanced: adv.status, streakShownAdvanced: adv.streakShown, ptsLeftShownAdvanced: adv.ptsLeftShown });
   await ctx.close();
 }
 
@@ -437,16 +461,18 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   const advanced = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-advanced-65of200-1440x900.png') });
   result.points65 = {
-    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, plan: simple.planLine, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll },
-    advanced: { meterNum: advanced.meterNum, meterOf: advanced.meterOf, meterPct: advanced.meterPct, heroLabel: advanced.heroLabel, phaseDesk: advanced.phaseDesk, phaseMob: advanced.phaseMob, modesShown: advanced.modesShown, phasesShown: advanced.phasesShown, rgbShown: advanced.rgbShown, goalsShown: advanced.goalsShown, lastRunShown: advanced.lastRunShown, todayMetaShown: advanced.todayMetaShown, goalWorthShown: advanced.goalWorthShown }
+    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, pctShown: simple.pctShown, plan: simple.planLine, planShown: simple.planShown, todayShown: simple.todayShown, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll },
+    advanced: { meterNum: advanced.meterNum, meterOf: advanced.meterOf, meterPct: advanced.meterPct, heroLabel: advanced.heroLabel, phaseDesk: advanced.phaseDesk, phaseMob: advanced.phaseMob, pctShown: advanced.pctShown, plan: advanced.planLine, todayShown: advanced.todayShown, status: advanced.statusText, modesShown: advanced.modesShown, phasesShown: advanced.phasesShown, rgbShown: advanced.rgbShown, goalsShown: advanced.goalsShown, lastRunShown: advanced.lastRunShown, todayMetaShown: advanced.todayMetaShown, goalWorthShown: advanced.goalWorthShown }
   };
   await ctx.close();
 }
 
 // 1f) 2.58.0: goals are optional. The Goals button hides and shows the full
-// list in Simple; the goal box hides in Simple when no goal is set.
+// list. 2.61.0: the list lives in Advanced only; Simple hides the Today box.
 {
   const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
   const first = await metrics(page);
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.goalsbtn').click(); });
   await page.waitForTimeout(250);
@@ -470,8 +496,8 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   await page.waitForTimeout(300);
   const advanced = await metrics(page);
   result.noGoal = {
-    simple: { goalShown: simple.goalShown, goalsShown: simple.goalsShown, count: simple.goals.length, btn: simple.goalsBtnText },
-    advanced: { goalShown: advanced.goalShown, goalName: advanced.goalName, goalBtn: advanced.goalBtnText }
+    simple: { goalShown: simple.goalShown, goalsShown: simple.goalsShown, todayShown: simple.todayShown, count: simple.goals.length, btn: simple.goalsBtnText },
+    advanced: { goalShown: advanced.goalShown, goalName: advanced.goalName, goalBtn: advanced.goalBtnText, goalsShown: advanced.goalsShown, count: advanced.goals.length, btn: advanced.goalsBtnText }
   };
   await ctx.close();
 }
@@ -592,8 +618,11 @@ for (const kind of ['same', 'error']) {
 }
 
 // 6) Custom goal: open the form, pick "custom goal", type the name and points, save.
+// 2.61.0: the goal form lives in Advanced only.
 {
   const { ctx, page } = await pageFor(1440, 900, { wait: 1600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
   await page.evaluate(() => {
     const sh = document.querySelector('#ra-host').shadowRoot;
     sh.querySelector('.goal-edit').click();
@@ -813,7 +842,9 @@ for (const kind of ['same', 'error']) {
     if (/[?&]ra=work/.test(u)) return route.fulfill({ status: 200, contentType: 'text/html', body: withWorker(rewardsHtml(false, false, false)) });
     return route.fulfill({ status: 200, contentType: 'text/html', body: openerHtml });
   });
-  const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // 2.61.0: the Daily set day is the Bing day (Pacific), same as dailyDayKey
+  // in the script. A local date breaks the seed between midnight and 2 AM CT.
+  const todayKey = () => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
 
   async function runCase(name, openerUrl, popupUrl, seed) {
     const opener = await ctx.newPage();
@@ -888,49 +919,58 @@ for (const kind of ['same', 'error']) {
     return { text: s.textContent, tone: s.getAttribute('data-tone') };
   });
   await page.screenshot({ path: path.join(outDir, 'panel-nocredit-1440x900.png') });
-  result.noCredit = st;
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
+  const adv = await page.evaluate(() => {
+    const s = document.querySelector('#ra-host').shadowRoot.querySelector('.status');
+    return { text: s.textContent, tone: s.getAttribute('data-tone') };
+  });
+  result.noCredit = Object.assign({}, st, { advanced: adv });
   await ctx.close();
 }
 
 await browser.close();
 const views = Object.values(result.views);
 const ok = result.errors.length === 0
-  && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && v.simple.changelogShown
+  && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && !v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
-  && !v.simple.chartShown && !v.simple.goalDropShown && v.simple.goalRailShown
-      && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim)
-      && v.simple.ringShown && v.simple.ringOffset === '95' && !v.simple.modesShown && !v.simple.phasesShown && !v.simple.rgbShown && v.simple.goalsShown && v.simple.goals.length === 5 && v.simple.goals.some((g) => /Bing Star/.test(g)) && v.simple.goalsBtnText === 'hide goals' && v.simple.goalsBtnPressed === 'true' && !v.simple.lastRunShown && !v.simple.todayMetaShown && !v.simple.goalWorthShown && !v.simple.streakRowShown && v.simple.labelsShown.length === 0
-      && v.simple.heroLabel === 'Points today' && v.simple.meterNum === '10' && v.simple.meterOf === 'of 200 pts' && v.simple.meterPct === '5%'
-      && v.simple.dailyItemsShown && v.simple.dailyItems.length === 3 && v.simple.resetShown
-      && v.simple.goalMain === '5,654 pts to go' && /^9,346 of 15,000 pts · 62\.3% · ~48 days at 120\/day$/.test(v.simple.goalSub || '') && !v.simple.goalSepShown
-      && ['info', 'ready'].includes(v.simple.claimKind) && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false'))
+      && v.simple.goalRailShown && !v.simple.goalSubShown && !v.simple.goalSepShown && !v.simple.goalClaimShown && !v.simple.goalEditShown && !v.simple.goalLabelShown
+      && !v.simple.chartShown && !v.simple.goalDropShown && !v.simple.ptsLineShown && !v.simple.goalWorthShown
+      && v.simple.ringShown && v.simple.ringOffset === '95' && v.simple.heroLabel === 'Points today' && v.simple.meterNum === '10' && v.simple.meterOf === 'of 200 pts' && !v.simple.pctShown
+      && !v.simple.modesShown && !v.simple.phasesShown && !v.simple.rgbShown && !v.simple.pillShown && !v.simple.subtitleShown
+      && !v.simple.todayShown && !v.simple.goalsShown && !v.simple.dailyItemsShown && !v.simple.resetShown && !v.simple.lastRunShown && !v.simple.todayMetaShown && !v.simple.streakRowShown && !v.simple.planShown && !v.simple.goalsBtnShown
+      && v.simple.labelsShown.length === 0 && v.simple.statusText === 'Not searching' && v.simple.statusTone === 'idle'
+      && v.simple.dailyItems.length === 3 && v.simple.goals.length === 5 && v.simple.goals.some((g) => /Bing Star/.test(g))
+      && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false'))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
       && v.advanced.modesShown && v.advanced.phasesShown && v.advanced.rgbShown && v.advanced.goalsShown && v.advanced.lastRunShown && v.advanced.todayMetaShown && v.advanced.goalWorthShown && v.advanced.labelsShown.includes('Last 7 days') && v.advanced.labelsShown.includes('Settings')
+      && v.advanced.todayShown && v.advanced.dailyItemsShown && v.advanced.resetShown && v.advanced.changelogShown && v.advanced.goalSubShown && v.advanced.goalEditShown && v.advanced.goalLabelShown && v.advanced.pillShown && v.advanced.pctShown && v.advanced.planShown && v.advanced.goalsBtnShown
       && v.advanced.heroLabel === 'Points today' && v.advanced.meterNum === '10' && v.advanced.meterOf === 'of 200 pts' && v.advanced.meterPct === '5%'
       && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown)
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
   && result.ring.sep === false && result.ring.modes === false && result.ring.phases === false && result.ring.labels.length === 0
-  && result.points65.simple.meterNum === '65' && result.points65.simple.meterOf === 'of 200 pts' && result.points65.simple.meterPct === '33%' && result.points65.simple.heroLabel === 'Points today' && result.points65.simple.ringOffset === '67'
-  && /^135 pts left · 27 searches/.test(result.points65.simple.plan || '')
-  && result.points65.simple.status === 'Auto is off. Switch it on: 135 pts left (27 searches).' && result.points65.simple.tone === 'idle'
-  && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === true && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
+  && result.points65.simple.meterNum === '65' && result.points65.simple.meterOf === 'of 200 pts' && result.points65.simple.meterPct === '33%' && result.points65.simple.heroLabel === 'Points today' && result.points65.simple.ringOffset === '67' && result.points65.simple.pctShown === false
+  && result.points65.simple.planShown === false && result.points65.simple.todayShown === false
+  && result.points65.simple.status === 'Not searching' && result.points65.simple.tone === 'idle'
+  && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === false && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
   && result.points65.simple.cardScroll && result.points65.simple.cardScroll.sh <= result.points65.simple.cardScroll.h + 1
   && result.points65.advanced.phaseDesk === '65/200' && result.points65.advanced.phaseMob === '0/0'
+  && /^135 pts left · 27 searches/.test(result.points65.advanced.plan || '') && result.points65.advanced.status === 'Auto is off. Switch it on: 135 pts left (27 searches).' && result.points65.advanced.todayShown === true && result.points65.advanced.pctShown === true
   && result.points65.advanced.modesShown === true && result.points65.advanced.phasesShown === true && result.points65.advanced.rgbShown === true && result.points65.advanced.goalsShown === true && result.points65.advanced.lastRunShown === true && result.points65.advanced.todayMetaShown === true && result.points65.advanced.goalWorthShown === true
   && result.goalsToggle.first.shown === true && result.goalsToggle.first.count === 5 && result.goalsToggle.first.btn === 'hide goals' && result.goalsToggle.first.pressed === 'true' && result.goalsToggle.first.cls === true
   && result.goalsToggle.hidden.shown === false && result.goalsToggle.hidden.btn === 'show goals (5)' && result.goalsToggle.hidden.pressed === 'false' && result.goalsToggle.hidden.cls === false
   && result.goalsToggle.again.shown === true && result.goalsToggle.again.btn === 'hide goals' && result.goalsToggle.again.pressed === 'true'
-  && result.noGoal.simple.goalShown === false && result.noGoal.simple.goalsShown === true && result.noGoal.simple.count === 5 && result.noGoal.simple.btn === 'hide goals'
-  && result.noGoal.advanced.goalShown === true && result.noGoal.advanced.goalName === 'no goal set' && result.noGoal.advanced.goalBtn === 'set goal'
+  && result.noGoal.simple.goalShown === false && result.noGoal.simple.goalsShown === false && result.noGoal.simple.todayShown === false && result.noGoal.simple.count === 5 && result.noGoal.simple.btn === 'hide goals'
+  && result.noGoal.advanced.goalShown === true && result.noGoal.advanced.goalName === 'no goal set' && result.noGoal.advanced.goalBtn === 'set goal' && result.noGoal.advanced.goalsShown === true && result.noGoal.advanced.count === 5 && result.noGoal.advanced.btn === 'hide goals'
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
-  && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && /^Auto paused\. Press Resume auto/.test(result.tab.paused.status) && result.tab.paused.tone === 'warn' && result.tab.paused.running === 'false'
+  && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && result.tab.paused.status === 'Paused' && result.tab.paused.tone === 'warn' && result.tab.paused.running === 'false'
   && result.tab.resumed.open.length === result.tab.paused.open && result.tab.resumed.runner === 'http' && result.tab.resumed.label === 'Pause auto'
-  && result.tab.resumed.href === result.tab.resumed.before && result.tab.resumed.running === true && result.tab.resumed.tone === 'run' && result.tab.resumed.runningAttr === 'true'
+  && result.tab.resumed.href === result.tab.resumed.before && result.tab.resumed.running === true && result.tab.resumed.status === 'Searching…' && result.tab.resumed.tone === 'run' && result.tab.resumed.runningAttr === 'true'
   && result.tab.again.paused === true && result.tab.again.href === result.tab.resumed.before && result.tab.again.runner === ''
   && /^https:\/\/www\.bing\.com\/search\?q=Whitsunday\+Islands\+Azure.*[?&]ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
@@ -979,16 +1019,17 @@ const ok = result.errors.length === 0
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
   && result.earn.desktopCount === 40 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.runner === 'http' && result.earn.open === 0 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
   && result.earn.heroLabel === 'Points today' && result.earn.meterNum === '0' && result.earn.meterOf === 'of 200 pts' && result.earn.meterPct === '0%'
-  && /200 pts left/.test(result.earn.status) && /0\/40 done/.test(result.earn.status)
+  && result.earn.status === 'Searching…' && /200 pts left/.test(result.earn.statusAdvanced) && /0\/40 done/.test(result.earn.statusAdvanced)
   && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)
   && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today'
-  && result.earn.streakShown === false && result.earn.ptsLeftShown === false
+  && result.earn.streakShown === false && result.earn.ptsLeftShown === false && result.earn.streakShownAdvanced === true && result.earn.ptsLeftShownAdvanced === true
   && result.streaks.simple.display === 'none' && result.streaks.simple.chips.length === 3
   && result.streaks.advanced.display === 'flex' && result.streaks.advanced.hidden === false
   && result.streaks.advanced.chips.length === 3 && result.streaks.advanced.chips[0].text === '✓ search 3/7' && result.streaks.advanced.chips[0].done === true
   && result.streaks.advanced.chips[1].text === '○ daily set 5/7' && result.streaks.advanced.chips[1].done === false
   && result.streaks.advanced.chips[2].text === '○ visual 1/7'
-  && /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/.test(result.noCredit.text) && result.noCredit.tone === 'warn';
+  && result.noCredit.text === 'Searches are not counting now.' && result.noCredit.tone === 'warn'
+  && /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/.test(result.noCredit.advanced.text) && result.noCredit.advanced.tone === 'warn';
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);

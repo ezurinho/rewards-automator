@@ -110,8 +110,8 @@ test('2.48.0: full auto stays silent with no popups, no sounds and no visible ta
 
 test('2.48.0: version pins and simple English header', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2\.60\.0';/);
+  assert.match(header, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2\.61\.0';/);
   assert.match(header, /floating Rewards chip/);
   assert.match(source, /2\.48\.0: the floating chip is always there/);
 });
