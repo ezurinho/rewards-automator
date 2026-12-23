@@ -46,7 +46,7 @@ const flyoutCode = [
   extractFn('flyoutExploreReport'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
-  extractFn('flyoutStatsFrom'),
+  extractFn('flyoutMonthlyBonuses'), extractFn('flyoutStatsFrom'),
   'return { flyoutNum: flyoutNum, flyoutTrue: flyoutTrue, flyoutSearchProgress: flyoutSearchProgress, flyoutDailySet: flyoutDailySet, flyoutLevel: flyoutLevel, flyoutStamps: flyoutStamps, flyoutProtection: flyoutProtection, flyoutStreakBonus: flyoutStreakBonus, flyoutCheckIn: flyoutCheckIn, flyoutStatsFrom: flyoutStatsFrom };'
 ].join('\n');
 
@@ -246,7 +246,7 @@ test('2.56.0: fetchFlyoutStats merges the flyout data, notes the catalog and thr
   extractFn('flyoutLevelTasks'),
   extractFn('flyoutExploreReport'),
     extractFn('flyoutCheckIn'),
-    extractFn('flyoutStatsFrom'),
+    extractFn('flyoutMonthlyBonuses'), extractFn('flyoutStatsFrom'),
     extractFn('fetchFlyoutStats'),
     'return { fetchFlyoutStats: fetchFlyoutStats, stats: stats, getCatalog: () => catalog };'
   ].join('\n');
@@ -360,8 +360,8 @@ test('2.56.0: wiring: flyout on Bing pages, extra chips, level debug, rollover c
   assert.match(source, /const extra = signedOut \? \[\] : streakExtras\(stats\);/);
   assert.match(source, /refs\.streakRow\.hidden = !sum && !extra\.length;/);
   assert.match(source, /el\('b', \{ text: \(x\.done \? '\\u2713' : '\\u2731'\) \+ ' ' \}\),/);
-  assert.match(source, /if \(stats\.levelProgress\) bits\.push\('level ' \+ fmtPts\(stats\.levelProgress\.progress\) \+ '\/' \+ fmtPts\(stats\.levelProgress\.max\)\);/);
+  assert.match(source, /if \(stats\.levelProgress\) bits\.push\('level ' \+ fmtPts\(stats\.levelProgress\.progress\) \+ ' pts'\);/);
   assert.match(extractFn('rolloverDailySet'), /stats\.checkIn = null;/);
-  assert.match(source, /'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'\]/);
+  assert.match(source, /'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks', 'monthlyBonuses'\]/);
   assert.match(source, /tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null/);
 });

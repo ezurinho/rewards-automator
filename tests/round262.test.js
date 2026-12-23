@@ -53,7 +53,7 @@ const flyoutCode = [
   extractFn('flyoutCheckIn'),
   extractFn('flyoutTodaySlash'),
   extractFn('catalogItemsFrom'),
-  extractFn('flyoutStatsFrom'),
+  extractFn('flyoutMonthlyBonuses'), extractFn('flyoutStatsFrom'),
   'return { flyoutNum: flyoutNum, flyoutTrue: flyoutTrue, flyoutMoreOffers: flyoutMoreOffers, flyoutLevelTasks: flyoutLevelTasks, flyoutProtection: flyoutProtection, flyoutTodaySlash: flyoutTodaySlash, flyoutStatsFrom: flyoutStatsFrom };'
 ].join('\n');
 
@@ -289,10 +289,10 @@ test('2.62.0: dayWorkLeft ignores the multi-day progress goals', () => {
 });
 
 test('2.62.0: version pins', () => {
-  assert.match(source, /@version\s+2\.65\.0/);
-  assert.match(source, /const VERSION = '2\.65\.0';/);
-  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0/);
-  assert.match(source, /'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'\]/);
+  assert.match(source, /@version\s+2\.66\.0/);
+  assert.match(source, /const VERSION = '2\.66\.0';/);
+  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0/);
+  assert.match(source, /'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks', 'monthlyBonuses'\]/);
   assert.match(source, /function flyoutMoreOffers\(promos, morePromos\)/);
   assert.match(source, /function flyoutLevelTasks\(promos\)/);
   assert.match(source, /const usedUp = list\.some\(function \(x\) \{ return x && \/StreakProtectionUsedUp\/i\.test\(String\(x\.name \|\| ''\)\); \}\);/);
