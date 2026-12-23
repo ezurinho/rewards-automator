@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.69.0
+// @version      2.70.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.69.0';
+    const VERSION = '2.70.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -3164,12 +3164,19 @@
         { key: 'job', words: ['job', 'roles', 'career', 'hiring', 'employment'], query: function () { return 'open roles at microsoft'; } },
         { key: 'shopping', words: ['deals', 'shopping', 'items', 'buy', 'purchase', 'tools'], query: function () { return 'tools kits'; } },
         { key: 'insurance', words: ['insurance', 'protect', 'coverage'], query: function () { return 'best insurance plans'; } },
-        { key: 'car', words: ['car', 'vehicle', 'auto', 'road', 'automotive', 'drive', 'rental'], query: function () { return 'deals on cars'; } },
+        // 2.70.0: the rental cars card ("Drive your way") takes its own term
+        // from the community list: "rental cars near me" (live: +10 points).
+        // "deals on cars" stays for the old "Hit the road" card.
+        { key: 'rental', words: ['rental', 'rental car', 'rental cars', 'rent a car', 'book rental', 'drive your way'], query: function () { return 'rental cars near me'; } },
+        { key: 'car', words: ['hit the road', 'deals on cars', 'car', 'vehicle', 'auto', 'road', 'automotive', 'drive', 'rental'], query: function () { return 'deals on cars'; } },
         { key: 'credit-card', words: ['credit card', 'swipe', 'credit cards'], query: function () { return 'credit cards with top rewards and rates'; } },
         { key: 'internet', words: ['internet', 'broadband', 'wifi'], query: function () { return 'internet plans near me'; } },
         { key: 'home', words: ['home', 'upgrade', 'space', 'improvement', 'renovation'], query: function () { return 'home improvements'; } },
         { key: 'flower', words: ['flower', 'smile', 'bouquet'], query: function () { return 'flower delivery options'; } },
-        { key: 'show', words: ['concert', 'show', 'tickets', 'events', 'happening'], query: function () { return 'shows near me'; } },
+        // 2.70.0: "Catch the show" is the "Shows near me" card (community
+        // list, live: +10 points). The extra words give this rule the lead
+        // over the old concert rule.
+        { key: 'show', words: ['concert', 'show', 'tickets', 'events', 'happening', 'tickets for concerts', 'catch the show'], query: function () { return 'shows near me'; } },
         { key: 'cruise', words: ['cruise', 'sail', 'destinations'], query: function () { return 'cruise deals and locations'; } },
         { key: 'word', words: ['meaning', 'definition', 'explain', 'vocabulary'], query: function () { return 'meaning of serendipity'; } },
         { key: 'pet', words: ['pet', 'furry', 'dog', 'cat'], query: function () { return 'pet food'; } },
@@ -3177,12 +3184,16 @@
         { key: 'loan', words: ['loan', 'mortgage', 'financing', 'future', 'student loan'], query: function () { return 'student loan options'; } },
         { key: 'movie', words: ['movie', 'film', 'cinema', 'cast'], query: function () { return 'movie cast'; } },
         { key: 'sports', words: ['sports', 'scores', 'match', 'team', 'won', 'league', 'standings'], query: function () { return 'lakers vs celtics'; } },
-        { key: 'lyrics', words: ['lyrics', 'song', 'music'], query: function () { return 'popular song lyrics'; } },
+        // 2.70.0: "Learn song lyrics" needs a song name with the word lyrics
+        // ("Bing Lyrics <song>"); "lyrics of Shape of You" paid +10 live.
+        { key: 'lyrics', words: ['lyrics', 'song', 'music'], query: function () { return 'lyrics of Shape of You'; } },
         { key: 'person', words: ['person', 'biography', 'who is', 'facts'], query: function () { return 'who is albert einstein'; } },
         { key: 'quote', words: ['quote', 'saying', 'wisdom', 'inspiration'], query: function () { return 'famous quotes'; } },
         { key: 'stock', words: ['stock', 'share', 'market', 'economy'], query: function () { return 'latest stock price for microsoft'; } },
         { key: 'hotel', words: ['hotel', 'stay', 'accommodation', 'resort'], query: function () { return 'hotels near me'; } },
-        { key: 'health', words: ['health', 'symptom', 'medical', 'treatment'], query: function () { return 'symptoms of a cold'; } },
+        // 2.70.0: "Feeling symptoms?" is the health card ("Symptoms of [x]");
+        // the plural word matched no rule before.
+        { key: 'health', words: ['health', 'symptom', 'symptoms', 'medical', 'treatment'], query: function () { return 'symptoms of a cold'; } },
         { key: 'realestate', words: ['real estate', 'house', 'apartment', 'property'], query: function () { return 'real estate near me'; } },
         { key: 'currency', words: ['currency', 'conversion', 'exchange'], query: function () { return 'usd to eur exchange rate'; } },
         { key: 'gaming', words: ['gaming', 'game', 'video game', 'console', 'controller', 'xbox', 'playstation'], query: function () { return 'video game info'; } },
@@ -3218,6 +3229,18 @@
         if (m && m[1].trim()) return { query: m[1].trim().slice(0, 80), key: 'desc' };
         const t = String(title || '').replace(/\s+/g, ' ').trim();
         return { query: t ? t.slice(0, 80) : 'bing rewards', key: 'title' };
+    }
+    // 2.70.0: a second search term per key. When the first search does not
+    // credit the card (it stays open), the worker reports the card again and
+    // tries this term once before it marks the card tried for the day.
+    const EXPLORE_ALTS = {
+        rental: 'rent a car',
+        lyrics: 'Bing Lyrics Shape of You',
+        show: 'concert tickets near me'
+    };
+    function exploreAltFor(key) {
+        const k = String(key || '');
+        return Object.prototype.hasOwnProperty.call(EXPLORE_ALTS, k) ? String(EXPLORE_ALTS[k]) : '';
     }
     function exploreCardInfo(node) {
         if (!node) return null;
@@ -3459,6 +3482,26 @@
                 try { painted = !!(document.querySelectorAll && document.querySelectorAll('section#exploreonbing a[href], a[href*="rwAutoFlyout=exb"], a[href*="exploreonbing"]').length); } catch (e) { painted = false; }
                 const gone = painted && !still;
                 if (gone || ptsUp) { if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id); }
+                else if (painted && cur.alt && !cur.retried && typeof reportFlyoutActivity === 'function') {
+                    // 2.70.0: the card is still open after the first search:
+                    // report it again and try the second term once.
+                    const rep = stats.exploreReport && Array.isArray(stats.exploreReport.cards) ? stats.exploreReport : null;
+                    const entry = rep && typeof exploreReportFor === 'function' ? exploreReportFor(cur.title, rep.cards) : null;
+                    cur.query = cur.alt;
+                    cur.retried = true;
+                    cur.stage = 'activate';
+                    cur.at = now;
+                    writeExplore(ex);
+                    save();
+                    render();
+                    if (entry && entry.hash) {
+                        exploreActivate = { id: cur.id, at: now, done: false };
+                        Promise.resolve().then(function () { return reportFlyoutActivity(window, entry, rep); }).catch(function () { return false; }).then(function () {
+                            if (exploreActivate && exploreActivate.id === cur.id) exploreActivate.done = true;
+                        });
+                    }
+                    return true;
+                }
                 else if (painted) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); }
                 else if (now - (Number(cur.at) || now) < 15000) return true;
                 else if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
@@ -3495,7 +3538,7 @@
         const offer = canFly ? null : (typeof exploreOfferFor === 'function' ? exploreOfferFor(card.title, stats.exploreOffers) : null);
         const canReport = canFly || !!(offer && offer.hash && typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined');
         const dest = card.href || (entry && entry.destination) || 'https://www.bing.com/?rwAutoFlyout=exb';
-        ex.current = { id: card.id, title: card.title, query: q.query, key: q.key, href: dest, at: now, stage: canReport ? 'activate' : 'open', beforePoints: stats.points != null ? Number(stats.points) : null };
+        ex.current = { id: card.id, title: card.title, query: q.query, key: q.key, alt: (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false, href: dest, at: now, stage: canReport ? 'activate' : 'open', beforePoints: stats.points != null ? Number(stats.points) : null };
         writeExplore(ex);
         save();
         render();
