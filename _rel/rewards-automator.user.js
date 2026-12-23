@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.64.0
+// @version      2.65.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.64.0';
+    const VERSION = '2.65.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -4451,9 +4451,6 @@
     function maybeDailySet() {
         if ((!onRewardsHost() && !isBingHost()) || state.workTab || state.running || state.paused) return;
         if (!state.autoDaily || state.autoPaused) return;
-        // 2.64.0: the app channel claims the Daily set cards first: wait for
-        // that pass so no worker tab opens for a set that is already done.
-        if (typeof dapiBusy !== 'undefined' && dapiBusy) return;
         const now = Date.now();
         const ds = dailySetToday();
         // 2.58.0: the live numbers say the Daily set is done (3/3) or there is
@@ -7306,7 +7303,7 @@
         // partners when the page has no streaks payload). A page card with the
         // same title wins, so nothing shows twice.
         const streaks = Array.isArray(st && st.streaks) ? st.streaks : [];
-        const streakNames = { bing: 'Bing Search Streak', dailyset: 'Daily Set Streak', daily_set: 'Daily Set Streak', bingapp: 'Bing App Streak', app: 'Bing App Streak', sapphire: 'Bing App Streak', edge: 'Edge Browsing Streak', visualsearch: 'Visual Search Streak', visual: 'Visual Search Streak', outlook: 'Outlook Streak', ntp: 'New Tab Streak' };
+        const streakNames = { bing: 'Bing Search Streak', dailyset: 'Daily Set Streak', daily_set: 'Daily Set Streak', dset: 'Daily Set Streak', bingapp: 'Bing App Streak', app: 'Bing App Streak', sapphire: 'Bing App Streak', edge: 'Edge Browsing Streak', visualsearch: 'Visual Search Streak', visual: 'Visual Search Streak', outlook: 'Outlook Streak', ntp: 'New Tab Streak' };
         const addStreak = function (key, title, doneDays, totalDays, doneToday, enabled, prize) {
             const id = 'streak-' + key;
             if (has(id)) return;
@@ -7481,8 +7478,11 @@
                 const total = Number(p.total) || 0;
                 const step = Number(p.step) || 0;
                 const done = p.done === true;
-                const text = label + ' ' + (total > 0 ? step + '/' + total : (done ? 'done' : 'open'));
-                items.push({ partner: String(p.key), label: label, text: text, done: done, days: step, total: total, day: step, prize: Number(p.prize) || 0 });
+                // 2.65.0: the step is the day in progress (1-based). Show the
+                // days done, like the RSC streaks: step 1 open is 0/7, not 1/7.
+                const days = done ? step : Math.max(0, step - 1);
+                const text = label + ' ' + (total > 0 ? days + '/' + total : (done ? 'done' : 'open'));
+                items.push({ partner: String(p.key), label: label, text: text, done: done, days: days, total: total, day: step, prize: Number(p.prize) || 0 });
             });
         }
         if (!items.length) return null;
@@ -8317,6 +8317,11 @@
             if (!(pts > 0)) return;
             if (/^Gamification_DailySet_/i.test(id)) return;
             if (/exploreonbing|visualsearch/i.test(id)) return;
+            // 2.65.0: HVA cards (the wallpaper card, the Star bonus card) are
+            // one-time action cards, not daily Keep earning cards: the report
+            // and the app list do not credit them, so they never show as
+            // pending work or count in the points left today.
+            if (/HVA/i.test(id)) return;
             if (/Weekly_Bonus_Flyout|Star.?Bonus/i.test(id)) return;
             if (/pcparent|pcchild|punchcard/i.test(id)) return;
             if (/Install_RewardsApp/i.test(id)) return;
@@ -8701,17 +8706,12 @@
         const c = String(a.country || '').toLowerCase();
         return /^[a-z]{2}$/.test(c) ? c : 'us';
     }
-    // 2.64.0: the app day is the UTC date. The app list shows today's Daily
-    // set cards open (and the next day's too, but the claim endpoint says no
-    // to a future day), so the Daily set can be claimed right here with no
-    // worker tab and no quiz page.
-    function dapiUtcYmd() {
-        try { return new Date().toISOString().slice(0, 10).replace(/-/g, ''); } catch (e) { return ''; }
-    }
     // The cards the app channel can claim: open urlreward cards with points
-    // (Keep earning cards, old Daily set quizzes, today's Daily set cards)
-    // and the one-time Sapphire app bonus offers. Explore cards have their
-    // own flow; future Daily set cards are not open yet.
+    // (Keep earning cards, old Daily set quizzes) and the one-time Sapphire
+    // app bonus offers. Explore cards have their own flow. Today's and future
+    // Daily set cards stay for the website flow: the app claim completes the
+    // cards but does not mark the Daily Set check-in partner, so the check-in
+    // streak would break. The website server action marks it.
     function dapiClaimable(promos, todayYmd) {
         const list = Array.isArray(promos) ? promos : [];
         const today = String(todayYmd || '');
@@ -8729,7 +8729,7 @@
             if (/(redeem|claim)/i.test(id)) return;
             if (/search/i.test(id) && /(day|streak|\dx)/i.test(id)) return;
             const dm = /^Gamification_DailySet_(\d{8})_/i.exec(id);
-            if (dm && (!today || dm[1] > today)) return;
+            if (dm && (!today || dm[1] >= today)) return;
             out.push(o);
         });
         return out;
@@ -8841,7 +8841,7 @@
             const promos = dapiPromos(me);
             const country = dapiCountry(me);
             const day = dailyDayKey();
-            const todayYmd = dapiUtcYmd() || day.replace(/-/g, '');
+            const todayYmd = day.replace(/-/g, '');
             let gained = 0;
             let did = 0;
             // 1) the daily check-in (keeps the Bing app streak).
@@ -8854,8 +8854,9 @@
                     if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } }
                 }
             }
-            // 2) the open cards: Keep earning cards, old Daily set quizzes,
-            // today's Daily set cards and the one-time app bonus offers.
+            // 2) the open cards: Keep earning cards, old Daily set quizzes and
+            // the one-time app bonus offers. Today's Daily set cards stay for
+            // the website flow (it marks the Daily Set check-in partner).
             const tried = readTriedIds(DAPI_TRIED_KEY);
             const open = dapiClaimable(promos, todayYmd).filter(function (o) { return tried.indexOf(o.offerId) < 0; });
             const nowTried = tried.slice();
@@ -8876,12 +8877,14 @@
             // 3) read to earn: 3 points a call, up to 30 points a day. A few
             // calls per pass, so it never bursts.
             const readLeft = Math.min(DAPI_READ_PER_PASS, dapiReadLeft(promos));
+            let readGained = 0;
             for (let i = 0; i < readLeft; i += 1) {
                 const r = await dapiClaim(token, DAPI_READ_ID, 101, country);
                 if (!r || !(r.p > 0)) break;
-                gained += r.p; did += 1;
+                gained += r.p; did += 1; readGained += r.p;
                 if (i < readLeft - 1) await dapiSleep(1500);
             }
+            if (readGained > 0) { try { flashStatus('Read to earn +' + readGained + ' pts'); } catch (e) { /* optional */ } }
             // 4) the app numbers for the panel.
             const after = await dapiMe(token);
             if (after) {
@@ -8891,21 +8894,15 @@
             }
             if (did > 0) {
                 save(); render();
-                // 2.64.0: refresh the flyout right away so the panel and the
-                // Daily set check see the cards done (no worker tab).
+                // 2.64.0: refresh the flyout right away so the panel sees the
+                // cards done.
                 try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
             }
             // 2.64.0: the Keep earning cards the app list does not have (the
             // level-locked ones) go through the flyout report with the hash.
             try { if (typeof completeFlyoutMoreOffers === 'function') completeFlyoutMoreOffers(false); } catch (e) { /* optional */ }
             return did > 0;
-        } catch (e) { return false; } finally {
-            dapiBusy = false;
-            // 2.64.0: the Daily set check waited for this pass. Look again now:
-            // the app claims may have finished the set (no worker tab), or the
-            // pass did nothing (the worker opens as before).
-            try { if (typeof maybeDailySet === 'function') maybeDailySet(); } catch (e) { /* optional */ }
-        }
+        } catch (e) { return false; } finally { dapiBusy = false; }
     }
 
     // ---- 2.64.0: the flyout report for the Keep earning cards ---------------

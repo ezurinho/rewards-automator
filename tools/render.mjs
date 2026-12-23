@@ -840,12 +840,13 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
-// 9g) 2.63.0/2.64.0: Bing page with the flyout and the Bing app channel (dapi):
-// the silent token, the check-in, the Keep earning cards, today's Daily set
-// card, the app bonus offer and the read task are claimed; the flyout report
-// claims the level-locked Keep earning cards the app list does not have; the
-// goals list shows them done and the Read to earn goal; the points left
-// include the read points.
+// 9g) 2.63.0/2.64.0/2.65.0: Bing page with the flyout and the Bing app channel
+// (dapi): the silent token, the check-in, the old quiz, the app bonus offer
+// and the read task are claimed; today's Daily set card is left to the site
+// so the Daily set check-in partner is marked; the flyout report claims the
+// level-locked Keep earning cards the app list does not have; the goals list
+// shows them done and the Read to earn goal; the points left include the read
+// points.
 {
   const fly = FLYOUT();
   const todayDs = 'Gamification_DailySet_' + utcYmd(0) + '_Child1';
@@ -1140,7 +1141,7 @@ const ok = result.errors.length === 0
   && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.flyout.goalWorth || '') && /135 pts left · 27 searches · 2 daily set cards/.test(result.flyout.plan || '')
   && result.flyout.dailyItems.length === 3 && /This or that/.test(result.flyout.dailyItems[0]) && /Daily poll/.test(result.flyout.dailyItems[1])
   && result.flyout.streakChips.some((c) => /search 3\/7/.test(c)) && result.flyout.streakChips.some((c) => /daily set 2\/7/.test(c))
-  && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && result.flyout.streakChips.some((c) => /edge 1\/7/.test(c))
+  && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && result.flyout.streakChips.some((c) => /edge 0\/7/.test(c))
   && result.flyout.streakChips.some((c) => /stamps 10\/12 · 1,000 pts/.test(c)) && result.flyout.streakChips.some((c) => /streak bonus 4\/7 · 105 pts/.test(c))
   && result.flyout.streakChips.some((c) => /protection off/.test(c)) && result.flyout.stats === true && result.flyout.inside && result.flyout.overflow <= 1
   && result.flyoutMore.groups.includes('Keep earning') && result.flyoutMore.groups.includes('Level up')
@@ -1154,19 +1155,19 @@ const ok = result.errors.length === 0
   && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))
   && result.flyoutMore.inside && result.flyoutMore.overflow <= 1
   && result.dapi.token && result.dapi.token.access === 'access-1' && result.dapi.token.refresh === 'refresh-1'
-  && result.dapi.posts.length === 8
+  && result.dapi.posts.length === 7
   && result.dapi.posts[0].id === 'Gamification_Sapphire_DailyCheckIn' && result.dapi.posts[0].type === 103
   && result.dapi.posts[1].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday' && result.dapi.posts[1].type === 101 && result.dapi.posts[1].channel === 'SAAndroid'
   && result.dapi.posts[2].id === 'WW_Bing_MonthlyFeaturedTopic_20261222_31'
-  && /^Gamification_DailySet_\d{8}_Child1$/.test(result.dapi.posts[3].id) && result.dapi.posts[3].type === 101
-  && result.dapi.posts[4].id === 'Sapphire_AppNewBonus_trending_offer' && result.dapi.posts[4].type === 101
-  && result.dapi.posts.slice(5).every((p) => p.id === 'ENUS_readarticle3_30points' && p.type === 101)
+  && result.dapi.posts[3].id === 'Sapphire_AppNewBonus_trending_offer' && result.dapi.posts[3].type === 101
+  && result.dapi.posts.slice(4).every((p) => p.id === 'ENUS_readarticle3_30points' && p.type === 101)
+  && result.dapi.posts.every((p) => !/Gamification_DailySet_/.test(p.id))
   && result.dapi.reports.length === 3
   && result.dapi.reports[0].id === 'WW_Rewards_locked_level2_Dec26w4_offer1' && result.dapi.reports[0].hash === 'h-hiphop' && result.dapi.reports[0].channel === 'BingFlyout' && result.dapi.reports[0].partner === 'BingRewards' && result.dapi.reports[0].user === 'B7520F'
   && result.dapi.reports[1].id === 'WW_Rewards_locked_level2_Dec26w4_offer2' && result.dapi.reports[1].hash === 'h-wonders'
   && result.dapi.reports[2].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2' && result.dapi.reports[2].hash === 'h-puzzle'
   && /^\d{4}-\d{2}-\d{2}$/.test(result.dapi.checkin || '')
-  && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && /Gamification_DailySet_/.test(result.dapi.tried || '') && /Sapphire_AppNewBonus_trending_offer/.test(result.dapi.tried || '')
+  && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && !/Gamification_DailySet_/.test(result.dapi.tried || '') && /Sapphire_AppNewBonus_trending_offer/.test(result.dapi.tried || '')
   && /WW_Rewards_locked_level2_Dec26w4_offer1/.test(result.dapi.flyTried || '') && /WW_Rewards_locked_level2_Dec26w4_offer2/.test(result.dapi.flyTried || '') && /ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2/.test(result.dapi.flyTried || '')
   && result.dapi.groups.includes('Keep earning')
   && result.dapi.goals.some((g) => /The roots of hip hop/.test(g) && /15 pts/.test(g) && /done/.test(g))
