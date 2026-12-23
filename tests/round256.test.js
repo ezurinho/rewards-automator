@@ -315,15 +315,16 @@ test('2.56.0: streakSummary falls back to the check-in partners and streakExtras
     { key: 'sapphire', label: 'Bing app', done: false, step: 0, total: 7, prize: 50, enabled: true }
   ];
   const sum = fns.streakSummary([], checkIn);
-  assert.equal(sum.items.length, 4);
+  // 2.73.0: the Edge partner with the toggle off is skipped, like the RSC
+  // streaks on /earn.
+  assert.equal(sum.items.length, 3);
   assert.equal(sum.items[0].label, 'search');
   assert.equal(sum.items[0].text, 'search 3/7');
   assert.equal(sum.items[0].done, true);
   assert.equal(sum.items[0].prize, 100);
   assert.equal(sum.items[1].label, 'daily set');
-  assert.equal(sum.items[2].label, 'edge');
-  assert.equal(sum.items[3].label, 'app');
-  assert.equal(sum.text, '✓ search 3/7 · ✓ daily set 2/7 · ○ edge 0/7 · ○ app 0/7');
+  assert.equal(sum.items[2].label, 'app');
+  assert.equal(sum.text, '✓ search 3/7 · ✓ daily set 2/7 · ○ app 0/7');
   const rsc = fns.streakSummary([{ partner: 'BingSearch', completedDays: 3, totalDays: 7, isCurrentDayCompleted: true }], checkIn);
   assert.equal(rsc.items.length, 1, 'RSC streaks win when present');
   assert.equal(rsc.items[0].text, 'search 3/7');
