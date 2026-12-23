@@ -1,4 +1,14 @@
 # Changelog
+## 2.79.0 - 2026-12-23
+
+- **Today's log opens all the way.** The log showed the newest 8 rows and a `+N earlier today` line that did nothing. Now that line is a button (`<button class="actrow more" type="button" aria-expanded="...">`): click it and the log shows the whole day (up to 40 rows) with `show less` to go back. The open state lives on the log node (`refs.actLog._open`), so no new global is needed, and it resets on an empty log or a new day.
+- **Quest rows have an `open` link.** Every quest row in the goals list that is not done shows a small brass `open` link (new tab) to `https://rewards.bing.com/earn/quest/<id>`, so the steps can be done by hand. The id comes from the card link (`readEarnGoals` → `offerId`). The link sits in the first line after the meta text, before the next step.
+- **Week strip: points per day.** Each day chip tooltip now shows the points earned that day (`2026-12-22: 5/5 searches · +120 pts`), from `ra_pts_v1` (`hist[day.key].today`). The aria-label has it too. The strip title still adds the week points (2.78.0).
+- **A claim from another day shows its date.** `claimWhen(ts, today)` returns `at HH:MM` for today and `on MM-DD at HH:MM` for an earlier day, so yesterday's `claimed +50 at 23:58` is not read as today's claim. The claim line uses the date form only when the claim is not from today.
+- **Run daily tasks now also retries the claim.** `runDailyNow` resets `claimTriedAt = 0` with the other cooldowns, so the button also runs the claim check when the 1-minute cooldown or the 10-minute "nothing to claim" wait was active.
+- **Research.** Live checks on the real account (balance 11,453, level `newLevel3` 6,518, daily check-in 8/12, streak bonus 6/10, Daily set 12/23 3/3 done and 12/24 preview 3 open, the 4 Explore cards still locked until 12/24, the 4 done cards, 23 `morePromotions` all done or 0 points, no daily surprise, no point claim card, no user goal, streak protection used up for 2026), the `/earn` quest links (9 quests, each card links to `/earn/quest/<id>`), TheNetsky v5 README, chiihero v4.3.7 / v4.3.8 notes, TheNetsky issue #636 and the Daily Surprise rules are in `docs/research/round-2.79.0.md`.
+- **Tests:** 506 checks (6 new in `tests/round279.test.js`). Offline only. Research: `docs/research/round-2.79.0.md`.
+
 ## 2.78.0 - 2026-12-23
 
 - **This week's points in the week note.** The week strip showed the searches of the last seven days, but not the points. `weekPts(history, today)` adds the points earned on the last seven local days from `ra_pts_v1` (same earned rule as `periodTotals`: the day's own figure when it is above zero, else the lifetime or balance gain over the previous recorded day). Advanced shows a brass pill `+2,590 pts this week` after the best-streak pill, and the strip tooltip adds `, +2,590 pts`. No recorded day in the window: no pill.

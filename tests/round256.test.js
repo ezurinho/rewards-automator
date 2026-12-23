@@ -315,7 +315,7 @@ test('2.56.0: streakSummary falls back to the check-in partners and streakExtras
     { key: 'sapphire', label: 'Bing app', done: false, step: 0, total: 7, prize: 50, enabled: true }
   ];
   const sum = fns.streakSummary([], checkIn);
-  // 2.78.0: the Edge partner with the toggle off is skipped, like the RSC
+  // 2.79.0: the Edge partner with the toggle off is skipped, like the RSC
   // streaks on /earn.
   assert.equal(sum.items.length, 3);
   assert.equal(sum.items[0].label, 'search');
