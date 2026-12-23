@@ -1,4 +1,14 @@
 # Changelog
+## 2.59.0 - 2026-12-23
+
+- **Auto keeps full speed in a hidden tab.** Chrome slows `setInterval` in a hidden tab to once a minute after 5 minutes, so a long run crawled when the Bing tab was in the background. A tiny Web Worker timer (not throttled) now drives the 1 s tick, the watchdog, the 5 s stats refresh and the auto check. When a Worker is blocked or missing, the plain intervals stay as the fallback.
+- **Explore on Bing skips the cards that unlock tomorrow.** The live `/earn` page shows 4 of 8 Explore cards with `Unlocks tomorrow`; the script read them as open work and tried them. `exploreCardInfo` now skips them, and the flyout Explore cards (`is_unlocked`, `isInProgress`, `complete`) decide too: a locked or done card is never work.
+- **Explore on Bing searches the right topic.** The live cards are about beauty, concerts, lyrics, cruises, internet plans and cell phone plans; the old text match sent "your next beauty, haircare, or fragrance product" as the query. New rules map them to real searches (`best beauty products`, `concert tickets near me`, `popular song lyrics`, ...). The generic `plans` word in the insurance rule no longer steals the internet card.
+- **Explore on Bing cards in the goals on every page.** The flyout carries the 8 Explore cards with clean titles, the real description, the search hint and the lock state. `flyoutExploreOffers` reads them, `goalsForDisplay` adds them when the page has no goal card for them (Bing pages), and `pointsLeftToday` counts the open ones.
+- **Unlocked offers are not locked.** The 2026-12 `/earn` offers carry `isLocked` / `isUnlocked`. `WW_Rewards_locked_level2_...` with `isLocked: false` and `isUnlocked: true` is open for this account, but the id name marked it locked. `parseOffersRsc` now trusts the flags first and keeps the id rule only when the flags are missing.
+- **Goals list with group labels.** The Today list shows a small group label when the group changes (`Streaks`, `Explore on Bing`, `Level up`, `Quests`, `Keep earning`), so 40+ goals stay easy to read.
+- **Tests:** 374 checks (7 new in `tests/round259.test.js`). Offline only. Research: `docs/research/round-2.59.0.md`.
+
 ## 2.58.0 - 2026-12-23
 
 - **Searches are invisible and really count.** The default search runner is now a background HTTP request: `GET https://www.bing.com/search?q=<query>&form=QBLH` with the account cookies, read the page `IG`, then post the same two calls the Bing page sends (`/rewardsapp/ncheader` with `wb=1` and `/rewardsapp/reportActivity` with the search URL). No tab, no frame, no window, no page change. Live check: each search moved the account counter by 5 points (40 → 45 → 50). The hidden frame and the background work tab stay as fallbacks after two failed steps. `@connect www.bing.com` is added for Rewards pages.

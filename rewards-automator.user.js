@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.58.0
+// @version      2.59.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.58.0';
+    const VERSION = '2.59.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1393,7 +1393,35 @@
     let timer = null;
     let wdTimer = null;
     let statsTimer = null;
+    let tickWorker = null;
     let activityToken = 0;
+    // 2.59.0: a hidden tab throttles setInterval to once a minute after 5 min.
+    // A tiny Web Worker timer is not throttled, so the run keeps its pace in a
+    // hidden tab. The plain intervals stay as the fallback when a Worker is
+    // blocked (CSP) or missing.
+    function startTickWorker() {
+        try {
+            if (tickWorker) return true;
+            if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+            const src = 'setInterval(function () { postMessage(1); }, 1000);';
+            const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+            const w = new Worker(url);
+            let n = 0;
+            w.onmessage = function () {
+                n += 1;
+                try { tick(); paintReset(); watchdog(); } catch (e) { /* next beat */ }
+                if (n % 5 === 0) { try { refreshStats(false); } catch (e) { /* optional */ } }
+                if (n % 6 === 0) { try { autoRetryPaused(Date.now()); if (autoStartDue(Date.now())) startRun(); } catch (e) { /* optional */ } }
+            };
+            w.onerror = function () { /* the plain intervals keep running */ };
+            tickWorker = w;
+            return true;
+        } catch (e) { tickWorker = null; return false; }
+    }
+    function stopTickWorker() {
+        try { if (tickWorker && typeof tickWorker.terminate === 'function') tickWorker.terminate(); } catch (e) { /* optional */ }
+        tickWorker = null;
+    }
 
     // 2.52.0: long-tail human delay: most waits are short, some are long, all
     // stay inside the Min/Max range.
@@ -2464,7 +2492,12 @@
                         const lockedStatus = String(obj.exclusiveLockedFeatureStatus || attrs.exclusiveLockedFeatureStatus || '').toLowerCase();
                         const unlockCrit = String(obj.unlockCriteria || attrs.unlockCriteria || '');
                         const promoType = String(obj.promotionType || attrs.type || '').toLowerCase();
-                        const levelLocked = lockedStatus === 'locked' || /locked_level\d+/i.test(offerId) || /^newlevel/i.test(unlockCrit) || promoType === 'contentaccess';
+                        // 2.59.0: the 2026-12 /earn offers carry isLocked / isUnlocked.
+                        // "WW_Rewards_locked_level2_..." with isLocked false and
+                        // isUnlocked true is open for this account, not locked.
+                        const lockedFlag = obj.isLocked === true || obj.isUnlocked === false;
+                        const unlockedFlag = obj.isLocked === false && obj.isUnlocked === true;
+                        const levelLocked = lockedStatus === 'locked' || lockedFlag || (!unlockedFlag && (/locked_level\d+/i.test(offerId) || /^newlevel/i.test(unlockCrit))) || promoType === 'contentaccess';
                         const item = {
                             offerId: offerId,
                             hash: hash,
@@ -3032,6 +3065,10 @@
     // scripts that solve them (amit/Bing_Rewards, PointsHarvest).
     const EXPLORE_KEY = 'ra_explore_v1';
     const EXPLORE_RULES = [
+        // 2.59.0: the live /earn Explore cards (beauty, bank, concerts, lyrics,
+        // rental cars, cruises, internet, cell phone plans).
+        { key: 'beauty', words: ['beauty', 'haircare', 'hair care', 'fragrance', 'perfume', 'makeup', 'skin care', 'skincare'], query: function () { return 'best beauty products'; } },
+        { key: 'concert', words: ['concert', 'concerts', 'tickets for concerts', 'live music'], query: function () { return 'concert tickets near me'; } },
         { key: 'flight', words: ['affordable flight', 'flights to', 'take off soon', 'flight', 'getaway', 'vacation', 'travel', 'trip'], query: function () { return 'cheap flights to new york'; } },
         { key: 'weather', words: ['weather', 'temperature', 'climate', 'forecast'], query: function () { return 'weather in new york'; } },
         { key: 'book', words: ['book', 'read', 'reading', 'reviews'], query: function () { return 'book stores near me'; } },
@@ -3039,7 +3076,7 @@
         { key: 'news', words: ['news', "what's new", 'latest', 'breaking'], query: function () { return 'latest news'; } },
         { key: 'job', words: ['job', 'roles', 'career', 'hiring', 'employment'], query: function () { return 'open roles at microsoft'; } },
         { key: 'shopping', words: ['deals', 'shopping', 'items', 'buy', 'purchase', 'tools'], query: function () { return 'tools kits'; } },
-        { key: 'insurance', words: ['insurance', 'protect', 'coverage', 'plans'], query: function () { return 'best insurance plans'; } },
+        { key: 'insurance', words: ['insurance', 'protect', 'coverage'], query: function () { return 'best insurance plans'; } },
         { key: 'car', words: ['car', 'vehicle', 'auto', 'road', 'automotive', 'drive', 'rental'], query: function () { return 'deals on cars'; } },
         { key: 'credit-card', words: ['credit card', 'swipe', 'credit cards'], query: function () { return 'credit cards with top rewards and rates'; } },
         { key: 'internet', words: ['internet', 'broadband', 'wifi'], query: function () { return 'internet plans near me'; } },
@@ -3053,7 +3090,7 @@
         { key: 'loan', words: ['loan', 'mortgage', 'financing', 'future', 'student loan'], query: function () { return 'student loan options'; } },
         { key: 'movie', words: ['movie', 'film', 'cinema', 'cast'], query: function () { return 'movie cast'; } },
         { key: 'sports', words: ['sports', 'scores', 'match', 'team', 'won', 'league', 'standings'], query: function () { return 'lakers vs celtics'; } },
-        { key: 'lyrics', words: ['lyrics', 'song', 'music'], query: function () { return 'bing lyrics hello'; } },
+        { key: 'lyrics', words: ['lyrics', 'song', 'music'], query: function () { return 'popular song lyrics'; } },
         { key: 'person', words: ['person', 'biography', 'who is', 'facts'], query: function () { return 'who is albert einstein'; } },
         { key: 'quote', words: ['quote', 'saying', 'wisdom', 'inspiration'], query: function () { return 'famous quotes'; } },
         { key: 'stock', words: ['stock', 'share', 'market', 'economy'], query: function () { return 'latest stock price for microsoft'; } },
@@ -3097,16 +3134,17 @@
     }
     function exploreCardInfo(node) {
         if (!node) return null;
-        const text = String(node.textContent || '').replace(/\s+/g, ' ').trim();
+        const text = String(node.textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
         const label = String(node.getAttribute ? (node.getAttribute('aria-label') || '') : '').replace(/\s+/g, ' ').trim();
         const all = (text || label).trim();
         if (!all) return null;
-        if (/(completed|locked|available tomorrow|coming soon)/i.test(all)) return null;
+        // 2.59.0: 'Unlocks tomorrow' cards are not work today (live /earn has 4).
+        if (/(completed|locked|available tomorrow|unlocks tomorrow|coming soon)/i.test(all)) return null;
         let title = '';
         try {
             const kids = node.querySelectorAll ? node.querySelectorAll('h1, h2, h3, h4, strong, b, p, span, div') : [];
             for (let i = 0; i < kids.length && i < 30; i += 1) {
-                const t = String(kids[i].textContent || '').replace(/\s+/g, ' ').trim();
+                const t = String(kids[i].textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
                 if (!t || t.length > 60 || /\d/.test(t)) continue;
                 if (/^(pending|completed|done|locked|earn|claim|active|available|new|try it)$/i.test(t)) continue;
                 if (t === all) continue;
@@ -3159,7 +3197,22 @@
     function exploreTodo(doc) {
         const ex = readExplore();
         const cards = exploreCardsFrom(doc);
-        return { ex: ex, cards: cards, todo: cards.filter(function (c) { return ex.done.indexOf(c.id) < 0 && ex.tried.indexOf(c.id) < 0; }) };
+        // 2.59.0: the flyout knows which Explore cards are open today. A card
+        // that is locked until tomorrow or already done is never work.
+        const fly = typeof stats !== 'undefined' && stats && Array.isArray(stats.exploreCards) ? stats.exploreCards : [];
+        const byTitle = {};
+        fly.forEach(function (f) {
+            const k = String(f && f.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (k) byTitle[k] = f;
+        });
+        const todo = cards.filter(function (c) {
+            if (ex.done.indexOf(c.id) >= 0 || ex.tried.indexOf(c.id) >= 0) return false;
+            const k = String(c.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const f = byTitle[k];
+            if (f && (f.complete || f.unlocked === false)) return false;
+            return true;
+        });
+        return { ex: ex, cards: cards, todo: todo };
     }
     function dailySetResting(now) {
         const ds = dailySetToday();
@@ -4967,7 +5020,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, liveAt: 0, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, liveAt: 0, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -7043,6 +7096,17 @@
             if (hitP) { hitP.progress = { done: pdone, max: pmax }; if (hitP.status !== 'claim') hitP.status = pStatus; }
             else list.push({ id: 'punch-cards', title: 'Punch cards', points: null, progress: { done: pdone, max: pmax }, status: pStatus, group: '' });
         }
+        // 2.59.0: Explore on Bing cards from the flyout when the page has no
+        // goal card for them (Bing pages). The flyout knows the lock state.
+        const exCards = Array.isArray(st && st.exploreCards) ? st.exploreCards : [];
+        exCards.forEach(function (c) {
+            if (!c || !c.title) return;
+            if (hasTitle(c.title)) return;
+            const id = 'explore-' + String(c.offerId || c.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+            if (has(id)) return;
+            const status = c.complete ? 'done' : (c.unlocked === false ? 'locked' : 'pending');
+            list.push({ id: id, title: c.title, points: Number(c.points) > 0 ? Number(c.points) : null, progress: null, status: status, group: 'Explore on Bing' });
+        });
         // 2.58.0: streak goals from the RSC streaks (or the flyout check-in
         // partners when the page has no streaks payload). A page card with the
         // same title wins, so nothing shows twice.
@@ -7258,6 +7322,15 @@
             known = true;
             const d = Number(s.dailySetPointsLeft);
             if (Number.isFinite(d) && d > 0) total += d;
+        }
+        // 2.59.0: Explore on Bing cards still open today, from the flyout.
+        if (Array.isArray(s.exploreCards)) {
+            known = true;
+            s.exploreCards.forEach(function (c) {
+                if (!c || c.complete || c.unlocked === false) return;
+                const pts = Number(c.points) || 0;
+                if (pts > 0) total += pts;
+            });
         }
         return known ? Math.round(total) : null;
     }
@@ -7680,7 +7753,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreCards', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -7883,6 +7956,31 @@
         if (mult > 1) out.multiplier = mult;
         return out;
     }
+    // 2.59.0: the Explore on Bing cards from the flyout: clean title, the real
+    // description, the search hint and whether the card is open today
+    // (is_unlocked) or already done. The /earn DOM cards carry no lock state.
+    function flyoutExploreOffers(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const out = [];
+        list.forEach(function (p) {
+            if (!p || !p.name || !/exploreonbing_activation/i.test(String(p.name))) return;
+            const a = p.attributes || {};
+            const id = String(a.offerid || p.name);
+            if (!id) return;
+            out.push({
+                offerId: id,
+                title: String(a.title || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80),
+                description: String(a.description || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+                hint: String(a.searchHintCategory || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+                points: flyoutNum(a.max),
+                unlocked: flyoutTrue(a.is_unlocked),
+                inProgress: flyoutTrue(a.isInProgress),
+                complete: flyoutTrue(a.complete),
+                destination: String(a.destination || '')
+            });
+        });
+        return out;
+    }
     function flyoutDailySet(promos, todaySlash) {
         const list = Array.isArray(promos) ? promos : [];
         const all = list.filter(function (p) { const a = p && p.attributes; return a && a.daily_set_date && !flyoutTrue(a.hidden); });
@@ -8041,6 +8139,8 @@
         if (bonus) out.streakBonus = bonus;
         const checkIn = flyoutCheckIn(promos, data.localizedStrings);
         if (checkIn) out.checkIn = checkIn;
+        const explore = flyoutExploreOffers(promos);
+        if (explore.length) out.exploreCards = explore;
         const items = catalogItemsFrom({ catalog: { catalogItems: info.catalogItems } });
         if (items.length) out.catalogItems = items;
         return out;
@@ -8391,7 +8491,14 @@
                 refs.goalItems.textContent = '';
                 const freshIds = {};
                 (Array.isArray(state.goalNews) ? state.goalNews : []).forEach(function (n) { if (n && n.day === todayKey() && n.id) freshIds[n.id] = true; });
+                let lastGroup = '';
                 goals.forEach(function (g) {
+                    // 2.59.0: a small group label when the goal group changes
+                    // (Streaks, Explore on Bing, Quests, Keep earning).
+                    if (g.group && g.group !== lastGroup) {
+                        lastGroup = g.group;
+                        refs.goalItems.appendChild(el('div', { class: 'ggroup', role: 'presentation', text: g.group }));
+                    }
                     const meta = [];
                     if (freshIds[g.id]) meta.push('new');
                     let pct = null;
@@ -8876,6 +8983,7 @@
         '.di.done b{color:var(--ok)}',
         '.goals-list{display:flex;flex-direction:column;gap:0;margin-top:4px;border-top:1px solid var(--line-soft)}',
         '.goals-list[hidden]{display:none}',
+        '.ggroup{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:7px 2px 2px;border:0;background:transparent}',
         '.gitem{display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.35;padding:4px 2px;border:0;border-bottom:1px solid var(--line-soft);border-radius:0;background:transparent;animation:ra-reveal .18s ease both}',
         '.gitem:last-child{border-bottom:0}',
         '.gitem::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--dim)}',
@@ -10336,6 +10444,8 @@
         tick();
         if (timer) clearInterval(timer);
         timer = setInterval(function () { tick(); paintReset(); }, 1000);
+        // 2.59.0: the Web Worker timer keeps the 1 s beat in a hidden tab.
+        startTickWorker();
         if (wdTimer) clearInterval(wdTimer);
         wdTimer = setInterval(watchdog, 1000);
         if (statsTimer) clearInterval(statsTimer);
