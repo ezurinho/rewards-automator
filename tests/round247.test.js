@@ -375,6 +375,7 @@ test('2.47.0: completePunchCardsRsc retries a stale action and reports the step'
     extractFn('normalizeOfferDate'),
     extractFn('parseOffersRsc'),
     extractFn('punchChildBlocked'),
+    extractFn('stepTitle'),
     extractFn('pickPunchChildren'),
     extractFn('questRouterStateTree'),
     extractFn('readTriedIds'),
@@ -403,8 +404,8 @@ test('2.47.0: completePunchCardsRsc retries a stale action and reports the step'
 
 test('2.47.0: wiring and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.74\.0/);
-  assert.match(source, /const VERSION = '2\.74\.0';/);
+  assert.match(header, /@version\s+2\.75\.0/);
+  assert.match(source, /const VERSION = '2\.75\.0';/);
   assert.match(source, /const REPORT_ACTION_KEY = 'ra_reportAction_v1';/);
   assert.match(source, /function readReportActionCache\(\)/);
   assert.match(source, /function writeReportActionCache\(entry\)/);

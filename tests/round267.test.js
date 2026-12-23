@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.74.0 checks (no browser, no network):
+// 2.75.0 checks (no browser, no network):
 // 1) completePunchCardsRsc completes the zero-point quests too (free trials,
 //    movies, bonus entries) and checks the quest page again: a step counts
 //    only when it is gone or completed;
@@ -56,6 +56,7 @@ const punchScope = (deps) => {
     extractFn('normalizeOfferDate'),
     extractFn('parseOffersRsc'),
     extractFn('punchChildBlocked'),
+    extractFn('stepTitle'),
     extractFn('pickPunchChildren'),
     extractFn('questRouterStateTree'),
     extractFn('readTriedIds'),
@@ -84,7 +85,7 @@ const questWin = (beforeHtml, afterHtml, calls) => ({
   }
 });
 
-test('2.74.0: a zero-point quest step that is gone after the action counts as done', async () => {
+test('2.75.0: a zero-point quest step that is gone after the action counts as done', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -112,7 +113,7 @@ test('2.74.0: a zero-point quest step that is gone after the action counts as do
   assert.deepEqual(tried.ids, ['WW_pcchild1_urlreward_FreeTrial_punchcard', 'parent:' + parentId]);
 });
 
-test('2.74.0: a zero-point quest step that still needs real work is tried but not done', async () => {
+test('2.75.0: a zero-point quest step that still needs real work is tried but not done', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -135,7 +136,7 @@ test('2.74.0: a zero-point quest step that still needs real work is tried but no
   assert.deepEqual(tried.ids, ['WW_pcchild2_urlreward_FreeTrial_punchcard', 'parent:' + parentId], 'the step and the quest are tried for the day');
 });
 
-test('2.74.0: a quest with nothing open waits 30 minutes instead of skipping the day', async () => {
+test('2.75.0: a quest with nothing open waits 30 minutes instead of skipping the day', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -155,7 +156,7 @@ test('2.74.0: a quest with nothing open waits 30 minutes instead of skipping the
   assert.equal(calls.posts.length, 0, 'the app install step and the locked steps are not posted');
   assert.equal(calls.gets.length, 1);
   assert.deepEqual(flashes, []);
-  // 2.74.0: the quest is not skipped for the whole day: it waits 30 minutes
+  // 2.75.0: the quest is not skipped for the whole day: it waits 30 minutes
   // and is looked at again (the steps unlock 24 hours after the step before).
   assert.equal(store.ra_punch_tried_v1, undefined, 'no tried mark: the quest is not skipped for the day');
   const wait = JSON.parse(store.ra_punch_wait_v1);
@@ -163,7 +164,7 @@ test('2.74.0: a quest with nothing open waits 30 minutes instead of skipping the
   assert.ok(wait.at[parentId] > Date.now() + 29 * 60000 && wait.at[parentId] <= Date.now() + 31 * 60000, 'the quest waits 30 minutes');
 });
 
-test('2.74.0: point cards go before the zero-point quests', async () => {
+test('2.75.0: point cards go before the zero-point quests', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -203,7 +204,7 @@ test('2.74.0: point cards go before the zero-point quests', async () => {
   assert.deepEqual(flashes, ['Punch card step done: Fifty card'], 'the point card keeps its flash');
 });
 
-test('2.74.0: goalsForDisplay fixes the /earn streak cards and the Stamp bonus card', () => {
+test('2.75.0: goalsForDisplay fixes the /earn streak cards and the Stamp bonus card', () => {
   const code = [
     'const fmtPts = (n) => String(n);',
     'const searchesLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Math.round((Number(st.desktopMax) - Number(st.desktop)) / 5)) : null);',
@@ -267,9 +268,9 @@ test('2.74.0: goalsForDisplay fixes the /earn streak cards and the Stamp bonus c
   assert.equal(withCheckIn.find((g) => g.title === 'Bing Search Streak').points, 100);
 });
 
-test('2.74.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.74\.0/);
-  assert.match(source, /const VERSION = '2\.74\.0';/);
+test('2.75.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.75\.0/);
+  assert.match(source, /const VERSION = '2\.75\.0';/);
   assert.match(source, /const PUNCH_MAX_PARENTS = 4;/);
   assert.match(source, /const isQuest = function \(c\) \{ return \/\(pcparent\|punchcard\|punch_card\|punch-card\)\/i\.test/);
   assert.match(source, /cards\.sort\(function \(a, b\) \{ return \(Number\(b\.points\) > 0 \? 1 : 0\) - \(Number\(a\.points\) > 0 \? 1 : 0\); \}\);/);
