@@ -1,4 +1,15 @@
 # Changelog
+## 2.60.0 - 2026-12-23
+
+- **Star bonus in the panel.** The 2026 Rewards program pays a monthly Star bonus (up to 3,500 points for Gold) for genuine searches. The flyout card `Restructure_Weekly_Bonus_Flyout_HVA` carries the live progress (`50` of `3500`). `flyoutStarBonus` reads it, the goals list shows a `Star bonus` goal with the real progress in the Level up group, and Advanced shows a `star 50/3,500` chip and a `star 50/3,500` line in the live numbers.
+- **Locked Explore cards show as locked in the goals list.** The `/earn` Explore card text does not say `Unlocks tomorrow` (the label is not in the card text), so the 4 locked cards showed as open work in the goals list. `goalsForDisplay` now applies the flyout lock state (`is_unlocked`, `complete`) to a page goal with the same title: locked cards show as locked, done cards as done.
+- **Keep earning shows only real goals.** The Keep earning section also lists promo cards (the prize drop, bonus entries) with no points and no progress. `readEarnGoals` skips them, so the goals list keeps only cards with points or progress.
+- **Streak goals get their day count.** A page streak card with no day count (`Edge Browsing Streak` says `How to activate`) now gets the progress and the prize from the streak data (`0/7`, `120 pts`).
+- **The plan line lists the open Explore cards.** `planActions` adds `N explore cards` when the flyout has open Explore cards, so Simple shows them in today's plan (`45 pts left · 9 searches · 4 explore cards`).
+- **Quest steps the server says no to are not asked again every 45 s.** The live quest tasks are visit tasks: the server action answers `1:false`. The script retried every 45 s. Now a real `false` answer marks the step tried for the day (a network error still keeps it for the next pass).
+- **Streak bonus stays in the Streaks group.** The Streak bonus goal now sits right after the other Streaks goals, so the group label does not repeat at the end of the list.
+- **Tests:** 379 checks (5 new in `tests/round260.test.js`). Offline only. Research: `docs/research/round-2.60.0.md`.
+
 ## 2.59.0 - 2026-12-23
 
 - **Auto keeps full speed in a hidden tab.** Chrome slows `setInterval` in a hidden tab to once a minute after 5 minutes, so a long run crawled when the Bing tab was in the background. A tiny Web Worker timer (not throttled) now drives the 1 s tick, the watchdog, the 5 s stats refresh and the auto check. When a Worker is blocked or missing, the plain intervals stay as the fallback.
