@@ -307,6 +307,8 @@ async function metrics(page) {
       dailyText: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').textContent,
       dailyTitle: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').title,
       statsText: stats && stats.textContent,
+      liveText: sh.querySelector('.livedata') && sh.querySelector('.livedata').textContent,
+      liveMore: sh.querySelector('.breakdown') && sh.querySelector('.breakdown').textContent,
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
       plan: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
       dailyItems: Array.from(sh.querySelectorAll('.daily-items .di')).map((n) => n.textContent),
@@ -1397,6 +1399,105 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9p) 2.83.0: the dashboard "Your activity" cards (Bing, Daily Set, Edge,
+// Mobile App) are not goals, and the /earn live line has no fake pending
+// names (Explore on Bing, Level up activities are already goals).
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11453';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '412';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  ci.attributes.partner_bing_completed = 'True'; ci.attributes.partner_bing_currentStep = '2'; ci.attributes.partner_bing_totalSteps = '7'; ci.attributes.partner_bing_points = '[5,5,5,5,5,5,100]'; ci.attributes.partner_bing_streakEnabled = 'True';
+  ci.attributes.partner_dset_completed = 'False'; ci.attributes.partner_dset_currentStep = '6'; ci.attributes.partner_dset_totalSteps = '7'; ci.attributes.partner_dset_points = '[30,30,30,30,30,30,100]'; ci.attributes.partner_dset_streakEnabled = 'True';
+  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'False';
+  ci.attributes.partner_sapphire_completed = 'True'; ci.attributes.partner_sapphire_currentStep = '2'; ci.attributes.partner_sapphire_totalSteps = '7'; ci.attributes.partner_sapphire_points = '[5,5,10,10,15,15,50]'; ci.attributes.partner_sapphire_streakEnabled = 'True';
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const head = '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,453</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">412</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>';
+  const dcard = (title, desc, href) => '<a href="' + href + '"><div><p class="line-clamp-3 text-globalBody2Strong">' + title + '</p><p class="line-clamp-3">' + desc + '</p><div><p class="text-metadata text-fgCtrlOnImage">10</p><div class="line-clamp-2 text-metadata">Completed</div></div></div></a>';
+  const actCard = (title, metas) => '<button class="group/ctrl"><p class="text-globalBody2Strong">' + title + '</p>' + metas.map((x) => '<p class="text-metadata">' + x + '</p>').join('') + '</button>';
+  const dashHtml = '<!doctype html><html><head><title>Dashboard - Microsoft Rewards</title></head><body>' + head
+    + '<main><section id="dailyset"><h2>Daily set</h2><div class="grid">'
+    + dcard('Upcoming live music events', 'Rock, pop, jazz, and more', 'https://www.bing.com/search?q=Concerts+near+me&form=ML2X9E')
+    + dcard('Know your celebrity news?', 'Test your pop culture IQ', 'https://www.bing.com/rewards/checkuser?ru=quiz')
+    + dcard('Daily poll', 'Pick your preference', 'https://www.bing.com/search?q=Daily+poll&form=dsetqu')
+    + '</div></section>'
+    + '<section id="streaks"><h2>Your activity</h2><div class="grid">'
+    + actCard('Bing', ['Search: 1/1', '2'])
+    + actCard('Daily Set', ['Activity: 0/3', '5'])
+    + actCard('Edge', ['How to activate'])
+    + actCard('Mobile App', ['Check-in: 1/1', '2'])
+    + '</div></section></main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, rewardsHtml: dashHtml, flyout: fly, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-dashboard-activity-fix-advanced-1440x900.png') });
+  result.dashActivity = {
+    goals: m.goals, goalGroups: m.goalGroups, liveText: m.liveText, liveMore: m.liveMore,
+    goalName: m.goalName, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11453';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '412';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  ci.attributes.partner_bing_completed = 'True'; ci.attributes.partner_bing_currentStep = '2'; ci.attributes.partner_bing_totalSteps = '7'; ci.attributes.partner_bing_points = '[5,5,5,5,5,5,100]'; ci.attributes.partner_bing_streakEnabled = 'True';
+  ci.attributes.partner_dset_completed = 'False'; ci.attributes.partner_dset_currentStep = '6'; ci.attributes.partner_dset_totalSteps = '7'; ci.attributes.partner_dset_points = '[30,30,30,30,30,30,100]'; ci.attributes.partner_dset_streakEnabled = 'True';
+  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'False';
+  ci.attributes.partner_sapphire_completed = 'True'; ci.attributes.partner_sapphire_currentStep = '2'; ci.attributes.partner_sapphire_totalSteps = '7'; ci.attributes.partner_sapphire_points = '[5,5,10,10,15,15,50]'; ci.attributes.partner_sapphire_streakEnabled = 'True';
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const head = '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,453</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">412</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>';
+  const eCard = (title, desc, pts, metas) => '<a class="group/ctrl cursor-pointer" href="https://www.bing.com/search?q=x"><h3 class="text-globalBody2Strong">' + title + '</h3><p class="line-clamp-2">' + desc + '</p>' + (pts ? '<p class="text-metadata">' + pts + '</p>' : '') + metas.map((x) => '<p class="text-metadata">' + x + '</p>').join('') + '</a>';
+  const earnHtml2 = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body>' + head
+    + '<main><h1>Earn rewards</h1>'
+    + '<section id="streaks"><h2>Streaks</h2>'
+    + eCard('Bing Search Streak', 'Day 2 of 7 streak completed. Complete the next day to earn 5 points.', '5', ['100', 'Day 2/7', 'Search: 1/1'])
+    + eCard('Daily Set Streak', 'Day 5 of 7 streak completed. Complete the next day to earn 30 points.', '+30', ['100', 'Day 6/7', 'Activity: 0/3'])
+    + eCard('Edge Browsing Streak', 'How to activate', '', ['How to activate'])
+    + eCard('Bing App Streak', 'Day 2 of 7 streak completed. Complete the next day to earn 10 points.', '5', ['50', 'Day 2/7', 'Check-in: 1/1'])
+    + '</section>'
+    + '<section id="exploreonbing"><h2>Explore on Bing</h2>'
+    + eCard('Bank smarter', 'Search on Bing to explore banking tips', '+10', ['Completed'])
+    + '</section>'
+    + '<section id="levelup"><h2>Level up</h2>'
+    + eCard('Level up activities', 'Complete activities this month', '', ['6/2 tasks'])
+    + '</section>'
+    + '<p>Explore on Bing</p><p>Level up activities</p>'
+    + '</main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/earn', rewardsHtml: earnHtml2, flyout: fly, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-earn-pending-fix-advanced-1440x900.png') });
+  result.earnPending = {
+    goals: m.goals, goalGroups: m.goalGroups, liveText: m.liveText, liveMore: m.liveMore,
+    goalName: m.goalName, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1582,7 +1683,23 @@ const ok = result.errors.length === 0
   && result.redeemFixes.goalName === '$10 Amazon.com Gift Card'
   && /^1,547 pts to go · 11,453 of 13,000 pts · 88\.1% · ~4 days at 412\/day$/.test(result.redeemFixes.goalText || '')
   && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.redeemFixes.goalWorth || '')
-  && result.redeemFixes.inside && result.redeemFixes.overflow <= 1;
+  && result.redeemFixes.inside && result.redeemFixes.overflow <= 1
+  && result.dashActivity.goals.length === 11
+  && !result.dashActivity.goals.some((g) => /^(?:Bing|Daily Set|Edge|Mobile App)(?:\d+ pts|pending)/.test(g))
+  && result.dashActivity.goals.some((g) => /^Bing Search Streak2\/7 · 29% · 100 pts · done$/.test(g))
+  && result.dashActivity.goals.some((g) => /^Daily Set Streak5\/7 · 71% · 100 pts · pending$/.test(g))
+  && result.dashActivity.goals.some((g) => /^Bing App Streak2\/7 · 29% · 50 pts · done$/.test(g))
+  && result.dashActivity.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
+  && result.dashActivity.goalGroups.join('|') === 'Streaks|Level up'
+  && /^live · 11,453 pts · today 412 · streak 110 days · goals 6\/11 · ready to claim 0$/.test(result.dashActivity.liveText || '')
+  && /^Bing search 200\/200 · Daily set 3\/3 · this month 620 · this year 50,120 · tier Silver$/.test(result.dashActivity.liveMore || '')
+  && result.dashActivity.goalName === '$10 Amazon.com Gift Card' && result.dashActivity.inside && result.dashActivity.overflow <= 1
+  && result.earnPending.goals.length === 12 && result.earnPending.goalGroups.join('|') === 'Streaks|Explore on Bing|Level up'
+  && result.earnPending.goals.some((g) => /^Level up activities6\/2 · 100% · done$/.test(g))
+  && result.earnPending.goals.some((g) => /^Bank smarter10 pts · done$/.test(g))
+  && !/pending:/.test(result.earnPending.liveMore || '')
+  && /^Bing search 200\/200 · Daily set 3\/3 · this month 620 · this year 50,120 · tier Silver$/.test(result.earnPending.liveMore || '')
+  && result.earnPending.goalName === '$10 Amazon.com Gift Card' && result.earnPending.inside && result.earnPending.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);

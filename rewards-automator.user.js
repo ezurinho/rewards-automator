@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.82.0
+// @version      2.83.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.82.0';
+    const VERSION = '2.83.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -8098,6 +8098,11 @@
                 let title = earnCardTitle(card);
                 if (!title && /stamps?/i.test(raw)) title = 'Stamp bonus';
                 if (!title) continue;
+                // 2.83.0: the dashboard "Your activity" cards (Bing, Daily Set,
+                // Edge, Mobile App) are check-in partners, not goals: they show
+                // a day count with no points word. The real streak goals come
+                // from the flyout check-in data.
+                if (def.sel === '#streaks' && /^(?:bing|daily set|edge|mobile app|outlook|visual search|new tab)$/i.test(title) && !/\b(?:pts?|points?)\b/i.test(raw)) continue;
                 const points = earnCardPoints(card, raw);
                 const key = (title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + (points != null ? '-' + points : '')).slice(0, 48);
                 if (!key || seen[key]) continue;
@@ -8188,6 +8193,10 @@
         let earn = [];
         try { earn = readEarnGoals(d); } catch (e) { earn = []; }
         if (earn.length) { earn.forEach(add); return out; }
+        // 2.83.0: the 2026 dashboard has no goal cards: its "Your activity"
+        // cards are check-in partners, not goals. The goals come from the
+        // live numbers (goalsForDisplay).
+        if (d.querySelector('#streaks') && d.querySelector('#dailyset')) return out;
         const sels = ['section#offers [class*="card" i]', 'section#offers .react-aria-Disclosure', '#moreactivities a[data-rac]', '#moreactivities [class*="card" i]', '[class*="goal" i][class*="card" i]', '[data-testid*="goal" i]', '[class*="earn" i] [class*="card" i]'];
         let nodes = [];
         try { nodes = d.querySelectorAll(sels.join(', ')); } catch (e) { nodes = []; }
@@ -9219,6 +9228,19 @@
             if (st) out.streak = parseInt(st[1], 10);
             out.offers = readOffers();
             try { const gl = readGoalsFromPage(document); if (gl.length) out.goals = gl; } catch (e) { /* page mid-render */ }
+            // 2.83.0: an activity name that is already a goal on the page
+            // (Explore on Bing, Level up activities) is not pending work.
+            if (Array.isArray(out.activities) && out.activities.length && Array.isArray(out.goals) && out.goals.length) {
+                const names = [];
+                out.goals.forEach(function (g) {
+                    if (g && g.title) names.push(String(g.title).toLowerCase().trim());
+                    if (g && g.group) names.push(String(g.group).toLowerCase().trim());
+                });
+                out.activities = out.activities.filter(function (n) {
+                    const a = String(n).toLowerCase().trim();
+                    return !names.some(function (name) { return name && (a === name || a.indexOf(name + ' ') === 0); });
+                });
+            }
             const cardClaim = readClaimableFromPage();
             if (cardClaim != null) out.claimable = cardClaim;
             if (out.explore === true || out.levelUp === true) { /* pending activities detected */ }
