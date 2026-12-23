@@ -107,6 +107,45 @@ document.addEventListener('click', function (e) {
 const searchHtml = '<!doctype html><html><head><title>search</title></head><body><div id="b_results"><ol id="b_results"><li class="b_algo"><h2>result</h2></li></ol></div></body></html>';
 const earnHtml = "<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today's points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>";
 
+// 2.57.0: the flyout JSON and the redeem page HTML for the Bing-page render.
+const todaySlash = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return p(d.getMonth() + 1) + '/' + p(d.getDate()) + '/' + d.getFullYear(); };
+const FLYOUT = () => ({
+  isRewardsUser: true,
+  localizedStrings: {
+    DailyCheckIn_Bing_Title: 'Search with Bing ({0}/{1})',
+    DailyCheckIn_Dset_Title: 'Daily set ({0}/{1})',
+    DailyCheckIn_Edge_Title: 'Browse with Edge ({0}/{1} min)',
+    DailyCheckIn_Sapphire_Title: 'Bing app ({0}/{1})'
+  },
+  userInfo: {
+    balance: '9346',
+    promotions: [
+      { name: 'level_info', attributes: { todays_points: '120', points_per_pc_search: '5', claimable_points_breakdown: '{"TotalClaimablePoints":10}', level: 'newLevel2', level_keys: 'newLevel1;newLevel2;newLevel3', level_values: 'Member;Silver;Gold', progress: '620', max: '500' } },
+      { attributes: { type: 'search', progress: '65', max: '200', SearchMultiplier: '2' } },
+      { attributes: { daily_set_date: todaySlash(), complete: 'True', max: '10', title: 'This or that' } },
+      { attributes: { daily_set_date: todaySlash(), complete: 'False', max: '10', title: 'Daily poll' } },
+      { attributes: { daily_set_date: todaySlash(), complete: 'False', max: '30', title: 'Bing homepage quiz' } },
+      { attributes: { type: 'daily_checkin', activityProgress: '10', activity_max: '12', point_max: '1000',
+        partner_bing_completed: 'True', partner_bing_currentStep: '3', partner_bing_totalSteps: '7', partner_bing_points: '[3,3,3,3,3,3,100]', partner_bing_title: 'DailyCheckIn_Bing_Title', partner_bing_streakEnabled: 'True',
+        partner_dset_completed: 'True', partner_dset_currentStep: '2', partner_dset_totalSteps: '7', partner_dset_points: '[30,30,30,30,30,30,100]', partner_dset_title: 'DailyCheckIn_Dset_Title', partner_dset_streakEnabled: 'True',
+        partner_edge_completed: 'False', partner_edge_currentStep: '1', partner_edge_totalSteps: '7', partner_edge_points: '[5,10,20,30,40,80,120]', partner_edge_title: 'DailyCheckIn_Edge_Title', partner_edge_streakEnabled: 'False',
+        partner_sapphire_completed: 'False', partner_sapphire_currentStep: '0', partner_sapphire_totalSteps: '7', partner_sapphire_points: '[5,5,10,10,15,15,50]', partner_sapphire_title: 'DailyCheckIn_Sapphire_Title', partner_sapphire_streakEnabled: 'True' } },
+      { attributes: { type: 'StreakProtection', streakProtectionStatus: 'False', remainingDays: '14', streakCount: '105', isTodayStreakComplete: 'False' } },
+      { attributes: { type: 'streakbonus', activity_max: '7', activity_progress: '4', description: '3 days left for your 105 point bonus' } }
+    ],
+    catalogItems: [
+      { name: '000418000051', price: 16750, attributes: { title: 'Roblox 1050 Robux', category: 'Shop' } },
+      { name: '000418000023', price: 4895, attributes: { title: 'Xbox gift card $5', category: 'Shop', variableItemPointsToCurrencyConversionRatio: '1300' } },
+      { name: '000418000024', price: 6500, attributes: { title: '$5 gift card', category: 'Shop' } }
+    ]
+  }
+});
+const siteGoalHtml = () => {
+  const card = '"instrument":{"name":"RedeemGoalCard","data":{"isSignedIn":true,"children":"Your goal"}},"children":"Roblox 1050 Robux","value":9346,"maxValue":16750,"alt":"Roblox 1050 Robux"';
+  const next = '"instrument":{"name":"OtherCard","value":1,"maxValue":2}';
+  return '<!doctype html><html><body><script>self.__next_f.push([1,"{\\"href\\":\\"/redeem/sku/000418000051?section=shop\\",' + card.replace(/"/g, '\\"') + ',' + next.replace(/"/g, '\\"') + '}"])</script></body></html>';
+};
+
 const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, workerClose: {}, errors: [] };
 const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
 
@@ -121,7 +160,7 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
@@ -145,7 +184,7 @@ async function pageFor(w, h, opts = {}) {
     // Bing pages. The chip test closes the panel with panelOpen: false.
     store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { panelOpen: false }));
-    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0 };
+    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '' };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
@@ -154,7 +193,7 @@ async function pageFor(w, h, opts = {}) {
     window.GM_xmlhttpRequest = (o) => {
       if (String(o.url).includes('getuserinfo')) {
         window.__ra.apiCalls += 1;
-        if (out) return setTimeout(() => o.onload && o.onload({ status: 401, responseText: '{}' }), 20);
+        if (out || window.__ra.flyout) return setTimeout(() => o.onload && o.onload({ status: 401, responseText: '{}' }), 20);
         return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({
           dashboard: {
             userStatus: {
@@ -172,13 +211,20 @@ async function pageFor(w, h, opts = {}) {
           ] }
         }) }), 20);
       }
+      if (String(o.url).includes('/redeem') && window.__ra.siteGoalHtml) {
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: window.__ra.siteGoalHtml }), 20);
+      }
       return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror());
     };
     window.GM_openInTab = (url, o) => { const h = { url: url, opts: o || null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     window.open = (url, name, features) => { const h = { url: url, name: name, features: features || '', opts: null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
     const realFetch = window.fetch.bind(window);
-    window.fetch = (u, init) => { if (String(u).includes('api.github.com')) return realFetch(String(u), init); return Promise.reject(new Error('offline in render')); };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true });
+    window.fetch = (u, init) => {
+      if (String(u).includes('api.github.com')) return realFetch(String(u), init);
+      if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
+      return Promise.reject(new Error('offline in render'));
+    };
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : null, siteGoalHtml: opts.siteGoalHtml || '' });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -268,7 +314,9 @@ async function metrics(page) {
       lastRunShown: shown(sh.querySelector('.lastrun')),
       todayMetaShown: shown(sh.querySelector('.today-meta')),
       goalWorthShown: shown(sh.querySelector('.goal-worth')),
+      goalWorth: sh.querySelector('.goal-worth') && sh.querySelector('.goal-worth').textContent,
       streakRowShown: shown(sh.querySelector('.streakrow')),
+      streakChips: Array.from(sh.querySelectorAll('.streakrow .st')).map((n) => n.textContent),
       resetShown: shown(sh.querySelector('.resetline')),
       dailyItemsShown: shown(sh.querySelector('.daily-items')),
       heroLabel: sh.querySelector('.hero-label') && sh.querySelector('.hero-label').textContent,
@@ -641,6 +689,25 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9e) 2.57.0: Bing page with the flyout JSON and the Rewards site goal: the
+// panel shows the site goal, the Daily set cards, the doubled search plan,
+// the protection off chip and the check-in partners in order.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://www.bing.com/search?q=weather+today', flyout: true, siteGoalHtml: siteGoalHtml(), wait: 2400 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-flyout-advanced-1440x900.png') });
+  result.flyout = {
+    goalName: m.goalName, goalText: m.goalText, goalWorth: m.goalWorth, plan: m.planLine,
+    dailyItems: m.dailyItems, streakChips: m.streakChips, stats: m.text.includes('9,346 pts'),
+    overflow: m.overflow, inside: m.inside
+  };
+  await ctx.close();
+}
+
 // 9d) Rewards page with loud page CSS: the host and the card keep their
 // position, size and top z-index.
 {
@@ -849,6 +916,13 @@ const ok = result.errors.length === 0
   && result.visibilityBing.closed.cardShown === false && result.visibilityBing.closed.ballShown === true && result.visibilityBing.closed.stored === false && result.visibilityBing.closed.ballExpanded === 'false'
   && result.visibilitySearch.folded.cardShown === false && result.visibilitySearch.folded.ballShown === true && result.visibilitySearch.folded.ballExpanded === 'false'
   && result.visibilitySearch.opened.cardShown === true && result.visibilitySearch.opened.ballShown === false && result.visibilitySearch.opened.inside && result.visibilitySearch.opened.overflow <= 1
+  && result.flyout.goalName === 'Roblox 1050 Robux' && /^7,404 pts to go · 9,346 of 16,750 pts · 55\.8% · ~62 days at 120\/day$/.test(result.flyout.goalText || '')
+  && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.flyout.goalWorth || '') && /135 pts left · 14 searches · 2 daily set cards/.test(result.flyout.plan || '')
+  && result.flyout.dailyItems.length === 3 && /This or that/.test(result.flyout.dailyItems[0]) && /Daily poll/.test(result.flyout.dailyItems[1])
+  && result.flyout.streakChips.some((c) => /search 3\/7/.test(c)) && result.flyout.streakChips.some((c) => /daily set 2\/7/.test(c))
+  && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && result.flyout.streakChips.some((c) => /edge 1\/7/.test(c))
+  && result.flyout.streakChips.some((c) => /stamps 10\/12 · 1,000 pts/.test(c)) && result.flyout.streakChips.some((c) => /streak bonus 4\/7 · 105 pts/.test(c))
+  && result.flyout.streakChips.some((c) => /protection off/.test(c)) && result.flyout.stats === true && result.flyout.inside && result.flyout.overflow <= 1
   && result.visibilityLoud.cardShown === true && result.visibilityLoud.ballShown === false && result.visibilityLoud.inside && result.visibilityLoud.overflow <= 1
   && result.visibilityLoud.host.hostZ === '2147483647' && result.visibilityLoud.host.cardZ === '2147483647' && result.visibilityLoud.host.card.w === 400 && result.visibilityLoud.host.card.x >= 0 && result.visibilityLoud.host.card.x + result.visibilityLoud.host.card.w <= 1441
   && /Segoe UI/.test(result.visibilityLoud.host.cardFont) && result.visibilityLoud.host.cardColor === 'rgb(245, 241, 232)'

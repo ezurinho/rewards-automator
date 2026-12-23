@@ -62,8 +62,9 @@ test('2.56.0: flyout search progress and Daily set parsers read the string attri
     { attributes: { daily_set_date: '12/23/2026', complete: 'False', max: '10', title: 'C' } },
     { attributes: { daily_set_date: '12/22/2026', complete: 'False', max: '10', hidden: 'True', title: 'Hidden' } }
   ];
-  assert.deepEqual(fns.flyoutDailySet(promos, '12/22/2026'), { done: 1, max: 2 }, 'today only, hidden skipped');
-  assert.deepEqual(fns.flyoutDailySet(promos, '12/25/2026'), { done: 1, max: 2 }, 'no exact date: the earliest day is used');
+  const dsToday = { done: 1, max: 2, pointsLeft: 10, cards: [{ id: 'flyout-0', title: 'A', points: 10, done: true }, { id: 'flyout-1', title: 'B', points: 10, done: false }] };
+  assert.deepEqual(fns.flyoutDailySet(promos, '12/22/2026'), dsToday, 'today only, hidden skipped');
+  assert.deepEqual(fns.flyoutDailySet(promos, '12/25/2026'), dsToday, 'no exact date: the earliest day is used');
   assert.equal(fns.flyoutDailySet([{ attributes: { type: 'search' } }], '12/22/2026'), null);
 });
 
@@ -106,7 +107,7 @@ test('2.56.0: flyout stamps, streak protection and streak bonus parsers', () => 
   assert.equal(fns.flyoutStamps([{ attributes: { type: 'daily_checkin', activity_max: '0' } }]), null);
   const prot = [{ attributes: { type: 'StreakProtection', streakProtectionStatus: 'True', remainingDays: '14', streakCount: '105', isTodayStreakComplete: 'False' } }];
   assert.deepEqual(fns.flyoutProtection(prot), { days: 14, streak: 105, todayDone: false });
-  assert.equal(fns.flyoutProtection([{ attributes: { type: 'StreakProtection', streakProtectionStatus: 'False', remainingDays: '14' } }]), null);
+  assert.deepEqual(fns.flyoutProtection([{ attributes: { type: 'StreakProtection', streakProtectionStatus: 'False', remainingDays: '14' } }]), { days: 0, streak: 0, todayDone: false, on: false });
   assert.equal(fns.flyoutProtection([{ attributes: { type: 'StreakProtection', streakProtectionStatus: 'True', remainingDays: '0' } }]), null);
   const bonus = [
     { attributes: { type: 'streakbonus', activity_max: '7', activity_progress: '241', description: 'Bonus earned' } },
