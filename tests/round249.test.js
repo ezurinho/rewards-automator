@@ -289,8 +289,8 @@ test('2.49.0: resumeAuto never starts a run on a finished day', () => {
   const make = (opts) => {
     const calls = { start: 0, render: 0, save: 0 };
     const state = { autoPaused: true, paused: 'x', pausedAt: 5, autoCooldownUntil: 99 };
-    const fn = new Function('state', 'save', 'render', 'autoStartDue', 'startRun', 'dayDoneToday', 'totalPlanned', 'totalDone', 'Date', 'stats',
-      extractFn('resumeAuto') + '\nreturn resumeAuto;')(state, () => { calls.save += 1; }, () => { calls.render += 1; }, () => !!opts.due, () => { calls.start += 1; }, () => !!opts.doneToday, () => opts.planned, () => opts.done, { now: () => 1000 }, {});
+    const fn = new Function('state', 'save', 'render', 'autoStartDue', 'startRun', 'dayDoneToday', 'totalPlanned', 'totalDone', 'Date', 'stats', 'otherWorkerFresh',
+      extractFn('resumeAuto') + '\nreturn resumeAuto;')(state, () => { calls.save += 1; }, () => { calls.render += 1; }, () => !!opts.due, () => { calls.start += 1; }, () => !!opts.doneToday, () => opts.planned, () => opts.done, { now: () => 1000 }, {}, () => !!opts.otherWorker);
     fn();
     return { calls, state };
   };
@@ -302,6 +302,9 @@ test('2.49.0: resumeAuto never starts a run on a finished day', () => {
   assert.equal(midRun.calls.start, 1, 'paused mid-run: Resume auto starts again');
   const due = make({ due: true, doneToday: false, planned: 20, done: 0 });
   assert.equal(due.calls.start, 1);
+  const other = make({ due: false, doneToday: false, planned: 20, done: 5, otherWorker: true });
+  assert.equal(other.calls.start, 0, '2.54.0: another tab is working: Resume auto never starts a second worker');
+  assert.equal(other.calls.render, 1);
   assert.match(source, /if \(dayDoneToday\(stats\)\) \{ render\(\); return; \}\s*if \(totalPlanned\(\) > 0 && totalDone\(\) < totalPlanned\(\)\) startRun\(\); else render\(\);/);
 });
 
@@ -340,6 +343,6 @@ test('2.49.0: panel wiring, CSS and version pins', () => {
   assert.match(source, /\.streakline\[hidden\],\.todaypts\[hidden\]\{display:none\}/);
   assert.match(source, /function pickQueryNow\(\) \{[\s\S]{0,400}let query = takeSuggestion\(\);[\s\S]{0,200}prefetchSuggestions\(query\);/);
   assert.match(source, /suggestQueue: \[\],\s*\/\/ 2\.49\.0/);
-  assert.match(source, /@version\s+2\.53\.0/);
-  assert.match(source, /const VERSION = '2\.53\.0';/);
+  assert.match(source, /@version\s+2\.54\.0/);
+  assert.match(source, /const VERSION = '2\.54\.0';/);
 });

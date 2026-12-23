@@ -122,7 +122,12 @@ test('2.51.0: tickExplore opens the card, searches the right term and verifies',
   dashboard = true;
   assert.equal(fn.tickExplore(7000), true, 'waits on the dashboard');
   nodes = [];
-  assert.equal(fn.tickExplore(12000), true, 'card is gone: done');
+  assert.equal(fn.tickExplore(12000), true, 'cards not painted yet: waits, never marks done');
+  ex = fn.readExplore();
+  assert.equal(ex.current.stage, 'verify');
+  assert.deepEqual(ex.done, []);
+  nodes = [mkNode({ text: 'Find your next read Completed', href: 'https://www.bing.com/search?q=read&rwAutoFlyout=exb', kids: ['Find your next read', 'Completed'] })];
+  assert.equal(fn.tickExplore(12500), true, 'card is gone from the painted list: done');
   ex = fn.readExplore();
   assert.equal(ex.current, null);
   assert.deepEqual(ex.done, ['find-your-next-read']);
@@ -226,7 +231,10 @@ test('2.51.0: tickVisual opens the camera page, the sample link and verifies', (
   loc.pathname = '/';
   assert.equal(fn.tickVisual(12000), true, 'wait before checking');
   stats.goals = [{ id: 'visual-search', title: 'Visual Search', status: 'done' }];
-  assert.equal(fn.tickVisual(18000), true, 'card done: mark it');
+  assert.equal(fn.tickVisual(18000), true, 'stale numbers: waits, never marks done without proof');
+  assert.equal(fn.readVisual().done, false);
+  stats.at = 17000;
+  assert.equal(fn.tickVisual(18500), true, 'fresh numbers say done: mark it');
   const v = fn.readVisual();
   assert.equal(v.done, true);
   assert.equal(v.stage, '');
@@ -276,10 +284,12 @@ test('2.51.0: last run summary shows earned points and warns when nothing counte
   const runs = {};
   const recordRun = new Function('readRuns', 'writeRuns', 'todayKey', 'paintWeek', extractFn('recordRun') + '\nreturn recordRun;')(() => runs, (r) => { const copy = JSON.parse(JSON.stringify(r)); Object.keys(runs).forEach((k) => delete runs[k]); Object.assign(runs, copy); }, () => '2026-12-22', () => {});
   recordRun(20, 20, { earned: 60, ms: 360000, at: 123 });
-  assert.deepEqual(runs['2026-12-22'], { done: 20, planned: 20, earned: 60, ms: 360000, at: 123 });
+  assert.deepEqual(runs['2026-12-22'], { done: 20, planned: 20, earned: 60, ms: 360000, at: 123, last: { done: 20, earned: 60, ms: 360000, at: 123 } });
   recordRun(5, 5);
   assert.equal(runs['2026-12-22'].earned, 60, 'a later plain record keeps the earned value');
   assert.equal(runs['2026-12-22'].done, 20, 'done never goes down');
+  assert.equal(runs['2026-12-22'].last.done, 5, '2.54.0: the last run keeps its own count');
+  assert.equal(f.lastRunInfo(runs, '2026-12-22').text, 'last run: 5 searches', '2.54.0: the last-run line uses the last run, not the day max');
 
   const runExtra = new Function('state', 'stats', extractFn('runExtra') + '\nreturn runExtra;');
   const ex = runExtra({ runStartPoints: 9000, runStartedAt: 1000 }, { points: 9060 })(Date.now());
@@ -329,8 +339,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+2\.53\.0/);
-  assert.match(source, /const VERSION = '2\.53\.0';/);
+  assert.match(source, /@version\s+2\.54\.0/);
+  assert.match(source, /const VERSION = '2\.54\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 
@@ -473,7 +483,7 @@ test('2.51.0: new /earn Daily set cards are read from links and from the RSC pay
 });
 
 test('2.51.0: More activities and punch cards come from the RSC offers when the API is gone', () => {
-  const f = new Function(extractFn('bonusOffersFromRsc') + '\n' + extractFn('punchCardsFromOffers') + '\nreturn { bonusOffersFromRsc: bonusOffersFromRsc, punchCardsFromOffers: punchCardsFromOffers };')();
+  const f = new Function(extractFn('bonusOffersFromRsc') + '\n' + extractFn('punchStem') + '\n' + extractFn('punchCardsFromOffers') + '\nreturn { bonusOffersFromRsc: bonusOffersFromRsc, punchCardsFromOffers: punchCardsFromOffers };')();
   const offers = [
     { offerId: 'ENUS_pcparent_holiday_movie', hash: 'a'.repeat(64), title: 'Your holiday movie night', points: 500, progress: 0, promotionType: 'punchcard', isCompleted: false },
     { offerId: 'ENUS_pcchild_holiday_movie_1', hash: 'b'.repeat(64), title: 'Watch a movie', points: 100, promotionType: 'urlreward', isCompleted: false },

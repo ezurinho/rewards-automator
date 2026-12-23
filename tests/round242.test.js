@@ -29,8 +29,8 @@ const OTHER = 'b'.repeat(64);
 const SUM = HASH + ' *rewards-automator.user.js\n';
 
 test('2.42.0: autoStartPlan never restarts a day that already finished, even after the cooldown', () => {
-  const make = (doneToday) => new Function('todayKey', 'dailyDoneToday',
-    extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => !!doneToday);
+  const make = (doneToday) => new Function('todayKey', 'dailyDayKey', 'dailyDoneToday',
+    extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => TODAY, () => !!doneToday);
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
   const live = { at: 1000, left: 5, desktopLeft: 5, mobileLeft: 0 };
   assert.deepEqual(make(false)(2000, 'rewards.bing.com', live, st), { searches: 5, desktop: 5, mobile: 0 });

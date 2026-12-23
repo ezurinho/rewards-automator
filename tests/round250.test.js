@@ -62,7 +62,7 @@ test('2.50.0: dayWorkLeft sees every kind of work left today', () => {
 
 test('2.50.0: auto keeps going while work is left and stops at the daily cap', () => {
   const TODAY = '2026-12-22';
-  const make = (doneToday) => new Function('todayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => !!doneToday);
+  const make = (doneToday) => new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => TODAY, () => !!doneToday);
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
   const live = { at: 1000, left: 2, desktopLeft: 2, mobileLeft: 0, workLeft: true };
   assert.deepEqual(make(true)(2000, 'rewards.bing.com', live, st), { searches: 2, desktop: 2, mobile: 0 }, 'pending searches restart auto');
@@ -176,7 +176,7 @@ test('2.50.0: readSearchCounter reads Desktop x/y first and never picks a goal c
 });
 
 test('2.50.0: a sent claim is not called "not confirmed" and turns verified later', () => {
-  assert.match(source, /const ok = grew \|\| zero \|\| clicked > 0;/);
+  assert.match(source, /const ok = grew \|\| zero;\s*const sent = clicked > 0 && !ok;/);
   assert.match(source, /if \(!grew && !zero && !last\) \{ confirmAt\(5000, true\); return; \}/);
   assert.match(source, /function verifyLastClaim\(\) \{/);
   assert.match(source, /try \{ verifyLastClaim\(\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
@@ -255,6 +255,6 @@ test('2.50.0: plain copy and no filler words', () => {
 });
 
 test('2.50.0: version pins', () => {
-  assert.match(source, /@version\s+2\.53\.0/);
-  assert.match(source, /const VERSION = '2\.53\.0';/);
+  assert.match(source, /@version\s+2\.54\.0/);
+  assert.match(source, /const VERSION = '2\.54\.0';/);
 });

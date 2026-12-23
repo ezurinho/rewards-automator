@@ -22,8 +22,8 @@ const extractFn = (name) => {
 
 const TODAY = '2026-12-22';
 
-const fallback = (dailyDone) => new Function('todayKey', 'dailyDoneToday', 'AUTO_FALLBACK_DELAY_MS', 'AUTO_FALLBACK_SEARCHES',
-  extractFn('autoFallbackPlan') + '\nreturn autoFallbackPlan;')(() => TODAY, () => !!dailyDone, 9000, 20);
+const fallback = (dailyDone) => new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', 'AUTO_FALLBACK_DELAY_MS', 'AUTO_FALLBACK_SEARCHES',
+  extractFn('autoFallbackPlan') + '\nreturn autoFallbackPlan;')(() => TODAY, () => TODAY, () => !!dailyDone, 9000, 20);
 
 const baseState = (extra) => Object.assign({
   autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '',
@@ -60,7 +60,7 @@ test('2.41.1: fallback never runs with live numbers, signed out, paused, on othe
 });
 
 test('2.41.1: autoStartPlan stays silent when the user paused auto', () => {
-  const auto = new Function('todayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => false);
+  const auto = new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => TODAY, () => false);
   const now = 1000000;
   const live = { at: now, left: 5, desktopLeft: 5, mobileLeft: 0 };
   const st = baseState();
@@ -70,12 +70,12 @@ test('2.41.1: autoStartPlan stays silent when the user paused auto', () => {
 
 test('2.41.1: a fresh worker ping blocks auto start without burning the fallback day', () => {
   assert.match(source, /plan = autoFallbackPlan\(now, host, live, state, bootAt\);/);
-  assert.match(source, /if \(usedFallback\) state\.fallbackDay = todayKey\(\);/);
+  assert.match(source, /if \(usedFallback\) state\.fallbackDay = dailyDayKey\(\);/);
   const now = 1000000;
   const st = baseState();
   let ping = now - 1000;
-  const makeDue = (autoPlan, autoFallback) => new Function('state', 'stats', 'livePlanFromStats', 'autoStartPlan', 'autoFallbackPlan', 'bootAt', 'GM_getValue', 'ROOT_KEY', 'todayKey',
-    extractFn('autoStartDue') + '\nreturn autoStartDue;')(st, {}, () => ({ at: 0, left: null }), autoPlan, autoFallback, now - 20000, () => ping, 'ra_state', () => TODAY);
+  const makeDue = (autoPlan, autoFallback) => new Function('state', 'stats', 'livePlanFromStats', 'autoStartPlan', 'autoFallbackPlan', 'bootAt', 'GM_getValue', 'ROOT_KEY', 'todayKey', 'dailyDayKey',
+    extractFn('otherWorkerFresh') + '\n' + extractFn('autoStartDue') + '\nreturn autoStartDue;')(st, {}, () => ({ at: 0, left: null }), autoPlan, autoFallback, now - 20000, () => ping, 'ra_state', () => TODAY, () => TODAY);
   const fb = () => ({ searches: 20, desktop: 20, mobile: 0, fallback: true });
   const due = makeDue(() => null, fb);
   assert.equal(due(now, 'rewards.bing.com'), false, 'another tab is working: blocked');
@@ -92,7 +92,7 @@ test('2.41.1: a fresh worker ping blocks auto start without burning the fallback
 });
 
 test('2.53.0: auto plans every missing search (200 pts = 40 searches), capped at 100 per phase', () => {
-  const auto = new Function('todayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => false);
+  const auto = new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => TODAY, () => false);
   const now = 1000000;
   const st = baseState();
   const live = { at: now, left: 40, desktopLeft: 40, mobileLeft: 0 };
@@ -141,9 +141,9 @@ test('2.41.1: the panel button pauses and resumes auto; Start auto is gone', () 
   assert.match(source, /autoPaused: false,/);
   assert.match(source, /function pauseAuto\(\) \{/);
   assert.match(source, /function resumeAuto\(\) \{/);
-  assert.match(source, /if \(state\.autoPaused\) resumeAuto\(\); else pauseAuto\(\);/);
-  assert.match(source, /refs\.cta\.classList\.toggle\('resume', !!state\.autoPaused\);/);
-  assert.match(source, /refs\.ctaLabel\.textContent = state\.autoPaused \? 'Resume auto' : 'Pause auto';/);
+  assert.match(source, /if \(state\.autoPaused \|\| !state\.autoDaily\) resumeAuto\(\); else pauseAuto\(\);/);
+  assert.match(source, /refs\.cta\.classList\.toggle\('resume', !!state\.autoPaused \|\| autoOff\);/);
+  assert.match(source, /refs\.ctaLabel\.textContent = state\.autoPaused \? 'Resume auto' : \(autoOff \? 'Turn auto on' : 'Pause auto'\);/);
   assert.match(source, /'Pause or resume auto \(' \+ VERSION \+ '\)'/);
   assert.doesNotMatch(source, /'Start auto'|'Stop auto'/, 'no manual start or stop label is left');
   const ui = source.slice(source.indexOf('function statusText()'), source.indexOf('function render() {'));
@@ -167,6 +167,6 @@ test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () 
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+2\.53\.0/);
-  assert.match(source, /const VERSION = '2.53.0';/);
+  assert.match(source, /@version\s+2\.54\.0/);
+  assert.match(source, /const VERSION = '2.54.0';/);
 });

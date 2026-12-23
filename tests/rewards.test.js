@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.53.0/);
-  assert.match(source, /const VERSION = '2.53.0';/);
+  assert.match(source, /@version\s+2.54.0/);
+  assert.match(source, /const VERSION = '2.54.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -127,7 +127,8 @@ test('2.5.0: the work tab is a named window and survives its own navigations', (
   assert.match(source, /const WORK_NAME = 'rewards_automator_work';/);
   assert.match(source, /function isWorkTab\(\) \{[\s\S]{0,200}window\.name === WORK_NAME/);
   // adoptWorkTab reads the shared state first and keeps a pending search
-  assert.match(source, /function adoptWorkTab\(\) \{[\s\S]{0,700}pull\(\);/);
+  assert.match(source, /function adoptWorkTab\(\) \{[\s\S]{0,1100}pull\(\);/);
+  assert.match(source, /try \{ window\.name = WORK_NAME; \} catch \(e\) \{ \/\* blocked \*\/ \}/);
   assert.match(source, /If this page is the results page of the pending search, keep the/);
 });
 
@@ -284,7 +285,7 @@ test('2.9.0: the update button and changelog are hidden unless a real newer rele
   // the button starts hidden in the markup too
   assert.match(source, /class: 'upd', type: 'button', 'data-state': 'idle', hidden: true/);
   // clicking only starts the verified download; there is no popup window fallback
-  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*if \(typeof GM_xmlhttpRequest === 'function'\) \{ startUpdateDownload\(\); return; \}\s*\}/);
+  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*startUpdateDownload\(\);\s*\}/);
   assert.doesNotMatch(source, /window\.open\(/);
 });
 
@@ -349,7 +350,7 @@ test('2.9.0: the Daily set clicks each card in the same reused tab and never sta
   assert.doesNotMatch(source, /if \(!left\.length\) \{\s*ds\.finished = true;/);
   assert.match(source, /if \(cnt && cnt\.done >= cnt\.max\) \{\s*if \(id && ds\.done\.indexOf\(id\) < 0\) ds\.done\.push\(id\);\s*ds\.finished = true;/);
   // the search watchdog stays out of the way while the cards run
-  assert.match(source, /if \(state\.dailySet && state\.dailySet\.date === todayKey\(\) && !state\.dailySet\.finished\) return;/);
+  assert.match(source, /if \(state\.dailySet && state\.dailySet\.date === dailyDayKey\(\) && !state\.dailySet\.finished\) return;/);
   // daily set state is remembered per day
   assert.match(source, /dailySet: \{ date: '', done: \[\], finished: false, current: null, nextClickAt: 0 \}/);
   assert.match(source, /function paintDaily\(\)/);
@@ -713,7 +714,7 @@ test('2.13.0: the claim finder reads the React Aria card: img alt, aria-label an
 
 test('2.13.0: a missing CTA stops the claim with a clear note and an unconfirmed claim is not called claimed', () => {
   assert.match(source, /claimNote = clicked > 0 \? 'claiming\\u2026' : 'no claim button found';/);
-  assert.match(source, /const pts = last\.ok === false \? 'claim not confirmed' : \(last\.points != null \? 'claimed \+' \+ fmtPts\(last\.points\) : 'claim sent'\);/);
+  assert.match(source, /const pts = last\.ok === false \? \(last\.sent \? 'claim sent' : 'claim not confirmed'\) : \(last\.points != null \? 'claimed \+' \+ fmtPts\(last\.points\) : 'claim sent'\);/);
   assert.match(source, /data-react-aria-pressable/);
 });
 
@@ -1065,7 +1066,7 @@ test('2.16.0: the check tries the API first, then raw main; the asset URL never 
   assert.match(source, /const UPDATE_RAW = UPDATE_RAW_BASE \+ 'main\/rewards-automator\.user\.js';/);
   assert.match(source, /const rawUrl = UPDATE_RAW \+ '\?t=' \+ Date\.now\(\);/);
   assert.match(source, /const st = ok \? updateFromApi\(data\) : null;\s*if \(st\) \{ apply\(st\); return; \}\s*viaRaw\(\);/);
-  assert.match(source, /const st = ok \? updateFromMeta\(text\) : null;\s*apply\(st\);/);
+  assert.match(source, /const st = ok \? updateFromMeta\(text\) : null;\s*\/\/ 2\.54\.0: main can be ahead of the release[\s\S]{0,400}apply\(okTag \? st : \{ state: 'latest'/);
   assert.match(source, /if \(!asset\) asset = releaseUrl\(latest, 'rewards-automator\.user\.js'\);/);
   assert.match(source, /if \(!sums\) sums = releaseUrl\(latest, 'SHA256SUMS\.txt'\);/);
 });
@@ -1120,7 +1121,8 @@ test('2.16.0: startUpdateDownload downloads, verifies SHA-256 and only then hand
   assert.doesNotMatch(source, /window\.open\(/);
   assert.match(source, /note: 'download failed \(' \+ \(err \|\| 'network'\) \+ '\) · retry'/);
   assert.match(source, /if \(updateDownload\.state === 'checking' \|\| updateDownload\.state === 'downloading' \|\| updateDownload\.state === 'ok'\) return;/);
-  assert.match(source, /if \(typeof GM_xmlhttpRequest === 'function'\) \{ startUpdateDownload\(\); return; \}/);
+  assert.match(source, /if \(updateState\.state === 'newer' && updateState\.url\) \{\s*startUpdateDownload\(\);\s*\}/);
+  assert.doesNotMatch(source, /typeof GM_xmlhttpRequest === 'function'\) \{ startUpdateDownload/, 'the update link never skips the checksum path');
   assert.match(source, /changelog\.addEventListener\('click', function \(ev\) \{/);
   assert.match(source, /ev\.preventDefault\(\);\s*startUpdateDownload\(\);/);
   assert.match(source, /dl\.state === 'downloading' \? \('downloading…' \+ \(dl\.got \? ' ' \+ dl\.got \+ '%' : ''\)\)/);
@@ -1648,9 +1650,9 @@ test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.b
     if (source[i] === '{') depth += 1;
     else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
   }
-  const make = new Function('state', 'dailyDoneToday', 'todayKey', source.slice(start, end) + '\nreturn autoStartPlan;');
+  const make = new Function('state', 'dailyDoneToday', 'todayKey', 'dailyDayKey', source.slice(start, end) + '\nreturn autoStartPlan;');
   const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', autoCooldownUntil: 0, progress: { desktop: 0, mobile: 0 } };
-  const due = make(fresh, () => false, () => '2026-12-22');
+  const due = make(fresh, () => false, () => '2026-12-22', () => '2026-12-22');
   const live = { at: Date.now(), left: 5, desktopLeft: 5, mobileLeft: 0 };
   assert.deepEqual(due(Date.now(), 'rewards.microsoft.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
   assert.deepEqual(due(Date.now(), 'rewards.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
@@ -1672,11 +1674,11 @@ function extractFn(name) {
 }
 
 test('2.24.0: auto start uses the live counters and runs only the missing searches', () => {
-  const due = new Function('state', 'dailyDoneToday', 'todayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true }, () => false, () => '2026-12-22');
+  const due = new Function('state', 'dailyDoneToday', 'todayKey', 'dailyDayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')({ autoDaily: true }, () => false, () => '2026-12-22', () => '2026-12-22');
   const now = 1000000;
   const st = { autoDaily: true, workTab: false, running: false, paused: '', autoCooldownUntil: 0, autoPlan: null };
-  const make = new Function('state', 'dailyDoneToday', 'todayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
-  const call = make(st, () => false, () => '2026-12-22');
+  const make = new Function('state', 'dailyDoneToday', 'todayKey', 'dailyDayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
+  const call = make(st, () => false, () => '2026-12-22', () => '2026-12-22');
   const live = { at: now - 1000, left: 9, desktopLeft: 9, mobileLeft: 0, claimable: 0 };
   assert.deepEqual(call(now, 'rewards.microsoft.com', live, st), { searches: 9, desktop: 9, mobile: 0 }, 'only the 9 missing searches (Bing search 90/300)');
   assert.equal(call(now, 'rewards.microsoft.com', { at: now - 1000, left: 0, desktopLeft: 0, mobileLeft: 0 }, st), null, 'nothing left: no start');
