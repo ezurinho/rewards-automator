@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.54.0
+// @version      2.55.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.54.0';
+    const VERSION = '2.55.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2170,7 +2170,7 @@
                 progress: Number(o.progress) || 0,
                 promotionType: String(o.promotionType || '').toLowerCase(),
                 priority: 0,
-                locked: o.isLocked === true,
+                locked: o.isLocked === true || o.levelLocked === true,
                 unlocked: false,
                 complete: o.isCompleted === true,
                 promotional: o.isPromotional === true,
@@ -2198,6 +2198,7 @@
             const kind = String(o.promotionType || '') + ' ' + String(o.promotionSubtype || '');
             if (!/(pcparent|punchcard|punch_card|punch-card)/i.test(id + ' ' + kind)) return;
             if (/pcchild/i.test(id)) return;
+            if (o.isLocked === true || o.levelLocked === true) return;
             if (seen[id]) return;
             seen[id] = true;
             // 2.54.0: match children by the payload link or the shared stem.
@@ -2206,6 +2207,7 @@
             const declared = Array.isArray(o.childOfferIds) && o.childOfferIds.length ? o.childOfferIds.map(String) : null;
             const kids = list.filter(function (k) {
                 if (!k || !k.offerId || !/pcchild/i.test(String(k.offerId))) return false;
+                if (k.isLocked === true || k.levelLocked === true) return false;
                 if (declared) return declared.indexOf(String(k.offerId)) >= 0;
                 if (k.parentOfferId && String(k.parentOfferId) === id) return true;
                 return !!ps && punchStem(k.offerId).indexOf(ps) === 0;
@@ -2216,8 +2218,8 @@
                 points: Number(o.points) || 0,
                 progress: Number(o.progress) || 0,
                 complete: o.isCompleted === true,
-                locked: o.isLocked === true,
-                children: kids.map(function (k) { return { offerId: k.offerId, title: k.title || k.offerId, points: Number(k.points) || 0, complete: k.isCompleted === true, locked: k.isLocked === true }; })
+                locked: o.isLocked === true || o.levelLocked === true,
+                children: kids.map(function (k) { return { offerId: k.offerId, title: k.title || k.offerId, points: Number(k.points) || 0, complete: k.isCompleted === true, locked: k.isLocked === true || k.levelLocked === true }; })
             });
         });
         return out;
@@ -2264,6 +2266,12 @@
                         const prog = Number(obj.pointProgress != null ? obj.pointProgress : 0) || 0;
                         const actNum = Number(obj.activityType != null ? obj.activityType : (obj.activity_type != null ? obj.activity_type : attrs.activity_type));
                         const promoVal = obj.isPromotional != null ? obj.isPromotional : attrs.promotional;
+                        // 2.55.0: level-locked cards (2026 tiers). A card locked by
+                        // level or contentaccess is never work for this account.
+                        const lockedStatus = String(obj.exclusiveLockedFeatureStatus || attrs.exclusiveLockedFeatureStatus || '').toLowerCase();
+                        const unlockCrit = String(obj.unlockCriteria || attrs.unlockCriteria || '');
+                        const promoType = String(obj.promotionType || attrs.type || '').toLowerCase();
+                        const levelLocked = lockedStatus === 'locked' || /locked_level\d+/i.test(offerId) || /^newlevel/i.test(unlockCrit) || promoType === 'contentaccess';
                         const item = {
                             offerId: offerId,
                             hash: hash,
@@ -2276,10 +2284,11 @@
                             isCompleted: (obj.isCompleted != null ? obj.isCompleted : obj.complete) === true || (max > 0 && prog >= max),
                             isPromotional: promoVal === true || String(promoVal || '').toLowerCase() === 'true',
                             isLocked: obj.isLocked === true,
+                            levelLocked: levelLocked,
                             isDisabled: obj.isDisabled === true,
                             date: normalizeOfferDate(obj.date || attrs.date),
                             activityType: Number.isInteger(actNum) && actNum > 0 ? actNum : null,
-                            promotionType: String(obj.promotionType || attrs.type || '').toLowerCase(),
+                            promotionType: promoType,
                             parentOfferId: String(obj.parentOfferId || attrs.parentOfferId || attrs.parentOfferid || ''),
                             childOfferIds: Array.isArray(obj.childOfferIds) ? obj.childOfferIds.map(String) : (Array.isArray(attrs.childOfferIds) ? attrs.childOfferIds.map(String) : []),
                             name: String(obj.name || '')
@@ -2294,6 +2303,7 @@
                             if (!old.activityType && item.activityType) old.activityType = item.activityType;
                             if (item.isCompleted) old.isCompleted = true;
                             if (item.isLocked) old.isLocked = true;
+                            if (item.levelLocked) old.levelLocked = true;
                             if (item.isPromotional) old.isPromotional = true;
                         }
                         cursor = Math.max(cursor, end + 1);
@@ -2368,7 +2378,7 @@
         list.forEach(function (o) {
             if (!o || !o.offerId || !o.hash || o.hash.length < 16) return;
             if (!/exploreonbing/i.test(String(o.offerId) + ' ' + String(o.name || '') + ' ' + String(o.title || ''))) return;
-            if (o.isCompleted || o.isLocked || o.isDisabled) return;
+            if (o.isCompleted || o.isLocked || o.levelLocked || o.isDisabled) return;
             out.push({ offerId: o.offerId, hash: o.hash, title: String(o.title || o.offerId).slice(0, 120), points: Number(o.points) || 0, activityType: o.activityType || 11 });
         });
         return out;
@@ -2385,7 +2395,7 @@
             if (id === 'visualsearch_streak_activation_v2') { hit = o; break; }
             if (id.indexOf('visualsearch') >= 0 && id.indexOf('activation') >= 0) { hit = o; break; }
         }
-        if (!hit || hit.isCompleted || hit.isLocked || hit.isDisabled) return null;
+        if (!hit || hit.isCompleted || hit.isLocked || hit.levelLocked || hit.isDisabled) return null;
         return { offerId: hit.offerId, hash: hit.hash, activityType: hit.activityType || 11, isPromotional: hit.isPromotional === true };
     }
     // 2.52.0: quest (punch card) parents from the page links and payload ids:
@@ -2476,7 +2486,7 @@
             if (tried[api.offerId]) return;
             const live = byId[api.offerId];
             if (!live || !live.hash || live.hash.length < 16) return;
-            if (live.isCompleted || live.isLocked || live.isDisabled) return;
+            if (live.isCompleted || live.isLocked || live.levelLocked || live.isDisabled) return;
             if (live.date && today && live.date > today) return;
             if (live.isPromotional) return;
             out.push({
@@ -3154,12 +3164,62 @@
         if (!/^https?:/i.test(url)) url = 'https://www.bing.com' + (url.charAt(0) === '/' ? '' : '/') + url;
         return url;
     }
+    // 2.55.0: real Visual Search through Bing's kblob endpoint (the same call
+    // the camera page makes). It answers with a redirect URL that carries a
+    // bcid; the visual search page credits the daily card. Returns the URL or
+    // null when Bing does not answer with one.
+    function visualSearchKblobUrl(imageUrl) {
+        const img = String(imageUrl || VISUAL_SAMPLE);
+        return 'https://www.bing.com/images/kblob?iss=sbi&form=SBIHMP&sbisrc=UrlPaste&vsimg=' + encodeURIComponent(img) + '&imgurl=' + encodeURIComponent(img);
+    }
+    function visualSearchKblobBody(boundary) {
+        return '--' + boundary + '\r\nContent-Disposition: form-data; name="cbir"\r\n\r\nsbi\r\n--' + boundary + '\r\nContent-Disposition: form-data; name="imageBin"\r\n\r\n\r\n--' + boundary + '\r\nContent-Disposition: form-data; name="imgurl"\r\n\r\n\r\n--' + boundary + '--\r\n';
+    }
+    function parseVisualSearchRedirect(data) {
+        const text = String(data == null ? '' : data);
+        if (!text) return null;
+        let raw = '';
+        try { const j = JSON.parse(text); if (j && typeof j.redirectUrl === 'string') raw = j.redirectUrl; } catch (e) { raw = ''; }
+        if (!raw) { const m = text.match(/"redirectUrl"\s*:\s*"([^"]+)"/); if (m) raw = m[1]; }
+        if (!raw || raw.indexOf('bcid=') < 0) return null;
+        raw = raw.replace(/\\u002f/gi, '/').replace(/\\u0026/gi, '&').replace(/\\\//g, '/');
+        let url = raw;
+        if (!/^https?:/i.test(url)) url = 'https://www.bing.com' + (url.charAt(0) === '/' ? '' : '/') + url;
+        let bcid = '';
+        let query = '';
+        try { const u = new URL(url); bcid = u.searchParams.get('bcid') || ''; query = u.searchParams.get('q') || ''; } catch (e) { bcid = ''; }
+        if (!bcid) return null;
+        return { url: url, bcid: bcid, query: query };
+    }
+    function visualSearchFromKblob(imageUrl) {
+        return new Promise(function (resolve) {
+            const url = visualSearchKblobUrl(imageUrl);
+            const boundary = '----WebKitFormBoundary' + Math.random().toString(16).slice(2, 18);
+            const body = visualSearchKblobBody(boundary);
+            const headers = { Accept: 'application/json', 'Content-Type': 'multipart/form-data; boundary=' + boundary, Referer: 'https://www.bing.com/visualsearch', Origin: 'https://www.bing.com' };
+            const done = function (ok, text) { resolve(ok ? parseVisualSearchRedirect(text) : null); };
+            let sameOrigin = false;
+            try { sameOrigin = /^(www\.)?bing\.com$/i.test(location.hostname); } catch (e) { sameOrigin = false; }
+            const viaFetch = function () {
+                fetch(url, { method: 'POST', credentials: 'include', headers: headers, body: body })
+                    .then(function (r) { return r.text().then(function (t) { done(r.ok, t); }); })
+                    .catch(function () { done(false, null); });
+            };
+            try {
+                if (sameOrigin && typeof fetch === 'function') viaFetch();
+                else if (typeof GM_xmlhttpRequest === 'function') {
+                    GM_xmlhttpRequest({ method: 'POST', url: url, headers: headers, data: body, timeout: 20000, onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); }, onerror: function () { done(false, null); }, ontimeout: function () { done(false, null); } });
+                } else if (typeof fetch === 'function') viaFetch();
+                else done(false, null);
+            } catch (e) { done(false, null); }
+        });
+    }
     function readVisual() {
         let raw = null;
         try { raw = JSON.parse(String(GM_getValue(VISUAL_KEY, '') || 'null')); } catch (e) { raw = null; }
         const day = dailyDayKey();
-        if (!raw || typeof raw !== 'object' || raw.day !== day) return { day: day, stage: '', at: 0, tried: false, done: false, beforePoints: null, activation: '' };
-        return { day: day, stage: typeof raw.stage === 'string' ? raw.stage : '', at: Number(raw.at) || 0, tried: raw.tried === true, done: raw.done === true, beforePoints: raw.beforePoints != null ? Number(raw.beforePoints) : null, activation: typeof raw.activation === 'string' ? raw.activation : '' };
+        if (!raw || typeof raw !== 'object' || raw.day !== day) return { day: day, stage: '', at: 0, tried: false, done: false, beforePoints: null, activation: '', kblobTried: false };
+        return { day: day, stage: typeof raw.stage === 'string' ? raw.stage : '', at: Number(raw.at) || 0, tried: raw.tried === true, done: raw.done === true, beforePoints: raw.beforePoints != null ? Number(raw.beforePoints) : null, activation: typeof raw.activation === 'string' ? raw.activation : '', kblobTried: raw.kblobTried === true };
     }
     function writeVisual(v) {
         try { GM_setValue(VISUAL_KEY, JSON.stringify(v)); } catch (e) { /* storage blocked */ }
@@ -3189,6 +3249,23 @@
             let ready = false;
             try { ready = !!document.querySelector('.vs_sample_img_link'); } catch (e) { ready = false; }
             if (!ready && now - (v.at || now) < 9000) return true;
+            // 2.55.0: no sample link on the camera page: ask Bing's kblob
+            // endpoint for a real visual search URL, then fall back to the
+            // sample template when it does not answer.
+            if (!ready && !v.kblobTried && typeof visualSearchFromKblob === 'function') {
+                v.kblobTried = true;
+                v.at = now;
+                writeVisual(v);
+                visualSearchFromKblob(VISUAL_SAMPLE).then(function (hit) {
+                    const cur = readVisual();
+                    if (cur.done || cur.tried || cur.stage !== 'camera') return;
+                    cur.stage = 'result';
+                    cur.at = Date.now();
+                    writeVisual(cur);
+                    try { location.assign(hit && hit.url ? hit.url : visualSearchUrlFrom(document)); } catch (e) { /* next tick */ }
+                });
+                return true;
+            }
             const url = visualSearchUrlFrom(document);
             v.stage = 'result';
             v.at = now;
@@ -3240,6 +3317,7 @@
         v.stage = canReport ? 'activate' : 'camera';
         v.at = now;
         v.beforePoints = stats.points != null ? Number(stats.points) : null;
+        v.kblobTried = false;
         writeVisual(v);
         save();
         render();
@@ -4618,7 +4696,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -4915,7 +4993,7 @@
                 const punch = mergePunchCards(punchCardsFromOffers(offers), questsFromHtml(html));
                 let pmax = 0; let pdone = 0; let popen = 0;
                 punch.forEach(function (c) {
-                    if (!c || !(Number(c.points) > 0)) return;
+                    if (!c || !(Number(c.points) > 0) || c.locked) return;
                     pmax += 1;
                     if (c.complete) pdone += 1; else popen += 1;
                 });
@@ -4930,6 +5008,11 @@
         try {
             const streaks = parseStreaksRsc(html);
             if (streaks.length) out.streaks = streaks;
+        } catch (e) { /* optional */ }
+        // 2.55.0: the 2026 tier (Member, Silver, Gold) from the payload.
+        try {
+            const tier = parseLevelInfo(html);
+            if (tier) { out.tier = tier.name; out.tierLevel = tier.level; }
         } catch (e) { /* optional */ }
         return out;
     }
@@ -4981,7 +5064,7 @@
                 writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
                 autoPickGoal();
             }
-            if (out.points != null || out.lifetime != null || out.claimable != null || out.month != null || out.year != null || out.streak != null || out.today != null || out.desktop != null || out.searches != null || out.bonusOffers != null || out.punchCards != null || out.streaks != null || out.exploreOffers != null || out.visualActivation != null) {
+            if (out.points != null || out.lifetime != null || out.claimable != null || out.month != null || out.year != null || out.streak != null || out.today != null || out.desktop != null || out.searches != null || out.bonusOffers != null || out.punchCards != null || out.streaks != null || out.exploreOffers != null || out.visualActivation != null || out.tier != null) {
                 mergeStats(out, 'flight');
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                 maybeClaim();
@@ -6200,6 +6283,9 @@
         const t = String(text || '');
         // 2.54.0: negative phrases first: "not completed" is pending, not done.
         if (/\bnot\s+(?:yet\s+)?(?:done|completed|started|finished|earned)\b|\bincomplete\b|\bunfinished\b/i.test(t)) return 'pending';
+        // 2.55.0: a card locked by level ("Locked", "Unlock at Silver") is not
+        // work for this account today.
+        if (/\blocked\b|\bunlock (?:at|with|by|when)\b|\brequires? (?:level|silver|gold|member)\b/i.test(t)) return 'locked';
         if (/\bclaim(?:able)?\b|ready to claim/i.test(t)) return 'claim';
         if (/\bcompleted\b|\bdone\b|\bearned\b|\bclaimed\b|✔|✓/i.test(t)) return 'done';
         if (/\bpending\b|\bto do\b|\bavailable\b|\bin progress\b|\bstart(?:ed)?\b/i.test(t)) return 'pending';
@@ -6755,6 +6841,29 @@
         if (pps) { const n = parseInt(pps[1], 10); if (n >= 1 && n <= 20) out.pointsPerSearch = n; }
         return out;
     }
+    // 2.55.0: the 2026 Rewards level (Member, Silver, Gold). The payload carries
+    // levelInfo.activeLevel (or userStatus.level); the page text says
+    // "Silver benefits through ...". The daily search cap is a hint only: the
+    // live counters on the page are the real cap.
+    const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };
+    function tierOf(raw) {
+        const s = String(raw == null ? '' : raw).trim();
+        if (!s) return null;
+        if (/gold|newlevel3|level\s*3|^3$/i.test(s)) return { level: 3, name: 'Gold', cap: TIER_CAPS[3] };
+        if (/silver|newlevel2|level\s*2|^2$/i.test(s)) return { level: 2, name: 'Silver', cap: TIER_CAPS[2] };
+        if (/member|bronze|newlevel1|level\s*1|^1$/i.test(s)) return { level: 1, name: 'Member', cap: TIER_CAPS[1] };
+        return null;
+    }
+    function parseLevelInfo(html) {
+        const raw = (typeof flightText === 'function' ? flightText(html) : '') || String(html == null ? '' : html);
+        const text = raw.replace(/\\"/g, '"');
+        if (!text) return null;
+        let m = text.match(/"levelInfo"\s*:\s*\{[^{}]{0,400}?"activeLevel"\s*:\s*"?([A-Za-z0-9_]+)"?/);
+        if (!m) m = text.match(/"activeLevel"\s*:\s*"?([A-Za-z0-9_]+)"?/);
+        if (!m) m = text.match(/"userStatus"\s*:\s*\{[^{}]{0,800}?"level"\s*:\s*"?(newLevel[123]|Level[123]|[123])"?/);
+        if (!m) m = text.match(/"level"\s*:\s*"?(newLevel[123]|Level[123]|Member|Silver|Gold|Bronze)"?/i);
+        return m ? tierOf(m[1]) : null;
+    }
     // 2.19.0: pure text parser for the dashboard as it renders today (Ezur's
     // 2026-12 capture): Today's points 125, Daily streak 105, Bing search 100/100
     // (20 of 20), Daily set 3/3, This month 4,736, This year 42,530, Lifetime
@@ -6818,6 +6927,9 @@
         // 2.51.0: "5 points per search" / "5 pts a search" / "5 points/search".
         const pps = raw.match(/(\d{1,2})\s*(?:points?|pts?)\s*(?:per|a|each|\/)\s*search/i);
         if (pps) { const n = parseInt(pps[1], 10); if (n >= 1 && n <= 20) out.pointsPerSearch = n; }
+        // 2.55.0: the 2026 tier from the page text ("Silver benefits through ...").
+        const tm = raw.match(/\b(Member|Silver|Gold)\b\s+benefits/i) || raw.match(/(?:status|level|tier)\s*:?\s*(Member|Silver|Gold)\b/i);
+        if (tm) { const t = tierOf(tm[1]); if (t) { out.tier = t.name; out.tierLevel = t.level; } }
         // Daily set x/y: the label and the ring value, or "Daily set 3/3"
         const ds = raw.match(/daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/i);
         if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); out.dailySetDone = parseInt(ds[1], 10); }
@@ -6912,7 +7024,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -6954,6 +7066,9 @@
                 if (us.lifetimePoints != null) out.lifetime = Number(us.lifetimePoints);
                 if (us.isRewardsUser === false) stats.signedIn = false;
                 if (out.points != null) stats.signedIn = true;
+                // 2.55.0: the 2026 tier from the API userStatus.
+                const lvlRaw = us.levelInfo && us.levelInfo.activeLevel != null ? us.levelInfo.activeLevel : (us.level != null ? us.level : null);
+                if (lvlRaw != null) { const t = tierOf(lvlRaw); if (t) { out.tier = t.name; out.tierLevel = t.level; } }
                 const sumPc = function (list) {
                     if (!Array.isArray(list) || !list.length) return null;
                     let a = 0; let b = 0;
@@ -7010,7 +7125,7 @@
                 if (punch.length) out.punchCards = punch;
                 let pmax = 0; let pdone = 0; let popen = 0;
                 punch.forEach(function (c) {
-                    if (!c || !(Number(c.points) > 0)) return;
+                    if (!c || !(Number(c.points) > 0) || c.locked) return;
                     pmax += 1;
                     if (c.complete) pdone += 1; else popen += 1;
                 });
@@ -7233,6 +7348,7 @@
         if (stats.month != null) more.push('this month ' + fmtPts(stats.month));
         if (stats.year != null) more.push('this year ' + fmtPts(stats.year));
         if (stats.lifetime != null) more.push('lifetime ' + fmtPts(stats.lifetime));
+        if (stats.tier) more.push('tier ' + stats.tier);
         if (Array.isArray(stats.activities) && stats.activities.length) more.push('pending: ' + stats.activities.slice(0, 3).join(', '));
         if (b) {
             b.hidden = !more.length;
@@ -7289,7 +7405,7 @@
             if (sum) {
                 refs.streakRow.textContent = '';
                 sum.items.forEach(function (it) {
-                    const chip = el('span', { class: 'st' + (it.done ? ' done' : ''), role: 'listitem', title: it.label + ' streak: ' + (it.done ? 'done today' : 'not done today') + (it.total > 0 ? ' \u00b7 ' + it.days + ' of ' + it.total + ' days' : '') },
+                    const chip = el('span', { class: 'st' + (it.done ? ' done' : ''), role: 'listitem', title: it.label + ' streak: ' + (it.done ? 'done today' : 'not done today') + (it.total > 0 ? ' \u00b7 ' + it.days + ' of ' + it.total + ' days' + (it.days < it.total ? ' \u00b7 stamp in ' + (it.total - it.days) + (it.total - it.days === 1 ? ' day' : ' days') : ' \u00b7 stamp earned') : '') },
                         el('b', { text: (it.done ? '\u2713' : '\u25cb') + ' ' }),
                         el('span', { text: it.text })
                     );
@@ -7363,6 +7479,7 @@
         bits.push('auto runs ' + (Number(state.autoRuns) || 0) + '/6');
         const last = lastRunInfo(readRuns(), todayKey());
         if (last) bits.push(last.text.replace(/^last run(?: \([^)]+\))?: /, 'last '));
+        if (stats.tier) bits.push('tier ' + stats.tier);
         if (stats.source) bits.push('stats ' + stats.source);
         refs.debugLine.hidden = false;
         refs.debugLine.textContent = 'debug \u00b7 ' + bits.join(' \u00b7 ');
