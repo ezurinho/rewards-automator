@@ -1,4 +1,12 @@
 # Changelog
+## 2.56.0 - 2026-12-22
+
+- **Live numbers on Bing pages from the flyout endpoint.** The Bing header flyout calls `www.bing.com/rewards/panelflyout/getuserinfo?channel=BingFlyout&partnerId=BingRewards` (same-origin, no extra grant). The script now reads that JSON on Bing pages: balance, search progress, Daily set, today's points (`level_info.todays_points`), claimable points (`claimable_points_breakdown`), points per search, the tier, the level progress and the redemption catalog. `fetchFlyoutStats` runs on Bing pages every 15 s and merges the numbers like any other live source.
+- **Stamps, streak protection and streak bonus.** The flyout's `daily_checkin` promotion carries the stamp puzzle (`activityProgress` / `activity_max` / `point_max`, e.g. `stamps 10/12 · 1,000 pts`), `StreakProtection` carries the days left (`protection 14 days`) and `streakbonus` carries the running bonus (`streak bonus 4/7 · 105 pts`). Advanced shows them as chips next to the streak chips; Simple stays clean.
+- **Daily check-in partners as streak chips.** When the RSC payload has no streak list, the flyout's `daily_checkin` partners (search, daily set, app, Edge, new tab, Outlook, visual) fill the same chips with step/total and the prize in the title.
+- **Level progress in the debug line.** Advanced shows `level 620/500` from `level_info`.
+- **Tests:** 341 checks (8 new in `tests/round256.test.js`). Offline only. Research: `docs/research/round-2.56.0.md`.
+
 ## 2.55.0 - 2026-12-22
 
 - **Rewards tier in the panel.** The 2026 program has three levels: Member, Silver and Gold. `tierOf` and `parseLevelInfo` read `levelInfo.activeLevel` (or `userStatus.level`) from the payload and the API, and `parseRewardsText` reads `Silver benefits through ...` from the page text. Advanced shows `tier Silver` in the live line and the debug line. Simple stays clean.
