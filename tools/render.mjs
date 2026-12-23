@@ -841,9 +841,10 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
-// 9h) 2.75.0: a quest with no open step waits 30 minutes: the /earn goals
-// list shows the quest as waiting with the next look time, and a quest with
-// no wait stays pending.
+// 9h) 2.75.0/2.76.0: a quest with no open step waits 30 minutes: the /earn
+// goals list shows the quest as waiting with the next look time, a quest
+// with no wait stays pending, and the saved quest steps show the next step
+// under the quest row.
 {
   const until = Date.now() + 30 * 60000;
   const hhmm = (ts) => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -853,7 +854,11 @@ for (const kind of ['same', 'error']) {
     + '<a class="group/ctrl cursor-pointer" href="/earn/quest/' + questId + '"><h3 class="text-globalBody2Strong">It\'s on us: 3-month trial of Discord Nitro</h3><div class="line-clamp-2 text-metadata">2/4 tasks</div></a>'
     + '<a class="group/ctrl cursor-pointer" href="/earn/quest/ENWW_pcparent_FY27_BingMonthlyPC_Dec_punchcard"><h3 class="text-globalBody2Strong">December trends to explore</h3><p class="text-metadata">50</p><div class="line-clamp-2 text-metadata">1/5 tasks</div></a>'
     + '</section></main></body></html>';
-  const extra = { ra_punch_wait_v1: JSON.stringify({ day: pac, at: { [questId]: until } }) };
+  const steps = { day: pac, byId: { [questId]: { at: Date.now(), steps: [
+    { id: 'WW_pcchild2_urlreward_DiscordNitro3M_punchcard', title: 'Search on Bing on 5 of 7 days', status: 'open' },
+    { id: 'WW_pcchild4_urlreward_DiscordNitro3M_punchcard', title: 'Claim your reward!', status: 'locked' }
+  ] } } };
+  const extra = { ra_punch_wait_v1: JSON.stringify({ day: pac, at: { [questId]: until } }), ra_quest_steps_v1: JSON.stringify(steps) };
   const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, wait: 2600 });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
   await page.waitForTimeout(200);
@@ -861,7 +866,7 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(300);
   const m = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-earn-waiting-advanced-1440x900.png') });
-  result.earnWait = { goals: m.goals, groups: m.goalGroups, next: hhmm(until), inside: m.inside, overflow: m.overflow };
+  result.earnWait = { goals: m.goals, groups: m.goalGroups, next: hhmm(until), nextStep: 'Search on Bing on 5 of 7 days', inside: m.inside, overflow: m.overflow };
   await ctx.close();
 }
 
@@ -1179,8 +1184,8 @@ const ok = result.errors.length === 0
   && result.flyoutMore.goals.some((g) => /Default search engine bonus/.test(g) && /350 pts/.test(g) && /pending/.test(g))
   && result.flyoutMore.goals.some((g) => /Star bonus/.test(g) && /50\/3500/.test(g))
   && result.earnWait.groups.join('|') === 'Quests'
-  && result.earnWait.goals.some((g) => /Discord Nitro/.test(g) && /2\/4/.test(g) && new RegExp('waiting · next look ' + result.earnWait.next).test(g))
-  && result.earnWait.goals.some((g) => /December trends to explore/.test(g) && /1\/5/.test(g) && /pending/.test(g) && !/waiting/.test(g))
+  && result.earnWait.goals.some((g) => /Discord Nitro/.test(g) && /2\/4/.test(g) && new RegExp('waiting · next look ' + result.earnWait.next).test(g) && new RegExp('next: ' + result.earnWait.nextStep).test(g))
+  && result.earnWait.goals.some((g) => /December trends to explore/.test(g) && /1\/5/.test(g) && /pending/.test(g) && !/waiting/.test(g) && !/next:/.test(g))
   && result.earnWait.inside && result.earnWait.overflow <= 1
   && /135 pts left · 27 searches · 2 daily set cards · 4 keep earning cards · claim 10 pts/.test(result.flyoutMore.plan || '')
   && result.flyoutMore.todayPts === '~220 pts left today'

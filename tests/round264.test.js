@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.64.0 / 2.75.0 checks (no browser, no network):
+// 2.64.0 / 2.76.0 checks (no browser, no network):
 // 1) dapiClaimable claims the old Daily set quizzes and the app bonus offers
 //    and skips today's and future Daily set cards (the website flow marks the
 //    Daily Set check-in partner);
@@ -59,7 +59,7 @@ const flyoutFns = () => {
   );
 };
 
-test('2.75.0: dapiClaimable claims old quizzes and app bonus offers, not today\'s Daily set cards', () => {
+test('2.76.0: dapiClaimable claims old quizzes and app bonus offers, not today\'s Daily set cards', () => {
   const f = new Function(extractFn('dapiClaimable') + '\nreturn dapiClaimable;')();
   const promos = [
     { offerId: 'Gamification_DailySet_20261223_Child1', title: 'Upcoming live music events', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
@@ -285,7 +285,7 @@ test('2.64.0: completeDapiOffers refreshes the flyout, calls the flyout report p
   assert.equal(f.getBusy(), false);
 });
 
-test('2.75.0: maybeDailySet does not wait for the app pass', () => {
+test('2.76.0: maybeDailySet does not wait for the app pass', () => {
   const src = extractFn('maybeDailySet');
   assert.equal(/dapiBusy/.test(src), false, 'no dapiBusy guard in maybeDailySet');
   const make = (busy) => {
@@ -302,7 +302,7 @@ test('2.75.0: maybeDailySet does not wait for the app pass', () => {
   assert.equal(make(false), 1, 'no app pass: the worker opens as before');
 });
 
-test('2.75.0: streakSummary shows the days done for the check-in partners', () => {
+test('2.76.0: streakSummary shows the days done for the check-in partners', () => {
   const code = [
     extractFn('streakLabel'),
     extractFn('checkInLabel'),
@@ -324,7 +324,7 @@ test('2.75.0: streakSummary shows the days done for the check-in partners', () =
   assert.equal(sum.text, '✓ search 2/7 · ○ daily set 5/7 · ○ edge 0/7 · ○ app 0/7');
 });
 
-test('2.75.0: goalsForDisplay shows the Daily Set Streak goal from the check-in partner', () => {
+test('2.76.0: goalsForDisplay shows the Daily Set Streak goal from the check-in partner', () => {
   const goalsForDisplay = new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
   const list = goalsForDisplay({
     dailySetDone: 3, dailySetMax: 3,
@@ -343,9 +343,9 @@ test('2.75.0: goalsForDisplay shows the Daily Set Streak goal from the check-in 
   assert.equal(streak.status, 'pending');
 });
 
-test('2.75.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.75\.0/);
-  assert.match(source, /const VERSION = '2\.75\.0';/);
+test('2.76.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.76\.0/);
+  assert.match(source, /const VERSION = '2\.76\.0';/);
   assert.equal(/function dapiUtcYmd\(\)/.test(source), false, 'dapiUtcYmd is gone');
   assert.match(source, /if \(dm && \(!today \|\| dm\[1\] >= today\)\) return;/);
   assert.match(source, /const todayYmd = day\.replace\(\/-\/g, ''\);/);

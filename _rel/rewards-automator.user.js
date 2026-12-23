@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.75.0
+// @version      2.76.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.75.0';
+    const VERSION = '2.76.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -73,6 +73,7 @@
     const PUNCH_TRIED_KEY = 'ra_punch_tried_v1';   // { day, ids } Punch card steps tried today
     const PUNCH_WAIT_KEY = 'ra_punch_wait_v1';     // 2.74.0: { day, at } Punch cards with no open step: next look
     const PUNCH_WAIT_MS = 30 * 60000;              // 2.74.0: look again in 30 min when no step is open
+    const QUEST_STEPS_KEY = 'ra_quest_steps_v1';   // 2.76.0: { day, byId } last read steps of each quest
     const BONUS_MAX_PER_PASS = 6;                  // More activities reported in one pass
     const PUNCH_MAX_PARENTS = 4;                   // Punch cards and quests opened in one pass
     const PUNCH_MAX_CHILDREN = 4;                  // Steps reported per punch card
@@ -2800,11 +2801,67 @@
     }
     // 2.75.0: the waits that are still in the future, for the goals list. A
     // quest card with no open step shows as waiting with the next look time.
+    // 2.76.0: the desktop app quest wait joins the same map, so the weekly
+    // quest shows waiting too; the earlier of the two waits wins.
     function punchWaitNow(now) {
         const t = now == null ? Date.now() : now;
         const at = readPunchWait();
         const out = {};
         Object.keys(at).forEach(function (k) { if (Number(at[k]) > t) out[k] = Number(at[k]); });
+        try {
+            if (typeof readAppQuestWait === 'function' && typeof readAppQuestWaitId === 'function') {
+                const aw = readAppQuestWait();
+                const aid = readAppQuestWaitId();
+                if (aw > t && aid && (!out[aid] || aw < out[aid])) out[aid] = aw;
+            }
+        } catch (e) { /* optional */ }
+        return out;
+    }
+    // 2.76.0: the steps of a quest page, kept per Bing day so the goals list
+    // can show the next step under the quest row. The punch pass and the app
+    // quest pass write them; the panel reads them.
+    function readQuestSteps(day) {
+        try {
+            if (typeof GM_getValue !== 'function') return {};
+            const v = JSON.parse(String(GM_getValue(QUEST_STEPS_KEY, '') || 'null'));
+            const d = day || dailyDayKey();
+            if (v && v.day === d && v.byId && typeof v.byId === 'object') return v.byId;
+        } catch (e) { /* optional */ }
+        return {};
+    }
+    function writeQuestSteps(byId, day) {
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(QUEST_STEPS_KEY, JSON.stringify({ day: day || dailyDayKey(), byId: byId && typeof byId === 'object' ? byId : {} }));
+        } catch (e) { /* optional */ }
+    }
+    function noteQuestSteps(parentId, steps) {
+        const id = String(parentId || '');
+        if (!id || !Array.isArray(steps) || !steps.length) return;
+        const byId = readQuestSteps();
+        byId[id] = { at: Date.now(), steps: steps.slice(0, 20) };
+        const keys = Object.keys(byId);
+        if (keys.length > 16) {
+            keys.sort(function (a, b) { return (Number(byId[a] && byId[a].at) || 0) - (Number(byId[b] && byId[b].at) || 0); });
+            keys.slice(0, keys.length - 16).forEach(function (k) { delete byId[k]; });
+        }
+        writeQuestSteps(byId);
+    }
+    function questStepsNow() {
+        const byId = readQuestSteps();
+        const out = {};
+        Object.keys(byId).forEach(function (k) {
+            const v = byId[k];
+            if (!v || !Array.isArray(v.steps) || !v.steps.length) return;
+            let done = 0; let open = 0; let locked = 0;
+            let openTitle = ''; let lockedTitle = '';
+            v.steps.forEach(function (s) {
+                if (!s) return;
+                if (s.status === 'done') done += 1;
+                else if (s.status === 'locked') { locked += 1; if (!lockedTitle) lockedTitle = String(s.title || ''); }
+                else { open += 1; if (!openTitle) openTitle = String(s.title || ''); }
+            });
+            out[k] = { done: done, open: open, locked: locked, next: openTitle || lockedTitle };
+        });
         return out;
     }
     async function reportBonusOfferAction(win, item, actionId) {
@@ -2999,6 +3056,22 @@
         const i = s.indexOf(',');
         return (i >= 0 ? s.slice(i + 1) : s).trim().slice(0, 80);
     }
+    // 2.76.0: the steps of a quest page as a short list for the goals list:
+    // done, open or locked, with the clean step name.
+    function questStepsFromOffers(offers) {
+        const list = Array.isArray(offers) ? offers : [];
+        const out = [];
+        const seen = {};
+        list.forEach(function (o) {
+            if (!o || !o.offerId || !/pcchild/i.test(String(o.offerId))) return;
+            if (seen[o.offerId]) return;
+            seen[o.offerId] = true;
+            const title = stepTitle(o.title) || String(o.offerId);
+            const status = o.isCompleted ? 'done' : (o.isLocked ? 'locked' : 'open');
+            out.push({ id: String(o.offerId), title: title.slice(0, 80), status: status });
+        });
+        return out;
+    }
     function pickPunchChildren(offers, card, triedIds) {
         const tried = {};
         (Array.isArray(triedIds) ? triedIds : []).forEach(function (id) { tried[String(id)] = true; });
@@ -3105,6 +3178,7 @@
                 looked += 1;
                 const offers = await fetchQuestOffers(w, card.offerId);
                 if (!offers.length) continue;
+                try { if (typeof noteQuestSteps === 'function' && typeof questStepsFromOffers === 'function') noteQuestSteps(card.offerId, questStepsFromOffers(offers)); } catch (e) { /* optional */ }
                 const picked = pickPunchChildren(offers, card, nowTried);
                 // 2.74.0: nothing open on this card now (the steps unlock 24
                 // hours after the step before): look again in 30 minutes, do
@@ -3160,6 +3234,7 @@
                 if (staleStop) break;
                 if (posted.length) {
                     const after = await fetchQuestOffers(w, card.offerId);
+                    try { if (after.length && typeof noteQuestSteps === 'function' && typeof questStepsFromOffers === 'function') noteQuestSteps(card.offerId, questStepsFromOffers(after)); } catch (e) { /* optional */ }
                     const open = {};
                     after.forEach(function (o) { if (o && o.offerId && !o.isCompleted) open[o.offerId] = true; });
                     posted.forEach(function (child) {
@@ -3219,7 +3294,38 @@
     }
     function writeAppQuestWait(at, day) {
         try {
-            if (typeof GM_setValue === 'function') GM_setValue(APP_QUEST_WAIT_KEY, JSON.stringify({ day: day || dailyDayKey(), at: Number(at) || 0 }));
+            if (typeof GM_setValue !== 'function') return;
+            const d = day || dailyDayKey();
+            let keep = '';
+            try {
+                const cur = JSON.parse(String(GM_getValue(APP_QUEST_WAIT_KEY, '') || 'null'));
+                if (cur && cur.day === d && cur.id) keep = String(cur.id);
+            } catch (e) { /* optional */ }
+            const rec = { day: d, at: Number(at) || 0 };
+            if (keep) rec.id = keep;
+            GM_setValue(APP_QUEST_WAIT_KEY, JSON.stringify(rec));
+        } catch (e) { /* optional */ }
+    }
+    // 2.76.0: the quest id of the app quest wait, so the goals list can show
+    // the weekly quest as waiting with the next look time.
+    function readAppQuestWaitId(day) {
+        try {
+            if (typeof GM_getValue !== 'function') return '';
+            const v = JSON.parse(String(GM_getValue(APP_QUEST_WAIT_KEY, '') || 'null'));
+            const d = day || dailyDayKey();
+            if (v && v.day === d && v.id) return String(v.id);
+        } catch (e) { /* optional */ }
+        return '';
+    }
+    function writeAppQuestWaitId(id, day) {
+        try {
+            if (typeof GM_setValue !== 'function') return;
+            const d = day || dailyDayKey();
+            let cur = null;
+            try { cur = JSON.parse(String(GM_getValue(APP_QUEST_WAIT_KEY, '') || 'null')); } catch (e) { cur = null; }
+            const rec = cur && cur.day === d ? cur : { day: d, at: 0 };
+            if (id) rec.id = String(id);
+            GM_setValue(APP_QUEST_WAIT_KEY, JSON.stringify(rec));
         } catch (e) { /* optional */ }
     }
     function appQuestHeaders(extra) {
@@ -3299,6 +3405,13 @@
         }
         return out;
     }
+    // 2.76.0: the app quest steps as a short list for the goals list.
+    function questStepsFromKids(kids) {
+        const list = Array.isArray(kids) ? kids : [];
+        return list.map(function (k) {
+            return { id: String(k.offerId), title: String(k.title || k.offerId).slice(0, 80), status: k.complete ? 'done' : (k.locked ? 'locked' : 'open') };
+        });
+    }
     async function completeAppQuest(win) {
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !onDashboardPage(w.document)) return false;
@@ -3319,7 +3432,7 @@
             const parents = appQuestParentIds(earnHtml);
             if (!parents.length) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
             const actionId = await discoverReportAction(w);
-            if (!actionId) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
+            if (!actionId) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parents[0]); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
             const deployId = appQuestDeployId(earnHtml);
             const nowTried = tried.slice();
             let done = 0;
@@ -3331,6 +3444,7 @@
                 const questHtml = await gmRequestText(pageUrl, { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
                 if (!questHtml) continue;
                 const kids = appQuestKids(questHtml);
+                try { if (kids.length && typeof noteQuestSteps === 'function' && typeof questStepsFromKids === 'function') noteQuestSteps(parentId, questStepsFromKids(kids)); } catch (e) { /* optional */ }
                 if (!kids.length) {
                     nowTried.push('parent:' + parentId);
                     writeTriedIds(APP_QUEST_TRIED_KEY, nowTried);
@@ -3357,10 +3471,11 @@
                 const body = JSON.stringify([kid.hash, 11, { offerid: kid.offerId, isPromotional: '$undefined', timezoneOffset: String(new Date().getTimezoneOffset()) }]);
                 const saText = await gmRequestText(origin + '/earn', { method: 'POST', headers: saHeaders, body: body });
                 const accepted = !!(saText && /(^|\n)1:true/.test(saText));
-                if (!accepted) { appQuestNextAt = now + 5 * 60000; writeAppQuestWait(appQuestNextAt); continue; }
+                if (!accepted) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parentId); } catch (e) { /* optional */ } appQuestNextAt = now + 5 * 60000; writeAppQuestWait(appQuestNextAt); continue; }
                 await new Promise(function (res) { setTimeout(res, 2500); });
                 const afterHtml = await gmRequestText(pageUrl, { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
                 const after = afterHtml ? appQuestKids(afterHtml) : [];
+                try { if (after.length && typeof noteQuestSteps === 'function' && typeof questStepsFromKids === 'function') noteQuestSteps(parentId, questStepsFromKids(after)); } catch (e) { /* optional */ }
                 const still = after.some(function (k) { return k.offerId === kid.offerId; });
                 const complete = !!afterHtml && (!still || after.some(function (k) { return k.offerId === kid.offerId && k.complete; }));
                 nowTried.push(kid.offerId);
@@ -3371,7 +3486,7 @@
                     try { flashStatus('App quest step done: ' + kid.title + (kid.points > 0 ? ' (+' + kid.points + ' pts)' : '')); } catch (e) { /* optional */ }
                 }
             }
-            if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); }
+            if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parents[0]); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); }
             if (done > 0) { appQuestNextAt = 0; writeAppQuestWait(0); save(); render(); }
             return done > 0;
         } finally {
@@ -3660,6 +3775,209 @@
             } catch (e) { resolve(false); }
         });
     }
+    // 2.76.0: quiet Explore. The card runs with background calls first: the
+    // flyout report starts it, then the same report calls the Bing search
+    // page sends (ncheader + reportActivity with the page IG, then the rdr=1
+    // round with the second IG and the page category list). No tab and no
+    // page refresh. Only when the card stays open does the hidden worker tab
+    // open the search page once.
+    function exploreSearchUrl(query, ig, work) {
+        let url = 'https://www.bing.com/search?q=' + encodeURIComponent(query || 'bing rewards') + '&form=QBLH';
+        if (ig) url += '&rdr=1&rdrig=' + encodeURIComponent(ig);
+        if (work) url += '&ra=work';
+        return url;
+    }
+    function explorePageInfo(html) {
+        const h = String(html || '');
+        const ig = (h.match(/\bIG\s*:\s*"([0-9A-Fa-f]{16,64})"/) || [])[1] || '';
+        const iid = (h.match(/window\.data_iid\s*=\s*"([^"]+)"/) || [])[1] || '';
+        const cg = (h.match(/window\["rw_mqs_cg"\]\s*=\s*"([^"]*)"/) || [])[1] || '';
+        return { ig: ig, iid: iid, cg: cg };
+    }
+    function exploreGet(url) {
+        return new Promise(function (resolve) {
+            if (typeof GM_xmlhttpRequest !== 'function') { resolve(''); return; }
+            let done = false;
+            const fin = function (v) { if (done) return; done = true; resolve(v); };
+            try {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: url, timeout: 20000,
+                    headers: { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
+                    onload: function (res) { fin(res && res.status >= 200 && res.status < 300 ? String(res.responseText || '') : ''); },
+                    onerror: function () { fin(''); },
+                    ontimeout: function () { fin(''); }
+                });
+            } catch (e) { fin(''); }
+        });
+    }
+    function explorePost(url, body) {
+        return new Promise(function (resolve) {
+            if (typeof GM_xmlhttpRequest !== 'function') { resolve(false); return; }
+            let done = false;
+            const fin = function (ok) { if (done) return; done = true; resolve(ok); };
+            try {
+                GM_xmlhttpRequest({
+                    method: 'POST', url: url, timeout: 15000,
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': '*/*' },
+                    data: body,
+                    onload: function (res) { fin(!!res && res.status >= 200 && res.status < 300); },
+                    onerror: function () { fin(false); },
+                    ontimeout: function () { fin(false); }
+                });
+            } catch (e) { fin(false); }
+        });
+    }
+    function exploreWait(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+    async function exploreBgSearch(query) {
+        const q = String(query || 'bing rewards');
+        const base = 'https://www.bing.com';
+        const url1 = base + '/search?q=' + encodeURIComponent(q) + '&form=QBLH';
+        const a = explorePageInfo(await exploreGet(url1));
+        if (!a.ig) return { ok: false, ig: '' };
+        await explorePost(base + '/rewardsapp/ncheader?ver=78994489&IID=SERP.5054&IG=' + encodeURIComponent(a.ig) + '&ajaxreq=1', 'wb=1;i=1;v=1');
+        const ok1 = await explorePost(base + '/rewardsapp/reportActivity?IG=' + encodeURIComponent(a.ig) + '&IID=' + encodeURIComponent(a.iid || 'SERP.5064') + '&q=' + encodeURIComponent(q) + '&form=QBLH&cg=' + encodeURIComponent(a.cg) + '&ajaxreq=1', 'url=' + encodeURIComponent(url1) + '&V=web');
+        const url2 = url1 + '&rdr=1&rdrig=' + encodeURIComponent(a.ig);
+        const b = explorePageInfo(await exploreGet(url2));
+        let ok2 = false;
+        if (b.ig) {
+            await explorePost(base + '/rewardsapp/ncheader?ver=78994489&IID=SERP.5054&IG=' + encodeURIComponent(b.ig) + '&ajaxreq=1', 'wb=1;i=1;v=1');
+            ok2 = await explorePost(base + '/rewardsapp/reportActivity?IG=' + encodeURIComponent(b.ig) + '&IID=' + encodeURIComponent(b.iid || 'SERP.5060') + '&q=' + encodeURIComponent(q) + '&form=QBLH&rdr=1&rdrig=' + encodeURIComponent(a.ig) + '&cg=' + encodeURIComponent(b.cg || a.cg) + '&ajaxreq=1', 'url=' + encodeURIComponent(url2) + '&V=web');
+        }
+        return { ok: ok1 || ok2, ig: a.ig };
+    }
+    function fetchFlyoutJson() {
+        return new Promise(function (resolve) {
+            const url = 'https://www.bing.com/rewards/panelflyout/getuserinfo?channel=BingFlyout&partnerId=BingRewards';
+            const parse = function (text) { try { return JSON.parse(String(text || '')); } catch (e) { return null; } };
+            if (typeof GM_xmlhttpRequest === 'function') {
+                try {
+                    GM_xmlhttpRequest({
+                        method: 'GET', url: url, timeout: 15000,
+                        headers: { Accept: 'application/json' },
+                        onload: function (res) { resolve(res && res.status >= 200 && res.status < 300 ? parse(res.responseText) : null); },
+                        onerror: function () { resolve(null); },
+                        ontimeout: function () { resolve(null); }
+                    });
+                    return;
+                } catch (e) { /* fall through */ }
+            }
+            if (typeof fetch !== 'function') { resolve(null); return; }
+            try {
+                fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, cache: 'no-store' })
+                    .then(function (r) { return r && r.ok ? r.json() : null; })
+                    .then(function (d) { resolve(d || null); })
+                    .catch(function () { resolve(null); });
+            } catch (e) { resolve(null); }
+        });
+    }
+    function exploreFlyoutState(data, cur) {
+        const rep = data && typeof flyoutExploreReport === 'function' ? flyoutExploreReport(data) : null;
+        const cards = rep && Array.isArray(rep.cards) ? rep.cards : [];
+        const info = data && data.userInfo && typeof data.userInfo === 'object' ? data.userInfo : {};
+        const points = info.balance != null && Number.isFinite(Number(info.balance)) ? Number(info.balance) : null;
+        const t = String(cur && cur.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        let hit = null;
+        for (let i = 0; i < cards.length; i += 1) {
+            const c = cards[i];
+            if (!c) continue;
+            const ct = String(c.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (cur && cur.offerId && c.offerId === cur.offerId) { hit = c; break; }
+            if (t && ct && (ct === t || ct.indexOf(t) >= 0 || t.indexOf(ct) >= 0)) { hit = c; break; }
+        }
+        return { card: hit, points: points };
+    }
+    function exploreCardCredited(st, beforePoints) {
+        if (!st) return false;
+        if (st.card && st.card.complete === true) return true;
+        if (beforePoints != null && st.points != null && Number(st.points) > Number(beforePoints)) return true;
+        return false;
+    }
+    let exploreQuietBusy = false;
+    let explorePageCheck = null;
+    async function exploreQuietCard(cur, entry, rep) {
+        const before = cur.beforePoints != null ? Number(cur.beforePoints) : null;
+        if (entry && entry.hash && typeof reportFlyoutActivity === 'function') {
+            try { await reportFlyoutActivity(window, entry, rep); } catch (e) { /* optional */ }
+        } else if (typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined') {
+            const offer = typeof exploreOfferFor === 'function' ? exploreOfferFor(cur.title, stats.exploreOffers) : null;
+            if (offer && offer.hash) {
+                try {
+                    const actionId = await discoverReportAction(window);
+                    if (actionId) await reportBonusOfferAction(window, { offerId: offer.offerId, hash: offer.hash, activityType: offer.activityType || 11, isPromotional: false }, actionId);
+                } catch (e) { /* optional */ }
+            }
+        }
+        await exploreWait(1200);
+        const sent = await exploreBgSearch(cur.query);
+        await exploreWait(2500);
+        if (exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before)) return { ok: true, ig: sent.ig };
+        await exploreWait(2000);
+        return { ok: exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before), ig: sent.ig };
+    }
+    function maybeExploreQuiet(now) {
+        if (typeof GM_xmlhttpRequest !== 'function') return false;
+        if (exploreQuietBusy) return true;
+        if (!onDashboardPage(document)) return true;
+        if (!dailySetResting(now)) return true;
+        // Wait for the live flyout numbers before picking a card, so a done or
+        // locked card is never picked from the page alone.
+        if (!stats.exploreReport && !stats.exploreCards) return true;
+        const t = exploreTodo(document);
+        if (!t.todo.length) return true;
+        const card = t.todo[0];
+        const q = exploreQueryFor(card.title, card.desc);
+        const rep = stats.exploreReport && Array.isArray(stats.exploreReport.cards) ? stats.exploreReport : null;
+        const entry = rep && typeof exploreReportFor === 'function' ? exploreReportFor(card.title, rep.cards) : null;
+        const ex = t.ex;
+        ex.current = { id: card.id, title: card.title, offerId: entry && entry.offerId ? entry.offerId : '', query: q.query, key: q.key, alt: (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false, ig: '', at: now, stage: 'bg', beforePoints: stats.points != null ? Number(stats.points) : null };
+        writeExplore(ex);
+        save();
+        render();
+        exploreQuietBusy = true;
+        Promise.resolve().then(function () { return exploreQuietCard(ex.current, entry, rep); }).catch(function () { return { ok: false, ig: '' }; }).then(function (res) {
+            exploreQuietBusy = false;
+            const cur = readExplore();
+            const c = cur.current;
+            if (!c || c.id !== card.id) return;
+            if (res && res.ok) {
+                if (cur.done.indexOf(card.id) < 0) cur.done.push(card.id);
+                cur.current = null;
+                writeExplore(cur);
+                save();
+                render();
+                try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
+                return;
+            }
+            // The background calls did not credit the card: open the search
+            // page once in the hidden worker tab (1 navigation, no /earn trip).
+            c.stage = 'page';
+            c.ig = res && res.ig ? res.ig : '';
+            c.at = Date.now();
+            writeExplore(cur);
+            state.dailyOnly = true;
+            state.dailyOnlyAt = Date.now();
+            state.workTabPing = Date.now();
+            try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing); } catch (e) { /* storage blocked */ }
+            save();
+            const opened = openWorkTab(true, exploreSearchUrl(c.query, c.ig, true));
+            if (!opened) {
+                state.dailyOnly = false;
+                state.dailyOnlyAt = 0;
+                state.workTabPing = 0;
+                const cur2 = readExplore();
+                if (cur2.current && cur2.current.id === card.id) {
+                    if (cur2.tried.indexOf(card.id) < 0) cur2.tried.push(card.id);
+                    cur2.current = null;
+                    writeExplore(cur2);
+                }
+                save();
+            }
+            render();
+        });
+        return true;
+    }
     let exploreActivate = null;
     // 2.61.0: the 2026-11 /dashboard page has no Explore cards; the cards live
     // on /earn. The Explore worker goes to /earn and checks the cards there.
@@ -3669,10 +3987,80 @@
     // Worker tab: report the card through the flyout report endpoint, open
     // the card (the homepage sends its own report), search the mapped term,
     // come back to /earn and check that the card or the points moved.
+    // 2.76.0: the quiet path uses only the 'page' stage: the worker tab opens
+    // the search page once, waits for the page's own reports, checks the
+    // flyout JSON in the background and closes itself. The old stages stay
+    // for a manager without GM_xmlhttpRequest.
     function tickExplore(now) {
         if (!state.workTab || state.running) return false;
         const ex = readExplore();
         const cur = ex.current;
+        if (cur && cur.stage === 'page') {
+            const info = searchInfo();
+            const waited = now - (Number(cur.at) || now);
+            if (!(info && info.q)) {
+                // The worker tab is not on the search page yet: wait while the
+                // page loads, then go to the search page once. A page that
+                // never loads gives up after 30 s, so nothing loops.
+                let loading = false;
+                try { loading = !!(document && document.readyState && document.readyState !== 'complete'); } catch (e) { loading = false; }
+                if (loading && waited < 30000) return true;
+                if (waited > 30000) {
+                    if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
+                    ex.current = null;
+                    writeExplore(ex);
+                    save();
+                    render();
+                    if (typeof shutdownWorker === 'function') shutdownWorker();
+                    return true;
+                }
+                if (waited < 2500) return true;
+                cur.at = now;
+                writeExplore(ex);
+                try { location.assign(exploreSearchUrl(cur.query, cur.ig, true)); } catch (e) { /* next tick */ }
+                return true;
+            }
+            const ready = (hasResults() && waited >= 6000) || waited > 12000;
+            if (!ready) return true;
+            const mine = explorePageCheck && explorePageCheck.id === cur.id && explorePageCheck.at === cur.at;
+            if (mine) {
+                if (!explorePageCheck.done) return true;
+                const res = explorePageCheck.res || {};
+                explorePageCheck = null;
+                if (res.ok) {
+                    if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id);
+                } else if (cur.alt && !cur.retried) {
+                    // 2.70.0: the card is still open: try the second term once.
+                    cur.query = cur.alt;
+                    cur.retried = true;
+                    cur.ig = '';
+                    cur.stage = 'page';
+                    cur.at = now;
+                    writeExplore(ex);
+                    save();
+                    render();
+                    try { location.assign(exploreSearchUrl(cur.query, '', true)); } catch (e) { /* next tick */ }
+                    return true;
+                } else if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
+                ex.current = null;
+                writeExplore(ex);
+                save();
+                render();
+                if (typeof shutdownWorker === 'function') shutdownWorker();
+                return true;
+            }
+            const before = cur.beforePoints != null ? Number(cur.beforePoints) : null;
+            explorePageCheck = { id: cur.id, at: cur.at, done: false, res: null };
+            Promise.resolve().then(function () { return fetchFlyoutJson(); }).then(function (data) {
+                if (exploreCardCredited(exploreFlyoutState(data, cur), before)) return { ok: true };
+                return exploreWait(2500).then(function () { return fetchFlyoutJson(); }).then(function (d2) {
+                    return { ok: exploreCardCredited(exploreFlyoutState(d2, cur), before) };
+                });
+            }).catch(function () { return { ok: false }; }).then(function (res) {
+                if (explorePageCheck && explorePageCheck.id === cur.id && explorePageCheck.at === cur.at) { explorePageCheck.res = res; explorePageCheck.done = true; }
+            });
+            return true;
+        }
         if (cur) {
             if (cur.stage === 'activate') {
                 if (exploreActivate && exploreActivate.id === cur.id && !exploreActivate.done && now - (Number(cur.at) || now) < 4000) return true;
@@ -3756,6 +4144,9 @@
                 return true;
             }
         }
+        // 2.76.0: the quiet path closes the worker on the search page: never
+        // send it back to /earn when there is no card left.
+        if (searchInfo()) return false;
         if (!onDashboardPage(document)) {
             try { location.assign(exploreHome()); } catch (e) { /* next tick */ }
             return true;
@@ -3807,21 +4198,28 @@
         return true;
     }
     // Dashboard: open the hidden worker when Explore on Bing cards are pending.
+    // 2.76.0: the quiet path runs the card with background calls first and
+    // only opens the worker tab on the search page when the card stays open.
     function maybeExploreCards(now) {
         if (!state.autoDaily || state.autoPaused || state.running || state.workTab || state.paused) return false;
         if (!onDashboardPage(document)) return false;
         const t = exploreTodo(document);
         if (t.ex.current) {
             const curAt = Number(t.ex.current.at) || 0;
-            // 2.54.0: a worker that died mid-card leaves current behind: after
-            // 5 minutes drop it and try again instead of staying stuck all day.
-            if (curAt && now - curAt > 5 * 60000) {
+            // 2.76.0: a background attempt is short: drop it after 1 minute.
+            if (t.ex.current.stage === 'bg' && curAt && now - curAt > 60000) {
+                t.ex.current = null;
+                writeExplore(t.ex);
+            } else if (curAt && now - curAt > 5 * 60000) {
+                // 2.54.0: a worker that died mid-card leaves current behind: after
+                // 5 minutes drop it and try again instead of staying stuck all day.
                 t.ex.current = null;
                 writeExplore(t.ex);
             } else return false;
         }
         if (!t.todo.length) return false;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
+        if (typeof maybeExploreQuiet === 'function' && maybeExploreQuiet(now)) return true;
         state.dailyOnly = true;
         state.dailyOnlyAt = now;
         state.workTabPing = now;
@@ -7950,6 +8348,18 @@
                 if (at > 0) { g.status = 'waiting'; g.waitAt = at; }
             });
         }
+        // 2.76.0: the next step of each quest, from the last quest page read
+        // (st.questSteps = questStepsNow()). The row shows "next: <step>".
+        const qs = st && st.questSteps && typeof st.questSteps === 'object' ? st.questSteps : null;
+        if (qs) {
+            list.forEach(function (g) {
+                if (!g.offerId) return;
+                const info = qs[g.offerId];
+                if (!info) return;
+                if (info.next) g.nextStep = String(info.next).slice(0, 80);
+                g.stepCounts = { done: Number(info.done) || 0, open: Number(info.open) || 0, locked: Number(info.locked) || 0 };
+            });
+        }
         // 2.73.0: one group order on every page. The flyout on Bing pages
         // lists Explore on Bing, Keep earning, Streaks and Level up in a
         // different order than the /earn page, so the panel showed the same
@@ -9073,11 +9483,48 @@
             // days are gone this year: the toggle cannot be turned on.
             const usedUp = list.some(function (x) { return x && /StreakProtectionUsedUp/i.test(String(x.name || '')); });
             if (usedUp) out.usedUp = true;
+            // 2.76.0: the account can turn the toggle on (not used up yet):
+            // keep the flyout promo hash so the script can turn it on by itself.
+            if (!usedUp && flyoutTrue(p.attributes.isStreakProtectionOnEligible) && p.hash) {
+                out.eligible = true;
+                out.offerId = String(p.name || '');
+                out.hash = String(p.hash || '');
+                out.activityType = String(p.activityType || 'streakprotection');
+            }
             return out;
         }
         const days = flyoutNum(p.attributes.remainingDays);
         if (!(days > 0)) return null;
         return { days: days, streak: streak, todayDone: todayDone };
+    }
+    // 2.76.0: turn streak protection on by itself when the account can (the
+    // flyout says isStreakProtectionOnEligible and the toggle is off). The
+    // flyout promo hash goes to the same report endpoint the flyout uses for
+    // its cards. Once per Bing day; used-up accounts and accounts with the
+    // toggle already on are skipped.
+    const PROTECT_TRIED_KEY = 'ra_protect_tried_v1';
+    let protectBusy = false;
+    function protectEligible(st) {
+        const p = st && st.streakProtection;
+        return !!(p && p.on === false && p.eligible === true && p.usedUp !== true && p.hash && p.offerId);
+    }
+    async function maybeEnableStreakProtection() {
+        if (protectBusy) return false;
+        if (!protectEligible(stats)) return false;
+        if (typeof reportFlyoutActivity !== 'function') return false;
+        const tried = readTriedIds(PROTECT_TRIED_KEY);
+        if (tried.indexOf('protect') >= 0) return false;
+        const p = stats.streakProtection;
+        protectBusy = true;
+        try {
+            const ok = await reportFlyoutActivity(window, { offerId: p.offerId, hash: p.hash, activityType: p.activityType || 'streakprotection' }, flyoutCtx);
+            if (ok) {
+                writeTriedIds(PROTECT_TRIED_KEY, tried.concat(['protect']));
+                try { flashStatus('Streak protection is on'); } catch (e) { /* optional */ }
+                try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
+            }
+            return ok;
+        } finally { protectBusy = false; }
     }
     function flyoutStreakBonus(promos) {
         const list = Array.isArray(promos) ? promos : [];
@@ -9243,6 +9690,9 @@
                     mergeStats(out, 'flyout');
                     recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                     maybeClaim();
+                    // 2.76.0: turn streak protection on by itself when the
+                    // account can (the toggle is off and not used up).
+                    try { if (typeof maybeEnableStreakProtection === 'function') maybeEnableStreakProtection(); } catch (e) { /* optional */ }
                     // 2.58.0: the flyout numbers decide the Daily set right
                     // away: no worker tab when the set is done.
                     try { if (typeof maybeDailySet === 'function') maybeDailySet(); } catch (e) { /* optional */ }
@@ -9943,6 +10393,7 @@
         }
         if (refs.goalItems) {
             try { stats.punchWait = punchWaitNow(); } catch (e) { /* optional */ }
+            try { stats.questSteps = questStepsNow(); } catch (e) { /* optional */ }
             const goals = signedOut ? [] : goalsForDisplay(stats);
             const sig = JSON.stringify(goals);
             refs.goalItems.hidden = !goals.length;
@@ -9970,9 +10421,10 @@
                     if (g.points != null) meta.push(fmtPts(g.points) + ' pts');
                     if (g.status === 'waiting') meta.push('waiting' + (g.waitAt ? ' · next look ' + formatTime(g.waitAt) : ''));
                     else if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
-                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
+                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (g.nextStep ? ' has-next' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
                         el('span', { class: 'gt', text: g.title }),
                         el('span', { class: 'gm', text: meta.join(' · ') || '—' }),
+                        g.nextStep ? el('span', { class: 'gnext', text: 'next: ' + g.nextStep }) : null,
                         pct != null ? el('span', { class: 'gbar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })) : null
                     );
                     refs.goalItems.appendChild(row);
@@ -10461,6 +10913,8 @@
         '.gitem[data-status="claim"] .gm{color:var(--brass)}',
         '.gitem[data-status="done"] .gm{color:var(--ok)}',
         '.gitem.has-bar{flex-wrap:wrap;row-gap:5px}',
+        '.gitem.has-next{flex-wrap:wrap;row-gap:2px}',
+        '.gitem .gnext{flex:1 1 100%;padding-left:15px;font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
         '.gitem .gbar{flex:1 1 100%;display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}',
         '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
         '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
