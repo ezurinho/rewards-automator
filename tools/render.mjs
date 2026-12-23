@@ -109,6 +109,8 @@ const earnHtml = "<!doctype html><html><head><title>Earn - Microsoft Rewards</ti
 
 // 2.57.0: the flyout JSON and the redeem page HTML for the Bing-page render.
 const todaySlash = () => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('month') + '/' + g('day') + '/' + g('year'); };
+// 2.63.0: the Pacific Bing day as YYYYMMDD, with an optional day offset.
+const bingDayYmd = (add) => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.now() + (add || 0) * 86400000)); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + g('month') + g('day'); };
 const FLYOUT = () => ({
   isRewardsUser: true,
   localizedStrings: {
@@ -160,7 +162,7 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
@@ -184,7 +186,7 @@ async function pageFor(w, h, opts = {}) {
     // Bing pages. The chip test closes the panel with panelOpen: false.
     store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { panelOpen: false }));
-    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '' };
+    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '', dapi: dapi || null };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
@@ -214,6 +216,20 @@ async function pageFor(w, h, opts = {}) {
       if (String(o.url).includes('/redeem') && window.__ra.siteGoalHtml) {
         return setTimeout(() => o.onload && o.onload({ status: 200, responseText: window.__ra.siteGoalHtml }), 20);
       }
+      if (window.__ra.dapi && String(o.url).includes('login.live.com/oauth20_authorize.srf')) {
+        return setTimeout(() => o.onload && o.onload({ status: 200, finalUrl: 'https://login.live.com/oauth20_desktop.srf?code=CODE123', responseText: '' }), 10);
+      }
+      if (window.__ra.dapi && String(o.url).includes('login.live.com/oauth20_token.srf')) {
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({ access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 86400 }) }), 10);
+      }
+      if (window.__ra.dapi && String(o.url).includes('prod.rewardsplatform.microsoft.com/dapi/me?')) {
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify(window.__ra.dapi.me) }), 10);
+      }
+      if (window.__ra.dapi && String(o.url).includes('prod.rewardsplatform.microsoft.com/dapi/me/activities')) {
+        window.__ra.dapi.posts = window.__ra.dapi.posts || [];
+        try { window.__ra.dapi.posts.push(JSON.parse(o.data)); } catch (e) { /* bad body */ }
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({ code: 0, response: { balance: 10962, activity: { p: 5 }, isDuplicate: false } }) }), 10);
+      }
       return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror());
     };
     window.GM_openInTab = (url, o) => { const h = { url: url, opts: o || null, closed: false, close() { this.closed = true; } }; window.__ra.openCalls.push(h); return h; };
@@ -224,7 +240,7 @@ async function pageFor(w, h, opts = {}) {
       if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
       return Promise.reject(new Error('offline in render'));
     };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -814,6 +830,51 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9g) 2.63.0: Bing page with the flyout and the Bing app channel (dapi): the
+// silent token, the check-in, the Keep earning cards and the read task are
+// claimed, the goals list shows the Read to earn goal and the points left
+// include the read points.
+{
+  const fly = FLYOUT();
+  const futureDs = 'Gamification_DailySet_' + bingDayYmd(1) + '_Child1';
+  const dapi = {
+    posts: [],
+    me: { code: 0, response: { balance: 10962, profile: { attributes: { country: 'us' } }, promotions: [
+      { name: 'Gamification_Sapphire_DailyCheckIn_Promotion', attributes: { offerid: 'Gamification_Sapphire_DailyCheckIn', title: 'Daily check-in', type: 'checkin', max: '11760', progress: '1', complete: 'False' } },
+      { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', type: 'urlreward', max: '5', progress: '0', complete: 'False', destination: 'https://www.bing.com/search?q=Quote+of+the+day' } },
+      { name: 'WW_Bing_MonthlyFeaturedTopic_20261222_31', attributes: { offerid: 'WW_Bing_MonthlyFeaturedTopic_20261222_31', title: 'Ancient remedies', type: 'urlreward', max: '10', progress: '0', complete: 'False', destination: 'https://www.bing.com/search?q=Traditional+Chinese+Medicine' } },
+      { name: futureDs, attributes: { offerid: futureDs, title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+      { name: 'ENUS_readarticle3_30points_Default', attributes: { offerid: 'ENUS_readarticle3_30points', title: 'Read and You Shall Be Rewarded', type: 'msnreadearn', max: '30', progress: '12', complete: 'False' } }
+    ] } }
+  };
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://www.bing.com/search?q=weather+today', flyout: fly, dapi: dapi, wait: 6500 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  const dbg = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const d = window.__ra.dapi || {};
+    let tok = null;
+    try { tok = JSON.parse(window.__ra.store.ra_dapi_v1 || 'null'); } catch (e) { tok = null; }
+    return {
+      posts: (d.posts || []).map((b) => ({ id: b.attributes && b.attributes.offerid, type: b.type, channel: b.channel })),
+      token: tok ? { access: tok.access, refresh: tok.refresh } : null,
+      checkin: window.__ra.store.ra_dapi_checkin_v1 || '',
+      tried: window.__ra.store.ra_dapi_tried_v1 || '',
+      debug: sh.querySelector('.debugline') && sh.querySelector('.debugline').textContent
+    };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-flyout-dapi-advanced-1440x900.png') });
+  result.dapi = {
+    posts: dbg.posts, token: dbg.token, checkin: dbg.checkin, tried: dbg.tried, debug: dbg.debug,
+    goals: m.goals, groups: m.goalGroups, todayPts: m.todayPts, plan: m.planLine,
+    inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 // 9d) Rewards page with loud page CSS: the host and the card keep their
 // position, size and top z-index.
 {
@@ -862,6 +923,12 @@ for (const kind of ['same', 'error']) {
     window.GM_openInTab = function () { return { close: function () {} }; };
     window.GM_xmlhttpRequest = function (o) { setTimeout(function () { o.onerror && o.onerror(); }, 5); };
     window.fetch = function () { return Promise.reject(new Error('offline in render')); };
+    // 2.63.0: the hidden worker is a background tab (document.hidden true).
+    // A visible tab never closes or blanks itself.
+    try {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return true; } });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'hidden'; } });
+    } catch (e) {}
   })();`;
   // 2.51.0: a function replacement keeps "$'" and "$&" inside the script
   // (e.g. let symbol = '$';) from being read as String.replace patterns.
@@ -1055,6 +1122,19 @@ const ok = result.errors.length === 0
   && result.flyoutMore.todayPts === '~220 pts left today'
   && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))
   && result.flyoutMore.inside && result.flyoutMore.overflow <= 1
+  && result.dapi.token && result.dapi.token.access === 'access-1' && result.dapi.token.refresh === 'refresh-1'
+  && result.dapi.posts.length === 6
+  && result.dapi.posts[0].id === 'Gamification_Sapphire_DailyCheckIn' && result.dapi.posts[0].type === 103
+  && result.dapi.posts[1].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday' && result.dapi.posts[1].type === 101 && result.dapi.posts[1].channel === 'SAAndroid'
+  && result.dapi.posts[2].id === 'WW_Bing_MonthlyFeaturedTopic_20261222_31'
+  && result.dapi.posts.slice(3).every((p) => p.id === 'ENUS_readarticle3_30points' && p.type === 101)
+  && /^\d{4}-\d{2}-\d{2}$/.test(result.dapi.checkin || '')
+  && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && !/Gamification_DailySet_/.test(result.dapi.tried || '')
+  && result.dapi.groups.includes('Keep earning')
+  && result.dapi.goals.some((g) => /Read to earn/.test(g) && /12\/30/.test(g) && /30 pts/.test(g))
+  && result.dapi.todayPts === '~203 pts left today'
+  && /app 12\/30/.test(result.dapi.debug || '')
+  && result.dapi.inside && result.dapi.overflow <= 1
   && result.visibilityLoud.cardShown === true && result.visibilityLoud.ballShown === false && result.visibilityLoud.inside && result.visibilityLoud.overflow <= 1
   && result.visibilityLoud.host.hostZ === '2147483647' && result.visibilityLoud.host.cardZ === '2147483647' && result.visibilityLoud.host.card.w === 400 && result.visibilityLoud.host.card.x >= 0 && result.visibilityLoud.host.card.x + result.visibilityLoud.host.card.w <= 1441
   && /Segoe UI/.test(result.visibilityLoud.host.cardFont) && result.visibilityLoud.host.cardColor === 'rgb(245, 241, 232)'
