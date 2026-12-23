@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.74.0
+// @version      2.75.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.74.0';
+    const VERSION = '2.75.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2537,7 +2537,7 @@
                         const item = {
                             offerId: offerId,
                             hash: hash,
-                            title: String(obj.title || obj.name || '').slice(0, 120),
+                            title: String(obj.title || obj.name || obj.ariaLabel || '').slice(0, 120),
                             description: String(obj.description || '').slice(0, 240),
                             points: max,
                             progress: prog,
@@ -2798,6 +2798,15 @@
             if (typeof GM_setValue === 'function') GM_setValue(PUNCH_WAIT_KEY, JSON.stringify({ day: day || dailyDayKey(), at: at && typeof at === 'object' ? at : {} }));
         } catch (e) { /* optional */ }
     }
+    // 2.75.0: the waits that are still in the future, for the goals list. A
+    // quest card with no open step shows as waiting with the next look time.
+    function punchWaitNow(now) {
+        const t = now == null ? Date.now() : now;
+        const at = readPunchWait();
+        const out = {};
+        Object.keys(at).forEach(function (k) { if (Number(at[k]) > t) out[k] = Number(at[k]); });
+        return out;
+    }
     async function reportBonusOfferAction(win, item, actionId) {
         if (!win || !win.fetch || !item || !item.hash || !actionId) return false;
         const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
@@ -2983,6 +2992,13 @@
         if (/Install_RewardsApp/i.test(id)) return true;
         return false;
     }
+    // 2.75.0: a quest step title is the ariaLabel "Search on Bing, Love it
+    // live? Get tickets in time...": keep the part after the first comma.
+    function stepTitle(t) {
+        const s = String(t || '').replace(/\s+/g, ' ').trim();
+        const i = s.indexOf(',');
+        return (i >= 0 ? s.slice(i + 1) : s).trim().slice(0, 80);
+    }
     function pickPunchChildren(offers, card, triedIds) {
         const tried = {};
         (Array.isArray(triedIds) ? triedIds : []).forEach(function (id) { tried[String(id)] = true; });
@@ -2998,7 +3014,7 @@
             const api = apiKids[o.offerId] || null;
             if (api && (api.complete || api.locked)) return;
             if (punchChildBlocked(o, api)) return;
-            out.push({ offerId: o.offerId, hash: o.hash, title: (api && api.title) || o.title || o.offerId, points: (api && api.points) || o.points || 0, activityType: 11 });
+            out.push({ offerId: o.offerId, hash: o.hash, title: (api && api.title) || stepTitle(o.title) || o.offerId, points: (api && api.points) || o.points || 0, activityType: 11 });
         });
         return out;
     }
@@ -3186,9 +3202,26 @@
     // (balance 11,441 -> 11,451).
     const APP_QUEST_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) MSRewards/Desktop/1.4.56';
     const APP_QUEST_TRIED_KEY = 'ra_appquest_tried_v1';
+    const APP_QUEST_WAIT_KEY = 'ra_appquest_wait_v1'; // 2.75.0: { day, at } next look when no step is open
     const APP_QUEST_WAIT_MS = 15 * 60000;         // look again in 15 min when no step is open
     let appQuestBusy = false;
     let appQuestNextAt = 0;
+    // 2.75.0: the 15 minute wait is saved per Bing day too, so a page reload
+    // does not read the app quest page again right away.
+    function readAppQuestWait(day) {
+        try {
+            if (typeof GM_getValue !== 'function') return 0;
+            const v = JSON.parse(String(GM_getValue(APP_QUEST_WAIT_KEY, '') || 'null'));
+            const d = day || dailyDayKey();
+            if (v && v.day === d && Number(v.at) > 0) return Number(v.at);
+        } catch (e) { /* optional */ }
+        return 0;
+    }
+    function writeAppQuestWait(at, day) {
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(APP_QUEST_WAIT_KEY, JSON.stringify({ day: day || dailyDayKey(), at: Number(at) || 0 }));
+        } catch (e) { /* optional */ }
+    }
     function appQuestHeaders(extra) {
         const out = { 'user-agent': APP_QUEST_UA, 'X-MSRewards-App': '1', 'X-Rewards-Source': 'msrewards-desktop' };
         if (extra) { for (const k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) out[k] = extra[k]; } }
@@ -3273,6 +3306,9 @@
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         const now = Date.now();
         if (appQuestNextAt && now < appQuestNextAt) return false;
+        // 2.75.0: the wait is saved too, so a page reload keeps it.
+        const waitAt = readAppQuestWait();
+        if (waitAt > now) { appQuestNextAt = waitAt; return false; }
         const tried = readTriedIds(APP_QUEST_TRIED_KEY);
         if (tried.some(function (x) { return /^parent:/.test(x); })) return false;
         appQuestBusy = true;
@@ -3281,9 +3317,9 @@
             const earnHtml = await gmRequestText(origin + '/earn', { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
             if (!earnHtml) return false;
             const parents = appQuestParentIds(earnHtml);
-            if (!parents.length) { appQuestNextAt = now + APP_QUEST_WAIT_MS; return false; }
+            if (!parents.length) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
             const actionId = await discoverReportAction(w);
-            if (!actionId) { appQuestNextAt = now + APP_QUEST_WAIT_MS; return false; }
+            if (!actionId) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
             const deployId = appQuestDeployId(earnHtml);
             const nowTried = tried.slice();
             let done = 0;
@@ -3321,7 +3357,7 @@
                 const body = JSON.stringify([kid.hash, 11, { offerid: kid.offerId, isPromotional: '$undefined', timezoneOffset: String(new Date().getTimezoneOffset()) }]);
                 const saText = await gmRequestText(origin + '/earn', { method: 'POST', headers: saHeaders, body: body });
                 const accepted = !!(saText && /(^|\n)1:true/.test(saText));
-                if (!accepted) { appQuestNextAt = now + 5 * 60000; continue; }
+                if (!accepted) { appQuestNextAt = now + 5 * 60000; writeAppQuestWait(appQuestNextAt); continue; }
                 await new Promise(function (res) { setTimeout(res, 2500); });
                 const afterHtml = await gmRequestText(pageUrl, { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
                 const after = afterHtml ? appQuestKids(afterHtml) : [];
@@ -3335,8 +3371,8 @@
                     try { flashStatus('App quest step done: ' + kid.title + (kid.points > 0 ? ' (+' + kid.points + ' pts)' : '')); } catch (e) { /* optional */ }
                 }
             }
-            if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) appQuestNextAt = now + APP_QUEST_WAIT_MS;
-            if (done > 0) { save(); render(); }
+            if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); }
+            if (done > 0) { appQuestNextAt = 0; writeAppQuestWait(0); save(); render(); }
             return done > 0;
         } finally {
             appQuestBusy = false;
@@ -4213,6 +4249,7 @@
             extrasTriedAt = 0;
             discoveryTriedAt = 0;
             appQuestNextAt = 0;
+            writeAppQuestWait(0);
             try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
@@ -7537,7 +7574,18 @@
                 // 2.60.0: Keep earning promo cards (sweepstakes, bonus entries)
                 // carry no points and no progress: they are ads, not goals.
                 if (def.sel === '#moreactivities' && points == null && !progress && status === 'pending') continue;
-                out.push({ id: 'earn-' + key, title: title, points: points, progress: progress, status: status, group: def.group });
+                // 2.75.0: a quest card links to /earn/quest/<id>. Keep the id
+                // so the goals list can show a quest that is waiting for its
+                // next look (no step open now).
+                let offerId = '';
+                try {
+                    const href = card.getAttribute ? String(card.getAttribute('href') || '') : '';
+                    const qm = /\/earn\/quest\/([A-Za-z0-9_%.-]+)/.exec(href);
+                    if (qm) { try { offerId = decodeURIComponent(qm[1]); } catch (e) { offerId = qm[1]; } }
+                } catch (e) { offerId = ''; }
+                const goal = { id: 'earn-' + key, title: title, points: points, progress: progress, status: status, group: def.group };
+                if (offerId) goal.offerId = offerId;
+                out.push(goal);
                 added += 1;
             }
             if (!added && secProg && secProg.max > 0) {
@@ -7685,7 +7733,7 @@
     // progress the counters know, without duplicates. 2.58.0: all the goals,
     // including the streaks, the stamp bonus and the streak bonus.
     function goalsForDisplay(st) {
-        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { return { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending', group: g.group || '' }; }) : [];
+        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { const o = { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending', group: g.group || '' }; if (g.offerId) o.offerId = String(g.offerId); return o; }) : [];
         const has = function (id) { return list.some(function (g) { return g.id === id; }); };
         const hasTitle = function (title) { const t = String(title || '').toLowerCase(); return list.some(function (g) { return String(g.title || '').toLowerCase() === t; }); };
         const done = st && st.dailySetDone != null ? Number(st.dailySetDone) : (st && st.dailySet != null ? Number(st.dailySet) : null);
@@ -7889,6 +7937,18 @@
             let at = -1;
             for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
             if (at >= 0) list.splice(at + 1, 0, actGoal); else list.push(actGoal);
+        }
+        // 2.75.0: a quest that is waiting for its next look (no step open
+        // now, the steps unlock 24 hours after the step before) shows as
+        // waiting, with the time of the next look. st.punchWait holds only
+        // the waits still in the future (punchWaitNow).
+        const pw = st && st.punchWait && typeof st.punchWait === 'object' ? st.punchWait : null;
+        if (pw) {
+            list.forEach(function (g) {
+                if (!g.offerId || g.status !== 'pending') return;
+                const at = Number(pw[g.offerId]) || 0;
+                if (at > 0) { g.status = 'waiting'; g.waitAt = at; }
+            });
         }
         // 2.73.0: one group order on every page. The flyout on Bing pages
         // lists Explore on Bing, Keep earning, Streaks and Level up in a
@@ -9882,6 +9942,7 @@
             });
         }
         if (refs.goalItems) {
+            try { stats.punchWait = punchWaitNow(); } catch (e) { /* optional */ }
             const goals = signedOut ? [] : goalsForDisplay(stats);
             const sig = JSON.stringify(goals);
             refs.goalItems.hidden = !goals.length;
@@ -9907,7 +9968,8 @@
                         meta.push(pct + '%');
                     }
                     if (g.points != null) meta.push(fmtPts(g.points) + ' pts');
-                    if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
+                    if (g.status === 'waiting') meta.push('waiting' + (g.waitAt ? ' · next look ' + formatTime(g.waitAt) : ''));
+                    else if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
                     const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
                         el('span', { class: 'gt', text: g.title }),
                         el('span', { class: 'gm', text: meta.join(' · ') || '—' }),

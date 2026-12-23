@@ -239,7 +239,7 @@ test('2.46.0: completeBonusOffersRsc credits More activities, marks them tried a
 });
 
 test('2.46.0: punchCardsFromApi, pickPunchChildren and questRouterStateTree handle punch card steps', () => {
-  const fns = new Function('PUNCH_MAX_CHILDREN', extractFn('punchCardsFromApi') + '\n' + extractFn('punchChildBlocked') + '\n' + extractFn('pickPunchChildren') + '\n' + extractFn('questRouterStateTree')
+  const fns = new Function('PUNCH_MAX_CHILDREN', extractFn('punchCardsFromApi') + '\n' + extractFn('punchChildBlocked') + '\n' + extractFn('stepTitle') + '\n' + extractFn('pickPunchChildren') + '\n' + extractFn('questRouterStateTree')
     + '\nreturn { punchCardsFromApi: punchCardsFromApi, pickPunchChildren: pickPunchChildren, questRouterStateTree: questRouterStateTree };')(4);
   const dash = {
     punchCards: [{
@@ -328,6 +328,7 @@ test('2.46.0: completePunchCardsRsc opens the quest page and reports safe steps 
     extractFn('normalizeOfferDate'),
     extractFn('parseOffersRsc'),
     extractFn('punchChildBlocked'),
+    extractFn('stepTitle'),
     extractFn('pickPunchChildren'),
     extractFn('questRouterStateTree'),
     extractFn('readTriedIds'),
@@ -477,8 +478,8 @@ test('2.46.0: pauseForSignIn stops the run and noteBingSignIn resumes after logi
 
 test('2.46.0: wiring, menu commands and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.74\.0/);
-  assert.match(source, /const VERSION = '2\.74\.0';/);
+  assert.match(header, /@version\s+2\.75\.0/);
+  assert.match(source, /const VERSION = '2\.75\.0';/);
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /function parseOffersRsc\(html\)/);
   assert.match(source, /function completeBonusOffersRsc\(win\)/);

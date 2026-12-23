@@ -164,8 +164,9 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi, extra }) => {
     const store = {};
+    if (extra) for (const k of Object.keys(extra)) store[k] = extra[k];
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
     // 2.15.0: six earlier point snapshots so the goal box draws its chart, and
@@ -250,7 +251,7 @@ async function pageFor(w, h, opts = {}) {
       if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
       return Promise.reject(new Error('offline in render'));
     };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null, extra: opts.extra || null });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -840,6 +841,30 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9h) 2.75.0: a quest with no open step waits 30 minutes: the /earn goals
+// list shows the quest as waiting with the next look time, and a quest with
+// no wait stays pending.
+{
+  const until = Date.now() + 30 * 60000;
+  const hhmm = (ts) => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const pac = (() => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); })();
+  const questId = 'WW_pcparent_DiscordNitro3M_punchcard';
+  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p><section id="quests">'
+    + '<a class="group/ctrl cursor-pointer" href="/earn/quest/' + questId + '"><h3 class="text-globalBody2Strong">It\'s on us: 3-month trial of Discord Nitro</h3><div class="line-clamp-2 text-metadata">2/4 tasks</div></a>'
+    + '<a class="group/ctrl cursor-pointer" href="/earn/quest/ENWW_pcparent_FY27_BingMonthlyPC_Dec_punchcard"><h3 class="text-globalBody2Strong">December trends to explore</h3><p class="text-metadata">50</p><div class="line-clamp-2 text-metadata">1/5 tasks</div></a>'
+    + '</section></main></body></html>';
+  const extra = { ra_punch_wait_v1: JSON.stringify({ day: pac, at: { [questId]: until } }) };
+  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, wait: 2600 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-earn-waiting-advanced-1440x900.png') });
+  result.earnWait = { goals: m.goals, groups: m.goalGroups, next: hhmm(until), inside: m.inside, overflow: m.overflow };
+  await ctx.close();
+}
+
 // 9g) 2.63.0/2.64.0/2.65.0: Bing page with the flyout and the Bing app channel
 // (dapi): the silent token, the check-in, the old quiz, the app bonus offer
 // and the read task are claimed; today's Daily set card is left to the site
@@ -1153,6 +1178,10 @@ const ok = result.errors.length === 0
   && result.flyoutMore.goals.some((g) => /Level bonus/.test(g) && /700 pts/.test(g) && /done/.test(g))
   && result.flyoutMore.goals.some((g) => /Default search engine bonus/.test(g) && /350 pts/.test(g) && /pending/.test(g))
   && result.flyoutMore.goals.some((g) => /Star bonus/.test(g) && /50\/3500/.test(g))
+  && result.earnWait.groups.join('|') === 'Quests'
+  && result.earnWait.goals.some((g) => /Discord Nitro/.test(g) && /2\/4/.test(g) && new RegExp('waiting · next look ' + result.earnWait.next).test(g))
+  && result.earnWait.goals.some((g) => /December trends to explore/.test(g) && /1\/5/.test(g) && /pending/.test(g) && !/waiting/.test(g))
+  && result.earnWait.inside && result.earnWait.overflow <= 1
   && /135 pts left · 27 searches · 2 daily set cards · 4 keep earning cards · claim 10 pts/.test(result.flyoutMore.plan || '')
   && result.flyoutMore.todayPts === '~220 pts left today'
   && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))

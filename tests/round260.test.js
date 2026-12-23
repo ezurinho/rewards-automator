@@ -271,7 +271,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
       extractFn('parseOffersRsc'),
       extractFn('actionStaleResponse'),
       extractFn('punchChildBlocked'),
-      extractFn('pickPunchChildren'),
+      extractFn('stepTitle'),
+    extractFn('pickPunchChildren'),
       extractFn('questRouterStateTree'),
       extractFn('readTriedIds'),
       extractFn('writeTriedIds'),
@@ -300,8 +301,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
 });
 
 test('2.60.0: version pins', () => {
-  assert.match(source, /@version\s+2\.74\.0/);
-  assert.match(source, /const VERSION = '2\.74\.0';/);
+  assert.match(source, /@version\s+2\.75\.0/);
+  assert.match(source, /const VERSION = '2\.75\.0';/);
   assert.match(source, /function flyoutStarBonus\(promos\)/);
   assert.match(source, /if \(star\) out\.starBonus = star;/);
   assert.match(source, /'exploreCards', 'starBonus', 'streaks'/);
