@@ -330,7 +330,7 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
   assert.match(source, /const goalWorth = el\('div', \{ class: 'goal-worth', hidden: true, text: '' \}\);/);
   assert.match(source, /goalRail, goalChart, goalText, goalWorth, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm\);/);
   assert.match(source, /const lastRun = el\('div', \{ class: 'lastrun', hidden: true, text: '' \}\);/);
-  assert.match(source, /el\('div', \{ class: 'today-head' \}, todayTitle, planLine\), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews\);/);
+  assert.match(source, /el\('div', \{ class: 'today-head' \}, el\('div', \{ class: 'today-top' \}, todayTitle, goalsBtn\), planLine\), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews\);/);
   assert.match(css, /\.goal-worth\{margin-top:4px;font-size:11\.5px;font-weight:700;color:var\(--dim\);line-height:1\.4\}/);
   assert.match(css, /\.lastrun\{margin-top:5px;font-size:11\.5px;font-weight:700;color:var\(--dim\);line-height:1\.4\}/);
   assert.match(css, /\.lastrun\[data-warn="true"\]\{color:var\(--warn\)\}/);
@@ -339,8 +339,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+2\.57\.0/);
-  assert.match(source, /const VERSION = '2\.57\.0';/);
+  assert.match(source, /@version\s+2\.58\.0/);
+  assert.match(source, /const VERSION = '2\.58\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 

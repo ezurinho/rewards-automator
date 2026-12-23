@@ -345,7 +345,10 @@ test('2.43.0: a Bing tab opens the hidden dashboard worker for claims when neede
   assert.equal(t.fn(now), false);
   assert.equal(t.calls.open, 0, 'nothing to claim: no worker');
 
+  // 2.58.0: the claim check waits for the live numbers before opening a worker.
   t = make({ stats: { claimable: null } });
+  assert.equal(t.fn(now), false, 'no live numbers yet: wait');
+  t = make({ stats: { claimable: null, at: 1000 } });
   assert.equal(t.fn(now), true);
   assert.equal(t.state.claimCheckDay, '2026-12-22');
   t.state.dailyOnly = false; t.state.workTabPing = 0;
@@ -390,8 +393,8 @@ test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+2\.57\.0/);
-  assert.match(source, /const VERSION = '2.57.0';/);
+  assert.match(source, /@version\s+2\.58\.0/);
+  assert.match(source, /const VERSION = '2.58.0';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');

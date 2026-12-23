@@ -160,7 +160,7 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi }) => {
     const store = {};
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     store['ra_runs_v1'] = JSON.stringify({ [dk(0)]: { done: 5, planned: 5 }, [dk(1)]: { done: 4, planned: 5 }, [dk(2)]: { done: 5, planned: 5 }, [dk(4)]: { done: 2, planned: 5 } });
@@ -193,7 +193,7 @@ async function pageFor(w, h, opts = {}) {
     window.GM_xmlhttpRequest = (o) => {
       if (String(o.url).includes('getuserinfo')) {
         window.__ra.apiCalls += 1;
-        if (out || window.__ra.flyout) return setTimeout(() => o.onload && o.onload({ status: 401, responseText: '{}' }), 20);
+        if (out || noApi || window.__ra.flyout) return setTimeout(() => o.onload && o.onload({ status: 401, responseText: '{}' }), 20);
         return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({
           dashboard: {
             userStatus: {
@@ -224,7 +224,7 @@ async function pageFor(w, h, opts = {}) {
       if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
       return Promise.reject(new Error('offline in render'));
     };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : null, siteGoalHtml: opts.siteGoalHtml || '' });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : null, siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -284,6 +284,7 @@ async function metrics(page) {
       goalShown: shown(goal),
       goalInside: !!g && g.left >= 0 && g.right <= vw + 1,
       goalName: sh.querySelector('.goal-name-text') && sh.querySelector('.goal-name-text').textContent,
+      goalBtnText: sh.querySelector('.goal-edit') && sh.querySelector('.goal-edit').textContent,
       goalText: goalText && goalText.textContent,
       goalFill: sh.querySelector('.goal-fill') && sh.querySelector('.goal-fill').style.width,
       goalRailShown: shown(sh.querySelector('.goal-rail')),
@@ -311,6 +312,10 @@ async function metrics(page) {
       phasesShown: shown(sh.querySelector('.phases')),
       rgbShown: shown(sh.querySelector('.rgbbtn')),
       goalsShown: shown(sh.querySelector('.goals-list')),
+      goalsBtnText: sh.querySelector('.goalsbtn') && sh.querySelector('.goalsbtn').textContent,
+      goalsBtnPressed: sh.querySelector('.goalsbtn') && sh.querySelector('.goalsbtn').getAttribute('aria-pressed'),
+      goalsBtnShown: shown(sh.querySelector('.goalsbtn')),
+      cardClass: card && card.className,
       lastRunShown: shown(sh.querySelector('.lastrun')),
       todayMetaShown: shown(sh.querySelector('.today-meta')),
       goalWorthShown: shown(sh.querySelector('.goal-worth')),
@@ -389,7 +394,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
     const st = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}');
     const sh = document.querySelector('#ra-host').shadowRoot;
     const shown = (node) => !!node && node.getClientRects().length > 0;
-    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent, streak: sh.querySelector('.streakline').textContent, streakHidden: sh.querySelector('.streakline').hidden, streakShown: shown(sh.querySelector('.streakline')), streakRisk: sh.querySelector('.streakline').getAttribute('data-risk'), ptsLeft: sh.querySelector('.todaypts').textContent, ptsLeftHidden: sh.querySelector('.todaypts').hidden, ptsLeftShown: shown(sh.querySelector('.todaypts')), heroLabel: sh.querySelector('.hero-label').textContent, meterNum: sh.querySelector('.meter-num').textContent, meterOf: sh.querySelector('.meter-of').textContent, meterPct: sh.querySelector('.meter-pct').textContent, status: sh.querySelector('.status').textContent };
+    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, runner: st.runner, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent, streak: sh.querySelector('.streakline').textContent, streakHidden: sh.querySelector('.streakline').hidden, streakShown: shown(sh.querySelector('.streakline')), streakRisk: sh.querySelector('.streakline').getAttribute('data-risk'), ptsLeft: sh.querySelector('.todaypts').textContent, ptsLeftHidden: sh.querySelector('.todaypts').hidden, ptsLeftShown: shown(sh.querySelector('.todaypts')), heroLabel: sh.querySelector('.hero-label').textContent, meterNum: sh.querySelector('.meter-num').textContent, meterOf: sh.querySelector('.meter-of').textContent, meterPct: sh.querySelector('.meter-pct').textContent, status: sh.querySelector('.status').textContent };
   });
   result.earn = earn;
   await ctx.close();
@@ -438,6 +443,39 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   await ctx.close();
 }
 
+// 1f) 2.58.0: goals are optional. The Goals button hides and shows the full
+// list in Simple; the goal box hides in Simple when no goal is set.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  const first = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.goalsbtn').click(); });
+  await page.waitForTimeout(250);
+  const hidden = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-goals-hidden-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.goalsbtn').click(); });
+  await page.waitForTimeout(250);
+  const again = await metrics(page);
+  result.goalsToggle = {
+    first: { shown: first.goalsShown, count: first.goals.length, btn: first.goalsBtnText, pressed: first.goalsBtnPressed, cls: /show-goals/.test(first.cardClass || '') },
+    hidden: { shown: hidden.goalsShown, btn: hidden.goalsBtnText, pressed: hidden.goalsBtnPressed, cls: /show-goals/.test(hidden.cardClass || '') },
+    again: { shown: again.goalsShown, btn: again.goalsBtnText, pressed: again.goalsBtnPressed }
+  };
+  await ctx.close();
+}
+{
+  const { ctx, page } = await pageFor(1440, 900, { noApi: true, wait: 1600 });
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-simple-nogoal-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const advanced = await metrics(page);
+  result.noGoal = {
+    simple: { goalShown: simple.goalShown, goalsShown: simple.goalsShown, count: simple.goals.length, btn: simple.goalsBtnText },
+    advanced: { goalShown: advanced.goalShown, goalName: advanced.goalName, goalBtn: advanced.goalBtnText }
+  };
+  await ctx.close();
+}
+
 // 2) The update control is hidden when up to date and when the check fails.
 for (const kind of ['same', 'error']) {
   const { ctx, page } = await pageFor(1440, 900, { release: kind });
@@ -447,8 +485,8 @@ for (const kind of ['same', 'error']) {
 }
 
 // 3) One-tab contract on 1440x900 (2.41.0): the main button pauses and resumes
-// auto. Pause opens nothing; Resume opens ONE background tab, never the
-// dashboard; Pause again closes the hidden tab.
+// auto. Pause opens nothing; Resume starts the invisible HTTP runner: no new
+// tab, no navigation; Pause again stops it.
 {
   const { ctx, page } = await pageFor(1440, 900, { autoDaily: true });
   await page.evaluate(() => { window.__before = location.href; document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
@@ -470,12 +508,13 @@ for (const kind of ['same', 'error']) {
     status: document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent,
     tone: document.querySelector('#ra-host').shadowRoot.querySelector('.status').getAttribute('data-tone'),
     runningAttr: document.querySelector('#ra-host').shadowRoot.querySelector('.card').getAttribute('data-running'),
-    running: JSON.parse(window.__ra.store.ra_state_v1 || '{}').running === true
+    running: JSON.parse(window.__ra.store.ra_state_v1 || '{}').running === true,
+    runner: JSON.parse(window.__ra.store.ra_state_v1 || '{}').runner
   }));
   await page.screenshot({ path: path.join(outDir, 'panel-1440x900-running.png') });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.cta').click(); });
   await page.waitForTimeout(250);
-  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.closed), href: location.href, paused: JSON.parse(window.__ra.store.ra_state_v1 || '{}').autoPaused === true }));
+  const again = await page.evaluate(() => ({ open: window.__ra.openCalls.map((h) => h.closed), href: location.href, paused: JSON.parse(window.__ra.store.ra_state_v1 || '{}').autoPaused === true, runner: JSON.parse(window.__ra.store.ra_state_v1 || '{}').runner }));
   result.tab = { paused, resumed, again };
   await ctx.close();
 }
@@ -860,7 +899,7 @@ const ok = result.errors.length === 0
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
   && !v.simple.chartShown && !v.simple.goalDropShown && v.simple.goalRailShown
       && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim)
-      && v.simple.ringShown && v.simple.ringOffset === '95' && !v.simple.modesShown && !v.simple.phasesShown && !v.simple.rgbShown && !v.simple.goalsShown && !v.simple.lastRunShown && !v.simple.todayMetaShown && !v.simple.goalWorthShown && !v.simple.streakRowShown && v.simple.labelsShown.length === 0
+      && v.simple.ringShown && v.simple.ringOffset === '95' && !v.simple.modesShown && !v.simple.phasesShown && !v.simple.rgbShown && v.simple.goalsShown && v.simple.goals.length === 5 && v.simple.goals.some((g) => /Bing Star/.test(g)) && v.simple.goalsBtnText === 'hide goals' && v.simple.goalsBtnPressed === 'true' && !v.simple.lastRunShown && !v.simple.todayMetaShown && !v.simple.goalWorthShown && !v.simple.streakRowShown && v.simple.labelsShown.length === 0
       && v.simple.heroLabel === 'Points today' && v.simple.meterNum === '10' && v.simple.meterOf === 'of 200 pts' && v.simple.meterPct === '5%'
       && v.simple.dailyItemsShown && v.simple.dailyItems.length === 3 && v.simple.resetShown
       && v.simple.goalMain === '5,654 pts to go' && /^9,346 of 15,000 pts · 62\.3% · ~48 days at 120\/day$/.test(v.simple.goalSub || '') && !v.simple.goalSepShown
@@ -878,16 +917,21 @@ const ok = result.errors.length === 0
   && result.points65.simple.meterNum === '65' && result.points65.simple.meterOf === 'of 200 pts' && result.points65.simple.meterPct === '33%' && result.points65.simple.heroLabel === 'Points today' && result.points65.simple.ringOffset === '67'
   && /^135 pts left · 27 searches/.test(result.points65.simple.plan || '')
   && result.points65.simple.status === 'Auto is off. Switch it on: 135 pts left (27 searches).' && result.points65.simple.tone === 'idle'
-  && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === false && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
+  && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === true && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
   && result.points65.simple.cardScroll && result.points65.simple.cardScroll.sh <= result.points65.simple.cardScroll.h + 1
   && result.points65.advanced.phaseDesk === '65/200' && result.points65.advanced.phaseMob === '0/0'
   && result.points65.advanced.modesShown === true && result.points65.advanced.phasesShown === true && result.points65.advanced.rgbShown === true && result.points65.advanced.goalsShown === true && result.points65.advanced.lastRunShown === true && result.points65.advanced.todayMetaShown === true && result.points65.advanced.goalWorthShown === true
+  && result.goalsToggle.first.shown === true && result.goalsToggle.first.count === 5 && result.goalsToggle.first.btn === 'hide goals' && result.goalsToggle.first.pressed === 'true' && result.goalsToggle.first.cls === true
+  && result.goalsToggle.hidden.shown === false && result.goalsToggle.hidden.btn === 'show goals (5)' && result.goalsToggle.hidden.pressed === 'false' && result.goalsToggle.hidden.cls === false
+  && result.goalsToggle.again.shown === true && result.goalsToggle.again.btn === 'hide goals' && result.goalsToggle.again.pressed === 'true'
+  && result.noGoal.simple.goalShown === false && result.noGoal.simple.goalsShown === true && result.noGoal.simple.count === 5 && result.noGoal.simple.btn === 'hide goals'
+  && result.noGoal.advanced.goalShown === true && result.noGoal.advanced.goalName === 'no goal set' && result.noGoal.advanced.goalBtn === 'set goal'
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
   && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && /^Auto paused\. Press Resume auto/.test(result.tab.paused.status) && result.tab.paused.tone === 'warn' && result.tab.paused.running === 'false'
-  && result.tab.resumed.open.length === result.tab.paused.open + 1 && result.tab.resumed.open[result.tab.resumed.open.length - 1].url === 'https://www.bing.com/?ra=work' && result.tab.resumed.open[result.tab.resumed.open.length - 1].active === false && result.tab.resumed.open[result.tab.resumed.open.length - 1].features === '' && result.tab.resumed.open[result.tab.resumed.open.length - 1].closed === false && result.tab.resumed.label === 'Pause auto'
+  && result.tab.resumed.open.length === result.tab.paused.open && result.tab.resumed.runner === 'http' && result.tab.resumed.label === 'Pause auto'
   && result.tab.resumed.href === result.tab.resumed.before && result.tab.resumed.running === true && result.tab.resumed.tone === 'run' && result.tab.resumed.runningAttr === 'true'
-  && result.tab.again.open[result.tab.again.open.length - 1] === true && result.tab.again.paused === true && result.tab.again.href === result.tab.resumed.before
+  && result.tab.again.paused === true && result.tab.again.href === result.tab.resumed.before && result.tab.again.runner === ''
   && /^https:\/\/www\.bing\.com\/search\?q=Whitsunday\+Islands\+Azure.*[?&]ra=work$/.test(result.daily.href)
   && result.claim.early.clicks === 1 && result.claim.early.claims.length === 1 && result.claim.early.claims[0].points === 423 && result.claim.early.claims[0].before === 9346
   && result.claim.late.clicks === 1 && result.claim.late.claims[0].after === 9769 && result.claim.late.claims[0].ok === true
@@ -917,7 +961,7 @@ const ok = result.errors.length === 0
   && result.visibilitySearch.folded.cardShown === false && result.visibilitySearch.folded.ballShown === true && result.visibilitySearch.folded.ballExpanded === 'false'
   && result.visibilitySearch.opened.cardShown === true && result.visibilitySearch.opened.ballShown === false && result.visibilitySearch.opened.inside && result.visibilitySearch.opened.overflow <= 1
   && result.flyout.goalName === 'Roblox 1050 Robux' && /^7,404 pts to go · 9,346 of 16,750 pts · 55\.8% · ~62 days at 120\/day$/.test(result.flyout.goalText || '')
-  && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.flyout.goalWorth || '') && /135 pts left · 14 searches · 2 daily set cards/.test(result.flyout.plan || '')
+  && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.flyout.goalWorth || '') && /135 pts left · 27 searches · 2 daily set cards/.test(result.flyout.plan || '')
   && result.flyout.dailyItems.length === 3 && /This or that/.test(result.flyout.dailyItems[0]) && /Daily poll/.test(result.flyout.dailyItems[1])
   && result.flyout.streakChips.some((c) => /search 3\/7/.test(c)) && result.flyout.streakChips.some((c) => /daily set 2\/7/.test(c))
   && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && result.flyout.streakChips.some((c) => /edge 1\/7/.test(c))
@@ -933,7 +977,7 @@ const ok = result.errors.length === 0
   && result.rgb.on1.text === 'rgb on' && result.rgb.on1.pressed === 'true' && result.rgb.on1.attrs === 'on' && /^hsl\(/.test(result.rgb.on1.brass)
   && result.rgb.on2.brass !== result.rgb.on1.brass && /^hsl\(/.test(result.rgb.on2.brass)
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
-  && result.earn.desktopCount === 40 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
+  && result.earn.desktopCount === 40 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.runner === 'http' && result.earn.open === 0 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
   && result.earn.heroLabel === 'Points today' && result.earn.meterNum === '0' && result.earn.meterOf === 'of 200 pts' && result.earn.meterPct === '0%'
   && /200 pts left/.test(result.earn.status) && /0\/40 done/.test(result.earn.status)
   && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)

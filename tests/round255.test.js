@@ -84,6 +84,7 @@ test('2.55.0: statsFromFlight and mergeStats store the tier', () => {
   const mergeCode = [
     'let stats = { points: null, at: 0, source: "", signedIn: null, tier: null, tierLevel: null };',
     'let pageStats = null; let pageStatsAt = 0; let claimClickedAt = 0;',
+    'const liveAt = {};',
     'const noteGoals = () => {};',
     'const checkCreditFresh = () => {};',
     extractFn('mergeStats'),
