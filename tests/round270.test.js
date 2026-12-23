@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.70.0 checks (no browser, no network):
+// 2.71.0 checks (no browser, no network):
 // 1) the live Explore on Bing cards map to the community search terms
 //    ("Shows near me", "lyrics of Shape of You", "rental cars near me");
 // 2) the older community cards keep their terms (and "Feeling symptoms?"
@@ -30,13 +30,13 @@ const altsCode = () => source.match(/const EXPLORE_ALTS = \{[\s\S]*?\n    \};/)[
 const queryFns = () => new Function(rulesCode() + '\n' + extractFn('exploreQueryFor') + '\nreturn exploreQueryFor;')();
 const altFns = () => new Function(altsCode() + '\n' + extractFn('exploreAltFor') + '\nreturn exploreAltFor;')();
 
-test('2.70.0: the live Explore cards map to the community search terms', () => {
+test('2.71.0: the live Explore cards map to the community search terms', () => {
   const q = queryFns();
   const rows = [
     ['Catch the show', 'Search on Bing to find tickets for concerts near you', 'shows near me', 'show'],
     ['Learn song lyrics', 'Search on Bing for the lyrics of your favorite song', 'lyrics of Shape of You', 'lyrics'],
     ['Drive your way', 'Search on Bing to book rental cars for your next adventure', 'rental cars near me', 'rental'],
-    ['Take off soon', 'Search on Bing to book affordable flights for your next trip', 'cheap flights to new york', 'flight'],
+    ['Take off soon', 'Search on Bing to book affordable flights for your next trip', 'affordable flights to new york', 'flight'],
     ['Park with ease', 'Search on Bing to reserve airport parking at the best rates', 'airport parking', 'parking'],
     ['Send a smile', 'Search on Bing for fast and fresh flower delivery options', 'flower delivery options', 'flower'],
     ['Stream your favorites', 'Search on Bing to find the best streaming platforms and bundles', 'latest streaming platforms', 'streaming'],
@@ -47,7 +47,7 @@ test('2.70.0: the live Explore cards map to the community search terms', () => {
   }
 });
 
-test('2.70.0: the community list cards keep their terms', () => {
+test('2.71.0: the community list cards keep their terms', () => {
   const q = queryFns();
   const rows = [
     ['Hit the road', 'Search on Bing to find deals on cars for your next road trip', 'deals on cars', 'car'],
@@ -63,7 +63,7 @@ test('2.70.0: the community list cards keep their terms', () => {
     ["How's the economy?", 'Search on Bing for latest stock price for microsoft', 'latest stock price for microsoft', 'stock'],
     ['Know your score', 'Search on Bing to raise my credit score', 'raise my credit score', 'credit-score'],
     ['Lights, Camera, Action!', 'Search on Bing for movie cast', 'movie cast', 'movie'],
-    ['Plan a quick getaway', 'Search on Bing for flights to new york', 'cheap flights to new york', 'flight'],
+    ['Plan a quick getaway', 'Search on Bing for flights to new york', 'affordable flights to new york', 'flight'],
     ['Plan your future', 'Search on Bing for student loan options', 'student loan options', 'loan'],
     ['Prepare for the weather', 'Search on Bing for weather in new york', 'weather in new york', 'weather'],
     ['Protect what matters', 'Search on Bing for best insurance plans', 'best insurance plans', 'insurance'],
@@ -89,7 +89,7 @@ test('2.70.0: the community list cards keep their terms', () => {
   }
 });
 
-test('2.70.0: the changed keys have a second term', () => {
+test('2.71.0: the changed keys have a second term', () => {
   const alt = altFns();
   assert.equal(alt('rental'), 'rent a car');
   assert.equal(alt('lyrics'), 'Bing Lyrics Shape of You');
@@ -100,7 +100,7 @@ test('2.70.0: the changed keys have a second term', () => {
   assert.match(source, /const EXPLORE_ALTS = \{/, 'the map is in the userscript');
 });
 
-test('2.70.0: a failed Explore search retries once with the second term', async () => {
+test('2.71.0: a failed Explore search retries once with the second term', async () => {
   const store = {};
   const loc = { href: 'https://rewards.bing.com/earn', pathname: '/earn', assign: (u) => { loc.last = u; } };
   const state = { workTab: true, running: false };
@@ -147,9 +147,9 @@ test('2.70.0: a failed Explore search retries once with the second term', async 
   assert.equal(ex.current.stage, 'activate');
 });
 
-test('2.70.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.70\.0/);
-  assert.match(source, /const VERSION = '2\.70\.0';/);
+test('2.71.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.71\.0/);
+  assert.match(source, /const VERSION = '2\.71\.0';/);
   assert.match(source, /\{ key: 'rental', words: \['rental', 'rental car', 'rental cars', 'rent a car', 'book rental', 'drive your way'\], query: function \(\) \{ return 'rental cars near me'; \} \},/);
   assert.match(source, /\{ key: 'show', words: \['concert', 'show', 'tickets', 'events', 'happening', 'tickets for concerts', 'catch the show'\], query: function \(\) \{ return 'shows near me'; \} \},/);
   assert.match(source, /\{ key: 'lyrics', words: \['lyrics', 'song', 'music'\], query: function \(\) \{ return 'lyrics of Shape of You'; \} \},/);

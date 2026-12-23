@@ -1,4 +1,11 @@
 # Changelog
+## 2.71.0 - 2026-12-23
+
+- **The Quests group is not "work left today" anymore.** `dayWorkLeft` now skips the `Quests` goals, like it already skipped streaks, level tasks and Keep earning cards. The Quests group holds the multi-day quests (free trials, app steps, "search on 5 of 7 days", 1/6, 1/4 ...) and the monthly punch cards (50 points, 1/5 and 1/4 tasks): work no run can finish today. On the live `/earn` page 8 Quests goals stayed pending, so the panel never said "Done for today." there, the status line showed `Still to do: Spotify playlists on the house, ...` and auto could start again after a finished day.
+- **The flight cards use the community term `affordable flights to new york`.** The r/MicrosoftRewards list gives "Affordable flights to [country/city]" for `Take off soon`. The new term still carries `flights to new york` for `Plan a quick getaway`, and the old `cheap flights to new york` is the second term (`EXPLORE_ALTS.flight`).
+- **The Level up activities goal sits in the Level up group.** It was added at the end of the goal list (after Keep earning), so the panel showed a second `Level up` header at the bottom. It now joins the other Level up goals, like the Level bonus and the Star bonus already do.
+- **Tests:** 454 checks (4 new in `tests/round271.test.js`). Offline only. Research: `docs/research/round-2.71.0.md`.
+
 ## 2.70.0 - 2026-12-23
 
 - **Explore on Bing cards use the real search terms.** Three live cards did not credit with the script's old search words: `Catch the show` searched `concert tickets near me`, `Learn song lyrics` searched `popular song lyrics` and `Drive your way` searched `deals on cars`. The community list of all 41 Explore terms (r/MicrosoftRewards, 6/15/26) and a live test on the real account gave the terms that pay: `shows near me`, `lyrics of Shape of You` and `rental cars near me`. `exploreQueryFor` now maps the 3 cards to these terms: a new `rental` rule before the `car` rule, the show rule leads on `Catch the show`, the lyrics rule asks for a song (`lyrics of Shape of You`), and the `health` rule reads the plural `symptoms` (the `Feeling symptoms?` card). The `car` rule keeps `deals on cars` for the old `Hit the road` card.
