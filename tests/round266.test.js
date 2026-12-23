@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.67.0 checks (no browser, no network):
+// 2.68.0 checks (no browser, no network):
 // 1) flyoutMonthlyBonuses reads the level bonus, the default search engine
 //    bonus, the Star bonus and the level-up actions from level_info;
 // 2) flyoutStatsFrom stores monthlyBonuses, month and year from level_info;
@@ -80,7 +80,7 @@ const flyoutCode = [
 
 const flyoutFns = () => new Function(flyoutCode)();
 
-test('2.67.0: flyoutMonthlyBonuses reads the level bonus, the default search engine bonus, the Star bonus and the level-up actions', () => {
+test('2.68.0: flyoutMonthlyBonuses reads the level bonus, the default search engine bonus, the Star bonus and the level-up actions', () => {
   const f = flyoutFns();
   const mb = f.flyoutMonthlyBonuses([levelInfo()]);
   assert.deepEqual(mb.level, { points: 700, done: true, state: 'COMPLETE' });
@@ -100,7 +100,7 @@ test('2.67.0: flyoutMonthlyBonuses reads the level bonus, the default search eng
   assert.equal(f.flyoutMonthlyBonuses([{ attributes: { type: 'search' } }]), null);
 });
 
-test('2.67.0: flyoutStatsFrom stores monthlyBonuses, month and year from level_info', () => {
+test('2.68.0: flyoutStatsFrom stores monthlyBonuses, month and year from level_info', () => {
   const f = flyoutFns();
   const data = { isRewardsUser: true, userInfo: { balance: '11301', promotions: [levelInfo()] }, flyoutResult: {} };
   const out = f.flyoutStatsFrom(data, '12/23/2026');
@@ -131,7 +131,7 @@ test('2.67.0: flyoutStatsFrom stores monthlyBonuses, month and year from level_i
   assert.equal(empty.month, undefined, 'an empty progress is not a month');
 });
 
-test('2.67.0: goalsForDisplay adds the Level bonus and Default search engine bonus goals and falls back to level_info for the Star bonus', () => {
+test('2.68.0: goalsForDisplay adds the Level bonus and Default search engine bonus goals and falls back to level_info for the Star bonus', () => {
   const goalsForDisplay = new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
   const st = {
     levelTasks: [{ key: 'dailyset', title: 'Complete the Daily Set for 7 days in a row', done: 5, max: 7, complete: false }],
@@ -144,7 +144,7 @@ test('2.67.0: goalsForDisplay adds the Level bonus and Default search engine bon
   };
   const list = goalsForDisplay(st);
   const level = list.filter((g) => g.group === 'Level up');
-  assert.deepEqual(level.map((g) => g.id), ['level-dailyset', 'level-bonus', 'dse-bonus', 'star-bonus'], 'the bonuses come after the Level up tasks');
+  assert.deepEqual(level.map((g) => g.id), ['level-dailyset', 'level-bonus', 'dse-bonus', 'star-bonus', 'level-actions'], 'the bonuses come after the Level up tasks and the activities goal closes the group');
   assert.equal(level[1].title, 'Level bonus');
   assert.equal(level[1].points, 700);
   assert.equal(level[1].status, 'done');
@@ -154,6 +154,10 @@ test('2.67.0: goalsForDisplay adds the Level bonus and Default search engine bon
   assert.equal(level[3].title, 'Star bonus');
   assert.deepEqual(level[3].progress, { done: 50, max: 3500 }, 'the Star bonus falls back to level_info');
   assert.equal(level[3].points, 3500);
+  assert.equal(level[3].status, 'done', 'a COMPLETE Star bonus is done even under the max');
+  assert.equal(level[4].title, 'Level up activities');
+  assert.deepEqual(level[4].progress, { done: 6, max: 2 });
+  assert.equal(level[4].status, 'done');
   const card = goalsForDisplay({ monthlyBonuses: st.monthlyBonuses, starBonus: { done: 20, max: 3500, text: 'Star bonus' } });
   const star = card.find((g) => g.id === 'star-bonus');
   assert.deepEqual(star.progress, { done: 20, max: 3500 }, 'the flyout Star bonus card wins');
@@ -168,7 +172,7 @@ test('2.67.0: goalsForDisplay adds the Level bonus and Default search engine bon
   assert.equal(none.some((g) => g.id === 'level-bonus'), false, 'no points: no goal');
 });
 
-test('2.67.0: readEarnGoals skips the HVA cards (the wallpaper card) and keeps the Keep earning cards', () => {
+test('2.68.0: readEarnGoals skips the HVA cards (the wallpaper card) and keeps the Keep earning cards', () => {
   const code = [
     "const EARN_SECTIONS = [{ sel: '#moreactivities', group: 'Keep earning' }];",
     extractFn('earnCardHva'),
@@ -212,9 +216,9 @@ test('2.67.0: readEarnGoals skips the HVA cards (the wallpaper card) and keeps t
   assert.equal(hva(nested), true, 'an HVA link inside the card counts too');
 });
 
-test('2.67.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.67\.0/);
-  assert.match(source, /const VERSION = '2\.67\.0';/);
+test('2.68.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.68\.0/);
+  assert.match(source, /const VERSION = '2\.68\.0';/);
   assert.match(source, /function earnCardHva\(card\)/);
   assert.match(source, /if \(earnCardHva\(card\)\) continue;/);
   assert.match(source, /function flyoutMonthlyBonuses\(promos\)/);

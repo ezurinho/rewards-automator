@@ -399,8 +399,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.67\.0/);
-  assert.match(source, /const VERSION = '2\.67\.0';/);
+  assert.match(source, /@version\s+2\.68\.0/);
+  assert.match(source, /const VERSION = '2\.68\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });
