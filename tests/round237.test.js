@@ -59,19 +59,22 @@ test('2.37.0: resetCountdownText follows the 08:00 UTC winter boundary and the 0
   assert.match(resetCountdownText(Date.parse('2026-07-01T06:59:20Z')), /^next daily reset in (40|41)s$/);
 });
 
-test('2.37.0: the countdown is visible in Simple and Advanced and painted on every tick', () => {
+test('2.37.0: the countdown is painted on every tick and Advanced only since 2.61.0', () => {
   // A dedicated line, not part of the Advanced-only daily line.
   assert.match(source, /const resetNode = el\('div', \{ class: 'resetline', role: 'timer'/);
   assert.match(source, /todayBox, resetNode, statsLineNode/);
   assert.match(source, /resetLine: resetNode/);
-  // Simple/Advanced hide rules list .dailyline only, never .resetline.
-  for (const ui of ['simple', 'advanced']) {
-    const start = source.indexOf('.card[data-ui="' + ui + '"] .statsline');
-    assert.ok(start > 0, ui + ' hide rule exists');
-    const block = source.slice(start, source.indexOf('}', start));
-    assert.ok(block.includes('.dailyline'), ui + ' hides the daily line');
-    assert.ok(!block.includes('.resetline'), ui + ': countdown is not hidden with the daily line');
-  }
+  // The Advanced hide rule lists .dailyline only, never .resetline.
+  const advStart = source.indexOf('.card[data-ui="advanced"] .statsline');
+  assert.ok(advStart > 0, 'advanced hide rule exists');
+  const advBlock = source.slice(advStart, source.indexOf('}', advStart));
+  assert.ok(advBlock.includes('.dailyline'), 'advanced hides the daily line');
+  assert.ok(!advBlock.includes('.resetline'), 'advanced: countdown is not hidden with the daily line');
+  // 2.61.0: Simple hides the countdown with the Today box.
+  const simpleStart = source.indexOf('.card[data-ui="simple"] .autopill');
+  assert.ok(simpleStart > 0, 'the 2.61.0 simple hide rule exists');
+  const simpleBlock = source.slice(simpleStart, source.indexOf('}', simpleStart));
+  assert.ok(simpleBlock.includes('.resetline'), 'simple hides the countdown');
   // Paint helper wired into render and into the 1 s tick interval.
   assert.match(source, /function paintReset\(\)/);
   assert.match(source, /paintDaily\(\);\n        paintReset\(\);/);
@@ -79,6 +82,6 @@ test('2.37.0: the countdown is visible in Simple and Advanced and painted on eve
 });
 
 test('2.37.0: version pins', () => {
-  assert.match(source, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2.60.0';/);
+  assert.match(source, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2.61.0';/);
 });

@@ -116,8 +116,11 @@ test('2.53.0: Simple hides the mode picker and phase chips, Advanced keeps them'
   assert.ok(extra.includes('.card[data-ui="simple"] .lastrun'), 'the last run line is hidden in Simple');
   assert.ok(extra.includes('.card[data-ui="simple"] .goals-list'), 'the goal list is hidden in Simple');
   assert.ok(extra.includes('.card[data-ui="simple"] .goal-worth'), 'the worth line is hidden in Simple');
-  assert.ok(!block.includes('.card[data-ui="simple"] .today'), 'the today card is visible in Simple');
-  assert.ok(!block.includes('.card[data-ui="simple"] .goal-claim'), 'the claim pill is visible in Simple');
+  // 2.61.0: Simple is only the basics. The Today box and the claim pill are
+  // Advanced only now, in their own hide rule.
+  const simple261 = css.slice(css.indexOf('.card[data-ui="simple"] .autopill'), css.indexOf('}', css.indexOf('.card[data-ui="simple"] .autopill')));
+  assert.ok(simple261.includes('.card[data-ui="simple"] .today'), '2.61.0: the today box is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .goal-claim'), '2.61.0: the claim pill is hidden in Simple');
   assert.match(source, /const settingsHead = el\('div', \{ class: 'section-label', text: 'Settings' \}\);/);
   assert.match(source, /const weekHead = el\('div', \{ class: 'section-label', text: 'Last 7 days' \}\);/);
   assert.match(source, /progress, modes, cta, status, goalBox, todayBox, resetNode/);
@@ -166,6 +169,6 @@ test('2.44.0: short plain copy and no filler words', () => {
 });
 
 test('2.44.0: version pins', () => {
-  assert.match(source, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2.60.0';/);
+  assert.match(source, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2.61.0';/);
 });

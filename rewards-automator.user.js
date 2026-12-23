@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.60.0
+// @version      2.61.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.60.0';
+    const VERSION = '2.61.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -3219,11 +3219,13 @@
         const cards = exploreCardsFrom(doc);
         // 2.59.0: the flyout knows which Explore cards are open today. A card
         // that is locked until tomorrow or already done is never work.
+        // 2.61.0: the flyout report cards carry the same lock state.
         const fly = typeof stats !== 'undefined' && stats && Array.isArray(stats.exploreCards) ? stats.exploreCards : [];
+        const repCards = typeof stats !== 'undefined' && stats && stats.exploreReport && Array.isArray(stats.exploreReport.cards) ? stats.exploreReport.cards : [];
         const byTitle = {};
-        fly.forEach(function (f) {
+        fly.concat(repCards).forEach(function (f) {
             const k = String(f && f.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-            if (k) byTitle[k] = f;
+            if (k && !byTitle[k]) byTitle[k] = f;
         });
         const todo = cards.filter(function (c) {
             if (ex.done.indexOf(c.id) >= 0 || ex.tried.indexOf(c.id) >= 0) return false;
@@ -3259,10 +3261,80 @@
         }
         return first;
     }
+    // 2.61.0: match an Explore on Bing card to its flyout report entry by
+    // title, else the first open card with a hash.
+    function exploreReportFor(title, cards) {
+        const list = Array.isArray(cards) ? cards : [];
+        if (!list.length) return null;
+        const t = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        let first = null;
+        for (let i = 0; i < list.length; i += 1) {
+            const c = list[i];
+            if (!c || !c.hash || c.complete || c.unlocked === false) continue;
+            if (!first) first = c;
+            const ct = String(c.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (t && ct && (ct === t || ct.indexOf(t) >= 0 || t.indexOf(ct) >= 0)) return c;
+        }
+        return first;
+    }
+    // 2.61.0: report an Explore on Bing card through the flyout's own report
+    // endpoint. The flyout page sends the card hash to
+    // /msrewards/api/v1/reportactivity with the channel and partner id from
+    // the flyout JSON. This is the call that starts the card (isInProgress),
+    // so the Bing homepage and the search page can finish it.
+    function reportFlyoutActivity(win, entry, report) {
+        return new Promise(function (resolve) {
+            if (!entry || !entry.hash || !entry.offerId) { resolve(false); return; }
+            const rep = report && typeof report === 'object' ? report : {};
+            const body = JSON.stringify({
+                ActivityType: entry.activityType || 'bingredirect',
+                ActivitySubType: '',
+                OfferId: entry.offerId,
+                Channel: rep.channel || 'BingFlyout',
+                PartnerId: rep.partnerId || 'BingRewards',
+                UserId: rep.userId || '',
+                AuthKey: entry.hash,
+                ActivityCount: 1
+            });
+            const url = 'https://www.bing.com/msrewards/api/v1/reportactivity';
+            const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json, text/plain, */*' };
+            const okText = function (text) {
+                try {
+                    const j = JSON.parse(String(text || ''));
+                    if (j && j.ErrorDetail && Number(j.ErrorDetail.ErrorCode) === 0) return true;
+                } catch (e) { /* not json */ }
+                return /"ErrorCode"\s*:\s*0\b/.test(String(text || ''));
+            };
+            if (typeof GM_xmlhttpRequest === 'function') {
+                try {
+                    GM_xmlhttpRequest({
+                        method: 'POST', url: url, timeout: 12000, headers: headers, data: body,
+                        onload: function (res) { resolve(!!res && res.status >= 200 && res.status < 300 && okText(res.responseText)); },
+                        onerror: function () { resolve(false); },
+                        ontimeout: function () { resolve(false); }
+                    });
+                    return;
+                } catch (e) { /* fall through to fetch */ }
+            }
+            const w = win || (typeof window !== 'undefined' ? window : null);
+            if (!w || typeof w.fetch !== 'function') { resolve(false); return; }
+            try {
+                w.fetch(url, { method: 'POST', credentials: 'include', headers: headers, body: body })
+                    .then(function (r) { return r && r.ok ? r.text() : ''; })
+                    .then(function (t) { resolve(okText(t)); })
+                    .catch(function () { resolve(false); });
+            } catch (e) { resolve(false); }
+        });
+    }
     let exploreActivate = null;
-    // Worker tab: report the card through the page's own server action, open
-    // the card (activates the offer), search the mapped term, come back to the
-    // dashboard and check that the card or the points moved.
+    // 2.61.0: the 2026-11 /dashboard page has no Explore cards; the cards live
+    // on /earn. The Explore worker goes to /earn and checks the cards there.
+    function exploreHome() {
+        return rewardsBase() + '/earn?ra=work';
+    }
+    // Worker tab: report the card through the flyout report endpoint, open
+    // the card (the homepage sends its own report), search the mapped term,
+    // come back to /earn and check that the card or the points moved.
     function tickExplore(now) {
         if (!state.workTab || state.running) return false;
         const ex = readExplore();
@@ -3277,7 +3349,9 @@
                 return true;
             }
             if (cur.stage === 'open') {
-                if (now - (Number(cur.at) || now) < 2500) return true;
+                // 2.61.0: the Bing homepage needs a few seconds to send its own
+                // reportActivity call before the search page can finish the card.
+                if (now - (Number(cur.at) || now) < 4000) return true;
                 cur.stage = 'search';
                 cur.at = now;
                 writeExplore(ex);
@@ -3286,17 +3360,26 @@
             }
             if (cur.stage === 'search') {
                 const info = searchInfo();
-                const ready = (info && hasResults()) || now - (Number(cur.at) || now) > 9000;
+                const waited = now - (Number(cur.at) || now);
+                // 2.61.0: the search page sends its own reportActivity call
+                // (rdr=1) about 2.4 s after load. Wait 3.5 s so the card gets
+                // credited before the worker goes back to the dashboard.
+                const ready = (info && hasResults() && waited >= 3500) || waited > 9000;
                 if (!ready) return true;
                 cur.stage = 'verify';
                 cur.at = now;
                 writeExplore(ex);
-                try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick */ }
+                try { location.assign(exploreHome()); } catch (e) { /* next tick */ }
                 return true;
             }
             if (cur.stage === 'verify') {
                 if (!onDashboardPage(document)) {
-                    try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick */ }
+                    try { location.assign(exploreHome()); } catch (e) { /* next tick */ }
+                    return true;
+                }
+                // 2.61.0: the /dashboard page has no Explore cards: verify on /earn.
+                if (/^\/dashboard\/?$/i.test(String(location.pathname || '')) && !exploreCardsFrom(document).length) {
+                    try { location.assign(exploreHome()); } catch (e) { /* next tick */ }
                     return true;
                 }
                 if (now - (Number(cur.at) || now) < 5000) return true;
@@ -3320,23 +3403,42 @@
             }
         }
         if (!onDashboardPage(document)) {
-            try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick */ }
+            try { location.assign(exploreHome()); } catch (e) { /* next tick */ }
+            return true;
+        }
+        // 2.61.0: the /dashboard page has no Explore cards; go to /earn.
+        if (/^\/dashboard\/?$/i.test(String(location.pathname || '')) && !exploreCardsFrom(document).length) {
+            try { location.assign(exploreHome()); } catch (e) { /* next tick */ }
             return true;
         }
         if (!dailySetResting(now)) return false;
+        // 2.61.0: wait for the live flyout numbers before picking a card, so a
+        // done or locked card is never picked from the page alone.
+        if (typeof stats.at === 'number' && !stats.at && !stats.exploreReport && !stats.exploreCards) return false;
         const t = exploreTodo(document);
         if (!t.todo.length) return false;
         const card = t.todo[0];
         const q = exploreQueryFor(card.title, card.desc);
-        // 2.52.0: report the card through the page's own server action first
-        // (the same call the Rewards page makes), then open the card and
-        // search the mapped term.
-        const offer = typeof exploreOfferFor === 'function' ? exploreOfferFor(card.title, stats.exploreOffers) : null;
-        const canReport = !!(offer && offer.hash && typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined');
-        ex.current = { id: card.id, title: card.title, query: q.query, key: q.key, href: card.href, at: now, stage: canReport ? 'activate' : 'open', beforePoints: stats.points != null ? Number(stats.points) : null };
+        // 2.61.0: report the card through the flyout's own report endpoint
+        // with the fresh hash from the flyout JSON, then open the card and
+        // search the mapped term. The old RSC server action stays as fallback.
+        const rep = stats.exploreReport && Array.isArray(stats.exploreReport.cards) ? stats.exploreReport : null;
+        const entry = rep && typeof exploreReportFor === 'function' ? exploreReportFor(card.title, rep.cards) : null;
+        const canFly = !!(entry && entry.hash && typeof reportFlyoutActivity === 'function');
+        const offer = canFly ? null : (typeof exploreOfferFor === 'function' ? exploreOfferFor(card.title, stats.exploreOffers) : null);
+        const canReport = canFly || !!(offer && offer.hash && typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined');
+        const dest = card.href || (entry && entry.destination) || 'https://www.bing.com/?rwAutoFlyout=exb';
+        ex.current = { id: card.id, title: card.title, query: q.query, key: q.key, href: dest, at: now, stage: canReport ? 'activate' : 'open', beforePoints: stats.points != null ? Number(stats.points) : null };
         writeExplore(ex);
         save();
         render();
+        if (canFly) {
+            exploreActivate = { id: card.id, at: now, done: false };
+            Promise.resolve().then(function () { return reportFlyoutActivity(window, entry, rep); }).catch(function () { return false; }).then(function () {
+                if (exploreActivate && exploreActivate.id === card.id) exploreActivate.done = true;
+            });
+            return true;
+        }
         if (canReport) {
             exploreActivate = { id: card.id, at: now, done: false };
             Promise.resolve().then(function () { return discoverReportAction(window); }).then(function (actionId) {
@@ -3347,7 +3449,7 @@
             });
             return true;
         }
-        try { location.assign(card.href); } catch (e) { /* next tick */ }
+        try { location.assign(dest); } catch (e) { /* next tick */ }
         return true;
     }
     // Dashboard: open the hidden worker when Explore on Bing cards are pending.
@@ -3371,7 +3473,7 @@
         state.workTabPing = now;
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', now); } catch (e) { /* storage blocked */ }
         save();
-        const opened = openWorkTab();
+        const opened = openWorkTab(true, exploreHome());
         if (!opened) { state.dailyOnly = false; state.dailyOnlyAt = 0; state.workTabPing = 0; save(); return false; }
         render();
         return true;
@@ -4337,13 +4439,27 @@
             save();
         }
         if (ds.finished && state.dailyOnly && !state.running) {
-            state.dailyOnly = false;
-            state.dailyOnlyAt = 0;
-            state.workTabPing = 0;
-            closeWorkTab();
-            try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', 0); } catch (e) { /* storage blocked */ }
-            save();
-            render();
+            // 2.61.0: keep the worker open while an Explore card or a Visual
+            // Search step runs. Only a worker with nothing left closes.
+            let keep = false;
+            try {
+                const exNow = typeof readExplore === 'function' ? readExplore() : null;
+                if (exNow && exNow.current) keep = true;
+                if (!keep && typeof readVisual === 'function') {
+                    const vNow = readVisual();
+                    if (vNow && vNow.stage && !vNow.done && !vNow.tried) keep = true;
+                }
+                if (!keep && typeof exploreTodo === 'function' && onDashboardPage(document) && exploreTodo(document).todo.length) keep = true;
+            } catch (e) { keep = false; }
+            if (!keep) {
+                state.dailyOnly = false;
+                state.dailyOnlyAt = 0;
+                state.workTabPing = 0;
+                closeWorkTab();
+                try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', 0); } catch (e) { /* storage blocked */ }
+                save();
+                render();
+            }
         }
         if (now - dailyCheckAt < 5000) return;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return;
@@ -5040,7 +5156,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, liveAt: 0, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, liveAt: 0, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -7123,7 +7239,7 @@
         // goal card for them (Bing pages). The flyout knows the lock state.
         // 2.60.0: the /earn card text does not say "Unlocks tomorrow", so the
         // flyout lock state also fixes a page goal with the same title.
-        const exCards = Array.isArray(st && st.exploreCards) ? st.exploreCards : [];
+        const exCards = Array.isArray(st && st.exploreCards) && st.exploreCards.length ? st.exploreCards : (st && st.exploreReport && Array.isArray(st.exploreReport.cards) ? st.exploreReport.cards : []);
         exCards.forEach(function (c) {
             if (!c || !c.title) return;
             const t = String(c.title).toLowerCase();
@@ -7813,7 +7929,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreCards', 'starBonus', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreReport', 'exploreCards', 'starBonus', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -8041,6 +8157,41 @@
         });
         return out;
     }
+    // 2.61.0: the Explore on Bing cards with their report data from the flyout
+    // JSON (flyoutResult.exploreOnBingPromotions). Each card has the fresh hash
+    // and the activity type the flyout sends to /msrewards/api/v1/reportactivity
+    // when the card is clicked. That call starts the card (isInProgress).
+    function flyoutExploreReport(data) {
+        const fr = data && data.flyoutResult && typeof data.flyoutResult === 'object' ? data.flyoutResult : null;
+        const list = fr && Array.isArray(fr.exploreOnBingPromotions) ? fr.exploreOnBingPromotions : [];
+        if (!list.length) return null;
+        const cards = [];
+        list.forEach(function (p) {
+            if (!p || !p.name) return;
+            const a = p.attributes && typeof p.attributes === 'object' ? p.attributes : {};
+            const title = String(a.title || p.title || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+            cards.push({
+                offerId: String(p.name),
+                title: title,
+                description: String(a.description || p.description || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+                activityType: String(p.activityType || 'bingredirect'),
+                hash: String(p.hash || ''),
+                isRewardable: p.isRewardable !== false,
+                unlocked: flyoutTrue(a.is_unlocked),
+                complete: flyoutTrue(a.complete) || p.complete === true,
+                inProgress: flyoutTrue(a.isInProgress),
+                points: flyoutNum(a.max),
+                destination: String(a.destination || '')
+            });
+        });
+        if (!cards.length) return null;
+        return {
+            channel: String(data.channel || 'BingFlyout'),
+            partnerId: String(data.partnerId || 'BingRewards'),
+            userId: String(data.userId || ''),
+            cards: cards
+        };
+    }
     function flyoutDailySet(promos, todaySlash) {
         const list = Array.isArray(promos) ? promos : [];
         const all = list.filter(function (p) { const a = p && p.attributes; return a && a.daily_set_date && !flyoutTrue(a.hidden); });
@@ -8220,6 +8371,8 @@
         if (checkIn) out.checkIn = checkIn;
         const explore = flyoutExploreOffers(promos);
         if (explore.length) out.exploreCards = explore;
+        const rep = flyoutExploreReport(data);
+        if (rep) out.exploreReport = rep;
         const items = catalogItemsFrom({ catalog: { catalogItems: info.catalogItems } });
         if (items.length) out.catalogItems = items;
         return out;
@@ -9202,6 +9355,11 @@
         '.card.show-goals .goals-list{display:flex}',
         '.card.show-goals[data-ui="simple"] .goals-list{display:flex}',
         '.card[data-ui="simple"]:not(.has-goal) .goal{display:none}',
+        // 2.61.0: Simple is only the basics: points today, the goal, the
+        // Start/Stop button and the status. No cards, rows or extra numbers.
+        '.card[data-ui="simple"] .autopill,.card[data-ui="simple"] .subtitle,.card[data-ui="simple"] .meter-pct,.card[data-ui="simple"] .today,.card[data-ui="simple"] .resetline,.card[data-ui="simple"] .changelog,.card[data-ui="simple"] .goal-sub,.card[data-ui="simple"] .goal-claim,.card[data-ui="simple"] .goal-label,.card[data-ui="simple"] .goal-edit,.card[data-ui="simple"] .goal-head>svg{display:none}',
+        '.card[data-ui="simple"] .goal{background:none;border:0;box-shadow:none;padding:2px 0 0}',
+        '.card[data-ui="simple"] .goal-name-text{font-size:11.5px;font-weight:700;color:var(--dim)}',
         '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
         '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.card[data-ui="advanced"] .debugline{animation:ra-reveal .16s ease both}',
         '.card[data-ui="advanced"] .streakrow{animation:ra-reveal .16s ease both}',
@@ -10233,6 +10391,19 @@
         return 'Searching… ' + leftTxt + done + '/' + total + ' done.';
     }
 
+    // 2.61.0: Simple mode says only what matters: searching or not.
+    function simpleStatusText() {
+        if (state.paused === 'signin') return 'Paused: sign in to Bing';
+        if (state.paused === 'captcha') return 'Paused: check Bing';
+        if (state.paused || state.autoPaused) return 'Paused';
+        if (state.running) return 'Searching…';
+        if (state.dailyOnly) return 'Working…';
+        const now = Date.now();
+        if (state.lastNoCreditAt && state.autoCooldownUntil && now < state.autoCooldownUntil && now - state.lastNoCreditAt < NO_CREDIT_COOLDOWN_MS) return 'Searches are not counting now.';
+        if (dayDoneToday(stats)) return 'Done for today';
+        return 'Not searching';
+    }
+
     function render() {
         if (!refs.card) return;
         const info = searchInfo();
@@ -10353,12 +10524,15 @@
         refs.cta.setAttribute('aria-label', state.autoPaused || autoOff ? 'Turn automatic mode on' : 'Pause automatic mode');
 
         // status
+        // 2.61.0: Simple shows only the short status (searching or not) and
+        // never the extra warning line; Advanced keeps the full text.
+        const simpleUi = uiMode === 'simple';
         let over = '';
         const needNow = searchesLeft(stats);
-        if (needNow != null && total - done > needNow + 1) over = 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
+        if (!simpleUi && needNow != null && total - done > needNow + 1) over = 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
         const statusEl = refs.status;
         statusEl.textContent = '';
-        statusEl.appendChild(document.createTextNode(statusText()));
+        statusEl.appendChild(document.createTextNode(simpleUi ? simpleStatusText() : statusText()));
         if (over) {
             statusEl.appendChild(document.createElement('br'));
             statusEl.appendChild(el('span', { class: 'warn', text: over }));
@@ -10443,7 +10617,9 @@
                     if (!msg) return;
                     if (msg.type === 'ping') {
                         state.workTabPing = Date.now();
-                        if (state.workTab) { state.running = true; state.nextAt = Date.now() + 400; save(); }
+                        // 2.61.0: a daily-only worker (Daily set, Explore, Visual
+                        // Search) never turns into a search run from a ping.
+                        if (state.workTab && !state.dailyOnly) { state.running = true; state.nextAt = Date.now() + 400; save(); }
                         render();
                     } else if (msg.type === 'closed') {
                         // 2.17.0: the worker finished and closed itself; drop the

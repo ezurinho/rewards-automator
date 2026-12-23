@@ -98,7 +98,7 @@ test('2.51.0: tickExplore opens the card, searches the right term and verifies',
   let results = false;
   const doc = { querySelectorAll: () => nodes };
   const fn = new Function('state', 'location', 'document', 'stats', 'GM_getValue', 'GM_setValue', 'dailyDayKey', 'dailySetToday', 'dailySetCollect', 'onDashboardPage', 'searchInfo', 'hasResults', 'rewardsBase', 'save', 'render',
-    exploreRules() + '\n' + extractFn('exploreQueryFor') + '\n' + extractFn('exploreCardInfo') + '\n' + extractFn('exploreCardsFrom') + '\n' + extractFn('readExplore') + '\n' + extractFn('writeExplore') + '\n' + extractFn('exploreTodo') + '\n' + extractFn('dailySetResting') + '\n' + extractFn('tickExplore')
+    exploreRules() + '\n' + extractFn('exploreQueryFor') + '\n' + extractFn('exploreCardInfo') + '\n' + extractFn('exploreCardsFrom') + '\n' + extractFn('readExplore') + '\n' + extractFn('writeExplore') + '\n' + extractFn('exploreTodo') + '\n' + extractFn('dailySetResting') + '\n' + extractFn('exploreHome') + '\n' + extractFn('tickExplore')
     + '\nreturn { tickExplore: tickExplore, readExplore: readExplore };'
   )(state, loc, doc, stats, (k, d) => (k in store ? store[k] : d), (k, v) => { store[k] = v; }, () => '2026-12-22', () => ({ finished: true, giveUpAt: 0, current: null }), () => [], () => dashboard, () => (results ? { q: 'book stores near me' } : null), () => results, () => 'https://rewards.bing.com', () => {}, () => {});
 
@@ -109,30 +109,32 @@ test('2.51.0: tickExplore opens the card, searches the right term and verifies',
   assert.equal(ex.current.query, 'book stores near me', 'the mapped term is saved');
   assert.equal(fn.tickExplore(2000), true, 'waits on the card page');
   assert.equal(loc.last, 'https://www.bing.com/search?q=read&rwAutoFlyout=exb', 'no second navigation while waiting');
-  assert.equal(fn.tickExplore(4000), true, 'searches the mapped term');
+  assert.equal(fn.tickExplore(5000), true, 'searches the mapped term');
   assert.equal(loc.last, 'https://www.bing.com/search?q=book%20stores%20near%20me&form=QBLH');
   ex = fn.readExplore();
   assert.equal(ex.current.stage, 'search');
-  assert.equal(fn.tickExplore(5000), true, 'waits for results');
+  assert.equal(fn.tickExplore(6000), true, 'waits for results');
   results = true;
-  assert.equal(fn.tickExplore(6000), true, 'results are in: go back to the dashboard');
-  assert.equal(loc.last, 'https://rewards.bing.com/?ra=work');
+  assert.equal(fn.tickExplore(7000), true, 'results are in but the search page still reports');
+  assert.equal(loc.last, 'https://www.bing.com/search?q=book%20stores%20near%20me&form=QBLH', 'no early leave from the search page');
+  assert.equal(fn.tickExplore(9000), true, 'after 3.5 s: go back to the dashboard');
+  assert.equal(loc.last, 'https://rewards.bing.com/earn?ra=work');
   ex = fn.readExplore();
   assert.equal(ex.current.stage, 'verify');
   dashboard = true;
-  assert.equal(fn.tickExplore(7000), true, 'waits on the dashboard');
+  assert.equal(fn.tickExplore(10000), true, 'waits on the dashboard');
   nodes = [];
-  assert.equal(fn.tickExplore(12000), true, 'cards not painted yet: waits, never marks done');
+  assert.equal(fn.tickExplore(15000), true, 'cards not painted yet: waits, never marks done');
   ex = fn.readExplore();
   assert.equal(ex.current.stage, 'verify');
   assert.deepEqual(ex.done, []);
   nodes = [mkNode({ text: 'Find your next read Completed', href: 'https://www.bing.com/search?q=read&rwAutoFlyout=exb', kids: ['Find your next read', 'Completed'] })];
-  assert.equal(fn.tickExplore(12500), true, 'card is gone from the painted list: done');
+  assert.equal(fn.tickExplore(15500), true, 'card is gone from the painted list: done');
   ex = fn.readExplore();
   assert.equal(ex.current, null);
   assert.deepEqual(ex.done, ['find-your-next-read']);
   assert.deepEqual(ex.tried, []);
-  assert.equal(fn.tickExplore(13000), false, 'nothing left to do');
+  assert.equal(fn.tickExplore(16000), false, 'nothing left to do');
 });
 
 test('2.51.0: tickExplore marks a card tried when nothing moved, and waits for the Daily set', () => {
@@ -144,7 +146,7 @@ test('2.51.0: tickExplore marks a card tried when nothing moved, and waits for t
   const doc = { querySelectorAll: () => nodes };
   let resting = false;
   const fn = new Function('state', 'location', 'document', 'stats', 'GM_getValue', 'GM_setValue', 'dailyDayKey', 'dailySetToday', 'dailySetCollect', 'onDashboardPage', 'searchInfo', 'hasResults', 'rewardsBase', 'save', 'render',
-    exploreRules() + '\n' + extractFn('exploreQueryFor') + '\n' + extractFn('exploreCardInfo') + '\n' + extractFn('exploreCardsFrom') + '\n' + extractFn('readExplore') + '\n' + extractFn('writeExplore') + '\n' + extractFn('exploreTodo') + '\n' + extractFn('dailySetResting') + '\n' + extractFn('tickExplore')
+    exploreRules() + '\n' + extractFn('exploreQueryFor') + '\n' + extractFn('exploreCardInfo') + '\n' + extractFn('exploreCardsFrom') + '\n' + extractFn('readExplore') + '\n' + extractFn('writeExplore') + '\n' + extractFn('exploreTodo') + '\n' + extractFn('dailySetResting') + '\n' + extractFn('exploreHome') + '\n' + extractFn('tickExplore')
     + '\nreturn { tickExplore: tickExplore, readExplore: readExplore, writeExplore: writeExplore };'
   )(state, loc, doc, stats, (k, d) => (k in store ? store[k] : d), (k, v) => { store[k] = v; }, () => '2026-12-22', () => ({ finished: resting, giveUpAt: 0, current: null }), () => (resting ? [] : [{ id: 'poll' }]), () => true, () => null, () => false, () => 'https://rewards.bing.com', () => {}, () => {});
 
@@ -339,8 +341,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2\.60\.0';/);
+  assert.match(source, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2\.61\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 
