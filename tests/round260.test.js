@@ -253,6 +253,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
       'let reportActionAnswered = false;',
       'const stats = { punchCards: deps.cards };',
       'const PUNCH_TRIED_KEY = "ra_punch_tried_v1";',
+      'const PUNCH_WAIT_KEY = "ra_punch_wait_v1";',
+      'const PUNCH_WAIT_MS = 30 * 60000;',
       'const PUNCH_MAX_PARENTS = 2;',
       'const PUNCH_MAX_CHILDREN = 4;',
       'const GM_getValue = deps.get;',
@@ -275,6 +277,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
       extractFn('writeTriedIds'),
       extractFn('reportPunchChildAction'),
       extractFn('fetchQuestOffers'),
+      extractFn('readPunchWait'),
+      extractFn('writePunchWait'),
       extractFn('completePunchCardsRsc'),
       'return { completePunchCardsRsc: completePunchCardsRsc };'
     ].join('\n');
@@ -296,8 +300,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
 });
 
 test('2.60.0: version pins', () => {
-  assert.match(source, /@version\s+2\.73\.0/);
-  assert.match(source, /const VERSION = '2\.73\.0';/);
+  assert.match(source, /@version\s+2\.74\.0/);
+  assert.match(source, /const VERSION = '2\.74\.0';/);
   assert.match(source, /function flyoutStarBonus\(promos\)/);
   assert.match(source, /if \(star\) out\.starBonus = star;/);
   assert.match(source, /'exploreCards', 'starBonus', 'streaks'/);

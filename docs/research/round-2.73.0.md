@@ -19,6 +19,13 @@ touching the open browser. No tab or window was opened on the desktop.
   `Park with ease`, `Send a smile`, `Stream your favorites`); an hour later
   all 8 cards were done, so the cards unlock during the day and the worker
   takes them (no change needed).
+  - Correction (2.74.0): this was a probe bug. The flyout gives `complete`
+    as the string `'False'`, which is truthy in JS, so the probe read the 4
+    locked cards as done. The truth: 4 cards done (`Bank smarter`, `Catch
+    the show`, `Learn song lyrics`, `Drive your way`) and 4 still locked
+    (`is_unlocked: False`, `complete: False`, progress 0) all afternoon;
+    the DAPI list shows them at progress 0 too and the balance stayed
+    11,451. The locked cards unlock on 12/24.
 - **Quests.** `Discord Nitro`: `pcchild3` ("Download app and sign in") is
   gone from the quest page (it completed after the 2.72.0 install), and the
   quest moved to 2/4 tasks. The remaining open step `pcchild2` and the
@@ -116,9 +123,9 @@ touching the open browser. No tab or window was opened on the desktop.
   day before; the quest server action flow is already in place (2.66.0).
 - **The weekly app quest Thursday..Saturday steps.** They open one a day;
   the app UA flow (2.72.0) has a 15 minute re-check.
-- **`Take off soon` / `affordable flights to new york`.** The card unlocked
-  and went done today, so the term was not watched live; the worker used
-  the 2.71.0 term.
+- **`Take off soon` / `affordable flights to new york`.** The card stayed
+  locked all day (see the correction above), so the term was not watched
+  live; the worker uses the 2.71.0 term. The 4 locked cards unlock on 12/24.
 - **The Daily Set check-in partner.** Cards 3/3 done, partner still 0/3
   (`partner_dset_completed: False`). Same Microsoft-side reports as above.
 - **Explore on Outlook.** `exploreOnOutlookPromotions` still empty on this
