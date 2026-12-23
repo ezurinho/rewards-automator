@@ -79,9 +79,9 @@ test('2.59.0: Explore on Bing skips the cards that unlock tomorrow and maps the 
   const q = exploreFns();
   assert.deepEqual(q('Freshen up your routine', 'Search on Bing for your next beauty, haircare, or fragrance product.'), { query: 'best beauty products', key: 'beauty' });
   assert.deepEqual(q('Bank smarter', 'Search on Bing to compare checking and savings account options'), { query: 'checking account options', key: 'bank' });
-  assert.deepEqual(q('Catch the show', 'Search on Bing to find tickets for concerts near you'), { query: 'concert tickets near me', key: 'concert' });
-  assert.deepEqual(q('Drive your way', 'Search on Bing to find rental car deals for your next trip'), { query: 'deals on cars', key: 'car' });
-  assert.deepEqual(q('Learn song lyrics', 'Search on Bing to find the lyrics to your favorite song'), { query: 'popular song lyrics', key: 'lyrics' });
+  assert.deepEqual(q('Catch the show', 'Search on Bing to find tickets for concerts near you'), { query: 'shows near me', key: 'show' });
+  assert.deepEqual(q('Drive your way', 'Search on Bing to find rental car deals for your next trip'), { query: 'rental cars near me', key: 'rental' });
+  assert.deepEqual(q('Learn song lyrics', 'Search on Bing to find the lyrics to your favorite song'), { query: 'lyrics of Shape of You', key: 'lyrics' });
   assert.deepEqual(q('Talk, text, save', 'Search on Bing to find cell phone plans that fit your lifestyle'), { query: 'cell phone plans', key: 'phone' });
   assert.deepEqual(q('Set sail', 'Search on Bing to explore cruise deals and destinations'), { query: 'cruise deals and locations', key: 'cruise' });
   assert.deepEqual(q('Check options', 'Search on Bing to compare internet plans in your area'), { query: 'internet plans near me', key: 'internet' });
@@ -222,8 +222,8 @@ test('2.59.0: the goals list shows a group label when the group changes', () => 
 });
 
 test('2.59.0: version pins', () => {
-  assert.match(source, /@version\s+2\.69\.0/);
-  assert.match(source, /const VERSION = '2\.69\.0';/);
+  assert.match(source, /@version\s+2\.70\.0/);
+  assert.match(source, /const VERSION = '2\.70\.0';/);
   assert.match(source, /const src = 'setInterval\(function \(\) \{ postMessage\(1\); \}, 1000\);';/);
   assert.match(source, /if \(typeof Worker !== 'function' \|\| typeof Blob !== 'function'/);
 });
