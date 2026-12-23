@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.73.0
+// @version      2.74.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.73.0';
+    const VERSION = '2.74.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -71,6 +71,8 @@
     // 2.46.0: More activities, punch card steps and the Bing sign-in check.
     const BONUS_TRIED_KEY = 'ra_bonus_tried_v1';   // { day, ids } More activities tried today
     const PUNCH_TRIED_KEY = 'ra_punch_tried_v1';   // { day, ids } Punch card steps tried today
+    const PUNCH_WAIT_KEY = 'ra_punch_wait_v1';     // 2.74.0: { day, at } Punch cards with no open step: next look
+    const PUNCH_WAIT_MS = 30 * 60000;              // 2.74.0: look again in 30 min when no step is open
     const BONUS_MAX_PER_PASS = 6;                  // More activities reported in one pass
     const PUNCH_MAX_PARENTS = 4;                   // Punch cards and quests opened in one pass
     const PUNCH_MAX_CHILDREN = 4;                  // Steps reported per punch card
@@ -2779,6 +2781,23 @@
             if (typeof GM_setValue === 'function') GM_setValue(key, JSON.stringify({ day: day || dailyDayKey(), ids: (Array.isArray(ids) ? ids : []).slice(-120) }));
         } catch (e) { /* optional */ }
     }
+    // 2.74.0: a punch card or quest with no open step is looked at again
+    // later (the steps unlock 24 hours after the step before), not skipped
+    // for the whole day.
+    function readPunchWait(day) {
+        try {
+            if (typeof GM_getValue !== 'function') return {};
+            const v = JSON.parse(String(GM_getValue(PUNCH_WAIT_KEY, '') || 'null'));
+            const d = day || dailyDayKey();
+            if (v && v.day === d && v.at && typeof v.at === 'object') return v.at;
+        } catch (e) { /* optional */ }
+        return {};
+    }
+    function writePunchWait(at, day) {
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(PUNCH_WAIT_KEY, JSON.stringify({ day: day || dailyDayKey(), at: at && typeof at === 'object' ? at : {} }));
+        } catch (e) { /* optional */ }
+    }
     async function reportBonusOfferAction(win, item, actionId) {
         if (!win || !win.fetch || !item || !item.hash || !actionId) return false;
         const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
@@ -3052,23 +3071,34 @@
             if (!actionId) return false;
             const tried = readTriedIds(PUNCH_TRIED_KEY);
             const nowTried = tried.slice();
+            const waitAt = readPunchWait();
+            let waitDirty = false;
             let done = 0;
             let staleStop = false;
-            for (let i = 0; i < cards.length && i < PUNCH_MAX_PARENTS; i += 1) {
+            let looked = 0;
+            for (let i = 0; i < cards.length && looked < PUNCH_MAX_PARENTS; i += 1) {
                 if (staleStop) break;
                 const card = cards[i];
                 const parentKey = 'parent:' + card.offerId;
                 if (nowTried.indexOf(parentKey) >= 0) continue;
+                if (Number(waitAt[card.offerId]) > Date.now()) continue;
                 if (card.children.length && card.children.every(function (k) { return nowTried.indexOf(k.offerId) >= 0; })) continue;
+                // 2.74.0: the cap counts the cards that need a look, not the
+                // list index. A tried or waiting card no longer uses a slot,
+                // so the quests after the first four are reached too.
+                looked += 1;
                 const offers = await fetchQuestOffers(w, card.offerId);
                 if (!offers.length) continue;
                 const picked = pickPunchChildren(offers, card, nowTried);
-                // 2.67.0: nothing open on this card today (all steps locked or
-                // blocked): skip it for the rest of the day.
+                // 2.74.0: nothing open on this card now (the steps unlock 24
+                // hours after the step before): look again in 30 minutes, do
+                // not skip it for the rest of the day.
                 if (!picked.length) {
-                    if (nowTried.indexOf(parentKey) < 0) { nowTried.push(parentKey); writeTriedIds(PUNCH_TRIED_KEY, nowTried); }
+                    waitAt[card.offerId] = Date.now() + PUNCH_WAIT_MS;
+                    waitDirty = true;
                     continue;
                 }
+                if (waitAt[card.offerId]) { delete waitAt[card.offerId]; waitDirty = true; }
                 // 2.67.0: a zero-point quest step can answer true and still
                 // need real work (search on 5 days). Check the quest page
                 // again: a step counts only when it is gone or completed.
@@ -3137,6 +3167,7 @@
                     writeTriedIds(PUNCH_TRIED_KEY, nowTried);
                 }
             }
+            if (waitDirty) writePunchWait(waitAt);
             if (done > 0) { save(); render(); }
             return done > 0;
         } finally {
