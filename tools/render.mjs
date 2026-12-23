@@ -1144,6 +1144,42 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9j) 2.78.0: the week points pill, the open redeem page link when the goal is
+// reached, and the run daily tasks now button (Advanced only).
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: { kind: 'custom', id: 'custom', title: 'My goal', points: 8000 }, wait: 2200 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
+  await page.waitForTimeout(200);
+  const simple = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const gr = sh.querySelector('.goal-redeem');
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', redeemText: gr ? gr.textContent : '', redeemTarget: gr ? gr.getAttribute('target') : '', runNowShown: shown(sh.querySelector('.runnow')), weekPtsShown: shown(sh.querySelector('.wkpts')), goalText: sh.querySelector('.goal-text') ? sh.querySelector('.goal-text').textContent : '' };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-week-redeem-simple-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
+  await page.waitForTimeout(300);
+  const adv = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const gr = sh.querySelector('.goal-redeem');
+    const rn = sh.querySelector('.runnow');
+    const wp = sh.querySelector('.wkpts');
+    const ws = sh.querySelector('.weekstrip');
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', runNowShown: shown(rn), runNowText: rn ? rn.textContent : '', runNowBeforeAuto: !!(rn && rn.nextElementSibling && rn.nextElementSibling.classList.contains('autoday') && !rn.nextElementSibling.classList.contains('runnow')), weekPtsShown: shown(wp), weekPts: wp ? wp.textContent : '', weekTitle: ws ? ws.title : '', weekNote: sh.querySelector('.weeknote') ? sh.querySelector('.weeknote').textContent : '' };
+  });
+  const runClick = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const rn = sh.querySelector('.runnow');
+    rn.click();
+    return { status: sh.querySelector('.status').textContent };
+  });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-week-redeem-advanced-1440x900.png') });
+  result.weekRedeem = { simple: simple, adv: adv, runClick: runClick, inside: m.inside, overflow: m.overflow };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1295,7 +1331,11 @@ const ok = result.errors.length === 0
   && result.actLog.adv.rows.length === 7 && /Searches: 40 searches\+200$/.test(result.actLog.adv.rows[0]) && /Daily set: Daily poll\+10$/.test(result.actLog.adv.rows[6])
   && result.actLog.goals.some((g) => /Take off soon/.test(g) && /10 pts/.test(g) && /unlocks tomorrow/.test(g) && !/locked/.test(g))
   && result.actLog.goals.some((g) => /Park with ease/.test(g) && /unlocks tomorrow/.test(g))
-  && result.actLog.inside && result.actLog.overflow <= 1;
+  && result.actLog.inside && result.actLog.overflow <= 1
+  && result.weekRedeem.simple.ui === 'simple' && result.weekRedeem.simple.redeemShown === true && result.weekRedeem.simple.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.simple.redeemText === 'open redeem page' && result.weekRedeem.simple.redeemTarget === '_blank' && result.weekRedeem.simple.runNowShown === false && result.weekRedeem.simple.weekPtsShown === false && result.weekRedeem.simple.goalText === 'goal reached · 9,346 pts'
+  && result.weekRedeem.adv.ui === 'advanced' && result.weekRedeem.adv.redeemShown === true && result.weekRedeem.adv.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.adv.runNowShown === true && result.weekRedeem.adv.runNowText === 'run daily tasks now' && result.weekRedeem.adv.runNowBeforeAuto === true
+  && result.weekRedeem.adv.weekPtsShown === true && result.weekRedeem.adv.weekPts === '+840 pts this week' && /best streak 3 days\+840 pts this week$/.test(result.weekRedeem.adv.weekNote) && /^Last 7 days: 4 active, streak 3, \+840 pts$/.test(result.weekRedeem.adv.weekTitle)
+  && result.weekRedeem.runClick.status === 'Daily tasks started.' && result.weekRedeem.inside && result.weekRedeem.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
