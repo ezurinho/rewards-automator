@@ -1,4 +1,12 @@
 # Changelog
+## 2.53.0 - 2026-12-22
+
+- **The counter shows real points.** The hero ring now shows the real daily points from the live counters: `65` / `of 200 pts` / `33%`, not `20/20` planned searches. The label reads `Points today`. When the counters are missing it falls back to the planned searches. The phase chips in Advanced show `Desktop 65/200` and `Mobile 0/0`.
+- **Points left in the plan and the status line.** The plan line starts with `135 pts left · 27 searches · ...`. The status line says `Starting automatically: 135 pts left (27 searches).` and while running `Searching… 135 pts left · 12/27 done.` or `Next search in 0:08 · 135 pts left · 12/27 done.`
+- **Auto keeps going until the daily cap.** `autoStartPlan` no longer caps the plan at 20 searches: it plans every search the live counters still miss (65 of 200 pts = 27 searches, 0 of 200 = 40 searches), up to 100 per phase. The fallback plan (no live numbers) is 40 searches. The old "above the usual daily cap" warning is now `More searches than you need today (N left). Extra searches may not count.`
+- **Simpler Simple mode.** Simple hides the mode picker, the phase chips, the RGB button, the streak and points pills, the last run line, the goal list and the worth line. Simple shows: header, ring with real points, Pause auto, status, goal (name, bar, main line, claim), Today (plan line + daily set chips), reset line, update card and footer. Advanced keeps everything.
+- **Tests:** 301 checks (7 new in `tests/round253.test.js`). Offline only. Research: `docs/research/round-2.53.0.md`.
+
 ## 2.52.0 - 2026-12-22
 
 - **Streaks from the new payload.** `parseStreaksRsc` reads every streak object in the RSC payload (`partner`, `completedDays`, `totalDays`, `currentDay`, `isCurrentDayCompleted`, `dailyPoints`). Advanced mode adds one compact row of chips under the last run line: `✓ search 3/7 · ○ daily set 5/7 · ○ visual 1/7`. A check means today is kept, a circle means it is still open. Simple stays clean and fits the screen.

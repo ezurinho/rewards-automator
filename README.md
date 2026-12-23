@@ -86,6 +86,14 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.53.0 changes
+
+- **The counter shows real points.** The hero ring shows the real daily points from the live counters: `65` / `of 200 pts` / `33%`, not `20/20` planned searches. The label reads `Points today`. When the counters are missing it falls back to the planned searches. The phase chips in Advanced show `Desktop 65/200` and `Mobile 0/0`.
+- **Points left in the plan and the status line.** The plan line starts with `135 pts left · 27 searches · ...`. The status line says `Starting automatically: 135 pts left (27 searches).` and while running `Searching… 135 pts left · 12/27 done.` or `Next search in 0:08 · 135 pts left · 12/27 done.`
+- **Auto keeps going until the daily cap.** `autoStartPlan` no longer caps the plan at 20 searches: it plans every search the live counters still miss (65 of 200 pts = 27 searches, 0 of 200 = 40 searches), up to 100 per phase. The fallback plan (no live numbers) is 40 searches. The old "above the usual daily cap" warning is now `More searches than you need today (N left). Extra searches may not count.`
+- **Simpler Simple mode.** Simple hides the mode picker, the phase chips, the RGB button, the streak and points pills, the last run line, the goal list and the worth line. Simple shows: header, ring with real points, Pause auto, status, goal (name, bar, main line, claim), Today (plan line + daily set chips), reset line, update card and footer. Advanced keeps everything.
+- **Tests:** 301 checks (7 new in `tests/round253.test.js`). Offline only. Research: `docs/research/round-2.53.0.md`.
+
 ## What 2.52.0 changes
 
 - **Streaks from the new payload.** `parseStreaksRsc` reads every streak object in the RSC payload (`partner`, `completedDays`, `totalDays`, `currentDay`, `isCurrentDayCompleted`, `dailyPoints`). Advanced mode adds one compact row of chips under the last run line: `✓ search 3/7 · ○ daily set 5/7 · ○ visual 1/7`. A check means today is kept, a circle means it is still open. Simple stays clean and fits the screen.

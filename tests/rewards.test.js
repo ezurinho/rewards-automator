@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.52.0/);
-  assert.match(source, /const VERSION = '2.52.0';/);
+  assert.match(source, /@version\s+2.53.0/);
+  assert.match(source, /const VERSION = '2.53.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1546,7 +1546,7 @@ test('2.22.0: parseGoalsFromText reads every goal card on the dashboard with pro
 });
 
 test('2.22.0: planActions computes today left from live numbers only and never invents a step', () => {
-  const f = fnOf(['pointsPerSearchOf', 'searchesLeft', 'fmtPts', 'goalStatusOf', 'goalFromCardText', 'parseGoalsFromText', 'goalsForDisplay', 'planActions', 'dailySetItems']);
+  const f = fnOf(['pointsPerSearchOf', 'searchesLeft', 'fmtPts', 'searchPointsLeft', 'goalStatusOf', 'goalFromCardText', 'parseGoalsFromText', 'goalsForDisplay', 'planActions', 'dailySetItems']);
   const defs = source.match(/const GOAL_DEFS = \[[\s\S]*?\];/)[0];
   const fn = new Function(defs + '\nconst POINTS_PER_SEARCH = 5;\n' + f.src + '\nreturn { planActions: planActions, goalsForDisplay: goalsForDisplay, dailySetItems: dailySetItems };')();
   const goals = [
@@ -1558,7 +1558,8 @@ test('2.22.0: planActions computes today left from live numbers only and never i
   assert.equal(plan.searches, 5);
   assert.equal(plan.dailySet, 2);
   assert.equal(plan.claim, 10);
-  assert.equal(plan.text, '5 searches · 2 daily set cards · claim 10 pts · Bing Star, Default search');
+  assert.equal(plan.pointsLeft, 25);
+  assert.equal(plan.text, '25 pts left · 5 searches · 2 daily set cards · claim 10 pts · Bing Star, Default search');
   const done = fn.planActions({ signedIn: true, points: 9671, desktop: 20, desktopMax: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: [] });
   assert.equal(done.text, 'all done for today');
   assert.deepEqual(done.steps, []);
