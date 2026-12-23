@@ -24,8 +24,8 @@ const extractFn = (name) => {
 };
 
 test('2.31.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+2.51.0/);
-  assert.match(source, /const VERSION = '2.51.0';/);
+  assert.match(source, /@version\s+2.52.0/);
+  assert.match(source, /const VERSION = '2.52.0';/);
 });
 
 test('2.31.0: totalsFromStats and totalsLine read live numbers only', () => {
@@ -131,7 +131,7 @@ test('2.31.0: new goals and Daily set cards are watched and shown in the panel',
   assert.match(source, /const cards = dailySetCollect\(document\);\s*if \(cards\.length\) noteGoals\(cards\.map\(function \(c\) \{ return \{ id: 'dset:' \+ c\.id, title: 'Daily set · ' \+ \(c\.title \|\| c\.id\) \}; \}\)\);/);
   // panel: a news line, a "new" chip on fresh goals and brass border
   assert.match(source, /const goalNews = el\('div', \{ class: 'goal-news', role: 'status', hidden: true, text: '' \}\);/);
-  assert.match(source, /lastRun: lastRun, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, debugLine: debugLine \}\);/);
+  assert.match(source, /lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, debugLine: debugLine \}\);/);
   assert.match(source, /if \(freshIds\[g\.id\]\) meta\.push\('new'\);/);
   assert.match(source, /\? ' fresh' : ''\)/);
   assert.match(source, /\.gitem\.fresh\{border-radius:9px;background:color-mix\(in srgb,var\(--brass\) 8%,transparent\);box-shadow:inset 2px 0 0 var\(--brass\)/);

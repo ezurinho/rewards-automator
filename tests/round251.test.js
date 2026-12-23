@@ -320,7 +320,7 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
   assert.match(source, /const goalWorth = el\('div', \{ class: 'goal-worth', hidden: true, text: '' \}\);/);
   assert.match(source, /goalRail, goalChart, goalText, goalWorth, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm\);/);
   assert.match(source, /const lastRun = el\('div', \{ class: 'lastrun', hidden: true, text: '' \}\);/);
-  assert.match(source, /el\('div', \{ class: 'today-head' \}, todayTitle, planLine\), todayMeta, lastRun, dailyItems, goalItems, goalNews\);/);
+  assert.match(source, /el\('div', \{ class: 'today-head' \}, todayTitle, planLine\), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews\);/);
   assert.match(css, /\.goal-worth\{margin-top:4px;font-size:11\.5px;font-weight:700;color:var\(--dim\);line-height:1\.4\}/);
   assert.match(css, /\.lastrun\{margin-top:5px;font-size:11\.5px;font-weight:700;color:var\(--dim\);line-height:1\.4\}/);
   assert.match(css, /\.lastrun\[data-warn="true"\]\{color:var\(--warn\)\}/);
@@ -329,8 +329,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+2\.51\.0/);
-  assert.match(source, /const VERSION = '2\.51\.0';/);
+  assert.match(source, /@version\s+2\.52\.0/);
+  assert.match(source, /const VERSION = '2\.52\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 
@@ -435,11 +435,13 @@ test('2.51.0: reportSearchCredit posts ncheader and reportActivity with the page
   const doc = { documentElement: { innerHTML: 'IG:"IG12345678"' } };
   report(win, doc, 'weather today');
   assert.equal(calls.length, 2);
-  assert.match(calls[0].url, /\/rewardsapp\/ncheader\?ver=88888888&IID=SERP\.5047&IG=IG12345678&ajaxreq=1$/);
+  // 2.52.0: same shape as the real Bing results page (ver 78994489, IID 5050
+  // and 5060, body wb=1, ra=work and the search URL in the report body).
+  assert.match(calls[0].url, /\/rewardsapp\/ncheader\?ver=78994489&IID=SERP\.5050&IG=IG12345678&ajaxreq=1$/);
   assert.equal(calls[0].opts.method, 'POST');
-  assert.equal(calls[0].opts.body, 'wb=1%3bi%3d1%3bv%3d1');
-  assert.match(calls[1].url, /\/rewardsapp\/reportActivity\?IG=IG12345678&IID=SERP\.5047&q=weather%20today&form=QBLH&ajaxreq=1$/);
-  assert.equal(calls[1].opts.body, 'url=https%3A%2F%2Fwww.bing.com%2Fsearch%3Fq%3Dweather%2520today%26form%3DQBLH&V=web');
+  assert.equal(calls[0].opts.body, 'wb=1');
+  assert.match(calls[1].url, /\/rewardsapp\/reportActivity\?IG=IG12345678&IID=SERP\.5060&q=weather%20today&form=QBLH&ra=work&ajaxreq=$/);
+  assert.equal(calls[1].opts.body, 'url=https%3A%2F%2Fwww.bing.com%2Fsearch%3Fq%3Dweather%2520today%26form%3DQBLH%26ra%3Dwork');
   report(win, doc, 'weather today');
   assert.equal(calls.length, 2, 'same query within 15 s is not sent twice');
   report(win, { documentElement: { innerHTML: 'no ig' } }, 'other query');
@@ -489,7 +491,7 @@ test('2.51.0: More activities and punch cards come from the RSC offers when the 
   assert.match(source, /if \(!apiList\) \{/);
   assert.match(source, /if \(!cardList\) \{/);
   assert.match(source, /apiList = bonusOffersFromRsc\(offers\);/);
-  assert.match(source, /cardList = punchCardsFromOffers\(offers\);/);
+  assert.match(source, /cardList = mergePunchCards\(punchCardsFromOffers\(offers\), quests\);/);
 });
 
 test('2.51.0: the /earn page counts as the dashboard', () => {

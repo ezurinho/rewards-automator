@@ -1,4 +1,15 @@
 # Changelog
+## 2.52.0 - 2026-12-22
+
+- **Streaks from the new payload.** `parseStreaksRsc` reads every streak object in the RSC payload (`partner`, `completedDays`, `totalDays`, `currentDay`, `isCurrentDayCompleted`, `dailyPoints`). Advanced mode adds one compact row of chips under the last run line: `✓ search 3/7 · ○ daily set 5/7 · ○ visual 1/7`. A check means today is kept, a circle means it is still open. Simple stays clean and fits the screen.
+- **Stop when searches stop counting.** After each credited search the script compares the live numbers with the start of the run. Three credited searches in a row with fresh numbers and no move (points, search counter or today's points) stop the run, close the hidden worker and let auto try again after 30 minutes. The status line says `Searches are not counting now. Auto tries again at HH:MM.` in the warn color. No more 20 searches for nothing when Bing stops counting.
+- **Explore on Bing activation fixed.** Each Explore card is now reported through the page's own `reportActivity` server action first (same call the Rewards page makes), then the card opens and the mapped search term runs. The card is matched to its RSC offer by title.
+- **Visual Search activation fixed.** The `visualsearch_streak_activation_v2` offer is reported once through the server action before the camera page opens. The Visual Search streak in the payload is now the source of truth for "done today": a done streak hides the task, an open streak shows it even without a goal card.
+- **Quests from links and ids.** Punch card parents are also found from `/earn/quest/<id>` links, `"id":"quest_<id>"` and any `pcparent` id in the page, with the title, points and done state read from the text next to the link. Search quota steps (a search step worth more than 1 point) and reward steps are skipped.
+- **Search report matches the real page.** The credit report now sends the same shape the real Bing results page sends: `ncheader?ver=78994489&IID=SERP.5050` with body `wb=1`, then `reportActivity?IID=SERP.5060&...&ra=work` with the search URL in the body.
+- **Long-tail human delay.** The wait between searches is no longer flat: most waits are short and some are long, all inside Min/Max. Same average pace, less robot-like.
+- **Tests:** 294 checks (12 new in `tests/round252.test.js`). Offline only. Research: `docs/research/round-2.52.0.md`.
+
 ## 2.51.0 - 2026-12-22
 
 - **The counters are points, not searches.** The 2026-11 Rewards page shows `Desktop 20/30` = 20 of 30 points. At 5 points per search that is 2 searches left, not 10. `searchesLeft`, the plan and the status line now convert points to searches with `pointsPerSearch` (5 by default, read from the page when it says `N points per search`). Auto no longer plans 20 searches when only 2 are left.
