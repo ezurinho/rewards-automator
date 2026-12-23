@@ -393,13 +393,13 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
   assert.match(css, /\.st\.done b\{color:var\(--ok\)\}/);
   assert.match(css, /\.card\[data-ui="simple"\] \.streakrow\{display:none\}/);
   assert.match(css, /\.card\[data-ui="advanced"\] \.streakrow\{animation:ra-reveal \.16s ease both\}/);
-  assert.match(source, /'streaks', 'exploreOffers', 'visualActivation'\]/);
-  assert.match(source, /streaks: null, exploreOffers: null, visualActivation: null, signedIn: null/);
+  assert.match(source, /'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel'\]/);
+  assert.match(source, /streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, signedIn: null/);
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.54\.0/);
-  assert.match(source, /const VERSION = '2\.54\.0';/);
+  assert.match(source, /@version\s+2\.55\.0/);
+  assert.match(source, /const VERSION = '2\.55\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });
