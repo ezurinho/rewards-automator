@@ -709,6 +709,44 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 3d) 2.52.0: streak chips from the RSC payload (Advanced only, Simple stays
+// clean) and the no-credit status line in the warn color.
+{
+  const streaks = { streaks: [
+    { partner: 'BingSearch', completedDays: 3, totalDays: 7, isCurrentDayCompleted: true, isEnabled: true, dailyPoints: [5, 5, 5, 0, 0, 0, 0] },
+    { partner: 'DailySet', completedDays: 5, totalDays: 7, isCurrentDayCompleted: false, isEnabled: true, dailyPoints: [5, 5, 5, 5, 5, 0, 0] },
+    { partner: 'VisualSearch', completedDays: 1, totalDays: 7, isCurrentDayCompleted: false, isEnabled: true, dailyPoints: [5, 0, 0, 0, 0, 0, 0] }
+  ] };
+  const streakHtml = rewardsHtml(true, false, false).replace('</head>', () => '<script>self.__next_f=self.__next_f||[];self.__next_f.push([1,' + JSON.stringify(JSON.stringify(streaks)) + '])</script></head>');
+  const { ctx, page } = await pageFor(1440, 900, { rewardsHtml: streakHtml, wait: 1600 });
+  const readRow = () => page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const row = sh.querySelector('.streakrow');
+    const cs = row ? getComputedStyle(row) : null;
+    return { hidden: !row || row.hidden, display: cs ? cs.display : '', chips: Array.from(sh.querySelectorAll('.streakrow .st')).map((n) => ({ text: n.textContent, done: n.classList.contains('done') })) };
+  });
+  const simple = await readRow();
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const advanced = await readRow();
+  await page.screenshot({ path: path.join(outDir, 'panel-streaks-1440x900.png') });
+  result.streaks = { simple, advanced };
+  await ctx.close();
+}
+{
+  const now = Date.now();
+  const state = JSON.stringify({ autoDaily: false, lastNoCreditAt: now, autoCooldownUntil: now + 29 * 60000 });
+  const { ctx, page } = await pageFor(1440, 900, { state: state, wait: 1600 });
+  const st = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const s = sh.querySelector('.status');
+    return { text: s.textContent, tone: s.getAttribute('data-tone') };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-nocredit-1440x900.png') });
+  result.noCredit = st;
+  await ctx.close();
+}
+
 await browser.close();
 const views = Object.values(result.views);
 const ok = result.errors.length === 0
@@ -773,7 +811,13 @@ const ok = result.errors.length === 0
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
   && result.earn.desktopCount >= 1 && result.earn.desktopCount <= 20 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
   && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)
-  && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today';
+  && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today'
+  && result.streaks.simple.display === 'none' && result.streaks.simple.chips.length === 3
+  && result.streaks.advanced.display === 'flex' && result.streaks.advanced.hidden === false
+  && result.streaks.advanced.chips.length === 3 && result.streaks.advanced.chips[0].text === '✓ search 3/7' && result.streaks.advanced.chips[0].done === true
+  && result.streaks.advanced.chips[1].text === '○ daily set 5/7' && result.streaks.advanced.chips[1].done === false
+  && result.streaks.advanced.chips[2].text === '○ visual 1/7'
+  && /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/.test(result.noCredit.text) && result.noCredit.tone === 'warn';
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
