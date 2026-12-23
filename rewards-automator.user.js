@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.81.0
+// @version      2.82.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.81.0';
+    const VERSION = '2.82.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1785,7 +1785,8 @@
             if (!id || seen[id]) continue;
             let points = null;
             try {
-                const badge = a.querySelector('[class*="text-caption1Stronger"], [class*="caption1"]');
+                // 2.82.0: the 2026 dashboard badge is "text-metadata" ("10").
+                const badge = a.querySelector('[class*="text-caption1Stronger"], [class*="caption1"], [class*="text-metadata"]');
                 const badgeTxt = String((badge && badge.textContent) || '').replace(/\s+/g, ' ').trim();
                 const allTxt = String(a.textContent || '').replace(/\s+/g, ' ').trim();
                 // 2.54.0: only a real points number. "3 answers" or "2 min" is not points.
@@ -6830,13 +6831,42 @@
         const sym = rate.symbol || '$';
         return '\u2248 ' + sym + (/[A-Za-z]$/.test(sym) ? ' ' : '') + v.toFixed(2);
     }
+    // 2.82.0: the /redeem page cards use the full href as the id
+    // ("/redeem/sku/000800000064?section=shop") while the flyout catalog uses
+    // the bare SKU ("000800000064"): match both.
+    function catalogSku(id) {
+        const s = String(id == null ? '' : id);
+        const m = s.match(/\/sku\/([^/?#]+)/i);
+        return m ? m[1] : s;
+    }
+    function catalogHit(id) {
+        if (!id) return null;
+        const exact = catalog.find(function (it) { return it.id === id; });
+        if (exact) return exact;
+        const sku = catalogSku(id);
+        if (!sku) return null;
+        return catalog.find(function (it) { return catalogSku(it.id) === sku; }) || null;
+    }
     function goalPointsLive(goal) {
         if (!goal) return null;
         if (goal.kind === 'reward' && goal.id) {
             const hit = catalog.find(function (it) { return it.id === goal.id; });
             if (hit && hit.points > 0) return hit.points;
+            const bySku = catalogHit(goal.id);
+            if (bySku && bySku.points > 0) return bySku.points;
         }
         return goal.points != null && goal.points > 0 ? goal.points : null;
+    }
+    // 2.82.0: the site goal title can be shorter than the catalog title
+    // ("Amazon.com Gift Card" vs "$10 Amazon.com Gift Card"): show the catalog
+    // title when the catalog has the same reward.
+    function goalTitleLive(goal) {
+        if (!goal) return '';
+        if (goal.kind === 'reward' && goal.id) {
+            const hit = catalogHit(goal.id);
+            if (hit && hit.title && hit.title !== goal.title) return hit.title;
+        }
+        return goal.title;
     }
     // 2.11.0: with no saved goal, pick one from the live catalog so the panel
     // never sits on "no goal yet" when the catalog is there: the cheapest reward
@@ -7861,13 +7891,18 @@
     function readOffers() {
         try {
             // offer cards: the points badge number inside each card
-            const cards = document.querySelectorAll('section#offers [class*="min-h-22"], section#offers .react-aria-Disclosure, #moreactivities a[data-rac]');
+            const cards = document.querySelectorAll('section#offers [class*="min-h-22"], section#offers .react-aria-Disclosure');
             if (!cards.length) return null;
             let sum = 0; let n = 0;
             for (let i = 0; i < cards.length && i < 40; i += 1) {
                 const t = (cards[i].textContent || '');
-                const m = t.match(/(\d{1,4})\s*(?:pts?|points?|puntos?)/i);
-                if (m) { sum += parseInt(m[1], 10); n += 1; }
+                // 2.82.0: the 2026 "Your perks" section holds the monthly bonus
+                // cards (Bing Star, level bonus, default search bonus) and the
+                // sweepstakes card, not offers. The More activities cards are
+                // tracked as goals. Skip both.
+                if (/earned last month|your perks|bing star bonus|monthly level up bonus|default search bonus|total prize drop|sweepstakes|bonus entries/i.test(t)) continue;
+                const m = t.match(/([\d,]{1,7})\s*(?:pts?|points?|puntos?)/i);
+                if (m) { const v = toInt(m[1]); if (v != null && v > 0) { sum += v; n += 1; } }
             }
             return n ? sum : null;
         } catch (e) { return null; }
@@ -9178,7 +9213,9 @@
                 }
             } catch (e) { /* page mid-render */ }
             // streak
-            const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
+            // 2.82.0: a whole word only: "Xbox Series X 500 pts" on /redeem is
+            // not a streak of 500 days.
+            const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)\b/i) || txt.match(/(?:streak|racha|série|serie)\b[^\d]{0,12}(\d{1,4})/i);
             if (st) out.streak = parseInt(st[1], 10);
             out.offers = readOffers();
             try { const gl = readGoalsFromPage(document); if (gl.length) out.goals = gl; } catch (e) { /* page mid-render */ }
@@ -10863,7 +10900,7 @@
         refs.goalBox.classList.toggle('reached', !!(reached && reached.reached));
         // 2.58.0: Simple hides the goal box until a goal is set.
         if (refs.card) refs.card.classList.toggle('has-goal', !!goal);
-        refs.goalName.textContent = goal ? goal.title : 'no goal set';
+        refs.goalName.textContent = goal ? goalTitleLive(goal) : 'no goal set';
         refs.goalBtnEdit.textContent = goal ? 'change goal' : 'set goal';
         if (reached) {
             refs.goalRail.hidden = false;
