@@ -1,4 +1,9 @@
 # Changelog
+## 2.72.0 - 2026-12-23
+
+- **The desktop app weekly quest is done too (Rewards App weekly Exclusive Quest).** The quest is a desktop app quest: with the normal browser UA every step shows locked, so the script skipped it. The desktop app UA (`MSRewards/Desktop/1.4.56` with `X-MSRewards-App: 1` and `X-Rewards-Source: msrewards-desktop`) shows the real step of the day. One step opens each day and pays 10 points. `completeAppQuest` reads `/earn` and the quest page with the app UA, picks the open step (`appQuestKids`), reports its search link through the app search report (`bing.com/rewardsapp/ncheader` + `reportActivity` with `url=<href>&V=web` and `x-rewards-source: msrewards-desktop`), submits the quest server action with the desktop app headers (earn router tree, `x-deployment-id`), then reads the quest page again: a step that is gone or complete flashes `App quest step done: <name> (+10 pts)`. It runs in the extras pass on rewards pages, waits 15 minutes before another look when no step is open, and marks the step and the parent in `ra_appquest_tried_v1` per Bing day. Live: `The magic of samba` (search `History of Samba`) +10, balance 11,441 → 11,451, and the step went off the quest page.
+- **Tests:** 460 checks (6 new in `tests/round272.test.js`). Offline only. Research: `docs/research/round-2.72.0.md`.
+
 ## 2.71.0 - 2026-12-23
 
 - **The Quests group is not "work left today" anymore.** `dayWorkLeft` now skips the `Quests` goals, like it already skipped streaks, level tasks and Keep earning cards. The Quests group holds the multi-day quests (free trials, app steps, "search on 5 of 7 days", 1/6, 1/4 ...) and the monthly punch cards (50 points, 1/5 and 1/4 tasks): work no run can finish today. On the live `/earn` page 8 Quests goals stayed pending, so the panel never said "Done for today." there, the status line showed `Still to do: Spotify playlists on the house, ...` and auto could start again after a finished day.

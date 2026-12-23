@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.71.0
+// @version      2.72.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.71.0';
+    const VERSION = '2.72.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -3145,6 +3145,172 @@
     }
     let extrasTriedAt = 0;
     let extrasBusy = false;
+    // ---- 2.72.0: the desktop app weekly quest ------------------------------
+    // The "Rewards App weekly Exclusive Quest" is a desktop app quest: with
+    // the normal browser UA every step shows locked and the quest is skipped.
+    // The desktop app UA (MSRewards/Desktop) shows the real step of the day
+    // (one step opens each day, 10 points each). A search step pays through
+    // the app search report (bing.com/rewardsapp) and the quest server
+    // action with the desktop app headers. Live: "The magic of samba" +10
+    // (balance 11,441 -> 11,451).
+    const APP_QUEST_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) MSRewards/Desktop/1.4.56';
+    const APP_QUEST_TRIED_KEY = 'ra_appquest_tried_v1';
+    const APP_QUEST_WAIT_MS = 15 * 60000;         // look again in 15 min when no step is open
+    let appQuestBusy = false;
+    let appQuestNextAt = 0;
+    function appQuestHeaders(extra) {
+        const out = { 'user-agent': APP_QUEST_UA, 'X-MSRewards-App': '1', 'X-Rewards-Source': 'msrewards-desktop' };
+        if (extra) { for (const k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) out[k] = extra[k]; } }
+        return out;
+    }
+    function gmRequestText(url, opts) {
+        const o = opts || {};
+        return new Promise(function (resolve) {
+            if (typeof GM_xmlhttpRequest !== 'function') { resolve(null); return; }
+            let done = false;
+            const fin = function (v) { if (done) return; done = true; resolve(v); };
+            try {
+                GM_xmlhttpRequest({
+                    method: o.method || 'GET', url: url, timeout: o.timeout || 20000,
+                    headers: o.headers || {}, data: o.body,
+                    onload: function (res) { fin(res && res.status >= 200 && res.status < 300 ? String(res.responseText || '') : ''); },
+                    onerror: function () { fin(null); },
+                    ontimeout: function () { fin(null); }
+                });
+            } catch (e) { fin(null); }
+        });
+    }
+    function appQuestParentIds(html) {
+        const out = [];
+        const re = /\/earn\/quest\/([A-Za-z0-9_%.-]*RewardsApp_weekly[A-Za-z0-9_%.-]*)/gi;
+        let m;
+        while ((m = re.exec(String(html || ''))) !== null) {
+            let id = m[1];
+            try { id = decodeURIComponent(id); } catch (e) { /* keep as is */ }
+            if (id && out.indexOf(id) < 0) out.push(id);
+        }
+        return out;
+    }
+    function appQuestDeployId(html) {
+        const t = String(html || '');
+        const dpl = t.match(/[?&](?:amp;)?dpl=([A-Za-z0-9._-]+)/);
+        if (dpl) return dpl[1];
+        const build = t.match(/"buildId"\s*:\s*"([^"]{4,80})"/);
+        if (build) return build[1];
+        const mf = t.match(/\/_next\/static\/([^\/"']+)\/_buildManifest\.js/);
+        return mf ? mf[1] : '';
+    }
+    function appQuestEarnTree() {
+        const tree = ['', { children: ['(nav)', { children: ['earn', { children: ['PAGE', {}, null, null, 4096] }, null, null, 4096] }, null, null, 4096] }, null, null, 4112];
+        return encodeURIComponent(JSON.stringify(tree));
+    }
+    // Read the step objects of a quest page fetched with the desktop app UA.
+    // Each step is a flat object: ariaLabel ("10 points, The magic of samba"),
+    // hash, href (the search link), isCompleted, isLocked, linkText, offerId.
+    function appQuestKids(html) {
+        const text = String(html || '').replace(/\\u([0-9a-f]{4})/gi, function (_, h) { return String.fromCharCode(parseInt(h, 16)); }).replace(/\\"/g, '"');
+        const out = [];
+        const seen = {};
+        const re = /\{[^{}]*?"offerId"\s*:\s*"([A-Za-z0-9_]*_pcchild[^"]+)"[^{}]*?\}/g;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+            if (out.length >= 20) break;
+            let o = null;
+            try { o = JSON.parse(m[0].replace(/:\$undefined/g, ':null')); } catch (e) { o = null; }
+            if (!o || !o.offerId || seen[o.offerId]) continue;
+            seen[o.offerId] = true;
+            const aria = String(o.ariaLabel || '').replace(/\s+/g, ' ').trim();
+            const parts = aria.split(',');
+            const title = (parts.length > 1 ? parts.slice(1).join(',') : aria).trim() || String(o.linkText || '').trim() || String(o.offerId);
+            const pm = (String(o.linkText || '') + ' ' + aria).match(/(\d{1,4})\s*points?/i);
+            out.push({
+                offerId: String(o.offerId),
+                hash: String(o.hash || ''),
+                href: String(o.href || ''),
+                title: title.slice(0, 80),
+                points: pm ? parseInt(pm[1], 10) : 0,
+                complete: o.isCompleted === true,
+                locked: o.isLocked === true
+            });
+        }
+        return out;
+    }
+    async function completeAppQuest(win) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (appQuestBusy) return false;
+        if (typeof GM_xmlhttpRequest !== 'function') return false;
+        const now = Date.now();
+        if (appQuestNextAt && now < appQuestNextAt) return false;
+        const tried = readTriedIds(APP_QUEST_TRIED_KEY);
+        if (tried.some(function (x) { return /^parent:/.test(x); })) return false;
+        appQuestBusy = true;
+        try {
+            const origin = 'https://rewards.bing.com';
+            const earnHtml = await gmRequestText(origin + '/earn', { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
+            if (!earnHtml) return false;
+            const parents = appQuestParentIds(earnHtml);
+            if (!parents.length) { appQuestNextAt = now + APP_QUEST_WAIT_MS; return false; }
+            const actionId = await discoverReportAction(w);
+            if (!actionId) { appQuestNextAt = now + APP_QUEST_WAIT_MS; return false; }
+            const deployId = appQuestDeployId(earnHtml);
+            const nowTried = tried.slice();
+            let done = 0;
+            let open = false;
+            for (let i = 0; i < parents.length && i < 2; i += 1) {
+                const parentId = parents[i];
+                if (nowTried.indexOf('parent:' + parentId) >= 0) continue;
+                const pageUrl = origin + '/earn/quest/' + encodeURIComponent(parentId);
+                const questHtml = await gmRequestText(pageUrl, { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
+                if (!questHtml) continue;
+                const kids = appQuestKids(questHtml);
+                if (!kids.length) {
+                    nowTried.push('parent:' + parentId);
+                    writeTriedIds(APP_QUEST_TRIED_KEY, nowTried);
+                    continue;
+                }
+                const kid = kids.find(function (k) { return k.hash && !k.complete && !k.locked && nowTried.indexOf(k.offerId) < 0; });
+                if (!kid) continue;
+                open = true;
+                if (/bing\.com\/search/i.test(kid.href)) {
+                    await gmRequestText('https://www.bing.com/rewardsapp/ncheader', { headers: { 'x-rewards-source': 'msrewards-desktop', referer: 'https://www.bing.com/' } });
+                    await gmRequestText('https://www.bing.com/rewardsapp/reportActivity', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'x-rewards-source': 'msrewards-desktop', referer: 'https://www.bing.com/' }, body: 'url=' + encodeURIComponent(kid.href) + '&V=web' });
+                    await new Promise(function (res) { setTimeout(res, 2500); });
+                } else if (kid.href) {
+                    const link = /^https?:/i.test(kid.href) ? kid.href : origin + (kid.href.charAt(0) === '/' ? kid.href : '/' + kid.href);
+                    await gmRequestText(link, { headers: appQuestHeaders({ referer: origin + '/earn' }) });
+                    await new Promise(function (res) { setTimeout(res, 2000); });
+                }
+                const saHeaders = appQuestHeaders({
+                    accept: 'text/x-component', 'content-type': 'text/plain;charset=UTF-8',
+                    'next-action': actionId, 'next-router-state-tree': appQuestEarnTree(),
+                    referer: pageUrl, origin: origin
+                });
+                if (deployId) saHeaders['x-deployment-id'] = deployId;
+                const body = JSON.stringify([kid.hash, 11, { offerid: kid.offerId, isPromotional: '$undefined', timezoneOffset: String(new Date().getTimezoneOffset()) }]);
+                const saText = await gmRequestText(origin + '/earn', { method: 'POST', headers: saHeaders, body: body });
+                const accepted = !!(saText && /(^|\n)1:true/.test(saText));
+                if (!accepted) { appQuestNextAt = now + 5 * 60000; continue; }
+                await new Promise(function (res) { setTimeout(res, 2500); });
+                const afterHtml = await gmRequestText(pageUrl, { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
+                const after = afterHtml ? appQuestKids(afterHtml) : [];
+                const still = after.some(function (k) { return k.offerId === kid.offerId; });
+                const complete = !!afterHtml && (!still || after.some(function (k) { return k.offerId === kid.offerId && k.complete; }));
+                nowTried.push(kid.offerId);
+                nowTried.push('parent:' + parentId);
+                writeTriedIds(APP_QUEST_TRIED_KEY, nowTried);
+                if (complete) {
+                    done += 1;
+                    try { flashStatus('App quest step done: ' + kid.title + (kid.points > 0 ? ' (+' + kid.points + ' pts)' : '')); } catch (e) { /* optional */ }
+                }
+            }
+            if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) appQuestNextAt = now + APP_QUEST_WAIT_MS;
+            if (done > 0) { save(); render(); }
+            return done > 0;
+        } finally {
+            appQuestBusy = false;
+        }
+    }
     // 2.69.0: the dashboard seasonal discovery (the winter wreath and other
     // seasonal cards) is a one-time click worth a few points.
     const DISCOVERY_TRIED_KEY = 'ra_discovery_tried_v1';
@@ -3873,6 +4039,7 @@
             completeBonusOffersRsc(window)
                 .catch(function () { /* optional */ })
                 .then(function () { return completePunchCardsRsc(window); })
+                .then(function () { return completeAppQuest(window); })
                 .then(finish, finish);
         } catch (e) { finish(); }
     }
@@ -4014,6 +4181,7 @@
             rscTriedAt = 0;
             extrasTriedAt = 0;
             discoveryTriedAt = 0;
+            appQuestNextAt = 0;
             try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
