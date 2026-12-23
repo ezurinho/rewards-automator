@@ -257,7 +257,7 @@ const flyoutCode = [
   extractFn('flyoutExploreReport'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
-  extractFn('flyoutStatsFrom'),
+  extractFn('flyoutMonthlyBonuses'), extractFn('flyoutStatsFrom'),
   'return { flyoutStatsFrom: flyoutStatsFrom };'
 ].join('\n');
 
@@ -528,6 +528,7 @@ const earnDom = () => {
 test('2.58.0: readEarnGoals reads every /earn section with clean titles, progress and status', () => {
   const code = [
     'const EARN_SECTIONS = ' + source.match(/const EARN_SECTIONS = \[[\s\S]*?\];/)[0].replace('const EARN_SECTIONS = ', '') + ';',
+    extractFn('earnCardHva'),
     extractFn('earnCardTitle'),
     extractFn('earnCardPoints'),
     extractFn('earnSectionProgress'),
@@ -578,6 +579,7 @@ test('2.58.0: readGoalsFromPage uses the earn sections and skips the text parser
     extractFn('goalStatusOf'),
     extractFn('goalFromCardText'),
     extractFn('parseGoalsFromText'),
+    extractFn('earnCardHva'),
     extractFn('earnCardTitle'),
     extractFn('earnCardPoints'),
     extractFn('earnSectionProgress'),
@@ -673,7 +675,7 @@ test('2.58.0: goals are optional: the Goals button hides and shows the list', ()
 });
 
 test('2.58.0: version pins and the Bing connect grant', () => {
-  assert.match(source, /@version\s+2\.65\.0/);
-  assert.match(source, /const VERSION = '2\.65\.0';/);
+  assert.match(source, /@version\s+2\.66\.0/);
+  assert.match(source, /const VERSION = '2\.66\.0';/);
   assert.match(source, /@connect\s+www\.bing\.com/);
 });

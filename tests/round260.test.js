@@ -45,7 +45,7 @@ const flyoutCode = [
   extractFn('flyoutExploreReport'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
-  extractFn('flyoutStatsFrom'),
+  extractFn('flyoutMonthlyBonuses'), extractFn('flyoutStatsFrom'),
   'return { flyoutStatsFrom: flyoutStatsFrom, flyoutStarBonus: flyoutStarBonus };'
 ].join('\n');
 
@@ -205,6 +205,7 @@ test('2.60.0: readEarnGoals skips Keep earning promo cards without points', () =
   doc.add(more);
   const code = [
     'const EARN_SECTIONS = ' + source.match(/const EARN_SECTIONS = \[[\s\S]*?\];/)[0].replace('const EARN_SECTIONS = ', '') + ';',
+    extractFn('earnCardHva'),
     extractFn('earnCardTitle'),
     extractFn('earnCardPoints'),
     extractFn('earnSectionProgress'),
@@ -295,10 +296,10 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
 });
 
 test('2.60.0: version pins', () => {
-  assert.match(source, /@version\s+2\.65\.0/);
-  assert.match(source, /const VERSION = '2\.65\.0';/);
+  assert.match(source, /@version\s+2\.66\.0/);
+  assert.match(source, /const VERSION = '2\.66\.0';/);
   assert.match(source, /function flyoutStarBonus\(promos\)/);
   assert.match(source, /if \(star\) out\.starBonus = star;/);
   assert.match(source, /'exploreCards', 'starBonus', 'streaks'/);
-  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0/);
+  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0/);
 });
