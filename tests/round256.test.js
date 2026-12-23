@@ -283,7 +283,7 @@ test('2.56.0: fetchFlyoutStats merges the flyout data, notes the catalog and thr
   const scope2 = new Function('deps', 'fetch', code)(deps2, async (u) => { calls2.push(u); return { ok: true, json: async () => payload }; });
   scope2.fetchFlyoutStats(true);
   await Promise.resolve();
-  assert.equal(calls2.length, 0, 'rewards.bing.com is not the flyout host');
+  assert.equal(calls2.length, 1, '2.58.0: the flyout also answers on rewards.bing.com');
 });
 
 test('2.56.0: streakSummary falls back to the check-in partners and streakExtras builds the chips', () => {

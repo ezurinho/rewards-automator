@@ -68,7 +68,10 @@ test('2.57.0: a doubled search promo raises the points each search pays', () => 
     }
   };
   const out = fns.flyoutStatsFrom(data, '12/22/2026');
-  assert.equal(out.pointsPerSearch, 10, '5 base points x 2 multiplier');
+  // 2.58.0 live check: SearchMultiplier doubles the daily cap (max 200 vs
+  // originalmax 100), not the points each search pays: each search adds 5.
+  assert.equal(out.pointsPerSearch, 5, 'the multiplier does not change the points per search');
+  assert.equal(out.desktopMax, 200, 'the doubled cap is the max');
   const normal = fns.flyoutStatsFrom({ isRewardsUser: true, userInfo: { promotions: [{ name: 'level_info', attributes: { points_per_pc_search: '5' } }, { attributes: { type: 'search', progress: '65', max: '200' } }] } }, '12/22/2026');
   assert.equal(normal.pointsPerSearch, 5);
 });
@@ -324,6 +327,6 @@ test('2.57.0: wiring: points left, flyout cards, protection chip, rollover and s
   assert.match(source, /render\(\);\s*fetchSiteGoal\(false\);\s*\}\s*\}\s*catch \(e\) \{ \/\* unexpected shape \*\/ \}/);
   assert.match(source, /maybeClaim\(\);\s*render\(\);\s*fetchSiteGoal\(false\);\s*if \(out\.points == null\) fetchFlightStats\(\);/);
   assert.match(source, /maybeClaim\(\);\s*render\(\);\s*fetchSiteGoal\(false\);\s*\}\s*\};/);
-  assert.match(source, /@version\s+2\.57\.0/);
-  assert.match(source, /const VERSION = '2\.57\.0';/);
+  assert.match(source, /@version\s+2\.58\.0/);
+  assert.match(source, /const VERSION = '2\.58\.0';/);
 });

@@ -128,7 +128,7 @@ test('2.53.0: the panel uses the real points in the ring, the label and the phas
   assert.match(source, /const hasLive = liveGot != null && liveMax != null && liveMax > 0 && stats\.signedIn !== false;/);
   assert.match(source, /if \(b\) b\.textContent = got \+ '\/' \+ max;/);
   assert.match(source, /const needNow = searchesLeft\(stats\);/);
-  assert.match(source, /if \(needNow != null && total > needNow \+ 1\) over = 'More searches than you need today \(' \+ needNow \+ ' left\)\. Extra searches may not count\.';/);
+  assert.match(source, /if \(needNow != null && total - done > needNow \+ 1\) over = 'More searches than you need today \(' \+ needNow \+ ' left\)\. Extra searches may not count\.';/);
   assert.doesNotMatch(source, /Above the usual daily cap/);
   assert.match(source, /'aria-label': 'Today progress'/);
 });
@@ -149,7 +149,7 @@ test('2.53.0: Simple mode hides the extras, Advanced keeps everything', () => {
 });
 
 test('2.53.0: version pins', () => {
-  assert.match(source, /@version\s+2\.57\.0/);
-  assert.match(source, /const VERSION = '2\.57\.0';/);
+  assert.match(source, /@version\s+2\.58\.0/);
+  assert.match(source, /const VERSION = '2\.58\.0';/);
   assert.match(source, /const AUTO_FALLBACK_SEARCHES = 40;/);
 });
