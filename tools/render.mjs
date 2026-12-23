@@ -1141,10 +1141,10 @@ const ok = result.errors.length === 0
   && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.flyout.goalWorth || '') && /135 pts left · 27 searches · 2 daily set cards/.test(result.flyout.plan || '')
   && result.flyout.dailyItems.length === 3 && /This or that/.test(result.flyout.dailyItems[0]) && /Daily poll/.test(result.flyout.dailyItems[1])
   && result.flyout.streakChips.some((c) => /search 3\/7/.test(c)) && result.flyout.streakChips.some((c) => /daily set 2\/7/.test(c))
-  && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && result.flyout.streakChips.some((c) => /edge 0\/7/.test(c))
+  && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && !result.flyout.streakChips.some((c) => /edge 0\/7/.test(c))
   && result.flyout.streakChips.some((c) => /stamps 10\/12 · 1,000 pts/.test(c)) && result.flyout.streakChips.some((c) => /streak bonus 4\/7 · 105 pts/.test(c))
   && result.flyout.streakChips.some((c) => /protection off/.test(c)) && result.flyout.stats === true && result.flyout.inside && result.flyout.overflow <= 1
-  && result.flyoutMore.groups.includes('Keep earning') && result.flyoutMore.groups.includes('Level up')
+  && result.flyoutMore.groups.join('|') === 'Streaks|Level up|Keep earning' && /^Daily set/.test(result.flyoutMore.goals[0] || '')
   && result.flyoutMore.goals.some((g) => /The roots of hip hop/.test(g) && /15 pts/.test(g))
   && result.flyoutMore.goals.some((g) => /Quote of the day/.test(g) && /5 pts/.test(g))
   && result.flyoutMore.goals.filter((g) => /Complete this puzzle/.test(g)).length === 2
@@ -1172,7 +1172,7 @@ const ok = result.errors.length === 0
   && /^\d{4}-\d{2}-\d{2}$/.test(result.dapi.checkin || '')
   && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && !/Gamification_DailySet_/.test(result.dapi.tried || '') && /Sapphire_AppNewBonus_trending_offer/.test(result.dapi.tried || '')
   && /WW_Rewards_locked_level2_Dec26w4_offer1/.test(result.dapi.flyTried || '') && /WW_Rewards_locked_level2_Dec26w4_offer2/.test(result.dapi.flyTried || '') && /ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2/.test(result.dapi.flyTried || '')
-  && result.dapi.groups.includes('Keep earning')
+  && result.dapi.groups.join('|') === 'Streaks|Level up|Keep earning' && /^Daily set/.test(result.dapi.goals[0] || '')
   && result.dapi.goals.some((g) => /The roots of hip hop/.test(g) && /15 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Natural wonders/.test(g) && /15 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Complete this puzzle/.test(g) && /10 pts/.test(g) && /done/.test(g))

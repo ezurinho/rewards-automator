@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.72.0
+// @version      2.73.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.72.0';
+    const VERSION = '2.73.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -7859,6 +7859,16 @@
             for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
             if (at >= 0) list.splice(at + 1, 0, actGoal); else list.push(actGoal);
         }
+        // 2.73.0: one group order on every page. The flyout on Bing pages
+        // lists Explore on Bing, Keep earning, Streaks and Level up in a
+        // different order than the /earn page, so the panel showed the same
+        // goals in a different order on each page. The list now always reads
+        // Daily set, Streaks, Explore on Bing, Level up, Quests, Keep earning,
+        // Microsoft, and any other group last. The sort is stable, so the
+        // goals inside a group keep their order.
+        const groupOrder = ['', 'Streaks', 'Explore on Bing', 'Level up', 'Quests', 'Keep earning', 'Microsoft'];
+        const groupRank = function (g) { const at = groupOrder.indexOf(String((g && g.group) || '')); return at < 0 ? groupOrder.length : at; };
+        list.sort(function (a, b) { return groupRank(a) - groupRank(b); });
         return list;
     }
     // Today's plan: what is left today, computed only from live numbers.
@@ -7956,6 +7966,10 @@
         if (!items.length && Array.isArray(checkIn)) {
             checkIn.forEach(function (p) {
                 if (!p || !p.key) return;
+                // 2.73.0: a partner with the toggle off (Edge, Outlook, Visual
+                // Search) is not an open streak. Skip it, like the RSC
+                // streaks do on /earn.
+                if (p.enabled === false) return;
                 const label = checkInLabel(p.key, p.label);
                 const total = Number(p.total) || 0;
                 const step = Number(p.step) || 0;

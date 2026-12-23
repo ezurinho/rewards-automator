@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.72.0 checks (no browser, no network):
+// 2.73.0 checks (no browser, no network):
 // 1) the desktop app weekly quest reads the step objects of a quest page
 //    fetched with the desktop app UA (title, points, hash, href, lock state);
 // 2) the parent id, the deployment id and the earn router tree are read right;
@@ -112,7 +112,7 @@ const makeRun = (replies) => {
   return { fns: fns, calls: calls, store: store, flashes: flashes };
 };
 
-test('2.72.0: appQuestKids reads the step objects of the desktop app quest page', () => {
+test('2.73.0: appQuestKids reads the step objects of the desktop app quest page', () => {
   const fns = makeRun(() => '').fns;
   const zero = {
     ariaLabel: 'Start exploring, New looks for your home',
@@ -144,7 +144,7 @@ test('2.72.0: appQuestKids reads the step objects of the desktop app quest page'
   assert.deepEqual(fns.appQuestKids(null), []);
 });
 
-test('2.72.0: the app quest parent id, deployment id and earn tree are read right', () => {
+test('2.73.0: the app quest parent id, deployment id and earn tree are read right', () => {
   const fns = makeRun(() => '').fns;
   assert.deepEqual(fns.appQuestParentIds(earnHtml), [PARENT]);
   assert.deepEqual(fns.appQuestParentIds(earnHtml + earnHtml), [PARENT], 'the same parent is listed once');
@@ -163,7 +163,7 @@ test('2.72.0: the app quest parent id, deployment id and earn tree are read righ
   assert.equal(h.referer, 'https://rewards.bing.com/earn');
 });
 
-test('2.72.0: the open app quest step is searched in the app, submitted and verified (+10 pts)', async () => {
+test('2.73.0: the open app quest step is searched in the app, submitted and verified (+10 pts)', async () => {
   let questFetches = 0;
   const run = makeRun((method, url) => {
     if (url === 'https://rewards.bing.com/earn' && method === 'GET') return earnHtml;
@@ -210,7 +210,7 @@ test('2.72.0: the open app quest step is searched in the app, submitted and veri
   assert.ok(!run.calls.some((c) => c.url.indexOf('ncheader') >= 0 && /Tuesday|Monday/.test(c.data)), 'only the open step is used');
 });
 
-test('2.72.0: with no open step the app quest waits 15 minutes and marks nothing', async () => {
+test('2.73.0: with no open step the app quest waits 15 minutes and marks nothing', async () => {
   const run = makeRun((method, url) => {
     if (url === 'https://rewards.bing.com/earn' && method === 'GET') return earnHtml;
     if (url === QUEST_URL) return kidsHtml([mon, tue]);
@@ -226,7 +226,7 @@ test('2.72.0: with no open step the app quest waits 15 minutes and marks nothing
   assert.equal(run.calls.length, 2, 'the 15 minute wait stops another look');
 });
 
-test('2.72.0: a marked day, no GM request or a refused action stops cleanly', async () => {
+test('2.73.0: a marked day, no GM request or a refused action stops cleanly', async () => {
   const marked = makeRun(() => '');
   marked.store.ra_appquest_tried_v1 = JSON.stringify({ day: '2026-12-23', ids: ['parent:' + PARENT] });
   assert.equal(await marked.fns.completeAppQuest({ document: {} }), false);
@@ -255,9 +255,9 @@ test('2.72.0: a marked day, no GM request or a refused action stops cleanly', as
   assert.equal(refused.store.ra_appquest_tried_v1, undefined, 'a refused action is not marked tried');
 });
 
-test('2.72.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.72\.0/);
-  assert.match(source, /const VERSION = '2\.72\.0';/);
+test('2.73.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.73\.0/);
+  assert.match(source, /const VERSION = '2\.73\.0';/);
   assert.match(source, /const APP_QUEST_UA = 'Mozilla\/5\.0 \(Macintosh; Intel Mac OS X 10_15_7\) AppleWebKit\/605\.1\.15 \(KHTML, like Gecko\) MSRewards\/Desktop\/1\.4\.56';/);
   assert.match(source, /\.then\(function \(\) \{ return completePunchCardsRsc\(window\); \}\)\s*\n\s*\.then\(function \(\) \{ return completeAppQuest\(window\); \}\)/);
   assert.match(source, /function completeAppQuest\(win\)/);
