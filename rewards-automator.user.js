@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.63.0
+// @version      2.64.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.63.0';
+    const VERSION = '2.64.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -4451,6 +4451,9 @@
     function maybeDailySet() {
         if ((!onRewardsHost() && !isBingHost()) || state.workTab || state.running || state.paused) return;
         if (!state.autoDaily || state.autoPaused) return;
+        // 2.64.0: the app channel claims the Daily set cards first: wait for
+        // that pass so no worker tab opens for a set that is already done.
+        if (typeof dapiBusy !== 'undefined' && dapiBusy) return;
         const now = Date.now();
         const ds = dailySetToday();
         // 2.58.0: the live numbers say the Daily set is done (3/3) or there is
@@ -8288,8 +8291,18 @@
     // card with points (the same cards the /earn page shows in Keep earning).
     // The Daily set, Explore, Star bonus, punch cards and redeem cards have
     // their own lists and are skipped here.
-    function flyoutMoreOffers(promos) {
+    function flyoutMoreOffers(promos, morePromos) {
         const list = Array.isArray(promos) ? promos : [];
+        // 2.64.0: the flyoutResult.morePromotions list carries the hash of each
+        // card; the report endpoint credits the card with it.
+        const hashes = {};
+        (Array.isArray(morePromos) ? morePromos : []).forEach(function (p) {
+            if (!p) return;
+            const a = p.attributes && typeof p.attributes === 'object' ? p.attributes : {};
+            const id = String(a.offerid || p.name || '');
+            const h = String(p.hash || a.hash || '');
+            if (id && h) hashes[id] = h;
+        });
         const out = [];
         const seen = {};
         list.forEach(function (p) {
@@ -8316,7 +8329,8 @@
                 title: String(a.title || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || id,
                 points: pts,
                 complete: flyoutTrue(a.complete),
-                destination: String(a.destination || '')
+                destination: String(a.destination || ''),
+                hash: String(p.hash || a.hash || hashes[id] || '')
             });
         });
         return out;
@@ -8544,7 +8558,9 @@
         const rep = flyoutExploreReport(data);
         if (rep) out.exploreReport = rep;
         // 2.62.0: the Keep earning cards and the Level up tasks from the flyout.
-        const more = flyoutMoreOffers(promos);
+        // 2.64.0: the hashes come from flyoutResult.morePromotions.
+        const moreList = data.flyoutResult && Array.isArray(data.flyoutResult.morePromotions) ? data.flyoutResult.morePromotions : null;
+        const more = flyoutMoreOffers(promos, moreList);
         if (more.length) out.moreOffers = more;
         const tasks = flyoutLevelTasks(promos);
         if (tasks) out.levelTasks = tasks;
@@ -8562,7 +8578,18 @@
             flyoutBusy = false;
             if (!ok || !data) return;
             try {
+                // 2.64.0: the report context (channel, partner, user) for the
+                // Keep earning cards the app list does not have.
+                if (typeof flyoutReportCtx === 'function') flyoutCtx = flyoutReportCtx(data);
                 const out = flyoutStatsFrom(data, flyoutTodaySlash());
+                // 2.64.0: the cards credited today stay done even when the
+                // flyout list still shows them open.
+                try {
+                    if (Array.isArray(out.moreOffers) && typeof flyoutDoneToday === 'function') {
+                        const doneIds = flyoutDoneToday();
+                        if (doneIds.length) out.moreOffers.forEach(function (o) { if (o && doneIds.indexOf(o.offerId) >= 0) o.complete = true; });
+                    }
+                } catch (e) { /* optional */ }
                 if (out.signedIn === false) { stats.signedIn = false; delete out.signedIn; }
                 if (out.catalogItems) {
                     const items = out.catalogItems;
@@ -8582,6 +8609,10 @@
                     // 2.58.0: the flyout numbers decide the Daily set right
                     // away: no worker tab when the set is done.
                     try { if (typeof maybeDailySet === 'function') maybeDailySet(); } catch (e) { /* optional */ }
+                    // 2.64.0: the Keep earning cards the app list does not have.
+                    // While the app pass runs it claims the list cards first;
+                    // the flyout pass then only tries what is left.
+                    try { if (typeof completeFlyoutMoreOffers === 'function' && !(typeof dapiBusy !== 'undefined' && dapiBusy)) completeFlyoutMoreOffers(false); } catch (e) { /* optional */ }
                     render();
                     fetchSiteGoal(false);
                 }
@@ -8670,17 +8701,24 @@
         const c = String(a.country || '').toLowerCase();
         return /^[a-z]{2}$/.test(c) ? c : 'us';
     }
-    // The cards the app channel can claim: open urlreward cards with points.
-    // Explore cards have their own flow, today's and future Daily set cards
-    // are not open yet (the Daily set pass handles today), old Daily set
-    // quizzes are Keep earning cards.
+    // 2.64.0: the app day is the UTC date. The app list shows today's Daily
+    // set cards open (and the next day's too, but the claim endpoint says no
+    // to a future day), so the Daily set can be claimed right here with no
+    // worker tab and no quiz page.
+    function dapiUtcYmd() {
+        try { return new Date().toISOString().slice(0, 10).replace(/-/g, ''); } catch (e) { return ''; }
+    }
+    // The cards the app channel can claim: open urlreward cards with points
+    // (Keep earning cards, old Daily set quizzes, today's Daily set cards)
+    // and the one-time Sapphire app bonus offers. Explore cards have their
+    // own flow; future Daily set cards are not open yet.
     function dapiClaimable(promos, todayYmd) {
         const list = Array.isArray(promos) ? promos : [];
         const today = String(todayYmd || '');
         const out = [];
         list.forEach(function (o) {
             if (!o || !o.offerId) return;
-            if (o.type !== 'urlreward') return;
+            if (o.type !== 'urlreward' && o.type !== 'sapphire') return;
             if (o.complete) return;
             if (!(Number(o.points) > 0)) return;
             const id = String(o.offerId);
@@ -8691,7 +8729,7 @@
             if (/(redeem|claim)/i.test(id)) return;
             if (/search/i.test(id) && /(day|streak|\dx)/i.test(id)) return;
             const dm = /^Gamification_DailySet_(\d{8})_/i.exec(id);
-            if (dm && (!today || dm[1] >= today)) return;
+            if (dm && (!today || dm[1] > today)) return;
             out.push(o);
         });
         return out;
@@ -8803,7 +8841,7 @@
             const promos = dapiPromos(me);
             const country = dapiCountry(me);
             const day = dailyDayKey();
-            const todayYmd = day.replace(/-/g, '');
+            const todayYmd = dapiUtcYmd() || day.replace(/-/g, '');
             let gained = 0;
             let did = 0;
             // 1) the daily check-in (keeps the Bing app streak).
@@ -8816,17 +8854,20 @@
                     if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } }
                 }
             }
-            // 2) the open urlreward cards (Keep earning cards, old Daily set quizzes).
+            // 2) the open cards: Keep earning cards, old Daily set quizzes,
+            // today's Daily set cards and the one-time app bonus offers.
             const tried = readTriedIds(DAPI_TRIED_KEY);
             const open = dapiClaimable(promos, todayYmd).filter(function (o) { return tried.indexOf(o.offerId) < 0; });
             const nowTried = tried.slice();
-            for (let i = 0; i < open.length && i < 12; i += 1) {
+            for (let i = 0; i < open.length && i < 16; i += 1) {
                 const o = open[i];
                 const r = await dapiClaim(token, o.offerId, 101, country);
                 if (!r) break;
                 if (r.p > 0) {
                     gained += r.p; did += 1;
-                    try { flashStatus('Keep earning done: ' + o.title + ' +' + r.p + ' pts'); } catch (e) { /* optional */ }
+                    try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
+                    const label = /^Gamification_DailySet_/i.test(o.offerId) ? 'Daily set done: ' : (o.type === 'sapphire' ? 'App bonus done: ' : 'Keep earning done: ');
+                    try { flashStatus(label + o.title + ' +' + r.p + ' pts'); } catch (e) { /* optional */ }
                 }
                 if (nowTried.indexOf(o.offerId) < 0) nowTried.push(o.offerId);
                 writeTriedIds(DAPI_TRIED_KEY, nowTried);
@@ -8848,9 +8889,129 @@
                 const rd = ap.find(function (x) { return x.offerId === DAPI_READ_ID; });
                 stats.dapi = { ok: true, at: Date.now(), balance: after.response && after.response.balance != null ? Number(after.response.balance) : null, read: rd ? { done: Number(rd.progress) || 0, max: Number(rd.points) || 0 } : null, gained: gained };
             }
-            if (did > 0) { save(); render(); }
+            if (did > 0) {
+                save(); render();
+                // 2.64.0: refresh the flyout right away so the panel and the
+                // Daily set check see the cards done (no worker tab).
+                try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
+            }
+            // 2.64.0: the Keep earning cards the app list does not have (the
+            // level-locked ones) go through the flyout report with the hash.
+            try { if (typeof completeFlyoutMoreOffers === 'function') completeFlyoutMoreOffers(false); } catch (e) { /* optional */ }
             return did > 0;
-        } catch (e) { return false; } finally { dapiBusy = false; }
+        } catch (e) { return false; } finally {
+            dapiBusy = false;
+            // 2.64.0: the Daily set check waited for this pass. Look again now:
+            // the app claims may have finished the set (no worker tab), or the
+            // pass did nothing (the worker opens as before).
+            try { if (typeof maybeDailySet === 'function') maybeDailySet(); } catch (e) { /* optional */ }
+        }
+    }
+
+    // ---- 2.64.0: the flyout report for the Keep earning cards ---------------
+    // Some Keep earning cards are not in the app list (the level-locked ones:
+    // The roots of hip hop, Natural wonders, Complete this puzzle). The flyout
+    // report endpoint credits them with the flyout hash, the same call the
+    // Explore cards use. The hash comes from flyoutResult.morePromotions.
+    const FLYOUT_TRIED_KEY = 'ra_flyout_tried_v1';
+    const FLYOUT_DONE_KEY = 'ra_flyout_done_v1';
+    let flyoutCtx = null;
+    let flyoutMoreBusy = false;
+    let flyoutMoreTriedAt = 0;
+    let flyoutMoreOffUntil = 0;
+    // 2.64.0: the cards credited today. The flyout can take a moment to show
+    // them done, so the panel keeps them done right away.
+    function flyoutDoneToday() { return readTriedIds(FLYOUT_DONE_KEY); }
+    function markFlyoutDone(id) {
+        const v = String(id || '');
+        if (!v) return;
+        const ids = readTriedIds(FLYOUT_DONE_KEY);
+        if (ids.indexOf(v) < 0) { ids.push(v); writeTriedIds(FLYOUT_DONE_KEY, ids); }
+    }
+    function flyoutReportCtx(data) {
+        if (!data || typeof data !== 'object') return null;
+        return { channel: String(data.channel || 'BingFlyout'), partnerId: String(data.partnerId || 'BingRewards'), userId: String(data.userId || '') };
+    }
+    function flyoutCardReport(entry, ctx) {
+        return new Promise(function (resolve) {
+            if (!entry || !entry.hash || !entry.offerId) { resolve(null); return; }
+            if (typeof GM_xmlhttpRequest !== 'function') { resolve(null); return; }
+            const c = ctx || {};
+            const body = JSON.stringify({
+                ActivityType: entry.activityType || 'bingredirect',
+                ActivitySubType: '',
+                OfferId: entry.offerId,
+                Channel: c.channel || 'BingFlyout',
+                PartnerId: c.partnerId || 'BingRewards',
+                UserId: c.userId || '',
+                AuthKey: entry.hash,
+                ActivityCount: 1
+            });
+            const done = function (res) {
+                if (!res || res.status < 200 || res.status >= 300) { resolve(null); return; }
+                let j = null;
+                try { j = JSON.parse(String(res.responseText || '')); } catch (e) { j = null; }
+                if (!j || !j.ErrorDetail || Number(j.ErrorDetail.ErrorCode) !== 0) { resolve(null); return; }
+                resolve({ ok: true, earned: Number(j.EarnedCredits) || 0, complete: j.ActivityComplete === true || j.OfferComplete === true });
+            };
+            try {
+                GM_xmlhttpRequest({
+                    method: 'POST',
+                    url: 'https://www.bing.com/msrewards/api/v1/reportactivity',
+                    timeout: 12000,
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/plain, */*' },
+                    data: body,
+                    onload: done,
+                    onerror: function () { resolve(null); },
+                    ontimeout: function () { resolve(null); }
+                });
+            } catch (e) { resolve(null); }
+        });
+    }
+    async function completeFlyoutMoreOffers(force) {
+        const now = Date.now();
+        if (flyoutMoreBusy) return false;
+        if (!force && now - flyoutMoreTriedAt < 60000) return false;
+        if (now < flyoutMoreOffUntil) return false;
+        if (typeof GM_xmlhttpRequest !== 'function') return false;
+        const ctx = flyoutCtx;
+        const offers = Array.isArray(stats.moreOffers) ? stats.moreOffers : [];
+        if (!ctx || !offers.length) return false;
+        const tried = readTriedIds(FLYOUT_TRIED_KEY);
+        const dapiTried = readTriedIds(DAPI_TRIED_KEY);
+        const open = offers.filter(function (o) {
+            return o && o.offerId && o.hash && !o.complete && tried.indexOf(o.offerId) < 0 && dapiTried.indexOf(o.offerId) < 0;
+        });
+        if (!open.length) return false;
+        flyoutMoreBusy = true;
+        flyoutMoreTriedAt = now;
+        try {
+            let gained = 0;
+            let did = 0;
+            const nowTried = tried.slice();
+            for (let i = 0; i < open.length && i < 8; i += 1) {
+                const o = open[i];
+                const r = await flyoutCardReport({ offerId: o.offerId, hash: o.hash, activityType: 'bingredirect' }, ctx);
+                if (nowTried.indexOf(o.offerId) < 0) nowTried.push(o.offerId);
+                writeTriedIds(FLYOUT_TRIED_KEY, nowTried);
+                if (!r) { flyoutMoreOffUntil = now + 5 * 60000; break; }
+                if (r.earned > 0) {
+                    gained += r.earned; did += 1;
+                    o.complete = true;
+                    try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
+                    try { flashStatus('Keep earning done: ' + o.title + ' +' + r.earned + ' pts'); } catch (e) { /* optional */ }
+                } else if (r.complete) {
+                    o.complete = true;
+                    try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
+                }
+                if (i < open.length - 1) await dapiSleep(1200);
+            }
+            if (did > 0) {
+                save(); render();
+                try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
+            }
+            return did > 0;
+        } catch (e) { return false; } finally { flyoutMoreBusy = false; }
     }
 
     function refreshStats(force) {

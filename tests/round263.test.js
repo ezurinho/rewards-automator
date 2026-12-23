@@ -41,6 +41,7 @@ const dapiCode = () => [
   extractFn('dapiJson'),
   extractFn('dapiPromos'),
   extractFn('dapiCountry'),
+  extractFn('dapiUtcYmd'),
   extractFn('dapiClaimable'),
   extractFn('dapiCheckInDue'),
   extractFn('dapiReadLeft'),
@@ -137,6 +138,8 @@ test('2.63.0: dapiClaimable picks the open urlreward cards and skips the rest', 
     { offerId: 'Gamification_DailySet_20261217_Child2', title: 'Warpspeed quiz', points: 30, progress: 0, complete: false, type: 'urlreward', destination: '' },
     { offerId: 'Gamification_DailySet_20261223_Child1', title: 'Upcoming live music events', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
     { offerId: 'Gamification_DailySet_20261224_Child1', title: 'Upcoming sporting events', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
+    { offerId: 'Sapphire_AppNewBonus_trending_offer', title: 'Trending on Bing', points: 10, progress: 0, complete: false, type: 'sapphire', destination: '' },
+    { offerId: 'Sapphire_AppNewBonus_addWidget_offer', title: 'Add the widget', points: 50, progress: 50, complete: true, type: 'sapphire', destination: '' },
     { offerId: 'ENUS_bankaccounts_exploreonbing_activation_Evergreen', title: 'Bank smarter', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
     { offerId: 'ENUS_readarticle3_30points', title: 'Read', points: 30, progress: 0, complete: false, type: 'msnreadearn', destination: '' },
     { offerId: 'Gamification_Sapphire_DailyCheckIn', title: 'Daily check-in', points: 11760, progress: 1, complete: false, type: 'checkin', destination: '' },
@@ -151,10 +154,14 @@ test('2.63.0: dapiClaimable picks the open urlreward cards and skips the rest', 
   assert.deepEqual(list.map((o) => o.offerId), [
     'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday',
     'WW_Bing_MonthlyFeaturedTopic_20261222_31',
-    'Gamification_DailySet_20261217_Child2'
-  ]);
-  assert.equal(f.dapiClaimable(promos, '').length, 2, 'no day: only the non Daily set cards');
+    'Gamification_DailySet_20261217_Child2',
+    'Gamification_DailySet_20261223_Child1',
+    'Sapphire_AppNewBonus_trending_offer'
+  ], '2.64.0: today\'s Daily set cards and the open app bonus offers are claimed too; the future day is skipped');
+  assert.equal(f.dapiClaimable(promos, '').length, 3, 'no day: only the non Daily set cards');
   assert.equal(f.dapiClaimable([], '20261223').length, 0);
+  assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261223_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 1, 'today is claimed');
+  assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261224_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 0, 'tomorrow is not');
 });
 
 test('2.63.0: dapiCheckInDue and dapiReadLeft', () => {
@@ -228,11 +235,17 @@ test('2.63.0: completeDapiOffers claims the check-in, the cards and the read tas
   const flashes = [];
   const tried = [];
   let meCalls = 0;
+  const utc = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+  const todayCard = 'Gamification_DailySet_' + utc + '_Child1';
+  const futureCard = 'Gamification_DailySet_' + tomorrow + '_Child1';
   const promos = () => [
     { name: 'Gamification_Sapphire_DailyCheckIn_Promotion', attributes: { offerid: 'Gamification_Sapphire_DailyCheckIn', title: 'Daily check-in', type: 'checkin', max: '11760', progress: '1', complete: 'False' } },
     { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', type: 'urlreward', max: '5', progress: '0', complete: 'False' } },
     { name: 'WW_Bing_MonthlyFeaturedTopic_20261222_31', attributes: { offerid: 'WW_Bing_MonthlyFeaturedTopic_20261222_31', title: 'Ancient remedies', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
-    { name: 'Gamification_DailySet_20261223_Child1', attributes: { offerid: 'Gamification_DailySet_20261223_Child1', title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+    { name: todayCard, attributes: { offerid: todayCard, title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+    { name: futureCard, attributes: { offerid: futureCard, title: 'Upcoming sporting events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+    { name: 'Sapphire_AppNewBonus_trending_offer', attributes: { offerid: 'Sapphire_AppNewBonus_trending_offer', title: 'Trending on Bing', type: 'sapphire', max: '10', progress: '0', complete: 'False' } },
     { name: 'ENUS_readarticle3_30points_Default', attributes: { offerid: 'ENUS_readarticle3_30points', title: 'Read and You Shall Be Rewarded', type: 'msnreadearn', max: '30', progress: '12', complete: 'False' } }
   ];
   const GM_xmlhttpRequest = (o) => {
@@ -243,7 +256,8 @@ test('2.63.0: completeDapiOffers claims the check-in, the cards and the read tas
     if (o.url.includes('dapi/me/activities')) {
       const body = JSON.parse(o.data);
       posts.push(body);
-      const p = body.attributes.offerid === 'Gamification_Sapphire_DailyCheckIn' ? 5 : (body.attributes.offerid === 'ENUS_readarticle3_30points' ? 3 : (body.attributes.offerid === 'WW_Bing_MonthlyFeaturedTopic_20261222_31' ? 10 : 5));
+      const id = body.attributes.offerid;
+      const p = id === 'Gamification_Sapphire_DailyCheckIn' ? 5 : (id === 'ENUS_readarticle3_30points' ? 3 : (id === 'WW_Bing_MonthlyFeaturedTopic_20261222_31' || id === todayCard || id === 'Sapphire_AppNewBonus_trending_offer' ? 10 : 5));
       return setTimeout(() => o.onload({ status: 200, responseText: JSON.stringify({ code: 0, response: { balance: 10962 + p, activity: { p: p }, isDuplicate: false } }) }), 0);
     }
     return setTimeout(() => o.onerror(), 0);
@@ -263,23 +277,27 @@ test('2.63.0: completeDapiOffers claims the check-in, the cards and the read tas
     'Gamification_Sapphire_DailyCheckIn',
     'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday',
     'WW_Bing_MonthlyFeaturedTopic_20261222_31',
+    todayCard,
+    'Sapphire_AppNewBonus_trending_offer',
     'ENUS_readarticle3_30points',
     'ENUS_readarticle3_30points',
     'ENUS_readarticle3_30points'
-  ], 'check-in, the two open cards (not the next day Daily set), then 3 read calls');
+  ], '2.64.0: check-in, the two open cards, today\'s Daily set card, the app bonus offer (not the future day), then 3 read calls');
   assert.equal(posts[0].type, 103, 'the check-in uses type 103');
   assert.equal(posts[1].type, 101);
   assert.equal(posts[1].channel, 'SAAndroid');
   assert.equal(posts[1].amount, 1);
   assert.equal(posts[1].country, 'us');
   assert.equal(store.ra_dapi_checkin_v1, '2026-12-23', 'the check-in day is saved');
-  assert.deepEqual(tried, ['ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', 'WW_Bing_MonthlyFeaturedTopic_20261222_31']);
+  assert.deepEqual(tried, ['ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', 'WW_Bing_MonthlyFeaturedTopic_20261222_31', todayCard, 'Sapphire_AppNewBonus_trending_offer']);
   assert.equal(flashes.some((t) => /App check-in done \+5 pts/.test(t)), true);
   assert.equal(flashes.some((t) => /Keep earning done: Quote of the day \+5 pts/.test(t)), true);
   assert.equal(flashes.some((t) => /Keep earning done: Ancient remedies \+10 pts/.test(t)), true);
+  assert.equal(flashes.some((t) => /Daily set done: Upcoming live music events \+10 pts/.test(t)), true);
+  assert.equal(flashes.some((t) => /App bonus done: Trending on Bing \+10 pts/.test(t)), true);
   assert.equal(stats.dapi.ok, true);
   assert.deepEqual(stats.dapi.read, { done: 12, max: 30 });
-  assert.equal(stats.dapi.gained, 5 + 5 + 10 + 9);
+  assert.equal(stats.dapi.gained, 5 + 5 + 10 + 10 + 10 + 9);
   assert.equal(meCalls, 2, 'one read before the claims and one after');
   // A second pass the same day: no check-in, no tried cards, only the read task.
   posts.length = 0;
@@ -402,8 +420,8 @@ test('2.63.0: the about:blank navigation is guarded and the work marks are clear
 });
 
 test('2.63.0: version pins and the new @connect grants', () => {
-  assert.match(source, /@version\s+2\.63\.0/);
-  assert.match(source, /const VERSION = '2\.63\.0';/);
+  assert.match(source, /@version\s+2\.64\.0/);
+  assert.match(source, /const VERSION = '2\.64\.0';/);
   assert.match(source, /@connect\s+login\.live\.com/);
   assert.match(source, /@connect\s+prod\.rewardsplatform\.microsoft\.com/);
   assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0/);
