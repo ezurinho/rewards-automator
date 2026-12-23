@@ -55,7 +55,7 @@ test('2.51.0: Explore on Bing cards map to the right search term', () => {
   assert.deepEqual(q('Prepare for the weather', 'Weather in your city'), { query: 'weather in new york', key: 'weather' });
   assert.deepEqual(q("What's New?", 'Latest news'), { query: 'latest news', key: 'news' });
   assert.deepEqual(q('Who won?', 'Sports scores'), { query: 'lakers vs celtics', key: 'sports' });
-  assert.deepEqual(q('Take off soon', 'Affordable flights'), { query: 'cheap flights to new york', key: 'flight' });
+  assert.deepEqual(q('Take off soon', 'Affordable flights'), { query: 'affordable flights to new york', key: 'flight' });
   assert.deepEqual(q('Shine bright', 'Jewelry stores'), { query: 'jewelry stores near me', key: 'jewelry' });
   assert.deepEqual(q('Treat your pet', 'Pet food'), { query: 'pet food', key: 'pet' });
   assert.deepEqual(q('Sleep better', 'Top rated mattresses'), { query: 'top rated mattresses', key: 'sleep' });
@@ -341,8 +341,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+2\.70\.0/);
-  assert.match(source, /const VERSION = '2\.70\.0';/);
+  assert.match(source, /@version\s+2\.71\.0/);
+  assert.match(source, /const VERSION = '2\.71\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 
