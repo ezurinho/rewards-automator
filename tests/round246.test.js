@@ -311,6 +311,8 @@ test('2.46.0: completePunchCardsRsc opens the quest page and reports safe steps 
     'let punchBusy = false;',
     'const stats = { punchCards: deps.cards };',
     'const PUNCH_TRIED_KEY = "ra_punch_tried_v1";',
+    'const PUNCH_WAIT_KEY = "ra_punch_wait_v1";',
+    'const PUNCH_WAIT_MS = 30 * 60000;',
     'const PUNCH_MAX_PARENTS = 2;',
     'const PUNCH_MAX_CHILDREN = 4;',
     'const GM_getValue = deps.get;',
@@ -332,6 +334,8 @@ test('2.46.0: completePunchCardsRsc opens the quest page and reports safe steps 
     extractFn('writeTriedIds'),
     extractFn('reportPunchChildAction'),
     extractFn('fetchQuestOffers'),
+    extractFn('readPunchWait'),
+    extractFn('writePunchWait'),
     extractFn('completePunchCardsRsc'),
     'return { completePunchCardsRsc: completePunchCardsRsc };'
   ].join('\n');
@@ -473,8 +477,8 @@ test('2.46.0: pauseForSignIn stops the run and noteBingSignIn resumes after logi
 
 test('2.46.0: wiring, menu commands and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.73\.0/);
-  assert.match(source, /const VERSION = '2\.73\.0';/);
+  assert.match(header, /@version\s+2\.74\.0/);
+  assert.match(source, /const VERSION = '2\.74\.0';/);
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /function parseOffersRsc\(html\)/);
   assert.match(source, /function completeBonusOffersRsc\(win\)/);
