@@ -263,6 +263,22 @@ async function metrics(page) {
       ringOffset: ring && ring.style.strokeDashoffset,
       modesShown: shown(sh.querySelector('.modes')),
       phasesShown: shown(sh.querySelector('.phases')),
+      rgbShown: shown(sh.querySelector('.rgbbtn')),
+      goalsShown: shown(sh.querySelector('.goals-list')),
+      lastRunShown: shown(sh.querySelector('.lastrun')),
+      todayMetaShown: shown(sh.querySelector('.today-meta')),
+      goalWorthShown: shown(sh.querySelector('.goal-worth')),
+      streakRowShown: shown(sh.querySelector('.streakrow')),
+      resetShown: shown(sh.querySelector('.resetline')),
+      dailyItemsShown: shown(sh.querySelector('.daily-items')),
+      heroLabel: sh.querySelector('.hero-label') && sh.querySelector('.hero-label').textContent,
+      meterNum: sh.querySelector('.meter-num') && sh.querySelector('.meter-num').textContent,
+      meterOf: sh.querySelector('.meter-of') && sh.querySelector('.meter-of').textContent,
+      meterPct: sh.querySelector('.meter-pct') && sh.querySelector('.meter-pct').textContent,
+      planLine: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
+      statusText: status && status.textContent,
+      phaseDesk: sh.querySelector('.phase[data-phase="desktop"] b') && sh.querySelector('.phase[data-phase="desktop"] b').textContent,
+      phaseMob: sh.querySelector('.phase[data-phase="mobile"] b') && sh.querySelector('.phase[data-phase="mobile"] b').textContent,
       labelsShown: labels.filter(shown).map((n) => n.textContent),
       goalMain: goalMain && goalMain.textContent,
       goalSub: goalSub && goalSub.textContent,
@@ -294,6 +310,9 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
 // 'rgb on'; a second click restores the brass theme.
 {
   const { ctx, page } = await pageFor(1440, 900);
+  // 2.53.0: RGB is Advanced only now; Simple stays clean.
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
   const rgbOf = () => page.evaluate(() => {
     const sh = document.querySelector('#ra-host').shadowRoot;
     const c = sh.querySelector('.card'); const b = sh.querySelector('.rgbbtn');
@@ -313,23 +332,24 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   await ctx.close();
 }
 
-// 1c) 2.41.1: on an Earn page the sidebar counter "Bing search 0/200" is
-// points. Full auto starts by itself with a capped plan (<= 20), never 200.
-// 2.49.0: the Today section also shows the streak and the points left today.
+// 1c) 2.53.0: on an Earn page the sidebar counter "Bing search 0/200" is
+// points. Full auto plans all 40 missing searches (200 pts / 5), not 20, and
+// the hero ring shows 0 of 200 pts.
 {
   const { ctx, page } = await pageFor(1440, 900, { autoDaily: true, earn: true, wait: 3200 });
   const earn = await page.evaluate(() => {
     const st = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}');
     const sh = document.querySelector('#ra-host').shadowRoot;
-    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent, streak: sh.querySelector('.streakline').textContent, streakHidden: sh.querySelector('.streakline').hidden, streakRisk: sh.querySelector('.streakline').getAttribute('data-risk'), ptsLeft: sh.querySelector('.todaypts').textContent, ptsLeftHidden: sh.querySelector('.todaypts').hidden };
+    const shown = (node) => !!node && node.getClientRects().length > 0;
+    return { desktopCount: st.desktopCount, mobileCount: st.mobileCount, running: st.running === true, open: window.__ra.openCalls.length, label: sh.querySelector('.ctalabel').textContent, pill: sh.querySelector('.autopill').textContent, streak: sh.querySelector('.streakline').textContent, streakHidden: sh.querySelector('.streakline').hidden, streakShown: shown(sh.querySelector('.streakline')), streakRisk: sh.querySelector('.streakline').getAttribute('data-risk'), ptsLeft: sh.querySelector('.todaypts').textContent, ptsLeftHidden: sh.querySelector('.todaypts').hidden, ptsLeftShown: shown(sh.querySelector('.todaypts')), heroLabel: sh.querySelector('.hero-label').textContent, meterNum: sh.querySelector('.meter-num').textContent, meterOf: sh.querySelector('.meter-of').textContent, meterPct: sh.querySelector('.meter-pct').textContent, status: sh.querySelector('.status').textContent };
   });
   result.earn = earn;
   await ctx.close();
 }
 
-// 1d) 2.44.0: the ring hero moves with progress, the mode picker is visible in
-// Simple, and the goal line is split into a big line and a small line while
-// the full text stays the same.
+// 1d) 2.53.0: the ring hero shows the real daily points (10 of 200 pts from
+// the live counter), not the planned searches (2 of 5). The goal line stays
+// split into a big line and a small line.
 {
   const state = JSON.stringify({ mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 2, mobile: 0 } });
   const { ctx, page } = await pageFor(1440, 900, { state: state, goal: GOAL, wait: 1600 });
@@ -346,8 +366,27 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
       activeMode: sh.querySelector('.mode.active') && sh.querySelector('.mode.active').getAttribute('data-mode')
     };
   });
-  result.ring = { ring: m.ringShown, offset: m.ringOffset, main: m.goalMain, sub: m.goalSub, sep: m.goalSepShown, modes: m.modesShown, phases: m.phasesShown, labels: m.labelsShown, pressed: m.modePressed, ...ring };
+  result.ring = { ring: m.ringShown, offset: m.ringOffset, main: m.goalMain, sub: m.goalSub, sep: m.goalSepShown, modes: m.modesShown, phases: m.phasesShown, labels: m.labelsShown, pressed: m.modePressed, heroLabel: m.heroLabel, ...ring };
   await page.screenshot({ path: path.join(outDir, 'panel-progress-1440x900.png') });
+  await ctx.close();
+}
+
+// 1e) 2.53.0: esteban's exact case: 65 of 200 pts. The hero ring shows 65 of
+// 200 pts (33%), the plan line says 135 pts left · 27 searches, the status
+// says 135 pts left (27 searches), and Advanced shows Desktop 65/200.
+{
+  const html65 = rewardsHtml(true, false, false).replace('aria-valuenow="10" aria-valuemax="200"', 'aria-valuenow="65" aria-valuemax="200"');
+  const { ctx, page } = await pageFor(1440, 900, { rewardsHtml: html65, wait: 1600 });
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-simple-65of200-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const advanced = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-advanced-65of200-1440x900.png') });
+  result.points65 = {
+    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, plan: simple.planLine, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll },
+    advanced: { meterNum: advanced.meterNum, meterOf: advanced.meterOf, meterPct: advanced.meterPct, heroLabel: advanced.heroLabel, phaseDesk: advanced.phaseDesk, phaseMob: advanced.phaseMob, modesShown: advanced.modesShown, phasesShown: advanced.phasesShown, rgbShown: advanced.rgbShown, goalsShown: advanced.goalsShown, lastRunShown: advanced.lastRunShown, todayMetaShown: advanced.todayMetaShown, goalWorthShown: advanced.goalWorthShown }
+  };
   await ctx.close();
 }
 
@@ -754,17 +793,28 @@ const ok = result.errors.length === 0
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
   && !v.simple.chartShown && !v.simple.goalDropShown && v.simple.goalRailShown
       && !v.simple.ptsLineShown && !v.simple.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.simple.goalClaim)
-      && v.simple.ringShown && v.simple.ringOffset === '100' && v.simple.modesShown && v.simple.phasesShown && v.simple.labelsShown.length === 0
+      && v.simple.ringShown && v.simple.ringOffset === '95' && !v.simple.modesShown && !v.simple.phasesShown && !v.simple.rgbShown && !v.simple.goalsShown && !v.simple.lastRunShown && !v.simple.todayMetaShown && !v.simple.goalWorthShown && !v.simple.streakRowShown && v.simple.labelsShown.length === 0
+      && v.simple.heroLabel === 'Points today' && v.simple.meterNum === '10' && v.simple.meterOf === 'of 200 pts' && v.simple.meterPct === '5%'
+      && v.simple.dailyItemsShown && v.simple.dailyItems.length === 3 && v.simple.resetShown
       && v.simple.goalMain === '5,654 pts to go' && /^9,346 of 15,000 pts · 62\.3% · ~48 days at 120\/day$/.test(v.simple.goalSub || '') && !v.simple.goalSepShown
       && ['info', 'ready'].includes(v.simple.claimKind) && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false'))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
-      && v.advanced.modesShown && v.advanced.phasesShown && v.advanced.labelsShown.includes('Last 7 days') && v.advanced.labelsShown.includes('Settings')
+      && v.advanced.modesShown && v.advanced.phasesShown && v.advanced.rgbShown && v.advanced.goalsShown && v.advanced.lastRunShown && v.advanced.todayMetaShown && v.advanced.goalWorthShown && v.advanced.labelsShown.includes('Last 7 days') && v.advanced.labelsShown.includes('Settings')
+      && v.advanced.heroLabel === 'Points today' && v.advanced.meterNum === '10' && v.advanced.meterOf === 'of 200 pts' && v.advanced.meterPct === '5%'
       && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown)
-  && result.ring.ring === true && result.ring.offset === '60' && result.ring.num === '2' && result.ring.of === 'of 5' && result.ring.pct === '40%' && result.ring.fillWidth === '40%' && result.ring.railNow === '40'
+  && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
+  && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
-  && result.ring.sep === false && result.ring.modes === true && result.ring.phases === true && result.ring.labels.length === 0
+  && result.ring.sep === false && result.ring.modes === false && result.ring.phases === false && result.ring.labels.length === 0
+  && result.points65.simple.meterNum === '65' && result.points65.simple.meterOf === 'of 200 pts' && result.points65.simple.meterPct === '33%' && result.points65.simple.heroLabel === 'Points today' && result.points65.simple.ringOffset === '67'
+  && /^135 pts left · 27 searches/.test(result.points65.simple.plan || '')
+  && result.points65.simple.status === 'Auto is off. Switch it on: 135 pts left (27 searches).' && result.points65.simple.tone === 'idle'
+  && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === false && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
+  && result.points65.simple.cardScroll && result.points65.simple.cardScroll.sh <= result.points65.simple.cardScroll.h + 1
+  && result.points65.advanced.phaseDesk === '65/200' && result.points65.advanced.phaseMob === '0/0'
+  && result.points65.advanced.modesShown === true && result.points65.advanced.phasesShown === true && result.points65.advanced.rgbShown === true && result.points65.advanced.goalsShown === true && result.points65.advanced.lastRunShown === true && result.points65.advanced.todayMetaShown === true && result.points65.advanced.goalWorthShown === true
   && result.updateStates.same.updHidden && !result.updateStates.same.changelogShown && !result.updateStates.same.hasRetry && !result.updateStates.same.hasUpToDate
   && result.updateStates.error.updHidden && !result.updateStates.error.changelogShown && !result.updateStates.error.hasRetry
   && result.tab.paused.paused === true && result.tab.paused.label === 'Resume auto' && /^Auto paused\. Press Resume auto/.test(result.tab.paused.status) && result.tab.paused.tone === 'warn' && result.tab.paused.running === 'false'
@@ -809,9 +859,12 @@ const ok = result.errors.length === 0
   && result.rgb.on1.text === 'rgb on' && result.rgb.on1.pressed === 'true' && result.rgb.on1.attrs === 'on' && /^hsl\(/.test(result.rgb.on1.brass)
   && result.rgb.on2.brass !== result.rgb.on1.brass && /^hsl\(/.test(result.rgb.on2.brass)
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
-  && result.earn.desktopCount >= 1 && result.earn.desktopCount <= 20 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
+  && result.earn.desktopCount === 40 && result.earn.mobileCount === 0 && result.earn.running === true && result.earn.open >= 1 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
+  && result.earn.heroLabel === 'Points today' && result.earn.meterNum === '0' && result.earn.meterOf === 'of 200 pts' && result.earn.meterPct === '0%'
+  && /200 pts left/.test(result.earn.status) && /0\/40 done/.test(result.earn.status)
   && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)
   && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today'
+  && result.earn.streakShown === false && result.earn.ptsLeftShown === false
   && result.streaks.simple.display === 'none' && result.streaks.simple.chips.length === 3
   && result.streaks.advanced.display === 'flex' && result.streaks.advanced.hidden === false
   && result.streaks.advanced.chips.length === 3 && result.streaks.advanced.chips[0].text === '✓ search 3/7' && result.streaks.advanced.chips[0].done === true

@@ -91,14 +91,16 @@ test('2.41.1: a fresh worker ping blocks auto start without burning the fallback
   assert.equal(st.fallbackDay, '', 'a goal plan does not consume the fallback day');
 });
 
-test('2.41.1: the Earn counter (points) never plans 200 searches; plans stay at the daily cap', () => {
-  const auto = new Function('todayKey', 'SOFT_DAILY_CAP', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, 20, () => false);
+test('2.53.0: auto plans every missing search (200 pts = 40 searches), capped at 100 per phase', () => {
+  const auto = new Function('todayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => false);
   const now = 1000000;
   const st = baseState();
-  const live = { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 };
-  assert.deepEqual(auto(now, 'rewards.bing.com', live, st), { searches: 20, desktop: 20, mobile: 0 }, '200 points -> 20 searches');
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 19, mobileLeft: 8 }, st), { searches: 20, desktop: 19, mobile: 1 }, 'combined cap 20');
+  const live = { at: now, left: 40, desktopLeft: 40, mobileLeft: 0 };
+  assert.deepEqual(auto(now, 'rewards.bing.com', live, st), { searches: 40, desktop: 40, mobile: 0 }, '200 points -> 40 searches');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, st), { searches: 27, desktop: 27, mobile: 0 }, '65 of 200 pts -> 27 searches');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 19, mobileLeft: 8 }, st), { searches: 27, desktop: 19, mobile: 8 }, 'desktop and mobile both planned');
   assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 12, desktopLeft: 12, mobileLeft: 0 }, st), { searches: 12, desktop: 12, mobile: 0 });
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 }, st), { searches: 100, desktop: 100, mobile: 0 }, 'one phase never plans more than 100');
   assert.equal(auto(now, 'rewards.bing.com', { at: now, left: 5, desktopLeft: -3, mobileLeft: 0 }, st), null, 'no negative plan');
   const st2 = { mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 4, mobile: 0 } };
   const apply = new Function('state', extractFn('applyAutoPlan') + '\nreturn applyAutoPlan;')(st2);
@@ -165,6 +167,6 @@ test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () 
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+2\.52\.0/);
-  assert.match(source, /const VERSION = '2.52.0';/);
+  assert.match(source, /@version\s+2\.53\.0/);
+  assert.match(source, /const VERSION = '2.53.0';/);
 });

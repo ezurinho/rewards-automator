@@ -358,8 +358,9 @@ test('2.46.0: completePunchCardsRsc opens the quest page and reports safe steps 
 
 test('2.46.0: goalsForDisplay and planActions show More activities and Punch cards from live numbers', () => {
   const searchesLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Number(st.desktopMax) - Number(st.desktop)) : null);
-  const fns = new Function('searchesLeft', extractFn('fmtPts') + '\n' + extractFn('goalsForDisplay') + '\n' + extractFn('planActions')
-    + '\nreturn { goalsForDisplay: goalsForDisplay, planActions: planActions };')(searchesLeft);
+  const searchPointsLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Number(st.desktopMax) - Number(st.desktop)) : null);
+  const fns = new Function('searchesLeft', 'searchPointsLeft', extractFn('fmtPts') + '\n' + extractFn('goalsForDisplay') + '\n' + extractFn('planActions')
+    + '\nreturn { goalsForDisplay: goalsForDisplay, planActions: planActions };')(searchesLeft, searchPointsLeft);
   const st = {
     signedIn: true, points: 1000, desktop: 20, desktopMax: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: [],
     bonusMax: 2, bonusDone: 1, bonusOpen: 1, punchMax: 1, punchDone: 0, punchOpen: 1
@@ -472,8 +473,8 @@ test('2.46.0: pauseForSignIn stops the run and noteBingSignIn resumes after logi
 
 test('2.46.0: wiring, menu commands and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+2\.52\.0/);
-  assert.match(source, /const VERSION = '2\.52\.0';/);
+  assert.match(header, /@version\s+2\.53\.0/);
+  assert.match(source, /const VERSION = '2\.53\.0';/);
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /function parseOffersRsc\(html\)/);
   assert.match(source, /function completeBonusOffersRsc\(win\)/);

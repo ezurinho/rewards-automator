@@ -251,10 +251,11 @@ test('2.49.0: statusText tells the truth on a finished day and while the Daily s
     const work = new Function('dailyDoneToday', 'searchesLeft', 'fmtPts',
       extractFn('goalsForDisplay') + '\n' + extractFn('dayWorkLeft') + '\n' + extractFn('dayDoneToday') + '\n' + extractFn('pendingTaskNames') + '\nreturn { dayWorkLeft: dayWorkLeft, dayDoneToday: dayDoneToday, pendingTaskNames: pendingTaskNames };'
     )(dailyDoneToday, searchesLeft, fmtPts);
+    const searchPointsLeft = (s) => (s.desktop != null && s.desktopMax != null ? Math.max(0, s.desktopMax - s.desktop) : null);
     return new Function(
-      'state', 'stats', 'searchesLeft', 'dailyDoneToday', 'totalDone', 'totalPlanned', 'todayKey', 'formatTime', 'fmtClock', 'dayWorkLeft', 'dayDoneToday', 'pendingTaskNames', 'fmtPts',
+      'state', 'stats', 'searchesLeft', 'dailyDoneToday', 'totalDone', 'totalPlanned', 'todayKey', 'formatTime', 'fmtClock', 'dayWorkLeft', 'dayDoneToday', 'pendingTaskNames', 'fmtPts', 'searchPointsLeft',
       extractFn('statusText') + '\nreturn statusText;'
-    )(state, stats, searchesLeft, dailyDoneToday, () => state.done || 0, () => state.total || 0, () => '2026-12-22', () => '12:00', () => '1m 00s', work.dayWorkLeft, work.dayDoneToday, work.pendingTaskNames, fmtPts);
+    )(state, stats, searchesLeft, dailyDoneToday, () => state.done || 0, () => state.total || 0, () => '2026-12-22', () => '12:00', () => '1m 00s', work.dayWorkLeft, work.dayDoneToday, work.pendingTaskNames, fmtPts, searchPointsLeft);
   };
 
   const idle = { running: false, autoDaily: true, autoPaused: false, paused: '', dailyOnly: false, workTab: false, done: 0, total: 5 };
@@ -275,6 +276,9 @@ test('2.49.0: statusText tells the truth on a finished day and while the Daily s
   assert.equal(make(Object.assign({}, idle, { autoPaused: true }), { left: 20 }, false)(), 'Auto paused. Press Resume auto: 0/5 done today.');
   assert.equal(make(Object.assign({}, idle, { paused: 'signin' }), { left: 20 }, false)(), 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.');
   assert.equal(make(Object.assign({}, idle, { autoDaily: false }), { left: 20, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'Auto is off. Switch it on to run 20 searches left.');
+  // 2.53.0: real points left from the live counters (65 of 200 -> 135 pts left).
+  assert.equal(make(idle, { left: 27, desktop: 65, desktopMax: 200, mobile: 0, mobileMax: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'Starting automatically: 135 pts left (27 searches).');
+  assert.equal(make(Object.assign({}, idle, { autoDaily: false }), { left: 27, desktop: 65, desktopMax: 200, mobile: 0, mobileMax: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0 }, false)(), 'Auto is off. Switch it on: 135 pts left (27 searches).');
   assert.match(source, /if \(dayDoneToday\(stats\)\) return 'Done for today\. Next run starts after reset\.';/);
   assert.match(source, /if \(left === 0 && !dailyDone\) return 'Searches done\. Daily set still to do\.';/);
   assert.match(source, /if \(state\.dailyOnly\) return 'Daily set: working in the hidden tab…';/);
@@ -336,6 +340,6 @@ test('2.49.0: panel wiring, CSS and version pins', () => {
   assert.match(source, /\.streakline\[hidden\],\.todaypts\[hidden\]\{display:none\}/);
   assert.match(source, /function pickQueryNow\(\) \{[\s\S]{0,400}let query = takeSuggestion\(\);[\s\S]{0,200}prefetchSuggestions\(query\);/);
   assert.match(source, /suggestQueue: \[\],\s*\/\/ 2\.49\.0/);
-  assert.match(source, /@version\s+2\.52\.0/);
-  assert.match(source, /const VERSION = '2\.52\.0';/);
+  assert.match(source, /@version\s+2\.53\.0/);
+  assert.match(source, /const VERSION = '2\.53\.0';/);
 });

@@ -84,10 +84,13 @@ test('2.44.0: the hero ring shows today searches and the rail keeps the same val
   assert.match(source, /ringFill\.setAttribute\('stroke-dasharray', '100'\);/);
   assert.match(source, /ringFill\.setAttribute\('stroke-dashoffset', '100'\);/);
   assert.match(source, /const ringWrap = el\('div', \{ class: 'ringwrap' \}, ringSvg, el\('div', \{ class: 'ringcenter' \}, meterNum, meterOf\)\);/);
-  assert.match(source, /el\('span', \{ class: 'hero-label', text: 'Searches today' \}\), meterPct/);
+  assert.match(source, /const heroLabel = el\('span', \{ class: 'hero-label', text: 'Searches today' \}\);/);
+  assert.match(source, /el\('div', \{ class: 'meter-head' \}, heroLabel, meterPct\)/);
   assert.match(source, /ringFill: ringFill/);
   assert.equal((source.match(/refs\.ringFill\.style\.strokeDashoffset = String\(100 - pct\);/g) || []).length, 2, 'render and updateTotalsOnly move the ring');
-  assert.equal((source.match(/refs\.meterOf\.textContent = 'of ' \+ total;/g) || []).length, 2);
+  assert.equal((source.match(/refs\.meterOf\.textContent = hp\.of;/g) || []).length, 2, 'render and updateTotalsOnly set the ring text');
+  assert.equal((source.match(/refs\.meterNum\.textContent = hp\.num;/g) || []).length, 2);
+  assert.equal((source.match(/refs\.heroLabel\.textContent = hp\.label;/g) || []).length, 2);
   assert.doesNotMatch(source, /'of ' \+ total \+ ' done'/, 'the ring center reads "of N"');
   assert.match(css, /\.ring-fill\{fill:none;stroke:var\(--brass\);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset \.6s/);
   assert.match(css, /\.ring-track\{fill:none;stroke:#0b0e14;stroke-width:8\}/);
@@ -95,7 +98,7 @@ test('2.44.0: the hero ring shows today searches and the rail keeps the same val
   assert.match(css, /\.ringcenter\{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center/);
 });
 
-test('2.44.0: Simple keeps the mode picker and phase chips, Advanced keeps the rest', () => {
+test('2.53.0: Simple hides the mode picker and phase chips, Advanced keeps them', () => {
   const start = css.indexOf('.card[data-ui="simple"] .statsline');
   assert.ok(start > 0, 'the simple hide rule exists');
   const block = css.slice(start, css.indexOf('}', start));
@@ -103,8 +106,16 @@ test('2.44.0: Simple keeps the mode picker and phase chips, Advanced keeps the r
   assert.ok(block.includes('.card[data-ui="simple"] .grid'), 'settings stay in Advanced');
   assert.ok(block.includes('.card[data-ui="simple"] .autoday'), 'auto toggles stay in Advanced');
   assert.ok(block.includes('.card[data-ui="simple"] .section-label'), 'section labels stay in Advanced');
-  assert.ok(!block.includes('.card[data-ui="simple"] .modes'), 'the mode picker is visible in Simple');
-  assert.ok(!block.includes('.card[data-ui="simple"] .phases'), 'the phase chips are visible in Simple');
+  // 2.53.0: the Captain asked for a simpler Simple: the mode picker, the phase
+  // chips, RGB, the pills, the last run, the goal list and the worth line are
+  // Advanced only now.
+  const extra = css.slice(css.indexOf('.card[data-ui="simple"] .modes'), css.indexOf('}', css.indexOf('.card[data-ui="simple"] .modes')));
+  assert.ok(extra.includes('.card[data-ui="simple"] .modes'), 'the mode picker is hidden in Simple');
+  assert.ok(extra.includes('.card[data-ui="simple"] .phases'), 'the phase chips are hidden in Simple');
+  assert.ok(extra.includes('.card[data-ui="simple"] .rgbbtn'), 'RGB is hidden in Simple');
+  assert.ok(extra.includes('.card[data-ui="simple"] .lastrun'), 'the last run line is hidden in Simple');
+  assert.ok(extra.includes('.card[data-ui="simple"] .goals-list'), 'the goal list is hidden in Simple');
+  assert.ok(extra.includes('.card[data-ui="simple"] .goal-worth'), 'the worth line is hidden in Simple');
   assert.ok(!block.includes('.card[data-ui="simple"] .today'), 'the today card is visible in Simple');
   assert.ok(!block.includes('.card[data-ui="simple"] .goal-claim'), 'the claim pill is visible in Simple');
   assert.match(source, /const settingsHead = el\('div', \{ class: 'section-label', text: 'Settings' \}\);/);
@@ -155,6 +166,6 @@ test('2.44.0: short plain copy and no filler words', () => {
 });
 
 test('2.44.0: version pins', () => {
-  assert.match(source, /@version\s+2\.52\.0/);
-  assert.match(source, /const VERSION = '2.52.0';/);
+  assert.match(source, /@version\s+2\.53\.0/);
+  assert.match(source, /const VERSION = '2.53.0';/);
 });

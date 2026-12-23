@@ -295,9 +295,9 @@ test('2.52.0: statusText tells the truth after a no-credit stop', () => {
   const now = Date.now();
   const state = { running: false, autoDaily: true, autoPaused: false, paused: '', dailyOnly: false, lastNoCreditAt: now - 60000, autoCooldownUntil: now + 29 * 60000, dailySet: { date: '', done: [], finished: false, current: null } };
   const stats = { points: 9000, desktop: 20, desktopMax: 30, mobile: 0, mobileMax: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: [] };
-  const fn = new Function('state', 'stats', 'NO_CREDIT_COOLDOWN_MS', 'totalDone', 'totalPlanned', 'searchesLeft', 'dayWorkLeft', 'dayDoneToday', 'pendingTaskNames', 'formatTime', 'fmtClock', 'todayKey', 'dailyDayKey',
+  const fn = new Function('state', 'stats', 'NO_CREDIT_COOLDOWN_MS', 'totalDone', 'totalPlanned', 'searchesLeft', 'dayWorkLeft', 'dayDoneToday', 'pendingTaskNames', 'formatTime', 'fmtClock', 'todayKey', 'dailyDayKey', 'searchPointsLeft', 'fmtPts',
     extractFn('statusText') + '\nreturn statusText;'
-  )(state, stats, 30 * 60000, () => 2, () => 5, () => 2, () => ({ any: true, goals: [], extras: false }), () => false, () => [], (ts) => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, () => '0:00', () => '2026-12-22', () => '2026-12-22');
+  )(state, stats, 30 * 60000, () => 2, () => 5, () => 2, () => ({ any: true, goals: [], extras: false }), () => false, () => [], (ts) => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, () => '0:00', () => '2026-12-22', () => '2026-12-22', () => null, (n) => String(n));
   const text = fn();
   assert.match(text, /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/);
   state.lastNoCreditAt = now - 31 * 60000;
@@ -388,8 +388,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.52\.0/);
-  assert.match(source, /const VERSION = '2\.52\.0';/);
+  assert.match(source, /@version\s+2\.53\.0/);
+  assert.match(source, /const VERSION = '2\.53\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });
