@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.66.0
+// @version      2.67.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.66.0';
+    const VERSION = '2.67.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -72,7 +72,7 @@
     const BONUS_TRIED_KEY = 'ra_bonus_tried_v1';   // { day, ids } More activities tried today
     const PUNCH_TRIED_KEY = 'ra_punch_tried_v1';   // { day, ids } Punch card steps tried today
     const BONUS_MAX_PER_PASS = 6;                  // More activities reported in one pass
-    const PUNCH_MAX_PARENTS = 2;                   // Punch cards opened in one pass
+    const PUNCH_MAX_PARENTS = 4;                   // Punch cards and quests opened in one pass
     const PUNCH_MAX_CHILDREN = 4;                  // Steps reported per punch card
     const BING_SIGNIN_URL = 'https://www.bing.com/fd/auth/signin?action=interactive&provider=windows_live_id&return_url=https%3A%2F%2Fwww.bing.com%2F';
     // 2.49.0: Bing autosuggest fills a small queue of fresh queries. The call
@@ -3034,7 +3034,11 @@
             } catch (e) { cardList = []; }
         }
         if (!cardList || !cardList.length) return false;
-        const cards = cardList.filter(function (c) { return c && !c.complete && !c.locked && Number(c.points) > 0; });
+        // 2.67.0: zero-point quests (free trials, movies, bonus entries) are
+        // punch cards too. Point cards go first, then the quests.
+        const isQuest = function (c) { return /(pcparent|punchcard|punch_card|punch-card)/i.test(String((c && c.offerId) || '')); };
+        const cards = cardList.filter(function (c) { return c && !c.complete && !c.locked && (Number(c.points) > 0 || isQuest(c)); });
+        cards.sort(function (a, b) { return (Number(b.points) > 0 ? 1 : 0) - (Number(a.points) > 0 ? 1 : 0); });
         if (!cards.length) return false;
         punchBusy = true;
         try {
@@ -3053,6 +3057,17 @@
                 const offers = await fetchQuestOffers(w, card.offerId);
                 if (!offers.length) continue;
                 const picked = pickPunchChildren(offers, card, nowTried);
+                // 2.67.0: nothing open on this card today (all steps locked or
+                // blocked): skip it for the rest of the day.
+                if (!picked.length) {
+                    if (nowTried.indexOf(parentKey) < 0) { nowTried.push(parentKey); writeTriedIds(PUNCH_TRIED_KEY, nowTried); }
+                    continue;
+                }
+                // 2.67.0: a zero-point quest step can answer true and still
+                // need real work (search on 5 days). Check the quest page
+                // again: a step counts only when it is gone or completed.
+                const quest = !(Number(card.points) > 0);
+                const posted = [];
                 let doneThisCard = 0;
                 for (let k = 0; k < picked.length; k += 1) {
                     const child = picked[k];
@@ -3079,13 +3094,35 @@
                     if (ok) {
                         if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
                         writeTriedIds(PUNCH_TRIED_KEY, nowTried);
-                        done += 1;
-                        doneThisCard += 1;
-                        try { flashStatus('Punch card step done: ' + (child.title || card.title)); } catch (e) { /* optional */ }
+                        if (quest) {
+                            posted.push(child);
+                        } else {
+                            done += 1;
+                            doneThisCard += 1;
+                            const stepName = child.title && child.title !== child.offerId ? child.title : card.title;
+                            try { flashStatus('Punch card step done: ' + stepName); } catch (e) { /* optional */ }
+                        }
                     }
                     if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
                 }
                 if (staleStop) break;
+                if (posted.length) {
+                    const after = await fetchQuestOffers(w, card.offerId);
+                    const open = {};
+                    after.forEach(function (o) { if (o && o.offerId && !o.isCompleted) open[o.offerId] = true; });
+                    posted.forEach(function (child) {
+                        if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
+                        if (after.length && !open[child.offerId]) {
+                            done += 1;
+                            doneThisCard += 1;
+                            const name = child.title && child.title !== child.offerId ? child.title : card.title;
+                            try { flashStatus('Quest step done: ' + name); } catch (e) { /* optional */ }
+                        }
+                    });
+                    writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                    if (nowTried.indexOf(parentKey) < 0) nowTried.push(parentKey);
+                    writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                }
                 // 2.54.0: mark the parent only when a step credited or every
                 // child is already done. A failed pass retries next time.
                 const allKidsDone = card.children.length > 0 && card.children.every(function (k) { return nowTried.indexOf(k.offerId) >= 0; });
@@ -7333,11 +7370,21 @@
                 // 2.60.0: a page card with no day count ("How to activate")
                 // gets the progress and the prize from the streak data.
                 if (!hit.progress && maxD > 0) hit.progress = { done: doneD, max: maxD };
-                if (hit.points == null && prize > 0) hit.points = prize;
+                // 2.67.0: the /earn card shows the next step points (5, 30);
+                // the goal prize is the last step (100, 120). The prize wins
+                // when it is bigger.
+                if (prize > 0 && (hit.points == null || Number(hit.points) < prize)) hit.points = prize;
+                // 2.67.0: a streak that is turned off shows as off, not pending.
+                if (status === 'off' && hit.status !== 'done') hit.status = 'off';
                 if (hit.status === 'pending' && status === 'done') hit.status = 'done';
                 return;
             }
-            list.push({ id: id, title: title, points: prize > 0 ? prize : null, progress: maxD > 0 ? { done: doneD, max: maxD } : null, status: status, group: 'Streaks' });
+            const goal = { id: id, title: title, points: prize > 0 ? prize : null, progress: maxD > 0 ? { done: doneD, max: maxD } : null, status: status, group: 'Streaks' };
+            // 2.67.0: keep the Streaks group together on /earn: a new streak
+            // goes after the last Streaks goal, not at the end of the list.
+            let at = -1;
+            for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Streaks') { at = i; break; } }
+            if (at >= 0) list.splice(at + 1, 0, goal); else list.push(goal);
         };
         if (streaks.length) {
             streaks.forEach(function (s) {
@@ -7357,10 +7404,19 @@
                 addStreak(key, title, days, p.total, p.done === true, p.enabled !== false, Number(p.prize) || 0);
             });
         }
-        if (st && st.stamps && Number(st.stamps.max) > 0 && !has('stamps') && !hasTitle('Stamp bonus')) {
+        if (st && st.stamps && Number(st.stamps.max) > 0 && !has('stamps')) {
             const sd = Number(st.stamps.done) || 0;
             const sm = Number(st.stamps.max) || 0;
-            list.push({ id: 'stamps', title: 'Stamp bonus', points: Number(st.stamps.points) || null, progress: { done: sd, max: sm }, status: sd >= sm ? 'done' : 'pending', group: 'Streaks' });
+            const sp = Number(st.stamps.points) || null;
+            const hitS = list.find(function (g) { return String(g.title || '').toLowerCase() === 'stamp bonus'; });
+            if (hitS) {
+                // 2.67.0: the /earn card has no points; the flyout stamps do.
+                if (hitS.points == null && sp) hitS.points = sp;
+                if (!hitS.progress) hitS.progress = { done: sd, max: sm };
+                if (hitS.status === 'pending' && sd >= sm) hitS.status = 'done';
+            } else {
+                list.push({ id: 'stamps', title: 'Stamp bonus', points: sp, progress: { done: sd, max: sm }, status: sd >= sm ? 'done' : 'pending', group: 'Streaks' });
+            }
         }
         if (st && st.streakBonus && Number(st.streakBonus.total) > 0 && !has('streak-bonus') && !hasTitle('Streak bonus')) {
             const bd = Number(st.streakBonus.done) || 0;
