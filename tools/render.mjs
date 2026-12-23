@@ -363,6 +363,9 @@ async function metrics(page) {
       goalsBtnText: sh.querySelector('.goalsbtn') && sh.querySelector('.goalsbtn').textContent,
       goalsBtnPressed: sh.querySelector('.goalsbtn') && sh.querySelector('.goalsbtn').getAttribute('aria-pressed'),
       goalsBtnShown: shown(sh.querySelector('.goalsbtn')),
+      doneBtnText: sh.querySelector('.donebtn') && sh.querySelector('.donebtn').textContent,
+      doneBtnPressed: sh.querySelector('.donebtn') && sh.querySelector('.donebtn').getAttribute('aria-pressed'),
+      doneBtnShown: shown(sh.querySelector('.donebtn')),
       cardClass: card && card.className,
       lastRunShown: shown(sh.querySelector('.lastrun')),
       todayMetaShown: shown(sh.querySelector('.today-meta')),
@@ -1217,6 +1220,52 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9l) 2.80.0: the rich flyout catalog wins over the /redeem page cards (no
+// dollar titles), the Daily set line says done when the live numbers say
+// done, and the hide done button hides the done goals and saves the choice.
+{
+  const fly = FLYOUT();
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  Object.assign(li.attributes, {
+    hva_dailyset_display: 'True', hva_dailyset_days: '5', hva_dailyset_days_max: '7', hva_dailyset_completed_amount: '3', hva_dailyset_completed_max: '4',
+    hva_dailystreaks_bing_display: 'True', hva_dailystreaks_bing_days: '1', hva_dailystreaks_bing_days_max: '7',
+    hva_dailystreaks_mobile_display: 'True', hva_dailystreaks_mobile_days: '0', hva_dailystreaks_mobile_days_max: '7',
+    hva_dse_display: 'True', hva_dse_days: '0', hva_dse_days_max: '14',
+    hva_gamepass_display: 'True', hva_gamepass_completed: 'False', hva_gamepass_completed_amount: '0', hva_gamepass_completed_max: '1',
+    hva_mastercard_display: 'True', hva_mastercard_completed: 'False', hva_mastercard_completed_amount: '0', hva_mastercard_completed_max: '1'
+  });
+  fly.userInfo.promotions.push(
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', max: '5', complete: 'False', destination: 'https://www.bing.com/search?q=Quote+of+the+day&form=ML2BFU' } }
+  );
+  const card = '"instrument":{"name":"RedeemGoalCard","data":{"isSignedIn":true,"children":"Your goal"}},"children":"Roblox 1050 Robux","value":9346,"maxValue":16750,"alt":"Roblox 1050 Robux"';
+  const next = '"instrument":{"name":"OtherCard","value":1,"maxValue":2}';
+  const redeemHtml = '<!doctype html><html><body>'
+    + '<a href="/redeem/sku/000418000023?section=shop"><p>Microsoft Gift Cards – buy devices, games, and more!</p><p>5,000 pts</p><p>5,500</p></a>'
+    + '<a href="/redeem/sku/000418000024?section=shop"><p>Xbox Gift Cards – buy games, add-ons, and more!</p><p>6,500 pts</p><p>7,000</p></a>'
+    + '<script>self.__next_f.push([1,"{\\"href\\":\\"/redeem/sku/000418000051?section=shop\\",' + card.replace(/"/g, '\\"') + ',' + next.replace(/"/g, '\\"') + '}"])</script>'
+    + '</body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, flyout: fly, siteGoalHtml: redeemHtml, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const first = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-hide-done-advanced-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.donebtn').click(); });
+  await page.waitForTimeout(250);
+  const hidden = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-hide-done-hidden-1440x900.png') });
+  const stored = await page.evaluate(() => JSON.parse(window.__ra.store.ra_state_v1 || '{}').hideDone);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.donebtn').click(); });
+  await page.waitForTimeout(250);
+  const again = await metrics(page);
+  result.hideDone = {
+    first: { goals: first.goals, count: first.goals.length, doneBtn: first.doneBtnText, pressed: first.doneBtnPressed, shown: first.doneBtnShown, daily: first.dailyText, worth: first.goalWorth, drop: first.goalDrop },
+    hidden: { goals: hidden.goals, count: hidden.goals.length, doneBtn: hidden.doneBtnText, pressed: hidden.doneBtnPressed, stored: stored },
+    again: { count: again.goals.length, doneBtn: again.doneBtnText, pressed: again.doneBtnPressed }
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1379,7 +1428,13 @@ const ok = result.errors.length === 0
   && result.weekRedeem.simple.ui === 'simple' && result.weekRedeem.simple.redeemShown === true && result.weekRedeem.simple.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.simple.redeemText === 'open redeem page' && result.weekRedeem.simple.redeemTarget === '_blank' && result.weekRedeem.simple.runNowShown === false && result.weekRedeem.simple.weekPtsShown === false && result.weekRedeem.simple.goalText === 'goal reached · 9,346 pts'
   && result.weekRedeem.adv.ui === 'advanced' && result.weekRedeem.adv.redeemShown === true && result.weekRedeem.adv.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.adv.runNowShown === true && result.weekRedeem.adv.runNowText === 'run daily tasks now' && result.weekRedeem.adv.runNowBeforeAuto === true
   && result.weekRedeem.adv.weekPtsShown === true && result.weekRedeem.adv.weekPts === '+840 pts this week' && /best streak 3 days\+840 pts this week$/.test(result.weekRedeem.adv.weekNote) && /^Last 7 days: 4 active, streak 3, \+840 pts$/.test(result.weekRedeem.adv.weekTitle)
-  && result.weekRedeem.runClick.status === 'Daily tasks started.' && result.weekRedeem.inside && result.weekRedeem.overflow <= 1;
+  && result.weekRedeem.runClick.status === 'Daily tasks started.' && result.weekRedeem.inside && result.weekRedeem.overflow <= 1
+  && result.hideDone.first.count === 22 && result.hideDone.first.doneBtn === 'hide done (6)' && result.hideDone.first.pressed === 'false' && result.hideDone.first.shown === true
+  && result.hideDone.first.goals.some((g) => /^Daily set3\/3 · 100% · done$/.test(g)) && result.hideDone.first.daily === 'daily set · done · 3/3 today'
+  && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.hideDone.first.worth || '') && result.hideDone.first.drop === ''
+  && result.hideDone.hidden.count === 16 && result.hideDone.hidden.doneBtn === 'show done (6)' && result.hideDone.hidden.pressed === 'true' && result.hideDone.hidden.stored === true
+  && !result.hideDone.hidden.goals.some((g) => /· done$/.test(g))
+  && result.hideDone.again.count === 22 && result.hideDone.again.doneBtn === 'hide done (6)' && result.hideDone.again.pressed === 'false';
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
