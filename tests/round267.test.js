@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.67.0 checks (no browser, no network):
+// 2.68.0 checks (no browser, no network):
 // 1) completePunchCardsRsc completes the zero-point quests too (free trials,
 //    movies, bonus entries) and checks the quest page again: a step counts
 //    only when it is gone or completed;
@@ -80,7 +80,7 @@ const questWin = (beforeHtml, afterHtml, calls) => ({
   }
 });
 
-test('2.67.0: a zero-point quest step that is gone after the action counts as done', async () => {
+test('2.68.0: a zero-point quest step that is gone after the action counts as done', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -108,7 +108,7 @@ test('2.67.0: a zero-point quest step that is gone after the action counts as do
   assert.deepEqual(tried.ids, ['WW_pcchild1_urlreward_FreeTrial_punchcard', 'parent:' + parentId]);
 });
 
-test('2.67.0: a zero-point quest step that still needs real work is tried but not done', async () => {
+test('2.68.0: a zero-point quest step that still needs real work is tried but not done', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -131,7 +131,7 @@ test('2.67.0: a zero-point quest step that still needs real work is tried but no
   assert.deepEqual(tried.ids, ['WW_pcchild2_urlreward_FreeTrial_punchcard', 'parent:' + parentId], 'the step and the quest are tried for the day');
 });
 
-test('2.67.0: a quest with nothing open today is skipped for the day', async () => {
+test('2.68.0: a quest with nothing open today is skipped for the day', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -155,7 +155,7 @@ test('2.67.0: a quest with nothing open today is skipped for the day', async () 
   assert.deepEqual(tried.ids, ['parent:' + parentId], 'the quest is skipped for the rest of the day');
 });
 
-test('2.67.0: point cards go before the zero-point quests', async () => {
+test('2.68.0: point cards go before the zero-point quests', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -195,7 +195,7 @@ test('2.67.0: point cards go before the zero-point quests', async () => {
   assert.deepEqual(flashes, ['Punch card step done: Fifty card'], 'the point card keeps its flash');
 });
 
-test('2.67.0: goalsForDisplay fixes the /earn streak cards and the Stamp bonus card', () => {
+test('2.68.0: goalsForDisplay fixes the /earn streak cards and the Stamp bonus card', () => {
   const code = [
     'const fmtPts = (n) => String(n);',
     'const searchesLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Math.round((Number(st.desktopMax) - Number(st.desktop)) / 5)) : null);',
@@ -259,9 +259,9 @@ test('2.67.0: goalsForDisplay fixes the /earn streak cards and the Stamp bonus c
   assert.equal(withCheckIn.find((g) => g.title === 'Bing Search Streak').points, 100);
 });
 
-test('2.67.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.67\.0/);
-  assert.match(source, /const VERSION = '2\.67\.0';/);
+test('2.68.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.68\.0/);
+  assert.match(source, /const VERSION = '2\.68\.0';/);
   assert.match(source, /const PUNCH_MAX_PARENTS = 4;/);
   assert.match(source, /const isQuest = function \(c\) \{ return \/\(pcparent\|punchcard\|punch_card\|punch-card\)\/i\.test/);
   assert.match(source, /cards\.sort\(function \(a, b\) \{ return \(Number\(b\.points\) > 0 \? 1 : 0\) - \(Number\(a\.points\) > 0 \? 1 : 0\); \}\);/);

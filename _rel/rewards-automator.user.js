@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.67.0
+// @version      2.68.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.67.0';
+    const VERSION = '2.68.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -7128,10 +7128,14 @@
                         if (max > 0) { progress = { done: now, max: max }; status = now >= max ? 'done' : 'pending'; }
                     }
                 }
-                if (/(?:^|[^a-z])completed\b|\bdone\b|\bclaimed\b/i.test(raw)) status = 'done';
-                if (/\bclaim\b|\bready to claim\b/i.test(raw)) status = 'claim';
-                if (/\bin progress\b|\bstarted\b/i.test(raw)) status = 'pending';
-                if (/\bunlocks? tomorrow\b|\blocked\b|\bunlock (?:at|with|by|when)\b/i.test(raw)) status = 'locked';
+                // 2.68.0: the card text has no space between the points and
+                // the label ("+10Unlocks tomorrow", "10Completed"), so the
+                // label starts after any non-letter, not only a word boundary.
+                const wb = '(?:^|[^a-z])';
+                if (new RegExp(wb + 'completed\\b|' + wb + 'done\\b|' + wb + 'claimed\\b', 'i').test(raw)) status = 'done';
+                if (new RegExp(wb + 'claim\\b|' + wb + 'ready to claim\\b', 'i').test(raw)) status = 'claim';
+                if (new RegExp(wb + 'in progress\\b|' + wb + 'started\\b', 'i').test(raw)) status = 'pending';
+                if (new RegExp(wb + 'unlocks? tomorrow\\b|' + wb + 'blocked\\b|' + wb + 'unlock (?:at|with|by|when)\\b', 'i').test(raw)) status = 'locked';
                 // Streak cards: today's step ("Search: 1/1", "Check-in: 0/1") is
                 // the real status; the "Day X of Y streak completed" line is
                 // template text and can say completed with 0 days done.
@@ -7464,14 +7468,28 @@
         // 2.60.0: the 2026 Star bonus (monthly, up to 3500 pts for Gold).
         // 2.66.0: fall back to the level_info fields when the flyout card is
         // missing.
+        // 2.68.0: the month's Star bonus is final when level_info says
+        // COMPLETE (the dashboard shows "Earned last month: 50/3,500"), so
+        // the goal is done even when the progress is under the max.
+        const starDone = !!(mb && mb.star && mb.star.done === true);
         const star = st && st.starBonus && Number(st.starBonus.max) > 0 ? st.starBonus : (mb && mb.star && Number(mb.star.points) > 0 ? { done: Number(mb.star.progress) || 0, max: Number(mb.star.points) || 0, text: '' } : null);
         if (star && !has('star-bonus') && !hasTitle('Star bonus')) {
             const sd = Number(star.done) || 0;
             const sm = Number(star.max) || 0;
-            const starGoal = { id: 'star-bonus', title: 'Star bonus', points: sm, progress: { done: sd, max: sm }, status: sd >= sm ? 'done' : 'pending', group: 'Level up' };
+            const starGoal = { id: 'star-bonus', title: 'Star bonus', points: sm, progress: { done: sd, max: sm }, status: (sd >= sm || starDone) ? 'done' : 'pending', group: 'Level up' };
             let at = -1;
             for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
             if (at >= 0) list.splice(at + 1, 0, starGoal); else list.push(starGoal);
+        } else if (starDone) {
+            const hitStar = list.find(function (g) { return String(g.title || '').toLowerCase() === 'star bonus'; });
+            if (hitStar && hitStar.status !== 'done') hitStar.status = 'done';
+        }
+        // 2.68.0: the level-up activities done this month, the same count the
+        // /earn header shows ("Level up activities 6/2").
+        if (mb && mb.actions && Number(mb.actions.need) > 0 && !has('level-actions') && !hasTitle('Level up activities')) {
+            const ad = Number(mb.actions.done) || 0;
+            const an = Number(mb.actions.need) || 0;
+            list.push({ id: 'level-actions', title: 'Level up activities', points: null, progress: { done: ad, max: an }, status: ad >= an ? 'done' : 'pending', group: 'Level up' });
         }
         return list;
     }
@@ -7604,7 +7622,9 @@
         if (s.starBonus && Number(s.starBonus.max) > 0) {
             const done = Number(s.starBonus.done) || 0;
             const max = Number(s.starBonus.max) || 0;
-            out.push({ key: 'star', done: done >= max, text: 'star ' + fmtPts(done) + '/' + fmtPts(max), title: s.starBonus.text || ('Star bonus: ' + fmtPts(done) + ' of ' + fmtPts(max) + ' points this month') });
+            // 2.68.0: the month's Star bonus is done when level_info says COMPLETE.
+            const starDone = !!(s.monthlyBonuses && s.monthlyBonuses.star && s.monthlyBonuses.star.done === true);
+            out.push({ key: 'star', done: done >= max || starDone, text: 'star ' + fmtPts(done) + '/' + fmtPts(max), title: s.starBonus.text || ('Star bonus: ' + fmtPts(done) + ' of ' + fmtPts(max) + ' points this month') });
         }
         if (s.streakProtection && Number(s.streakProtection.days) > 0) {
             const days = Number(s.streakProtection.days) || 0;
@@ -8637,7 +8657,9 @@
                 step: flyoutNum(a['partner_' + k + '_currentStep']),
                 total: flyoutNum(a['partner_' + k + '_totalSteps']),
                 prize: pts.length ? flyoutNum(pts[pts.length - 1]) : 0,
-                enabled: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false',
+                // 2.68.0: a partner whose toggle is deactivated (the Edge
+                // streak) is off, like the RSC streak isEnabled false on /earn.
+                enabled: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false' && !/deactivated/i.test(String(a['partner_' + k + '_toggleDescription'] || '')),
                 priority: flyoutNum(a['partner_' + k + '_cardPriority']),
                 url: String(a['partner_' + k + '_destinationUrl'] || '')
             };

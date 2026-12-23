@@ -1,4 +1,13 @@
 # Changelog
+## 2.68.0 - 2026-12-23
+
+- **The Star bonus goal shows done when the month is complete.** `level_info` says `program_restructure_good_user_bonus_state: COMPLETE` (the dashboard shows `Earned last month: 50/3,500`), but the goal stayed `pending` because 50 is under the 3,500 max. `goalsForDisplay` now marks the Star bonus goal done when the month's Star bonus is COMPLETE, also when a page goal with that title exists. The Advanced star chip shows done too.
+- **The Edge Browsing Streak shows as off on Bing pages too.** The flyout check-in partner has `partner_edge_streakEnabled: True` but `partner_edge_toggleDescription: ...Deactivated` and `partner_edge_isEnabled: False`; the RSC streak on `/earn` says `isEnabled: false`. `flyoutCheckIn` now reads the deactivated toggle, so the Edge goal is `off` on Bing pages like on `/earn`, not `pending` with 120 points.
+- **The Level up activities goal.** The `/earn` page shows `Level up activities 6/2`; the panel now has a `Level up activities` goal in the Level up group from `level_info` (`level_up_actions_progress` and the need from `level_tasks`), done when the count reaches the need.
+- **Locked cards on `/earn` show as locked.** The card text has no space between the points and the label (`+10Unlocks tomorrow`, `10Completed`, `10Claim`, `10In progress`), so the word-boundary checks missed them and the 4 locked Explore cards showed `pending` on `/earn` until the flyout arrived. `readEarnGoals` now reads the label after any non-letter.
+- **Live check.** On the real account the flyout gave Star bonus 50/3,500 COMPLETE, level bonus 700 COMPLETE, DSE bonus 350 PENDING, 6 of 2 level-up actions, and the Edge check-in partner with the deactivated toggle. The `/earn` goals showed `Star bonus 50/3500 pending`, `Edge Browsing Streak 120 pending` and the 4 locked Explore cards as `pending` before the fix.
+- **Tests:** 439 checks (5 new in `tests/round268.test.js`). Offline only. Research: `docs/research/round-2.68.0.md`.
+
 ## 2.67.0 - 2026-12-23
 
 - **The zero-point quests are completed too.** The `/earn` Quests list has quests with no points: `It's on us: 3-month trial of Discord Nitro`, `Sea of Thieves - Cerulean Sheen Cutlass and 5 bonus entries`, `Your holiday movie night is on us`, `Exploring with Microsoft Edge and Bing`, `Spotify playlists on the house` and `Rewards App weekly Exclusive Quest`. The punch card flow skipped every card with 0 points, so those quests stayed open. `completePunchCardsRsc` now takes the zero-point quests too: point cards go first, then the quests, up to 4 cards per pass (`PUNCH_MAX_PARENTS` 2 -> 4). The first unlocked step of each quest (the Activate or visit step) is reported through the quest server action.
