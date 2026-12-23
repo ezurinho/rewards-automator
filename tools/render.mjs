@@ -111,6 +111,8 @@ const earnHtml = "<!doctype html><html><head><title>Earn - Microsoft Rewards</ti
 const todaySlash = () => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('month') + '/' + g('day') + '/' + g('year'); };
 // 2.63.0: the Pacific Bing day as YYYYMMDD, with an optional day offset.
 const bingDayYmd = (add) => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.now() + (add || 0) * 86400000)); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + g('month') + g('day'); };
+// 2.64.0: the UTC date as YYYYMMDD (the app day for the Daily set cards).
+const utcYmd = (add) => new Date(Date.now() + (add || 0) * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
 const FLYOUT = () => ({
   isRewardsUser: true,
   localizedStrings: {
@@ -229,6 +231,14 @@ async function pageFor(w, h, opts = {}) {
         window.__ra.dapi.posts = window.__ra.dapi.posts || [];
         try { window.__ra.dapi.posts.push(JSON.parse(o.data)); } catch (e) { /* bad body */ }
         return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({ code: 0, response: { balance: 10962, activity: { p: 5 }, isDuplicate: false } }) }), 10);
+      }
+      if (window.__ra.dapi && String(o.url).includes('www.bing.com/msrewards/api/v1/reportactivity')) {
+        window.__ra.dapi.reports = window.__ra.dapi.reports || [];
+        let rb = null;
+        try { rb = JSON.parse(o.data); } catch (e) { rb = null; }
+        if (rb) window.__ra.dapi.reports.push(rb);
+        const earned = rb && rb.OfferId === 'WW_Rewards_locked_level2_Dec26w4_offer1' ? 15 : (rb && rb.OfferId === 'WW_Rewards_locked_level2_Dec26w4_offer2' ? 15 : (rb && rb.OfferId === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2' ? 10 : 0));
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify({ OfferComplete: false, EarnedCredits: earned, ActivityComplete: earned > 0, ErrorDetail: { ErrorCode: 0, Message: 'I_SUCCESS' } }) }), 10);
       }
       return fetch(o.url, { headers: o.headers }).then((r) => r.text().then((t) => o.onload && o.onload({ status: r.status, responseText: t }))).catch(() => o.onerror && o.onerror());
     };
@@ -830,24 +840,43 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
-// 9g) 2.63.0: Bing page with the flyout and the Bing app channel (dapi): the
-// silent token, the check-in, the Keep earning cards and the read task are
-// claimed, the goals list shows the Read to earn goal and the points left
+// 9g) 2.63.0/2.64.0: Bing page with the flyout and the Bing app channel (dapi):
+// the silent token, the check-in, the Keep earning cards, today's Daily set
+// card, the app bonus offer and the read task are claimed; the flyout report
+// claims the level-locked Keep earning cards the app list does not have; the
+// goals list shows them done and the Read to earn goal; the points left
 // include the read points.
 {
   const fly = FLYOUT();
-  const futureDs = 'Gamification_DailySet_' + bingDayYmd(1) + '_Child1';
+  const todayDs = 'Gamification_DailySet_' + utcYmd(0) + '_Child1';
+  const futureDs = 'Gamification_DailySet_' + utcYmd(1) + '_Child1';
+  fly.channel = 'BingFlyout';
+  fly.partnerId = 'BingRewards';
+  fly.userId = 'B7520F';
+  fly.userInfo.promotions.push(
+    { name: 'WW_Rewards_locked_level2_Dec26w4_offer1', attributes: { type: 'urlreward', offerid: 'WW_Rewards_locked_level2_Dec26w4_offer1', title: 'The roots of hip hop', max: '15', complete: 'False', destination: 'https://www.bing.com/search?q=history+of+hip+hop' } },
+    { name: 'WW_Rewards_locked_level2_Dec26w4_offer2', attributes: { type: 'urlreward', offerid: 'WW_Rewards_locked_level2_Dec26w4_offer2', title: 'Natural wonders', max: '15', complete: 'False', destination: 'https://www.bing.com/search?q=Torres+del+Paine' } },
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2', title: 'Complete this puzzle', max: '10', complete: 'False', destination: 'https://www.bing.com/spotlight/imagepuzzle' } }
+  );
+  fly.flyoutResult = { morePromotions: [
+    { name: 'WW_Rewards_locked_level2_Dec26w4_offer1', hash: 'h-hiphop', attributes: { offerid: 'WW_Rewards_locked_level2_Dec26w4_offer1' } },
+    { name: 'WW_Rewards_locked_level2_Dec26w4_offer2', hash: 'h-wonders', attributes: { offerid: 'WW_Rewards_locked_level2_Dec26w4_offer2' } },
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2', hash: 'h-puzzle', attributes: { offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2' } }
+  ] };
   const dapi = {
     posts: [],
+    reports: [],
     me: { code: 0, response: { balance: 10962, profile: { attributes: { country: 'us' } }, promotions: [
       { name: 'Gamification_Sapphire_DailyCheckIn_Promotion', attributes: { offerid: 'Gamification_Sapphire_DailyCheckIn', title: 'Daily check-in', type: 'checkin', max: '11760', progress: '1', complete: 'False' } },
       { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', type: 'urlreward', max: '5', progress: '0', complete: 'False', destination: 'https://www.bing.com/search?q=Quote+of+the+day' } },
       { name: 'WW_Bing_MonthlyFeaturedTopic_20261222_31', attributes: { offerid: 'WW_Bing_MonthlyFeaturedTopic_20261222_31', title: 'Ancient remedies', type: 'urlreward', max: '10', progress: '0', complete: 'False', destination: 'https://www.bing.com/search?q=Traditional+Chinese+Medicine' } },
-      { name: futureDs, attributes: { offerid: futureDs, title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+      { name: todayDs, attributes: { offerid: todayDs, title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+      { name: futureDs, attributes: { offerid: futureDs, title: 'Upcoming sporting events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+      { name: 'Sapphire_AppNewBonus_trending_offer', attributes: { offerid: 'Sapphire_AppNewBonus_trending_offer', title: 'Trending on Bing', type: 'sapphire', max: '10', progress: '0', complete: 'False' } },
       { name: 'ENUS_readarticle3_30points_Default', attributes: { offerid: 'ENUS_readarticle3_30points', title: 'Read and You Shall Be Rewarded', type: 'msnreadearn', max: '30', progress: '12', complete: 'False' } }
     ] } }
   };
-  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://www.bing.com/search?q=weather+today', flyout: fly, dapi: dapi, wait: 6500 });
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://www.bing.com/search?q=weather+today', flyout: fly, dapi: dapi, wait: 12000 });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
   await page.waitForTimeout(200);
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
@@ -860,15 +889,17 @@ for (const kind of ['same', 'error']) {
     try { tok = JSON.parse(window.__ra.store.ra_dapi_v1 || 'null'); } catch (e) { tok = null; }
     return {
       posts: (d.posts || []).map((b) => ({ id: b.attributes && b.attributes.offerid, type: b.type, channel: b.channel })),
+      reports: (d.reports || []).map((b) => ({ id: b.OfferId, hash: b.AuthKey, channel: b.Channel, partner: b.PartnerId, user: b.UserId })),
       token: tok ? { access: tok.access, refresh: tok.refresh } : null,
       checkin: window.__ra.store.ra_dapi_checkin_v1 || '',
       tried: window.__ra.store.ra_dapi_tried_v1 || '',
+      flyTried: window.__ra.store.ra_flyout_tried_v1 || '',
       debug: sh.querySelector('.debugline') && sh.querySelector('.debugline').textContent
     };
   });
   await page.screenshot({ path: path.join(outDir, 'panel-flyout-dapi-advanced-1440x900.png') });
   result.dapi = {
-    posts: dbg.posts, token: dbg.token, checkin: dbg.checkin, tried: dbg.tried, debug: dbg.debug,
+    posts: dbg.posts, reports: dbg.reports, token: dbg.token, checkin: dbg.checkin, tried: dbg.tried, flyTried: dbg.flyTried, debug: dbg.debug,
     goals: m.goals, groups: m.goalGroups, todayPts: m.todayPts, plan: m.planLine,
     inside: m.inside, overflow: m.overflow
   };
@@ -1123,15 +1154,25 @@ const ok = result.errors.length === 0
   && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))
   && result.flyoutMore.inside && result.flyoutMore.overflow <= 1
   && result.dapi.token && result.dapi.token.access === 'access-1' && result.dapi.token.refresh === 'refresh-1'
-  && result.dapi.posts.length === 6
+  && result.dapi.posts.length === 8
   && result.dapi.posts[0].id === 'Gamification_Sapphire_DailyCheckIn' && result.dapi.posts[0].type === 103
   && result.dapi.posts[1].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday' && result.dapi.posts[1].type === 101 && result.dapi.posts[1].channel === 'SAAndroid'
   && result.dapi.posts[2].id === 'WW_Bing_MonthlyFeaturedTopic_20261222_31'
-  && result.dapi.posts.slice(3).every((p) => p.id === 'ENUS_readarticle3_30points' && p.type === 101)
+  && /^Gamification_DailySet_\d{8}_Child1$/.test(result.dapi.posts[3].id) && result.dapi.posts[3].type === 101
+  && result.dapi.posts[4].id === 'Sapphire_AppNewBonus_trending_offer' && result.dapi.posts[4].type === 101
+  && result.dapi.posts.slice(5).every((p) => p.id === 'ENUS_readarticle3_30points' && p.type === 101)
+  && result.dapi.reports.length === 3
+  && result.dapi.reports[0].id === 'WW_Rewards_locked_level2_Dec26w4_offer1' && result.dapi.reports[0].hash === 'h-hiphop' && result.dapi.reports[0].channel === 'BingFlyout' && result.dapi.reports[0].partner === 'BingRewards' && result.dapi.reports[0].user === 'B7520F'
+  && result.dapi.reports[1].id === 'WW_Rewards_locked_level2_Dec26w4_offer2' && result.dapi.reports[1].hash === 'h-wonders'
+  && result.dapi.reports[2].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2' && result.dapi.reports[2].hash === 'h-puzzle'
   && /^\d{4}-\d{2}-\d{2}$/.test(result.dapi.checkin || '')
-  && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && !/Gamification_DailySet_/.test(result.dapi.tried || '')
+  && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && /Gamification_DailySet_/.test(result.dapi.tried || '') && /Sapphire_AppNewBonus_trending_offer/.test(result.dapi.tried || '')
+  && /WW_Rewards_locked_level2_Dec26w4_offer1/.test(result.dapi.flyTried || '') && /WW_Rewards_locked_level2_Dec26w4_offer2/.test(result.dapi.flyTried || '') && /ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2/.test(result.dapi.flyTried || '')
   && result.dapi.groups.includes('Keep earning')
-  && result.dapi.goals.some((g) => /Read to earn/.test(g) && /12\/30/.test(g) && /30 pts/.test(g))
+  && result.dapi.goals.some((g) => /The roots of hip hop/.test(g) && /15 pts/.test(g) && /done/.test(g))
+  && result.dapi.goals.some((g) => /Natural wonders/.test(g) && /15 pts/.test(g) && /done/.test(g))
+  && result.dapi.goals.some((g) => /Complete this puzzle/.test(g) && /10 pts/.test(g) && /done/.test(g))
+  && result.dapi.goals.some((g) => /Read to earn/.test(g) && /12\/30/.test(g) && /30 pts/.test(g) && /pending/.test(g))
   && result.dapi.todayPts === '~203 pts left today'
   && /app 12\/30/.test(result.dapi.debug || '')
   && result.dapi.inside && result.dapi.overflow <= 1
