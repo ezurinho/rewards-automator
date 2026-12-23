@@ -1096,7 +1096,56 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9i) 2.77.0: today's activity log (Advanced) and the last action line
+// (Simple); a locked Explore card that says "Unlocks tomorrow" shows the
+// unlock note instead of "locked".
+{
+  const pac = (() => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); })();
+  const now = Date.now();
+  const log = { day: pac, items: [
+    { at: now - 50 * 60000, text: 'Daily set: Daily poll', pts: 10 },
+    { at: now - 40 * 60000, text: 'Explore: Bank smarter', pts: 10 },
+    { at: now - 30 * 60000, text: 'More activity: Quote of the day', pts: 5 },
+    { at: now - 20 * 60000, text: 'Claim', pts: 423 },
+    { at: now - 10 * 60000, text: 'App check-in', pts: 5 },
+    { at: now - 5 * 60000, text: 'Read to earn', pts: 3 },
+    { at: now - 2 * 60000, text: 'Searches: 40 searches', pts: 200 }
+  ] };
+  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p><section id="exploreonbing">'
+    + '<a class="group/ctrl cursor-pointer" href="/earn?rwAutoFlyout=exb"><h3 class="text-globalBody2Strong">Take off soon</h3><p class="text-metadata">10</p><div class="line-clamp-2 text-metadata">Unlocks tomorrow</div></a>'
+    + '<a class="group/ctrl cursor-pointer" href="/earn?rwAutoFlyout=exb"><h3 class="text-globalBody2Strong">Park with ease</h3><p class="text-metadata">10</p><div class="line-clamp-2 text-metadata">Unlocks tomorrow</div></a>'
+    + '</section></main></body></html>';
+  const extra = { ra_actlog_v1: JSON.stringify(log) };
+  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, wait: 2600 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
+  await page.waitForTimeout(200);
+  const simple = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const la = sh.querySelector('.lastact');
+    const al = sh.querySelector('.actlog');
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    return { lastAct: la ? la.textContent : '', lastActShown: shown(la), logShown: shown(al) };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-actlog-simple-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
+  await page.waitForTimeout(300);
+  const adv = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const al = sh.querySelector('.actlog');
+    const la = sh.querySelector('.lastact');
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const rows = al ? Array.from(al.querySelectorAll('.actrow')).map((r) => r.textContent) : [];
+    const head = al && al.querySelector('.actlog-head') ? al.querySelector('.actlog-head').textContent : '';
+    return { logShown: shown(al), lastActShown: shown(la), head: head, rows: rows, goals: Array.from(sh.querySelectorAll('.gitem')).map((g) => g.textContent) };
+  });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-actlog-advanced-1440x900.png') });
+  result.actLog = { simple: simple, adv: adv, goals: m.goals, inside: m.inside, overflow: m.overflow };
+  await ctx.close();
+}
+
 await browser.close();
+
 const views = Object.values(result.views);
 const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && !v.simple.changelogShown
@@ -1239,7 +1288,14 @@ const ok = result.errors.length === 0
   && result.streaks.advanced.chips[1].text === '○ daily set 5/7' && result.streaks.advanced.chips[1].done === false
   && result.streaks.advanced.chips[2].text === '○ visual 1/7'
   && result.noCredit.text === 'Searches are not counting now.' && result.noCredit.tone === 'warn'
-  && /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/.test(result.noCredit.advanced.text) && result.noCredit.advanced.tone === 'warn';
+  && /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/.test(result.noCredit.advanced.text) && result.noCredit.advanced.tone === 'warn'
+  && result.actLog.simple.lastActShown === true && /^last: Searches: 40 searches \+200 · \d\d:\d\d$/.test(result.actLog.simple.lastAct) && result.actLog.simple.logShown === false
+  && result.actLog.adv.logShown === true && result.actLog.adv.lastActShown === false
+  && result.actLog.adv.head === "Today's log7 actions · +656 pts"
+  && result.actLog.adv.rows.length === 7 && /Searches: 40 searches\+200$/.test(result.actLog.adv.rows[0]) && /Daily set: Daily poll\+10$/.test(result.actLog.adv.rows[6])
+  && result.actLog.goals.some((g) => /Take off soon/.test(g) && /10 pts/.test(g) && /unlocks tomorrow/.test(g) && !/locked/.test(g))
+  && result.actLog.goals.some((g) => /Park with ease/.test(g) && /unlocks tomorrow/.test(g))
+  && result.actLog.inside && result.actLog.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);

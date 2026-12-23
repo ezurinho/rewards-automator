@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.76.0
+// @version      2.77.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.76.0';
+    const VERSION = '2.77.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -151,6 +151,7 @@
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
     const GOALS_SEEN_KEY = 'ra_goals_seen_v1'; // 2.29.0: { items: { id: { title, firstSeen, lastSeen } } } goals and Daily set cards already seen
+    const ACTLOG_KEY = 'ra_actlog_v1';   // 2.77.0: { day, items: [{ at, text, pts }] } what the script did today
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
     const CLAIM_CTA = /^(claim|reclamar|réclamer|canjear|cobrar|obtener|claim points|reclamar puntos|canjear puntos|einlösen|resgatar|claim now|reclamar ahora|claim all)\b/i;
@@ -331,6 +332,9 @@
         runs[key] = out;
         writeRuns(runs);
         paintWeek();
+        if (extra && extra.earned != null && Number(extra.earned) > 0) {
+            try { noteAct('Searches: ' + done + (done === 1 ? ' search' : ' searches'), extra.earned); } catch (e) { /* optional */ }
+        }
     }
     // 2.51.0: one short line about the newest run: searches, points earned and
     // time. A run that earned 0 points gets a warn line: searches may not be
@@ -357,6 +361,39 @@
         if (lr.earned != null) bits.push('+' + fmtPts(lr.earned) + ' pts');
         if (lr.ms != null && lr.ms > 0) bits.push(fmtMin(lr.ms));
         return { text: when + bits.join(' \u00b7 '), warn: false, key: key, done: done, earned: lr.earned != null ? lr.earned : null };
+    }
+    // 2.77.0: today's activity log. One short line per credited action (time,
+    // text, points), kept per Bing day, so the panel can show what the script
+    // did today. Newest last, max 40 lines.
+    const ACTLOG_MAX = 40;
+    function readActLog() {
+        const day = dailyDayKey();
+        const raw = readJsonKey(ACTLOG_KEY, null);
+        if (!raw || typeof raw !== 'object' || raw.day !== day || !Array.isArray(raw.items)) return { day: day, items: [] };
+        return { day: day, items: raw.items.filter(function (it) { return it && it.text; }).slice(-ACTLOG_MAX) };
+    }
+    function writeActLog(log) {
+        const out = { day: dailyDayKey(), items: (Array.isArray(log && log.items) ? log.items : []).slice(-ACTLOG_MAX) };
+        writeJsonKey(ACTLOG_KEY, out);
+        return out;
+    }
+    function noteAct(text, pts) {
+        const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 90);
+        if (!t) return;
+        const p = Number(pts);
+        const item = { at: Date.now(), text: t, pts: Number.isFinite(p) && p > 0 ? Math.round(p) : 0 };
+        const log = readActLog();
+        const last = log.items[log.items.length - 1];
+        if (last && last.text === item.text && Math.abs(item.at - (Number(last.at) || 0)) < 60000) return;
+        log.items.push(item);
+        writeActLog(log);
+        try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
+    }
+    function actLogSummary(log) {
+        const items = Array.isArray(log && log.items) ? log.items : [];
+        let pts = 0;
+        items.forEach(function (it) { pts += Number(it && it.pts) || 0; });
+        return { count: items.length, pts: pts, last: items.length ? items[items.length - 1] : null };
     }
     // Pure: the last seven local days, oldest first, each with its result.
     function weekStrip(runs, today) {
@@ -2218,6 +2255,7 @@
         try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
         if (!items) return false;
         let open = items.filter(function (it) { return !it.isCompleted; });
+        const firstOpen = open.slice();
         if (open.length) {
             let id = await discoverReportAction(w);
             if (id) {
@@ -2240,6 +2278,16 @@
         }
         if (!items) return false;
         open = items.filter(function (it) { return !it.isCompleted; });
+        // 2.77.0: log the cards the server action just credited.
+        if (firstOpen.length) {
+            const wasOpen = {};
+            firstOpen.forEach(function (it) { wasOpen[it.offerId] = it; });
+            items.forEach(function (it) {
+                if (it && it.isCompleted && wasOpen[it.offerId]) {
+                    try { noteAct('Daily set: ' + (it.title || 'card'), it.points); } catch (e) { /* optional */ }
+                }
+            });
+        }
         const doneCount = items.length - open.length;
         const domCards = (function () { try { return dailySetCollect(document); } catch (e) { return []; } })();
         const ids = rscCardIds(items, domCards.length ? domCards : rscDailyCards(document));
@@ -2968,6 +3016,7 @@
                     writeTriedIds(BONUS_TRIED_KEY, nowTried);
                     done += 1;
                     try { flashStatus('More activity done: ' + item.title); } catch (e) { /* optional */ }
+                    try { noteAct('More activity: ' + item.title, item.points); } catch (e) { /* optional */ }
                 }
                 if (i < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
             }
@@ -3227,6 +3276,7 @@
                             doneThisCard += 1;
                             const stepName = child.title && child.title !== child.offerId ? child.title : card.title;
                             try { flashStatus('Punch card step done: ' + stepName); } catch (e) { /* optional */ }
+                            try { noteAct('Punch card: ' + stepName, child.points); } catch (e) { /* optional */ }
                         }
                     }
                     if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
@@ -3244,6 +3294,7 @@
                             doneThisCard += 1;
                             const name = child.title && child.title !== child.offerId ? child.title : card.title;
                             try { flashStatus('Quest step done: ' + name); } catch (e) { /* optional */ }
+                            try { noteAct('Quest: ' + name, child.points); } catch (e) { /* optional */ }
                         }
                     });
                     writeTriedIds(PUNCH_TRIED_KEY, nowTried);
@@ -3484,6 +3535,7 @@
                 if (complete) {
                     done += 1;
                     try { flashStatus('App quest step done: ' + kid.title + (kid.points > 0 ? ' (+' + kid.points + ' pts)' : '')); } catch (e) { /* optional */ }
+                    try { noteAct('App quest: ' + kid.title, kid.points); } catch (e) { /* optional */ }
                 }
             }
             if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parents[0]); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); }
@@ -3943,6 +3995,7 @@
             if (!c || c.id !== card.id) return;
             if (res && res.ok) {
                 if (cur.done.indexOf(card.id) < 0) cur.done.push(card.id);
+                try { noteAct('Explore: ' + card.title, card.points || 10); } catch (e) { /* optional */ }
                 cur.current = null;
                 writeExplore(cur);
                 save();
@@ -4029,6 +4082,7 @@
                 explorePageCheck = null;
                 if (res.ok) {
                     if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id);
+                    try { noteAct('Explore: ' + cur.title, cur.points || 10); } catch (e) { /* optional */ }
                 } else if (cur.alt && !cur.retried) {
                     // 2.70.0: the card is still open: try the second term once.
                     cur.query = cur.alt;
@@ -4113,7 +4167,7 @@
                 let painted = false;
                 try { painted = !!(document.querySelectorAll && document.querySelectorAll('section#exploreonbing a[href], a[href*="rwAutoFlyout=exb"], a[href*="exploreonbing"]').length); } catch (e) { painted = false; }
                 const gone = painted && !still;
-                if (gone || ptsUp) { if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id); }
+                if (gone || ptsUp) { if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id); try { noteAct('Explore: ' + cur.title, cur.points || 10); } catch (e) { /* optional */ } }
                 else if (painted && cur.alt && !cur.retried && typeof reportFlyoutActivity === 'function') {
                     // 2.70.0: the card is still open after the first search:
                     // report it again and try the second term once.
@@ -4621,6 +4675,7 @@
             const claimed = discoveryClaimed(w.document, pick) || up;
             if (claimed) {
                 try { flashStatus('Discovery +' + pick.points + ' pts'); } catch (e) { /* optional */ }
+                try { noteAct('Discovery', pick.points); } catch (e) { /* optional */ }
                 try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
             }
             return claimed;
@@ -5149,6 +5204,7 @@
                     ds.finished = true;
                     ds.current = null;
                     ds.giveUpAt = 0;
+                    try { noteAct('Daily set: ' + (cur.title || 'card'), cur.points); } catch (e) { /* optional */ }
                     try { stats.dailySetDone = ds.done.length; stats.dailySetMax = cnt.max; stats.dailySetLocal = true; } catch (e) { /* optional */ }
                     save();
                     render();
@@ -5169,6 +5225,7 @@
                     const key = cur.id || '';
                     tries[key] = (tries[key] || 0) + 1;
                 }
+                if (credited) { try { noteAct('Daily set: ' + (cur.title || 'card'), cur.points); } catch (e) { /* optional */ } }
                 // Every card of today's page is verified done: the set is done
                 // even without a dashboard counter.
                 try {
@@ -7450,6 +7507,7 @@
         last.delta = chk.delta;
         last.check = chk.text;
         writeClaims(list);
+        try { noteAct('Claim', last.points); } catch (e) { /* optional */ }
         render();
     }
     function maybeClaim() {
@@ -7547,6 +7605,7 @@
                             break;
                         }
                     }
+                    if (ok) { try { noteAct('Claim', rec.points); } catch (e) { /* optional */ } }
                     // 2.28.0: every Ready to claim item: when the claim landed and
                     // the page still shows a positive amount ready (a second card),
                     // run another pass (max 3) instead of leaving it unclaimed.
@@ -7755,6 +7814,11 @@
         { id: 'test-your-smarts', title: 'Test your smarts', re: /test your smarts/i },
         { id: 'visual-search', title: 'Visual Search', re: /visual search/i }
     ];
+    // 2.77.0: "Unlocks tomorrow" / "Unlocks in 2 days" on a locked card.
+    function unlockNoteOf(text) {
+        const m = String(text || '').match(/(?:^|[^a-z])unlocks?\s+(tomorrow|in\s+\d+\s+days?)\b/i);
+        return m ? 'unlocks ' + m[1].toLowerCase().replace(/\s+/g, ' ') : '';
+    }
     function goalStatusOf(text) {
         const t = String(text || '');
         // 2.54.0: negative phrases first: "not completed" is pending, not done.
@@ -7983,6 +8047,8 @@
                 } catch (e) { offerId = ''; }
                 const goal = { id: 'earn-' + key, title: title, points: points, progress: progress, status: status, group: def.group };
                 if (offerId) goal.offerId = offerId;
+                const unlockNote = typeof unlockNoteOf === 'function' ? unlockNoteOf(raw) : '';
+                if (unlockNote) goal.unlockNote = unlockNote;
                 out.push(goal);
                 added += 1;
             }
@@ -8131,7 +8197,7 @@
     // progress the counters know, without duplicates. 2.58.0: all the goals,
     // including the streaks, the stamp bonus and the streak bonus.
     function goalsForDisplay(st) {
-        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { const o = { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending', group: g.group || '' }; if (g.offerId) o.offerId = String(g.offerId); return o; }) : [];
+        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { const o = { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending', group: g.group || '' }; if (g.offerId) o.offerId = String(g.offerId); if (g.unlockNote) o.unlockNote = String(g.unlockNote); return o; }) : [];
         const has = function (id) { return list.some(function (g) { return g.id === id; }); };
         const hasTitle = function (title) { const t = String(title || '').toLowerCase(); return list.some(function (g) { return String(g.title || '').toLowerCase() === t; }); };
         const done = st && st.dailySetDone != null ? Number(st.dailySetDone) : (st && st.dailySet != null ? Number(st.dailySet) : null);
@@ -9521,6 +9587,7 @@
             if (ok) {
                 writeTriedIds(PROTECT_TRIED_KEY, tried.concat(['protect']));
                 try { flashStatus('Streak protection is on'); } catch (e) { /* optional */ }
+                try { noteAct('Streak protection on', 0); } catch (e) { /* optional */ }
                 try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
             }
             return ok;
@@ -9933,7 +10000,7 @@
                 const r = await dapiClaim(token, DAPI_CHECKIN_ID, 103, country);
                 if (r && r.ok) {
                     try { GM_setValue(DAPI_CHECKIN_KEY, day); } catch (e) { /* optional */ }
-                    if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } }
+                    if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } try { noteAct('App check-in', r.p); } catch (e) { /* optional */ } }
                 }
             }
             // 2) the open cards: Keep earning cards, old Daily set quizzes and
@@ -9951,6 +10018,7 @@
                     try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
                     const label = /^Gamification_DailySet_/i.test(o.offerId) ? 'Daily set done: ' : (o.type === 'sapphire' ? 'App bonus done: ' : 'Keep earning done: ');
                     try { flashStatus(label + o.title + ' +' + r.p + ' pts'); } catch (e) { /* optional */ }
+                    try { noteAct(label.replace(/ done: $/, '') + ': ' + o.title, r.p); } catch (e) { /* optional */ }
                 }
                 if (nowTried.indexOf(o.offerId) < 0) nowTried.push(o.offerId);
                 writeTriedIds(DAPI_TRIED_KEY, nowTried);
@@ -9967,6 +10035,7 @@
                 if (i < readLeft - 1) await dapiSleep(1500);
             }
             if (readGained > 0) { try { flashStatus('Read to earn +' + readGained + ' pts'); } catch (e) { /* optional */ } }
+            if (readGained > 0) { try { noteAct('Read to earn', readGained); } catch (e) { /* optional */ } }
             // 4) the app numbers for the panel.
             const after = await dapiMe(token);
             if (after) {
@@ -10079,6 +10148,7 @@
                     o.complete = true;
                     try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
                     try { flashStatus('Keep earning done: ' + o.title + ' +' + r.earned + ' pts'); } catch (e) { /* optional */ }
+                    try { noteAct('Keep earning: ' + o.title, r.earned); } catch (e) { /* optional */ }
                 } else if (r.complete) {
                     o.complete = true;
                     try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
@@ -10164,6 +10234,13 @@
         if (st.mobile != null && st.mobileMax != null) { points += Math.max(0, Number(st.mobileMax) - Number(st.mobile)); known = true; }
         if (!known || !Number.isFinite(points)) return null;
         return Math.ceil(points / pointsPerSearchOf(st));
+    }
+    // 2.77.0: the plan is bigger than the searches left today. A finished day
+    // (0 left) shows no warning: the status line already says it is done.
+    function overSearchWarning(total, done, needNow) {
+        if (needNow == null || Number(needNow) <= 0) return '';
+        if (Number(total) - Number(done) > Number(needNow) + 1) return 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
+        return '';
     }
     // 2.53.0: search points still open today from the live counters (65/200 ->
     // 135). Null when the counters are missing.
@@ -10294,6 +10371,47 @@
 
     // 2.22.0: live "today" section: plan computed from the real numbers, the
     // Daily set items (3 cards) and every goal card the page shows.
+    // 2.77.0: today's activity log rows (Advanced) and the last action line (Simple).
+    let todayActSig = '';
+    function paintActLog() {
+        const log = readActLog();
+        const sum = actLogSummary(log);
+        if (refs.actLog) {
+            const sig = JSON.stringify(log.items.slice(-8)) + '|' + sum.count + '|' + sum.pts;
+            refs.actLog.hidden = !sum.count;
+            if (sig !== todayActSig) {
+                todayActSig = sig;
+                refs.actLog.textContent = '';
+                if (sum.count) {
+                    refs.actLog.appendChild(el('div', { class: 'actlog-head' },
+                        el('span', { text: "Today's log" }),
+                        el('span', { class: 'actlog-sum', text: sum.count + (sum.count === 1 ? ' action' : ' actions') + (sum.pts > 0 ? ' · +' + fmtPts(sum.pts) + ' pts' : '') })
+                    ));
+                    const items = log.items.slice(-8).reverse();
+                    items.forEach(function (it) {
+                        refs.actLog.appendChild(el('div', { class: 'actrow', role: 'listitem' },
+                            el('span', { class: 'actt', text: formatTime(it.at) }),
+                            el('span', { class: 'actx', text: it.text, title: it.text }),
+                            it.pts > 0 ? el('span', { class: 'actp', text: '+' + fmtPts(it.pts) }) : null
+                        ));
+                    });
+                    if (sum.count > items.length) {
+                        refs.actLog.appendChild(el('div', { class: 'actrow more', role: 'listitem' },
+                            el('span', { class: 'actx', text: '+' + (sum.count - items.length) + ' earlier today' })
+                        ));
+                    }
+                }
+            }
+        }
+        if (refs.lastAct) {
+            const last = sum.last;
+            refs.lastAct.hidden = !last;
+            if (last) {
+                refs.lastAct.textContent = 'last: ' + last.text + (last.pts > 0 ? ' +' + fmtPts(last.pts) : '') + ' · ' + formatTime(last.at);
+                refs.lastAct.title = 'The newest action the script did today';
+            }
+        }
+    }
     function paintToday() {
         if (!refs.today) return;
         const signedOut = stats.signedIn === false;
@@ -10420,6 +10538,7 @@
                     }
                     if (g.points != null) meta.push(fmtPts(g.points) + ' pts');
                     if (g.status === 'waiting') meta.push('waiting' + (g.waitAt ? ' · next look ' + formatTime(g.waitAt) : ''));
+                    else if (g.status === 'locked' && g.unlockNote) meta.push(g.unlockNote);
                     else if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
                     const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (g.nextStep ? ' has-next' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
                         el('span', { class: 'gt', text: g.title }),
@@ -10438,6 +10557,7 @@
             refs.goalNews.hidden = !news.length || signedOut;
             refs.goalNews.textContent = news.length ? 'new goal · ' + news[0].title + ' · ' + formatTime(news[0].at) + (news.length > 1 ? ' (+' + (news.length - 1) + ' more)' : '') : '';
         }
+        paintActLog();
     }
 
     // 2.51.0: Advanced only: a small debug line with retries, fail streak, auto
@@ -10919,6 +11039,19 @@
         '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
         '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
         '.goal-news{margin-top:5px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.4;overflow-wrap:anywhere}',
+        // 2.77.0: today's activity log (Advanced) and the last action line (Simple).
+        '.actlog{margin-top:8px;padding-top:6px;border-top:1px solid var(--line-soft)}',
+        '.actlog[hidden]{display:none}',
+        '.actlog-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:0 2px 3px}',
+        '.actlog-sum{font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:0;text-transform:none;color:var(--brass)}',
+        '.actrow{display:flex;align-items:baseline;gap:7px;font-size:11.5px;line-height:1.4;padding:2px 2px;border:0;background:transparent}',
+        '.actrow .actt{flex:0 0 auto;font:700 10.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.actrow .actx{flex:1;min-width:0;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.actrow .actp{flex:0 0 auto;font:800 11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ok)}',
+        '.actrow.more .actx{color:var(--dim);font-weight:600}',
+        '.lastact{margin:4px 14px 0;font-size:11px;font-weight:600;color:var(--dim);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.lastact[hidden]{display:none}',
+        '.card[data-ui="advanced"] .lastact{display:none}',
 
         // ---- advanced: stats, week, settings --------------------------------
         '.statsline{margin:12px 14px 0;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font:700 11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);white-space:normal;overflow-wrap:anywhere}',
@@ -11669,10 +11802,14 @@
         // 2.52.0: streak chips from the RSC streaks (Advanced only).
         const streakRow = el('div', { class: 'streakrow', hidden: true, role: 'list', 'aria-label': 'Rewards streaks' });
         const dailyItems = el('div', { class: 'daily-items', role: 'list', 'aria-label': 'Daily set items' });
+        // 2.77.0: today's activity log (Advanced) and the last action line (Simple).
+        const actLog = el('div', { class: 'actlog', hidden: true, role: 'list', 'aria-label': "Today's log" });
+        const lastAct = el('div', { class: 'lastact', hidden: true, text: '' });
         const goalItems = el('div', { class: 'goals-list', role: 'list', 'aria-label': 'Rewards goals' });
         const goalNews = el('div', { class: 'goal-news', role: 'status', hidden: true, text: '' });
         const todayBox = el('section', { class: 'today', 'aria-label': 'Today' },
             el('div', { class: 'today-head' }, el('div', { class: 'today-top' }, todayTitle, goalsBtn), planLine), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews);
+        todayBox.insertBefore(actLog, goalItems);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekHead = el('div', { class: 'section-label', text: 'Last 7 days' });
@@ -11708,6 +11845,7 @@
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
             head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
+        card.insertBefore(lastAct, goalBox);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -11720,6 +11858,8 @@
         shadow.appendChild(wrap);
 
         refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        refs.actLog = actLog;
+        refs.lastAct = lastAct;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -12214,6 +12354,7 @@
         let over = '';
         const needNow = searchesLeft(stats);
         if (!simpleUi && needNow != null && total - done > needNow + 1) over = 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
+        if (over) over = overSearchWarning(total, done, needNow);
         const statusEl = refs.status;
         statusEl.textContent = '';
         statusEl.appendChild(document.createTextNode(simpleUi ? simpleStatusText() : statusText()));
