@@ -101,21 +101,20 @@ const levelInfo = (extra) => ({
 test('2.62.0: flyoutMoreOffers reads the Keep earning cards and skips the rest', () => {
   const f = flyoutFns();
   const list = f.flyoutMoreOffers(morePromos());
-  assert.equal(list.length, 5, 'five open Keep earning cards');
+  assert.equal(list.length, 4, 'four open Keep earning cards (HVA cards are skipped)');
   assert.deepEqual(list.map((o) => o.offerId), [
     'WW_Rewards_locked_level2_Dec26w4_offer1',
     'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday',
     'ENstar_Rewards_DailyGlobalOffer_Evergreen_Monday',
-    'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2',
-    'WW_HVA_BICNewYearWallpaperDec26_Activation_Flyout'
+    'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2'
   ]);
   assert.equal(list[0].title, 'The roots of hip hop');
   assert.equal(list[0].points, 15);
   assert.equal(list[0].complete, false);
   assert.equal(list[2].points, 5);
   assert.equal(list[3].points, 10, 'the second "Complete this puzzle" keeps its own points');
-  assert.equal(list[4].points, 20, 'the HVA wallpaper card is a Keep earning card too');
-  assert.equal(list.reduce((s, o) => s + o.points, 0), 55);
+  assert.equal(list.reduce((s, o) => s + o.points, 0), 35);
+  assert.equal(f.flyoutMoreOffers([{ name: 'WW_HVA_BICNewYearWallpaperDec26_Activation_Flyout', attributes: { type: 'urlreward', offerid: 'WW_HVA_BICNewYearWallpaperDec26_Activation_Flyout', title: 'Make the new year yours', max: '20', complete: 'False' } }]).length, 0, 'HVA cards are skipped');
   assert.equal(f.flyoutMoreOffers([]).length, 0);
   assert.equal(f.flyoutMoreOffers(null).length, 0);
   const done = f.flyoutMoreOffers([{ name: 'x', attributes: { type: 'urlreward', offerid: 'x', title: 'Done card', max: '10', complete: 'True' } }]);
@@ -150,7 +149,7 @@ test('2.62.0: flyoutStatsFrom stores moreOffers and levelTasks', () => {
   };
   const out = f.flyoutStatsFrom(data, '12/22/2026');
   assert.equal(out.points, 10884);
-  assert.equal(out.moreOffers.length, 5);
+  assert.equal(out.moreOffers.length, 4);
   assert.equal(out.moreOffers[0].offerId, 'WW_Rewards_locked_level2_Dec26w4_offer1');
   assert.equal(out.levelTasks.length, 6);
   assert.equal(out.levelTasks[0].done, 5);
@@ -290,8 +289,8 @@ test('2.62.0: dayWorkLeft ignores the multi-day progress goals', () => {
 });
 
 test('2.62.0: version pins', () => {
-  assert.match(source, /@version\s+2\.64\.0/);
-  assert.match(source, /const VERSION = '2\.64\.0';/);
+  assert.match(source, /@version\s+2\.65\.0/);
+  assert.match(source, /const VERSION = '2\.65\.0';/);
   assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0/);
   assert.match(source, /'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'\]/);
   assert.match(source, /function flyoutMoreOffers\(promos, morePromos\)/);

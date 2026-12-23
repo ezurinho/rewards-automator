@@ -1,18 +1,23 @@
 'use strict';
 
-// 2.64.0 checks (no browser, no network):
-// 1) dapiUtcYmd reads the UTC date;
-// 2) dapiClaimable claims today's Daily set cards (UTC day) and the app
-//    bonus offers, and skips the future day;
-// 3) flyoutMoreOffers keeps the hash from flyoutResult.morePromotions and
-//    flyoutStatsFrom passes that list;
+// 2.64.0 / 2.65.0 checks (no browser, no network):
+// 1) dapiClaimable claims the old Daily set quizzes and the app bonus offers
+//    and skips today's and future Daily set cards (the website flow marks the
+//    Daily Set check-in partner);
+// 2) flyoutMoreOffers keeps the hash from flyoutResult.morePromotions and
+//    skips the HVA cards (the wallpaper card);
+// 3) flyoutStatsFrom passes that list;
 // 4) flyoutReportCtx and flyoutCardReport build the report body and read
 //    EarnedCredits / ErrorCode;
 // 5) completeFlyoutMoreOffers claims the Keep earning cards the app list
 //    does not have, skips the tried and the dapi ones, marks them done;
-// 6) completeDapiOffers refreshes the flyout after the claims and calls the
-//    flyout report pass; maybeDailySet waits while the app pass runs;
-// 7) version pins and wiring.
+// 6) flyoutDoneToday and markFlyoutDone keep the credited cards for the day;
+// 7) completeDapiOffers refreshes the flyout after the claims, calls the
+//    flyout report pass and flashes the read points;
+// 8) maybeDailySet does not wait for the app pass;
+// 9) streakSummary shows the days done for the check-in partners and
+//    goalsForDisplay shows the Daily Set Streak goal;
+// 10) version pins and wiring.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -54,19 +59,10 @@ const flyoutFns = () => {
   );
 };
 
-test('2.64.0: dapiUtcYmd reads the UTC date as YYYYMMDD', () => {
-  const fn = new Function(extractFn('dapiUtcYmd') + '\nreturn dapiUtcYmd;')();
-  const now = new Date();
-  const want = now.toISOString().slice(0, 10).replace(/-/g, '');
-  assert.equal(fn(), want);
-  assert.match(fn(), /^\d{8}$/);
-});
-
-test('2.64.0: dapiClaimable claims today\'s Daily set cards and the app bonus offers', () => {
+test('2.65.0: dapiClaimable claims old quizzes and app bonus offers, not today\'s Daily set cards', () => {
   const f = new Function(extractFn('dapiClaimable') + '\nreturn dapiClaimable;')();
   const promos = [
     { offerId: 'Gamification_DailySet_20261223_Child1', title: 'Upcoming live music events', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
-    { offerId: 'Gamification_DailySet_20261223_Child2', title: 'Know your celebrity news?', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
     { offerId: 'Gamification_DailySet_20261224_Child1', title: 'Upcoming sporting events', points: 10, progress: 0, complete: false, type: 'urlreward', destination: '' },
     { offerId: 'Gamification_DailySet_20261217_Child2', title: 'Warpspeed quiz', points: 30, progress: 0, complete: false, type: 'urlreward', destination: '' },
     { offerId: 'Sapphire_AppNewBonus_addWidget_offer', title: 'Add the widget', points: 50, progress: 0, complete: false, type: 'sapphire', destination: '' },
@@ -76,26 +72,25 @@ test('2.64.0: dapiClaimable claims today\'s Daily set cards and the app bonus of
   ];
   const list = f(promos, '20261223');
   assert.deepEqual(list.map((o) => o.offerId), [
-    'Gamification_DailySet_20261223_Child1',
-    'Gamification_DailySet_20261223_Child2',
     'Gamification_DailySet_20261217_Child2',
     'Sapphire_AppNewBonus_addWidget_offer'
-  ], 'today and older Daily set cards + the open app bonus offer; tomorrow, done, empty type and Explore are skipped');
-  assert.equal(f(promos, '20261222').length, 2, 'a day before: only the old quiz and the app bonus');
+  ], 'old quiz + open app bonus offer; today, tomorrow, done, empty type and Explore are skipped');
+  assert.equal(f(promos, '20261224').length, 3, 'a day later: the 20261223 card is an old quiz too');
 });
 
-test('2.64.0: flyoutMoreOffers keeps the hash from flyoutResult.morePromotions', () => {
+test('2.64.0: flyoutMoreOffers keeps the hash from flyoutResult.morePromotions and skips HVA cards', () => {
   const f = new Function(extractFn('flyoutNum') + '\n' + extractFn('flyoutTrue') + '\n' + extractFn('flyoutMoreOffers') + '\nreturn flyoutMoreOffers;')();
   const promos = [
     { name: 'WW_Rewards_locked_level2_Dec26w4_offer1', attributes: { type: 'urlreward', offerid: 'WW_Rewards_locked_level2_Dec26w4_offer1', title: 'The roots of hip hop', max: '15', complete: 'False', destination: 'https://www.bing.com/search?q=history+of+hip+hop' } },
-    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', max: '5', complete: 'False' } }
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', max: '5', complete: 'False' } },
+    { name: 'WW_HVA_BICNewYearWallpaperDec26_Activation_Flyout', attributes: { type: 'urlreward', offerid: 'WW_HVA_BICNewYearWallpaperDec26_Activation_Flyout', title: 'Make the new year yours', max: '20', complete: 'False' } }
   ];
   const more = [
     { name: 'WW_Rewards_locked_level2_Dec26w4_offer1', hash: '07ac542851c1031a6b568e2462fe3def2099fa5a31f9147217393238f0cf9473', attributes: { offerid: 'WW_Rewards_locked_level2_Dec26w4_offer1' } },
     { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', hash: '0b0ec0954e', attributes: { offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday' } }
   ];
   const list = f(promos, more);
-  assert.equal(list.length, 2);
+  assert.equal(list.length, 2, 'the HVA wallpaper card is not a Keep earning card');
   assert.equal(list[0].hash, '07ac542851c1031a6b568e2462fe3def2099fa5a31f9147217393238f0cf9473');
   assert.equal(list[1].hash, '0b0ec0954e');
   assert.equal(f(promos).length, 2, 'no more list: the cards still show');
@@ -163,7 +158,6 @@ test('2.64.0: flyoutReportCtx and flyoutCardReport build the report body and rea
 });
 
 test('2.64.0: completeFlyoutMoreOffers claims the Keep earning cards the app list does not have', async () => {
-  const store = {};
   const tried = [];
   const done = [];
   const flashes = [];
@@ -230,18 +224,24 @@ test('2.64.0: flyoutDoneToday and markFlyoutDone keep the credited cards for the
   assert.deepEqual(f.flyoutDoneToday(), [], 'yesterday list is not used');
 });
 
-test('2.64.0: completeDapiOffers refreshes the flyout and calls the flyout report pass', async () => {
+test('2.64.0: completeDapiOffers refreshes the flyout, calls the flyout report pass and flashes the read points', async () => {
   const store = { ra_dapi_v1: JSON.stringify({ access: 'tok', refresh: 'ref', exp: Date.now() + 3600000 }) };
   const GM_getValue = (k, d) => (k in store ? store[k] : d);
   const GM_setValue = (k, v) => { store[k] = v; };
   const hooks = { flyout: 0, more: 0, daily: 0 };
-  const utc = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const flashes = [];
   const promos = [
-    { name: 'Gamification_DailySet_' + utc + '_Child1', attributes: { offerid: 'Gamification_DailySet_' + utc + '_Child1', title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } }
+    { name: 'Gamification_DailySet_20261217_Child2', attributes: { offerid: 'Gamification_DailySet_20261217_Child2', title: 'Warpspeed quiz', type: 'urlreward', max: '30', progress: '0', complete: 'False' } },
+    { name: 'Gamification_DailySet_20261223_Child1', attributes: { offerid: 'Gamification_DailySet_20261223_Child1', title: 'Upcoming live music events', type: 'urlreward', max: '10', progress: '0', complete: 'False' } },
+    { name: 'ENUS_readarticle3_30points_Default', attributes: { offerid: 'ENUS_readarticle3_30points', title: 'Read and You Shall Be Rewarded', type: 'msnreadearn', max: '30', progress: '12', complete: 'False' } }
   ];
   const GM_xmlhttpRequest = (o) => {
     if (o.url.includes('dapi/me?')) return setTimeout(() => o.onload({ status: 200, responseText: JSON.stringify({ code: 0, response: { balance: 11000, profile: { attributes: { country: 'us' } }, promotions: promos } }) }), 0);
-    if (o.url.includes('dapi/me/activities')) return setTimeout(() => o.onload({ status: 200, responseText: JSON.stringify({ code: 0, response: { balance: 11010, activity: { p: 10 }, isDuplicate: false } }) }), 0);
+    if (o.url.includes('dapi/me/activities')) {
+      const id = JSON.parse(o.data).attributes.offerid;
+      const p = id === 'ENUS_readarticle3_30points' ? 3 : 10;
+      return setTimeout(() => o.onload({ status: 200, responseText: JSON.stringify({ code: 0, response: { balance: 11000 + p, activity: { p: p }, isDuplicate: false } }) }), 0);
+    }
     return setTimeout(() => o.onerror(), 0);
   };
   const src = [
@@ -266,25 +266,28 @@ test('2.64.0: completeDapiOffers refreshes the flyout and calls the flyout repor
     'let dapiTriedAt = 0;',
     'let dapiOffUntil = 0;',
     extractFn('flyoutNum'), extractFn('dapiCodeFrom'), extractFn('dapiHeaders'), extractFn('dapiActivityBody'), extractFn('dapiJson'),
-    extractFn('dapiPromos'), extractFn('dapiCountry'), extractFn('dapiUtcYmd'), extractFn('dapiClaimable'), extractFn('dapiCheckInDue'),
+    extractFn('dapiPromos'), extractFn('dapiCountry'), extractFn('dapiClaimable'), extractFn('dapiCheckInDue'),
     extractFn('dapiReadLeft'), extractFn('dapiLoad'), extractFn('dapiSave'), extractFn('dapiXhr'), extractFn('dapiToken'), extractFn('dapiMe'),
     extractFn('dapiClaim'), extractFn('dapiUuid'), 'function dapiSleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }', extractFn('completeDapiOffers'),
     'return { completeDapiOffers: completeDapiOffers, getBusy: function () { return dapiBusy; } };'
   ].join('\n');
   const f = new Function('GM_getValue', 'GM_setValue', 'GM_xmlhttpRequest', 'dailyDayKey', 'flashStatus', 'readTriedIds', 'writeTriedIds', 'save', 'render', 'stats', 'setTimeout', 'crypto', 'fetchFlyoutStats', 'completeFlyoutMoreOffers', 'maybeDailySet', src)(
-    GM_getValue, GM_setValue, GM_xmlhttpRequest, () => '2026-12-23', () => {}, () => [], () => {}, () => {}, () => {}, {}, (fn) => fn(), { randomUUID: () => 'id-1' },
+    GM_getValue, GM_setValue, GM_xmlhttpRequest, () => '2026-12-23', (t) => flashes.push(t), () => [], () => {}, () => {}, () => {}, {}, (fn) => fn(), { randomUUID: () => 'id-1' },
     () => { hooks.flyout += 1; }, () => { hooks.more += 1; }, () => { hooks.daily += 1; }
   );
   assert.equal(await f.completeDapiOffers(true), true);
   assert.equal(hooks.flyout, 1, 'the flyout is refreshed right after the claims');
   assert.equal(hooks.more, 1, 'the flyout report pass runs after the app pass');
-  assert.equal(hooks.daily, 1, 'the Daily set check runs again after the app pass');
+  assert.equal(hooks.daily, 0, 'the app pass does not run the Daily set check');
+  assert.equal(flashes.some((t) => /Read to earn \+9 pts/.test(t)), true, 'the read points are flashed');
+  assert.equal(flashes.some((t) => /Daily set done: Warpspeed quiz \+10 pts/.test(t)), true, 'the old quiz is claimed');
+  assert.equal(flashes.some((t) => /Daily set done: Upcoming live music events/.test(t)), false, 'today\'s Daily set card is not claimed by the app');
   assert.equal(f.getBusy(), false);
 });
 
-test('2.64.0: maybeDailySet waits while the app pass runs', () => {
+test('2.65.0: maybeDailySet does not wait for the app pass', () => {
   const src = extractFn('maybeDailySet');
-  assert.match(src, /if \(typeof dapiBusy !== 'undefined' && dapiBusy\) return;/);
+  assert.equal(/dapiBusy/.test(src), false, 'no dapiBusy guard in maybeDailySet');
   const make = (busy) => {
     const calls = { open: 0 };
     const state = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', dailyOnly: false, workTabPing: 0, dailyOnlyAt: 0 };
@@ -295,14 +298,61 @@ test('2.64.0: maybeDailySet waits while the app pass runs', () => {
     fn();
     return calls.open;
   };
-  assert.equal(make(true), 0, 'the app pass is running: no worker tab');
+  assert.equal(make(true), 1, 'the app pass does not block the Daily set worker');
   assert.equal(make(false), 1, 'no app pass: the worker opens as before');
 });
 
-test('2.64.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.64\.0/);
-  assert.match(source, /const VERSION = '2\.64\.0';/);
-  assert.match(source, /function dapiUtcYmd\(\)/);
+test('2.65.0: streakSummary shows the days done for the check-in partners', () => {
+  const code = [
+    extractFn('streakLabel'),
+    extractFn('checkInLabel'),
+    extractFn('streakSummary'),
+    'return streakSummary;'
+  ].join('\n');
+  const streakSummary = new Function(code)();
+  const checkIn = [
+    { key: 'bing', label: 'Search with Bing (1/1)', done: true, step: 2, total: 7, prize: 100, enabled: true },
+    { key: 'dset', label: 'Daily Set (0/3 activities)', done: false, step: 6, total: 7, prize: 100, enabled: true },
+    { key: 'edge', label: 'Browse with Edge (0/30 min)', done: false, step: 1, total: 7, prize: 120, enabled: false },
+    { key: 'sapphire', label: 'Check in to Bing App', done: false, step: 0, total: 7, prize: 50, enabled: true }
+  ];
+  const sum = streakSummary([], checkIn);
+  assert.equal(sum.items[0].text, 'search 2/7', 'done: the step is the day done');
+  assert.equal(sum.items[1].text, 'daily set 5/7', 'open: step 6 means 5 days done');
+  assert.equal(sum.items[2].text, 'edge 0/7', 'open: step 1 means 0 days done');
+  assert.equal(sum.items[3].text, 'app 0/7');
+  assert.equal(sum.text, '✓ search 2/7 · ○ daily set 5/7 · ○ edge 0/7 · ○ app 0/7');
+});
+
+test('2.65.0: goalsForDisplay shows the Daily Set Streak goal from the check-in partner', () => {
+  const goalsForDisplay = new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
+  const list = goalsForDisplay({
+    dailySetDone: 3, dailySetMax: 3,
+    checkIn: [
+      { key: 'dset', label: 'Daily Set (0/3 activities)', done: false, step: 6, total: 7, prize: 100, enabled: true },
+      { key: 'bing', label: 'Search with Bing (1/1)', done: true, step: 2, total: 7, prize: 100, enabled: true }
+    ]
+  });
+  const daily = list.find((g) => g.id === 'daily-set');
+  assert.equal(daily.points, null, 'the Daily set goal does not take the streak prize');
+  const streak = list.find((g) => g.title === 'Daily Set Streak');
+  assert.ok(streak, 'the Daily Set Streak goal is in the list');
+  assert.equal(streak.group, 'Streaks');
+  assert.deepEqual(streak.progress, { done: 5, max: 7 });
+  assert.equal(streak.points, 100);
+  assert.equal(streak.status, 'pending');
+});
+
+test('2.65.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.65\.0/);
+  assert.match(source, /const VERSION = '2\.65\.0';/);
+  assert.equal(/function dapiUtcYmd\(\)/.test(source), false, 'dapiUtcYmd is gone');
+  assert.match(source, /if \(dm && \(!today \|\| dm\[1\] >= today\)\) return;/);
+  assert.match(source, /const todayYmd = day\.replace\(\/-\/g, ''\);/);
+  assert.match(source, /if \(\/HVA\/i\.test\(id\)\) return;/);
+  assert.match(source, /dset: 'Daily Set Streak'/);
+  assert.match(source, /const days = done \? step : Math\.max\(0, step - 1\);/);
+  assert.match(source, /if \(readGained > 0\) \{ try \{ flashStatus\('Read to earn \+' \+ readGained \+ ' pts'\); \} catch \(e\) \{ \/\* optional \*\/ \} \}/);
   assert.match(source, /function flyoutMoreOffers\(promos, morePromos\)/);
   assert.match(source, /function flyoutReportCtx\(data\)/);
   assert.match(source, /function flyoutCardReport\(entry, ctx\)/);
@@ -318,6 +368,4 @@ test('2.64.0: version pins and wiring', () => {
   assert.match(source, /if \(typeof fetchFlyoutStats === 'function'\) fetchFlyoutStats\(true\);/);
   assert.match(source, /for \(let i = 0; i < open\.length && i < 16; i \+= 1\)/);
   assert.match(source, /const label = \/\^Gamification_DailySet_\/i\.test\(o\.offerId\) \? 'Daily set done: ' : \(o\.type === 'sapphire' \? 'App bonus done: ' : 'Keep earning done: '\);/);
-  assert.match(source, /if \(typeof dapiBusy !== 'undefined' && dapiBusy\) return;/);
-  assert.match(source, /dapiBusy = false;\n            \/\/ 2\.64\.0: the Daily set check waited for this pass\./);
 });

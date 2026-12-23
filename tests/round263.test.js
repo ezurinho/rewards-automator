@@ -41,7 +41,6 @@ const dapiCode = () => [
   extractFn('dapiJson'),
   extractFn('dapiPromos'),
   extractFn('dapiCountry'),
-  extractFn('dapiUtcYmd'),
   extractFn('dapiClaimable'),
   extractFn('dapiCheckInDue'),
   extractFn('dapiReadLeft'),
@@ -155,12 +154,12 @@ test('2.63.0: dapiClaimable picks the open urlreward cards and skips the rest', 
     'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday',
     'WW_Bing_MonthlyFeaturedTopic_20261222_31',
     'Gamification_DailySet_20261217_Child2',
-    'Gamification_DailySet_20261223_Child1',
     'Sapphire_AppNewBonus_trending_offer'
-  ], '2.64.0: today\'s Daily set cards and the open app bonus offers are claimed too; the future day is skipped');
+  ], '2.65.0: old Daily set quizzes and the open app bonus offers are claimed; today\'s and future Daily set cards stay for the website flow');
   assert.equal(f.dapiClaimable(promos, '').length, 3, 'no day: only the non Daily set cards');
   assert.equal(f.dapiClaimable([], '20261223').length, 0);
-  assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261223_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 1, 'today is claimed');
+  assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261223_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 0, 'today is not claimed by the app');
+  assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261222_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 1, 'yesterday is an old quiz');
   assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261224_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 0, 'tomorrow is not');
 });
 
@@ -235,10 +234,8 @@ test('2.63.0: completeDapiOffers claims the check-in, the cards and the read tas
   const flashes = [];
   const tried = [];
   let meCalls = 0;
-  const utc = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10).replace(/-/g, '');
-  const todayCard = 'Gamification_DailySet_' + utc + '_Child1';
-  const futureCard = 'Gamification_DailySet_' + tomorrow + '_Child1';
+  const todayCard = 'Gamification_DailySet_20261223_Child1';
+  const futureCard = 'Gamification_DailySet_20261224_Child1';
   const promos = () => [
     { name: 'Gamification_Sapphire_DailyCheckIn_Promotion', attributes: { offerid: 'Gamification_Sapphire_DailyCheckIn', title: 'Daily check-in', type: 'checkin', max: '11760', progress: '1', complete: 'False' } },
     { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', type: 'urlreward', max: '5', progress: '0', complete: 'False' } },
@@ -277,27 +274,27 @@ test('2.63.0: completeDapiOffers claims the check-in, the cards and the read tas
     'Gamification_Sapphire_DailyCheckIn',
     'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday',
     'WW_Bing_MonthlyFeaturedTopic_20261222_31',
-    todayCard,
     'Sapphire_AppNewBonus_trending_offer',
     'ENUS_readarticle3_30points',
     'ENUS_readarticle3_30points',
     'ENUS_readarticle3_30points'
-  ], '2.64.0: check-in, the two open cards, today\'s Daily set card, the app bonus offer (not the future day), then 3 read calls');
+  ], '2.65.0: check-in, the two open cards, the app bonus offer (today\'s and the future Daily set cards stay for the website flow), then 3 read calls');
   assert.equal(posts[0].type, 103, 'the check-in uses type 103');
   assert.equal(posts[1].type, 101);
   assert.equal(posts[1].channel, 'SAAndroid');
   assert.equal(posts[1].amount, 1);
   assert.equal(posts[1].country, 'us');
   assert.equal(store.ra_dapi_checkin_v1, '2026-12-23', 'the check-in day is saved');
-  assert.deepEqual(tried, ['ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', 'WW_Bing_MonthlyFeaturedTopic_20261222_31', todayCard, 'Sapphire_AppNewBonus_trending_offer']);
+  assert.deepEqual(tried, ['ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', 'WW_Bing_MonthlyFeaturedTopic_20261222_31', 'Sapphire_AppNewBonus_trending_offer']);
   assert.equal(flashes.some((t) => /App check-in done \+5 pts/.test(t)), true);
   assert.equal(flashes.some((t) => /Keep earning done: Quote of the day \+5 pts/.test(t)), true);
   assert.equal(flashes.some((t) => /Keep earning done: Ancient remedies \+10 pts/.test(t)), true);
-  assert.equal(flashes.some((t) => /Daily set done: Upcoming live music events \+10 pts/.test(t)), true);
   assert.equal(flashes.some((t) => /App bonus done: Trending on Bing \+10 pts/.test(t)), true);
+  assert.equal(flashes.some((t) => /Read to earn \+9 pts/.test(t)), true);
+  assert.equal(flashes.some((t) => /Daily set done/.test(t)), false, 'today\'s Daily set cards are not claimed by the app');
   assert.equal(stats.dapi.ok, true);
   assert.deepEqual(stats.dapi.read, { done: 12, max: 30 });
-  assert.equal(stats.dapi.gained, 5 + 5 + 10 + 10 + 10 + 9);
+  assert.equal(stats.dapi.gained, 5 + 5 + 10 + 10 + 9);
   assert.equal(meCalls, 2, 'one read before the claims and one after');
   // A second pass the same day: no check-in, no tried cards, only the read task.
   posts.length = 0;
@@ -420,8 +417,8 @@ test('2.63.0: the about:blank navigation is guarded and the work marks are clear
 });
 
 test('2.63.0: version pins and the new @connect grants', () => {
-  assert.match(source, /@version\s+2\.64\.0/);
-  assert.match(source, /const VERSION = '2\.64\.0';/);
+  assert.match(source, /@version\s+2\.65\.0/);
+  assert.match(source, /const VERSION = '2\.65\.0';/);
   assert.match(source, /@connect\s+login\.live\.com/);
   assert.match(source, /@connect\s+prod\.rewardsplatform\.microsoft\.com/);
   assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0/);
