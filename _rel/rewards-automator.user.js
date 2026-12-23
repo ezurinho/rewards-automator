@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.68.0
+// @version      2.69.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.68.0';
+    const VERSION = '2.69.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -3139,6 +3139,11 @@
     }
     let extrasTriedAt = 0;
     let extrasBusy = false;
+    // 2.69.0: the dashboard seasonal discovery (the winter wreath and other
+    // seasonal cards) is a one-time click worth a few points.
+    const DISCOVERY_TRIED_KEY = 'ra_discovery_tried_v1';
+    let discoveryTriedAt = 0;
+    let discoveryBusy = false;
     // ---- 2.51.0: Explore on Bing cards -------------------------------------
     // Each Explore on Bing card is a topic ("Find your next read", "Get
     // creative", ...). The card must be opened once to activate it, then the
@@ -3817,14 +3822,147 @@
                 .then(finish, finish);
         } catch (e) { finish(); }
     }
+    // ---- 2.69.0: the dashboard seasonal discovery ---------------------------
+    // The dashboard carries a seasonal discovery card (for example the
+    // Christmas wreath: "Light up the Christmas wreath's star", 5 points).
+    // The RSC payload has the discovery object with the button label, the
+    // points and the completed flag. The page's own button claims it.
+    function discoveryFromRsc(html) {
+        const raw = flightText(html);
+        const text = raw || String(html == null ? '' : html).replace(/\\"/g, '"');
+        const out = [];
+        const seen = {};
+        if (!text) return out;
+        const limit = Math.min(text.length, 1500000);
+        let cursor = 0;
+        while (cursor < limit && out.length < 8) {
+            const anchor = text.indexOf('"discovery"', cursor);
+            if (anchor < 0 || anchor >= limit) break;
+            cursor = anchor + 11;
+            let obj = null;
+            try {
+                const block = jsonBlockAt(text.slice(anchor, Math.min(limit, anchor + 400000)), 'discovery');
+                if (block) obj = JSON.parse(block.replace(/"\$undefined"/g, 'null'));
+            } catch (e) { obj = null; }
+            if (!obj || typeof obj !== 'object') continue;
+            const offerId = typeof obj.offerId === 'string' ? obj.offerId : '';
+            if (!/^Discovery_/i.test(offerId) || seen[offerId]) continue;
+            seen[offerId] = true;
+            out.push({
+                offerId: offerId,
+                hash: String(obj.hash || ''),
+                points: Number(obj.points) || 0,
+                isCompleted: obj.isCompleted === true,
+                themeId: String(obj.themeId || ''),
+                buttonAriaLabel: String(obj.buttonAriaLabel || ''),
+                completedAriaLabel: String(obj.completedAriaLabel || ''),
+                toastDescription: String(obj.toastDescription || '')
+            });
+        }
+        return out;
+    }
+    function discoveryButton(doc, d) {
+        const dd = doc || document;
+        const label = String(d && d.buttonAriaLabel || '').trim();
+        try {
+            if (label) {
+                const btns = dd.querySelectorAll('button[aria-label]');
+                for (let i = 0; i < btns.length && i < 80; i += 1) {
+                    const b = btns[i];
+                    if (b.closest && b.closest('#ra-host')) continue;
+                    if (String(b.getAttribute('aria-label') || '').trim() === label) return b;
+                }
+            }
+            const med = dd.querySelectorAll('button[class*="seasonalMedallionDecoration"]');
+            for (let i = 0; i < med.length && i < 8; i += 1) {
+                const b = med[i];
+                if (b.closest && b.closest('#ra-host')) continue;
+                const ph = b.getAttribute ? b.getAttribute('data-phase') : '';
+                if (ph && ph !== 'idle') continue;
+                return b;
+            }
+        } catch (e) { /* page mid-render */ }
+        return null;
+    }
+    function discoveryClaimed(doc, d) {
+        const dd = doc || document;
+        const label = String(d && d.completedAriaLabel || '').trim();
+        try {
+            if (label) {
+                const btns = dd.querySelectorAll('button[aria-label]');
+                for (let i = 0; i < btns.length && i < 80; i += 1) {
+                    if (String(btns[i].getAttribute('aria-label') || '').trim() === label) return true;
+                }
+            }
+            const med = dd.querySelectorAll('button[class*="seasonalMedallionDecoration"]');
+            for (let i = 0; i < med.length && i < 8; i += 1) {
+                const ph = med[i].getAttribute ? med[i].getAttribute('data-phase') : '';
+                if (ph && ph !== 'idle') return true;
+            }
+        } catch (e) { /* page mid-render */ }
+        return false;
+    }
+    async function completeDiscovery(win) {
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (discoveryBusy) return false;
+        discoveryBusy = true;
+        try {
+            let html = '';
+            try { html = w.document.documentElement ? w.document.documentElement.innerHTML : ''; } catch (e) { html = ''; }
+            let list = discoveryFromRsc(html);
+            if (!list.length) {
+                try {
+                    const origin = (w.location && w.location.origin) || 'https://rewards.bing.com';
+                    const r = await w.fetch(origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
+                    if (r && r.ok) list = discoveryFromRsc(await r.text());
+                } catch (e) { list = []; }
+            }
+            const open = list.filter(function (d) { return d && !d.isCompleted && d.points > 0; });
+            if (!open.length) return false;
+            const tried = readTriedIds(DISCOVERY_TRIED_KEY);
+            const pick = open.filter(function (d) { return tried.indexOf(d.offerId) < 0; })[0];
+            if (!pick) return false;
+            const btn = discoveryButton(w.document, pick);
+            if (!btn) return false;
+            const before = stats && stats.points != null ? Number(stats.points) : null;
+            pressNode(btn);
+            await new Promise(function (res) { setTimeout(res, 4500); });
+            const nextTried = tried.slice();
+            if (nextTried.indexOf(pick.offerId) < 0) nextTried.push(pick.offerId);
+            writeTriedIds(DISCOVERY_TRIED_KEY, nextTried);
+            const up = before != null && stats && stats.points != null && Number(stats.points) > before;
+            const claimed = discoveryClaimed(w.document, pick) || up;
+            if (claimed) {
+                try { flashStatus('Discovery +' + pick.points + ' pts'); } catch (e) { /* optional */ }
+                try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
+            }
+            return claimed;
+        } catch (e) {
+            return false;
+        } finally {
+            discoveryBusy = false;
+        }
+    }
+    function maybeDiscovery(now) {
+        const t = now == null ? Date.now() : now;
+        if (discoveryBusy) return;
+        if (t - discoveryTriedAt < 45000) return;
+        discoveryTriedAt = t;
+        try {
+            completeDiscovery(typeof window !== 'undefined' ? window : null).catch(function () { /* retried in 45 s */ });
+        } catch (e) { /* optional */ }
+    }
     // 2.46.0: menu command. Run the Daily set, More activities, punch card
     // steps and claims now, without waiting for the 45 s pass.
     function runDailyNow() {
         if (onDashboardPage(document)) {
             rscTriedAt = 0;
             extrasTriedAt = 0;
+            discoveryTriedAt = 0;
             try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
+            try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
             try { maybeClaim(); } catch (e) { /* optional */ }
             return true;
         }
@@ -4297,6 +4435,7 @@
         // the server truth (3/3 done) instead of hiding it.
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
         if (onDashboardPage(document) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
+        if (onDashboardPage(document) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
         if (ds.finished) return false;
         if (ds.giveUpAt && now < ds.giveUpAt) return false;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; } // rest over: fresh round of tries
@@ -4536,6 +4675,7 @@
         // tickDailySet).
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
         if (onDashboardPage(document) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
+        if (onDashboardPage(document) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
         if (ds.finished) {
             if (typeof maybeExploreCards === 'function') maybeExploreCards(now);
             if (typeof maybeVisualSearch === 'function') maybeVisualSearch(now);

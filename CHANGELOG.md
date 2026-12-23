@@ -1,4 +1,10 @@
 # Changelog
+## 2.69.0 - 2026-12-23
+
+- **The dashboard seasonal discovery card is clicked for you.** The dashboard RSC payload has a seasonal discovery object (`offerId` starts with `Discovery_`, for example `Discovery_Dashboard_Christmas`: the Christmas wreath, 5 points). `discoveryFromRsc` reads it, `discoveryButton` finds the page's own button (by its `aria-label`, or the `seasonalMedallionDecoration` button with `data-phase="idle"`), `pressNode` presses it like a real click, and `discoveryClaimed` checks the result (the completed label shows, the phase is no longer `idle`, or the balance went up). One try per Bing day (`ra_discovery_tried_v1`), 45 s throttle, runs on the dashboard in `tickDailySet`, `maybeDailySet` and `runDailyNow`. A claim flashes `Discovery +5 pts` and refreshes the flyout.
+- **Live check.** On the real account the dashboard wreath button (`data-phase="idle"`, `aria-label="Light up the Christmas wreath's star"`) was pressed with the same pointer and click sequence: the balance went from 11,406 to 11,411 (+5 points), the button label changed to `Christmas wreath with lit star` and `data-phase` became `perched`. The script did not touch the discovery before.
+- **Tests:** 445 checks (6 new in `tests/round269.test.js`). Offline only. Research: `docs/research/round-2.69.0.md`.
+
 ## 2.68.0 - 2026-12-23
 
 - **The Star bonus goal shows done when the month is complete.** `level_info` says `program_restructure_good_user_bonus_state: COMPLETE` (the dashboard shows `Earned last month: 50/3,500`), but the goal stayed `pending` because 50 is under the 3,500 max. `goalsForDisplay` now marks the Star bonus goal done when the month's Star bonus is COMPLETE, also when a page goal with that title exists. The Advanced star chip shows done too.
