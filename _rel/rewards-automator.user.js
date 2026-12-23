@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.62.0
+// @version      2.63.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -20,6 +20,8 @@
 // @grant        GM_openInTab
 // @grant        GM_addStyle
 // @grant        unsafeWindow
+// @connect      login.live.com
+// @connect      prod.rewardsplatform.microsoft.com
 // @connect      api.bing.com
 // @connect      www.bing.com
 // @connect      rewards.microsoft.com
@@ -37,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.62.0';
+    const VERSION = '2.63.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1339,16 +1341,38 @@
         state.closeRequested = Date.now();
         save();
         try { if (typeof BroadcastChannel === 'function') { const bc = new BroadcastChannel('rewards-automator'); bc.postMessage({ type: 'closed', at: state.closeRequested }); bc.close(); } } catch (e) { /* no channel */ }
+        // 2.63.0: only a hidden worker tab the script opened closes or blanks
+        // itself. A tab the user is looking at (or a normal tab that kept the
+        // old work marks) never changes its location: it drops the marks and
+        // stays where it is.
+        const hiddenWorker = (typeof isWorkTab === 'function' ? isWorkTab() : false) && typeof document !== 'undefined' && document.hidden === true;
+        if (typeof clearWorkMarks === 'function') clearWorkMarks();
+        if (!hiddenWorker) return;
         try { window.close(); } catch (e) { /* the browser closes it */ }
         // If the browser refused window.close() (a background tab opened by the
         // userscript manager), blank the page so no Bing document, timer or
         // listener stays alive, and let the dashboard close the handle.
         setTimeout(function () {
-            try { if (!window.closed) location.replace('about:blank'); } catch (e) { /* closing anyway */ }
+            try { if (!window.closed && typeof document !== 'undefined' && document.hidden === true) location.replace('about:blank'); } catch (e) { /* closing anyway */ }
         }, 350);
+    }
+    // 2.63.0: drop the work tab marks of this tab. window.name and
+    // sessionStorage survive navigations, so a tab that was a worker in the
+    // past kept them forever and was adopted again on the next page load.
+    function clearWorkMarks() {
+        try { if (typeof window !== 'undefined' && window.name === WORK_NAME) window.name = ''; } catch (e) { /* blocked */ }
+        try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('ra_work'); sessionStorage.removeItem('ra_frame_runner'); } } catch (e) { /* blocked */ }
     }
     function adoptWorkTab() {
         if (!isWorkTab()) return;
+        // Never throw the run away when the page simply reloaded: read the shared
+        // state first (the pending search, its deadline and the progress live
+        // there) and only reset when there is no trace of a run.
+        pull();
+        // 2.63.0: a tab that was a worker in the past keeps window.name and
+        // sessionStorage. With no run open it is a normal tab now: drop the
+        // marks and never treat it as a hidden worker (no about:blank).
+        if (!state.running && !state.dailyOnly) { clearWorkMarks(); return; }
         // 2.54.0: keep the work tab name across navigations (window.name survives
         // same-tab navigation even when the URL loses ?ra=work).
         try { window.name = WORK_NAME; } catch (e) { /* blocked */ }
@@ -1356,16 +1380,11 @@
         // tab keeps the key, so the work tab stays the work tab even when the
         // URL loses ?ra=work (search pages, activity pages, redirects).
         try { sessionStorage.setItem('ra_work', '1'); } catch (e) { /* storage blocked */ }
-        // Never throw the run away when the page simply reloaded: read the shared
-        // state first (the pending search, its deadline and the progress live
-        // there) and only reset when there is no trace of a run.
-        pull();
         state.workTab = true;
         const ping = state.workTabPing || 0;
         // 2.15.0: a daily-only worker (hidden popup doing the Daily set) is not
         // a search run; it keeps running=false so the dashboard shows no run.
         if (!state.dailyOnly) state.running = !!(state.running || ping);
-        if (!state.running && !state.dailyOnly) return;
         // If this page is the results page of the pending search, keep the
         // pending search: the tick will credit it and move on. If this is the
         // start page (?ra=work) or any non-search page, the pending search (if
@@ -5162,7 +5181,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, liveAt: 0, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -7274,6 +7293,12 @@
             if (has(id)) return;
             list.push({ id: id, title: o.title, points: pts > 0 ? pts : null, progress: null, status: o.complete ? 'done' : 'pending', group: 'Keep earning' });
         });
+        // 2.63.0: the read-to-earn task from the app channel (dapi).
+        if (st && st.dapi && st.dapi.read && Number(st.dapi.read.max) > 0 && !has('dapi-read') && !hasTitle('Read to earn')) {
+            const rd = Number(st.dapi.read.done) || 0;
+            const rm = Number(st.dapi.read.max) || 0;
+            list.push({ id: 'dapi-read', title: 'Read to earn', points: rm, progress: { done: rd, max: rm }, status: rd >= rm ? 'done' : 'pending', group: 'Keep earning' });
+        }
         // 2.58.0: streak goals from the RSC streaks (or the flyout check-in
         // partners when the page has no streaks payload). A page card with the
         // same title wins, so nothing shows twice.
@@ -7559,6 +7584,12 @@
                 const pts = Number(o.points) || 0;
                 if (pts > 0) total += pts;
             });
+        }
+        // 2.63.0: read-to-earn points left today, from the app channel.
+        if (s.dapi && s.dapi.read && Number(s.dapi.read.max) > 0) {
+            known = true;
+            const left = Math.max(0, Number(s.dapi.read.max) - Number(s.dapi.read.done));
+            if (left > 0) total += left;
         }
         return known ? Math.round(total) : null;
     }
@@ -8564,6 +8595,264 @@
         } catch (e) { flyoutBusy = false; }
     }
 
+    // ---- 2.63.0: the Bing app channel (dapi) --------------------------------
+    // The Bing app can claim the Keep earning cards, the daily check-in and
+    // the read-to-earn task. It uses an OAuth token from the Microsoft
+    // account (the Bing app client id). The login.live.com cookies redirect
+    // the authorize URL straight to the code, so the token is silent: no
+    // window, no click. The token stays in GM storage and is never logged.
+    const DAPI_KEY = 'ra_dapi_v1';                 // { refresh, access, exp }
+    const DAPI_TRIED_KEY = 'ra_dapi_tried_v1';     // { day, ids } cards tried today
+    const DAPI_CHECKIN_KEY = 'ra_dapi_checkin_v1'; // Bing day of the last check-in
+    const DAPI_CLIENT_ID = '0000000040170455';
+    const DAPI_REDIRECT = 'https://login.live.com/oauth20_desktop.srf';
+    const DAPI_SCOPE = 'service::prod.rewardsplatform.microsoft.com::MBI_SSL';
+    const DAPI_AUTH_URL = 'https://login.live.com/oauth20_authorize.srf?client_id=' + DAPI_CLIENT_ID + '&scope=' + encodeURIComponent(DAPI_SCOPE) + '&response_type=code&redirect_uri=' + encodeURIComponent(DAPI_REDIRECT);
+    const DAPI_TOKEN_URL = 'https://login.live.com/oauth20_token.srf';
+    const DAPI_ME_URL = 'https://prod.rewardsplatform.microsoft.com/dapi/me?channel=SAAndroid&options=613';
+    const DAPI_ACT_URL = 'https://prod.rewardsplatform.microsoft.com/dapi/me/activities';
+    const DAPI_APPID = 'SAAndroid/34.3.441014006';
+    const DAPI_UA = 'Mozilla/5.0 (Linux; Android 16; MEIZU 20 Build/BQ2A.251110.001-BP2A.250605.031.A3; ) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/150.0.7871.181 Mobile Safari/537.36 BingSapphire/34.3.441014006';
+    const DAPI_CHECKIN_ID = 'Gamification_Sapphire_DailyCheckIn';
+    const DAPI_READ_ID = 'ENUS_readarticle3_30points';
+    const DAPI_READ_MAX = 10;   // 10 calls a day, 3 points each (30 points)
+    const DAPI_READ_STEP = 3;
+    const DAPI_READ_PER_PASS = 3;
+    function dapiCodeFrom(url) {
+        const m = /[?&]code=([^&#]+)/.exec(String(url || ''));
+        if (!m) return '';
+        try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+    }
+    function dapiHeaders(token, country) {
+        return {
+            'user-agent': DAPI_UA,
+            'authorization': 'Bearer ' + String(token || ''),
+            'x-rewards-appid': DAPI_APPID,
+            'x-rewards-ismobile': 'true',
+            'x-rewards-country': String(country || 'us').toLowerCase(),
+            'x-rewards-language': 'en',
+            'x-rewards-partnerid': 'startapp',
+            'x-rewards-flights': 'rwgobig',
+            'accept': 'application/json',
+            'content-type': 'application/json; charset=UTF-8'
+        };
+    }
+    function dapiActivityBody(offerId, type, country, id) {
+        return { amount: 1, country: String(country || 'us').toLowerCase(), id: String(id || ''), type: Number(type) || 101, channel: 'SAAndroid', attributes: { offerid: String(offerId || '') } };
+    }
+    function dapiJson(text) {
+        try { const j = JSON.parse(String(text || '')); return j && typeof j === 'object' ? j : null; } catch (e) { return null; }
+    }
+    function dapiPromos(me) {
+        const list = me && me.response && Array.isArray(me.response.promotions) ? me.response.promotions : [];
+        const out = [];
+        list.forEach(function (p) {
+            if (!p || !p.attributes) return;
+            const a = p.attributes;
+            const id = String(a.offerid || p.name || '');
+            if (!id) return;
+            const pts = flyoutNum(a.max);
+            const prog = flyoutNum(a.progress);
+            out.push({
+                offerId: id,
+                title: String(a.title || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || id,
+                points: pts,
+                progress: prog,
+                complete: String(a.complete).toLowerCase() === 'true' || (pts > 0 && prog >= pts),
+                type: String(a.type || '').toLowerCase(),
+                destination: String(a.destination || '')
+            });
+        });
+        return out;
+    }
+    function dapiCountry(me) {
+        const a = me && me.response && me.response.profile && me.response.profile.attributes ? me.response.profile.attributes : {};
+        const c = String(a.country || '').toLowerCase();
+        return /^[a-z]{2}$/.test(c) ? c : 'us';
+    }
+    // The cards the app channel can claim: open urlreward cards with points.
+    // Explore cards have their own flow, today's and future Daily set cards
+    // are not open yet (the Daily set pass handles today), old Daily set
+    // quizzes are Keep earning cards.
+    function dapiClaimable(promos, todayYmd) {
+        const list = Array.isArray(promos) ? promos : [];
+        const today = String(todayYmd || '');
+        const out = [];
+        list.forEach(function (o) {
+            if (!o || !o.offerId) return;
+            if (o.type !== 'urlreward') return;
+            if (o.complete) return;
+            if (!(Number(o.points) > 0)) return;
+            const id = String(o.offerId);
+            if (/exploreonbing|visualsearch/i.test(id)) return;
+            if (/pcparent|pcchild|punchcard/i.test(id)) return;
+            if (/Install_RewardsApp/i.test(id)) return;
+            if (/\/redeem\//i.test(o.destination || '')) return;
+            if (/(redeem|claim)/i.test(id)) return;
+            if (/search/i.test(id) && /(day|streak|\dx)/i.test(id)) return;
+            const dm = /^Gamification_DailySet_(\d{8})_/i.exec(id);
+            if (dm && (!today || dm[1] >= today)) return;
+            out.push(o);
+        });
+        return out;
+    }
+    function dapiCheckInDue(promos, lastDay, today) {
+        if (!today || lastDay === today) return false;
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) { return x && x.offerId === DAPI_CHECKIN_ID; });
+        return !!p && !p.complete;
+    }
+    function dapiReadLeft(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) { return x && x.offerId === DAPI_READ_ID; });
+        if (!p || p.complete) return 0;
+        const left = Math.ceil((Number(p.points) - Number(p.progress)) / DAPI_READ_STEP);
+        return Math.max(0, Math.min(DAPI_READ_MAX, left));
+    }
+    function dapiLoad() {
+        try {
+            if (typeof GM_getValue !== 'function') return null;
+            const v = JSON.parse(String(GM_getValue(DAPI_KEY, '') || 'null'));
+            if (v && typeof v === 'object' && (v.refresh || v.access)) return v;
+        } catch (e) { /* none */ }
+        return null;
+    }
+    function dapiSave(v) {
+        try { if (typeof GM_setValue === 'function') GM_setValue(DAPI_KEY, JSON.stringify(v || {})); } catch (e) { /* optional */ }
+    }
+    function dapiXhr(opts) {
+        return new Promise(function (resolve) {
+            if (typeof GM_xmlhttpRequest !== 'function') { resolve(null); return; }
+            try {
+                GM_xmlhttpRequest({
+                    method: opts.method || 'GET',
+                    url: opts.url,
+                    headers: opts.headers || {},
+                    data: opts.data,
+                    timeout: opts.timeout || 15000,
+                    onload: function (res) { resolve(res || null); },
+                    onerror: function () { resolve(null); },
+                    ontimeout: function () { resolve(null); }
+                });
+            } catch (e) { resolve(null); }
+        });
+    }
+    async function dapiToken(force) {
+        const now = Date.now();
+        const cur = dapiLoad();
+        if (!force && cur && cur.access && Number(cur.exp) > now + 60000) return cur.access;
+        if (cur && cur.refresh) {
+            const body = 'client_id=' + DAPI_CLIENT_ID + '&refresh_token=' + encodeURIComponent(cur.refresh) + '&scope=' + encodeURIComponent(DAPI_SCOPE) + '&grant_type=refresh_token';
+            const res = await dapiXhr({ method: 'POST', url: DAPI_TOKEN_URL, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: body });
+            const j = dapiJson(res && res.responseText);
+            if (j && j.access_token) {
+                const next = { refresh: j.refresh_token || cur.refresh, access: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+                dapiSave(next);
+                return next.access;
+            }
+            dapiSave({});
+        }
+        if (force) return '';
+        const auth = await dapiXhr({ method: 'GET', url: DAPI_AUTH_URL, timeout: 20000 });
+        const code = dapiCodeFrom(auth && (auth.finalUrl || auth.responseURL || ''));
+        if (!code) return '';
+        const body = 'client_id=' + DAPI_CLIENT_ID + '&code=' + encodeURIComponent(code) + '&redirect_uri=' + encodeURIComponent(DAPI_REDIRECT) + '&grant_type=authorization_code';
+        const tr = await dapiXhr({ method: 'POST', url: DAPI_TOKEN_URL, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: body });
+        const j = dapiJson(tr && tr.responseText);
+        if (!j || !j.access_token) return '';
+        const next = { refresh: j.refresh_token || '', access: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+        dapiSave(next);
+        return next.access;
+    }
+    async function dapiMe(token) {
+        const res = await dapiXhr({ method: 'GET', url: DAPI_ME_URL, headers: dapiHeaders(token, 'us'), timeout: 15000 });
+        if (!res || res.status !== 200) return null;
+        const j = dapiJson(res.responseText);
+        return j && j.response ? j : null;
+    }
+    async function dapiClaim(token, offerId, type, country) {
+        const body = JSON.stringify(dapiActivityBody(offerId, type, country, dapiUuid()));
+        const res = await dapiXhr({ method: 'POST', url: DAPI_ACT_URL, headers: dapiHeaders(token, country), data: body, timeout: 15000 });
+        if (!res || res.status !== 200) return null;
+        const j = dapiJson(res.responseText);
+        if (!j || Number(j.code) !== 0) return null;
+        const act = j.response && j.response.activity ? j.response.activity : {};
+        return { ok: true, p: Number(act.p) || 0, dup: j.response && j.response.isDuplicate === true, balance: j.response && j.response.balance != null ? Number(j.response.balance) : null };
+    }
+    function dapiUuid() {
+        try { if (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID(); } catch (e) { /* fallback */ }
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { const r = Math.random() * 16 | 0; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
+    }
+    function dapiSleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+    let dapiBusy = false;
+    let dapiTriedAt = 0;
+    let dapiOffUntil = 0;
+    async function completeDapiOffers(force) {
+        const now = Date.now();
+        if (dapiBusy) return false;
+        if (!force && now - dapiTriedAt < 60000) return false;
+        if (now < dapiOffUntil) return false;
+        if (typeof GM_xmlhttpRequest !== 'function') return false;
+        dapiBusy = true;
+        dapiTriedAt = now;
+        try {
+            const token = await dapiToken(false);
+            if (!token) { dapiOffUntil = now + 30 * 60000; return false; }
+            const me = await dapiMe(token);
+            if (!me) { dapiOffUntil = now + 5 * 60000; return false; }
+            const promos = dapiPromos(me);
+            const country = dapiCountry(me);
+            const day = dailyDayKey();
+            const todayYmd = day.replace(/-/g, '');
+            let gained = 0;
+            let did = 0;
+            // 1) the daily check-in (keeps the Bing app streak).
+            let lastCheck = '';
+            try { lastCheck = String(GM_getValue(DAPI_CHECKIN_KEY, '') || ''); } catch (e) { lastCheck = ''; }
+            if (dapiCheckInDue(promos, lastCheck, day)) {
+                const r = await dapiClaim(token, DAPI_CHECKIN_ID, 103, country);
+                if (r && r.ok) {
+                    try { GM_setValue(DAPI_CHECKIN_KEY, day); } catch (e) { /* optional */ }
+                    if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } }
+                }
+            }
+            // 2) the open urlreward cards (Keep earning cards, old Daily set quizzes).
+            const tried = readTriedIds(DAPI_TRIED_KEY);
+            const open = dapiClaimable(promos, todayYmd).filter(function (o) { return tried.indexOf(o.offerId) < 0; });
+            const nowTried = tried.slice();
+            for (let i = 0; i < open.length && i < 12; i += 1) {
+                const o = open[i];
+                const r = await dapiClaim(token, o.offerId, 101, country);
+                if (!r) break;
+                if (r.p > 0) {
+                    gained += r.p; did += 1;
+                    try { flashStatus('Keep earning done: ' + o.title + ' +' + r.p + ' pts'); } catch (e) { /* optional */ }
+                }
+                if (nowTried.indexOf(o.offerId) < 0) nowTried.push(o.offerId);
+                writeTriedIds(DAPI_TRIED_KEY, nowTried);
+                if (i < open.length - 1) await dapiSleep(1200);
+            }
+            // 3) read to earn: 3 points a call, up to 30 points a day. A few
+            // calls per pass, so it never bursts.
+            const readLeft = Math.min(DAPI_READ_PER_PASS, dapiReadLeft(promos));
+            for (let i = 0; i < readLeft; i += 1) {
+                const r = await dapiClaim(token, DAPI_READ_ID, 101, country);
+                if (!r || !(r.p > 0)) break;
+                gained += r.p; did += 1;
+                if (i < readLeft - 1) await dapiSleep(1500);
+            }
+            // 4) the app numbers for the panel.
+            const after = await dapiMe(token);
+            if (after) {
+                const ap = dapiPromos(after);
+                const rd = ap.find(function (x) { return x.offerId === DAPI_READ_ID; });
+                stats.dapi = { ok: true, at: Date.now(), balance: after.response && after.response.balance != null ? Number(after.response.balance) : null, read: rd ? { done: Number(rd.progress) || 0, max: Number(rd.points) || 0 } : null, gained: gained };
+            }
+            if (did > 0) { save(); render(); }
+            return did > 0;
+        } catch (e) { return false; } finally { dapiBusy = false; }
+    }
+
     function refreshStats(force) {
         const now = Date.now();
         if (!force && now - stats.at < 4000) return;
@@ -8599,6 +8888,9 @@
             // 2.56.0: on Bing pages the flyout endpoint is same-origin and gives
             // the live numbers, stamps, protection, streak bonus and check-in.
             if (flyoutHostOk()) fetchFlyoutStats(!!force);
+            // 2.63.0: the Bing app channel claims the Keep earning cards, the
+            // daily check-in and the read-to-earn task (throttled to 60 s).
+            try { if (typeof completeDapiOffers === 'function') completeDapiOffers(false); } catch (e) { /* optional */ }
             if (onRewardsHost() && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) fetchCatalog();
         }
         maybeClaim();
@@ -8916,6 +9208,7 @@
         if (last) bits.push(last.text.replace(/^last run(?: \([^)]+\))?: /, 'last '));
         if (stats.tier) bits.push('tier ' + stats.tier);
         if (stats.levelProgress) bits.push('level ' + fmtPts(stats.levelProgress.progress) + '/' + fmtPts(stats.levelProgress.max));
+        if (stats.dapi && stats.dapi.ok) bits.push('app ' + (stats.dapi.read ? fmtPts(stats.dapi.read.done) + '/' + fmtPts(stats.dapi.read.max) : 'on'));
         if (stats.source) bits.push('stats ' + stats.source);
         refs.debugLine.hidden = false;
         refs.debugLine.textContent = 'debug \u00b7 ' + bits.join(' \u00b7 ');

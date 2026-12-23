@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.62.0/);
-  assert.match(source, /const VERSION = '2.62.0';/);
+  assert.match(source, /@version\s+2.63.0/);
+  assert.match(source, /const VERSION = '2.63.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -968,7 +968,7 @@ test('2.15.0: dailySetProgress reads the ring numbers and dailySetExpand opens t
 test('2.15.0: daily-only worker runs the Daily set silently without starting a search run', () => {
   assert.match(source, /dailyOnly: false,/);
   assert.match(source, /if \(!state\.dailyOnly\) state\.running = !\!\(state\.running \|\| ping\);/);
-  assert.match(source, /if \(!state\.running && !state\.dailyOnly\) return;/);
+  assert.match(source, /if \(!state\.running && !state\.dailyOnly\) \{ clearWorkMarks\(\); return; \}/);
   assert.match(source, /if \(state\.workTab && !state\.paused && \(state\.running \|\| state\.dailyOnly\)\) \{/);
   assert.match(source, /function maybeDailySet\(\)/);
   assert.match(source, /state\.dailyOnly = true;\s*state\.workTabPing = now;/);
@@ -1174,10 +1174,11 @@ test('2.17.0: every exit path of the hidden worker shuts it down', () => {
 });
 
 test('2.17.0: shutdownWorker clears every timer, saves the closed state and closes the window', () => {
-  const f = fnOf(['clearEngineTimers', 'shutdownWorker']);
+  const f = fnOf(['clearEngineTimers', 'clearWorkMarks', 'shutdownWorker']);
   // simpler: wrap the extracted source in a closure with mutable locals
   const make = new Function('hooks', `
     const ROOT_KEY = 'ra_state';
+    const WORK_NAME = 'rewards_automator_work';
     let timer = { id: 'timer' }, wdTimer = { id: 'wd' }, statsTimer = { id: 'stats' }, wdOpenTimer = { id: 'open' }, autoTimer = { id: 'auto' };
     let activityToken = 0;
     let workerShut = false;
@@ -1186,13 +1187,16 @@ test('2.17.0: shutdownWorker clears every timer, saves the closed state and clos
     const save = () => { hooks.saved.push(JSON.parse(JSON.stringify(state))); GM_setValue('ra_state_ping', state.workTabPing || 0); };
     const GM_setValue = (k, v) => { hooks.gm[k] = v; };
     class BroadcastChannel { constructor(n) { hooks.bcName = n; } postMessage(m) { hooks.posted.push(m); } close() { hooks.bcClosed = true; } }
-    const window = { closed: false, close() { hooks.closed += 1; } };
+    const window = { closed: false, name: WORK_NAME, close() { hooks.closed += 1; } };
     const location = { replace(u) { hooks.replaced = u; } };
+    const document = { hidden: true };
+    const isWorkTab = () => true;
+    const sessionStorage = { removeItem(k) { hooks.removed.push(k); } };
     const setTimeout = (cb, ms) => { hooks.timeouts.push(ms); cb(); };
     ${f.src}
     return { shutdownWorker, clearEngineTimers, state, get shut() { return workerShut; }, get token() { return activityToken; } };
   `);
-  const hooks = { cleared: [], saved: [], posted: [], gm: {}, closed: 0, timeouts: [] };
+  const hooks = { cleared: [], saved: [], posted: [], gm: {}, closed: 0, timeouts: [], removed: [] };
   const api = make(hooks);
   api.shutdownWorker();
   assert.deepEqual(hooks.cleared.sort(), ['auto', 'open', 'stats', 'timer', 'wd'], 'all five worker intervals are cleared');
@@ -1212,24 +1216,29 @@ test('2.17.0: shutdownWorker clears every timer, saves the closed state and clos
   assert.equal(api.token, 1, 'the activity scroller is cancelled (token moves on)');
   assert.equal(hooks.saved.length, 1);
   assert.equal(hooks.replaced, 'about:blank', 'a browser that refuses window.close() gets a blank page, no Bing document left');
+  assert.deepEqual(hooks.removed.sort(), ['ra_frame_runner', 'ra_work'], '2.63.0: the work tab marks are cleared');
   api.shutdownWorker();
   assert.equal(hooks.closed, 1, 'a second call is a no-op');
   assert.equal(hooks.saved.length, 1);
 });
 
 test('2.17.0: a refused window.close() leaves the page blank and the dashboard closes the handle', () => {
-  const f = fnOf(['clearEngineTimers', 'shutdownWorker']);
+  const f = fnOf(['clearEngineTimers', 'clearWorkMarks', 'shutdownWorker']);
   const src = f.src;
-  const hooks = { cleared: [], saved: [], posted: [], gm: {}, closed: 0, timeouts: [] };
+  const hooks = { cleared: [], saved: [], posted: [], gm: {}, closed: 0, timeouts: [], removed: [] };
   const make = new Function('hooks', `
     const ROOT_KEY = 'ra_state';
+    const WORK_NAME = 'rewards_automator_work';
     let timer = null, wdTimer = null, statsTimer = null, wdOpenTimer = null, autoTimer = null;
     let activityToken = 0; let workerShut = false;
     const state = { workTab: true, workTabPing: 9, closeRequested: 0 };
     const save = () => {};
     const GM_setValue = () => {};
-    const window = { closed: true, close() { hooks.closed += 1; } };
+    const window = { closed: true, name: WORK_NAME, close() { hooks.closed += 1; } };
     const location = { replace(u) { hooks.replaced = u; } };
+    const document = { hidden: true };
+    const isWorkTab = () => true;
+    const sessionStorage = { removeItem(k) { hooks.removed.push(k); } };
     const setTimeout = (cb) => { hooks.ran = true; cb(); };
     ${src}
     return { shutdownWorker };

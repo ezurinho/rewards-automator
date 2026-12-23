@@ -290,9 +290,9 @@ test('2.62.0: dayWorkLeft ignores the multi-day progress goals', () => {
 });
 
 test('2.62.0: version pins', () => {
-  assert.match(source, /@version\s+2\.62\.0/);
-  assert.match(source, /const VERSION = '2\.62\.0';/);
-  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, liveAt: 0/);
+  assert.match(source, /@version\s+2\.63\.0/);
+  assert.match(source, /const VERSION = '2\.63\.0';/);
+  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0/);
   assert.match(source, /'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'\]/);
   assert.match(source, /function flyoutMoreOffers\(promos\)/);
   assert.match(source, /function flyoutLevelTasks\(promos\)/);
