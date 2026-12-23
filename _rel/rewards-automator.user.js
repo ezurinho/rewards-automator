@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.80.0
+// @version      2.81.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.80.0';
+    const VERSION = '2.81.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1797,8 +1797,11 @@
             let href = '';
             try { href = a.getAttribute('href') || ''; } catch (e) { href = ''; }
             if (!href) continue;
+            // 2.81.0: the dashboard card says "Completed" when the card is done.
+            let done = false;
+            try { done = /\bcompleted\b|\bdone\b|\u2713|\u2714/i.test(String(a.textContent || '')); } catch (e) { done = false; }
             seen[id] = true;
-            out.push({ id: id, title: title.slice(0, 60), points: points, href: href, node: a });
+            out.push({ id: id, title: title.slice(0, 60), points: points, href: href, done: done, node: a });
         }
         // 2.51.0: the 2026-11 /earn page has no section#dailyset. Its Daily set
         // cards are plain links with an offerid or /earn/ href; accept only the
@@ -1820,8 +1823,9 @@
             let href = '';
             try { href = a.getAttribute('href') || ''; } catch (e) { href = ''; }
             if (!href) continue;
+            const done = /\bcompleted\b|\bdone\b|\u2713|\u2714/i.test(text);
             seen[info.id] = true;
-            out.push({ id: info.id, title: info.title.slice(0, 60), points: info.points, href: href, node: a });
+            out.push({ id: info.id, title: info.title.slice(0, 60), points: info.points, href: href, done: done, node: a });
         }
         return out;
     }
@@ -2377,6 +2381,7 @@
         try {
             stats.dailySetDone = 0; stats.dailySetMax = null; stats.dailySetLocal = false;
             stats.dailySetPointsLeft = null; stats.dailySetCards = null;
+            stats.dailySetTomorrow = null; stats.multiplier = null;
             stats.today = 0;
             stats.bonusOffers = null; stats.bonusDone = null; stats.bonusMax = null; stats.bonusOpen = null;
             stats.punchCards = null; stats.punchDone = null; stats.punchMax = null; stats.punchOpen = null;
@@ -4801,7 +4806,8 @@
             const id = clean ? dailySetSlug(clean) : info.id;
             if (!id || seen[id]) continue;
             seen[id] = true;
-            out.push({ id: id, title: title, points: info.points, href: href, node: leaf });
+            const done = /\bcompleted\b|\bdone\b|\u2713|\u2714/i.test(text);
+            out.push({ id: id, title: title, points: info.points, href: href, done: done, node: leaf });
         }
         return out;
     }
@@ -6117,7 +6123,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0, at: 0, source: '', multiplier: null, dailySetTomorrow: null };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -6837,7 +6843,10 @@
     // that is not yet affordable, else the cheapest one. Persisted like a pick.
     function autoPickGoal() {
         if (goalState || !catalog.length) return false;
-        const have = stats.points != null ? Number(stats.points) : 0;
+        // 2.81.0: wait for the real balance. A catalog read that lands before
+        // the points must not pick the cheapest reward from a zero balance.
+        if (stats.points == null) return false;
+        const have = Number(stats.points) || 0;
         let pick = null;
         for (let i = 0; i < catalog.length; i += 1) {
             if (catalog[i].points > have) { pick = catalog[i]; break; }
@@ -8566,7 +8575,7 @@
         if (/daily.?set|set/.test(p)) return 'daily set';
         if (/edge|browse/.test(p)) return 'edge';
         if (/app|mobile|check.?in/.test(p)) return 'app';
-        if (/search/.test(p)) return 'search';
+        if (/search|^bing$/.test(p)) return 'search';
         return p.replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 12) || 'streak';
     }
     // 2.56.0: short label for a daily check-in partner key.
@@ -8657,6 +8666,12 @@
             // 2.57.0: the toggle is off, so a missed day would break the streak.
             out.push({ key: 'protection', done: false, warn: true, text: 'protection off', title: 'Streak protection is off. Turn it on in the Rewards app to keep your streak.' });
         }
+        // 2.81.0: the search promo doubles the daily search cap today.
+        if (Number(s.multiplier) > 1) {
+            const mult = Number(s.multiplier);
+            const cap = Number(s.desktopMax) || 0;
+            out.push({ key: 'multiplier', done: false, text: mult + 'x search cap', title: 'Today Bing counts ' + mult + 'x the search points' + (cap > 0 ? ': up to ' + fmtPts(cap) + ' pts instead of ' + fmtPts(Math.round(cap / mult)) + ' pts' : '') + '. ' + (Number(s.pointsPerSearch) || 5) + ' points per search.' });
+        }
         return out;
     }
     // 2.52.0: did the live numbers move since the run started? true = points,
@@ -8740,6 +8755,24 @@
             if (!c || !c.id || seen[c.id] || out.length >= 6) return;
             seen[c.id] = true;
             out.push({ id: c.id, title: c.title || c.id, points: c.points != null ? c.points : null, done: done.indexOf(c.id) >= 0 });
+        });
+        return out;
+    }
+    // 2.81.0: which Daily set cards are done. The page cards often carry no
+    // done mark (the dashboard puts "Completed" outside the link), so the live
+    // flyout cards say which cards are done: match by title, then by order.
+    function dailySetDoneIds(cards, live, base) {
+        const out = Array.isArray(base) ? base.slice() : [];
+        const list = Array.isArray(live) && live.length ? live : null;
+        (Array.isArray(cards) ? cards : []).forEach(function (c, i) {
+            if (!c || !c.id) return;
+            let isDone = c.done === true;
+            if (list) {
+                const t = String(c.title || '').toLowerCase();
+                const hit = list.find(function (x) { return x && x.title && String(x.title).toLowerCase() === t; }) || list[i];
+                if (hit && hit.done === true) isDone = true;
+            }
+            if (isDone && out.indexOf(c.id) < 0) out.push(c.id);
         });
         return out;
     }
@@ -9037,8 +9070,15 @@
         // 2.55.0: the 2026 tier from the page text ("Silver benefits through ...").
         const tm = raw.match(/\b(Member|Silver|Gold)\b\s+benefits/i) || raw.match(/(?:status|level|tier)\s*:?\s*(Member|Silver|Gold)\b/i);
         if (tm) { const t = tierOf(tm[1]); if (t) { out.tier = t.name; out.tierLevel = t.level; } }
-        // Daily set x/y: the label and the ring value, or "Daily set 3/3"
-        const ds = raw.match(/daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/i);
+        // Daily set x/y: the label and the ring value, or "Daily set 3/3".
+        // 2.81.0: the dashboard "Your activity" card says "Daily Set Activity:
+        // 0/3" (the streak card, not the set): skip it.
+        const dsRe = /daily set[^\d]{0,30}(\d{1,2})\s*\/\s*(\d{1,2})/ig;
+        let ds = null;
+        let dm;
+        while ((dm = dsRe.exec(raw)) && !ds) {
+            if (!/streak|activity/i.test(dm[0])) ds = dm;
+        }
         if (ds) { out.dailySet = parseInt(ds[1], 10); out.dailySetMax = parseInt(ds[2], 10); out.dailySetDone = parseInt(ds[1], 10); }
         // 2.50.0: 2026 dashboard shape: "Searches today 28 of 90", "Desktop 28/30", "Mobile 0/0".
         const stm = raw.match(/searches today[^\d]{0,20}(\d{1,4})\s*(?:of|\/|de)\s*(\d{1,4})/i);
@@ -9125,6 +9165,17 @@
                 if (rsc.pointsPerSearch != null) { out.pointsPerSearch = rsc.pointsPerSearch; rscKeys.pointsPerSearch = true; }
                 const streaks = parseStreaksRsc(html);
                 if (streaks.length) out.streaks = streaks;
+                // 2.81.0: the page RSC daily set cards say which cards are done
+                // (the dashboard text says "Daily Set Activity: 0/3").
+                if (typeof parseDailySetRsc === 'function') {
+                    const dsRsc = parseDailySetRsc(html);
+                    if (dsRsc.length >= 2) {
+                        let dsd = 0;
+                        dsRsc.forEach(function (it) { if (it && it.isCompleted) dsd += 1; });
+                        out.dailySetDone = dsd; out.dailySetMax = dsRsc.length;
+                        rscKeys.dailySetDone = true; rscKeys.dailySetMax = true;
+                    }
+                }
             } catch (e) { /* page mid-render */ }
             // streak
             const st = txt.match(/(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)/i) || txt.match(/(?:streak|racha|série|serie)[^\d]{0,12}(\d{1,4})/i);
@@ -9151,6 +9202,9 @@
         let changed = false;
         let fresh = false;
         const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreReport', 'exploreCards', 'starBonus', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks', 'monthlyBonuses'];
+        // 2.81.0: the 2x search cap and tomorrow's Daily set preview.
+        if (src.multiplier != null) keys.push('multiplier');
+        if (src.dailySetTomorrow != null) keys.push('dailySetTomorrow');
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -9567,6 +9621,27 @@
         });
         return { done: done, max: items.length, pointsLeft: pointsLeft, cards: cards };
     }
+    // 2.81.0: tomorrow's Daily set cards from the flyout (the list carries the
+    // next day when the rollover is close): how many cards and how many points.
+    function flyoutDailySetNext(promos, todaySlash) {
+        const list = Array.isArray(promos) ? promos : [];
+        const all = list.filter(function (p) { const a = p && p.attributes; return a && a.daily_set_date && !flyoutTrue(a.hidden); });
+        if (!all.length) return null;
+        const key = function (d) { return String(d).replace(/^(\d+)\/(\d+)\/(\d+)$/, '$3$1$2'); };
+        const cmp = function (a, b) { const ka = key(a); const kb = key(b); return ka < kb ? -1 : (ka > kb ? 1 : 0); };
+        let day = todaySlash;
+        if (!all.some(function (p) { return p.attributes.daily_set_date === todaySlash; })) {
+            day = all.map(function (p) { return p.attributes.daily_set_date; }).sort(cmp)[0];
+        }
+        const nextDays = all.filter(function (p) { return key(p.attributes.daily_set_date) > key(day); }).map(function (p) { return p.attributes.daily_set_date; }).sort(cmp);
+        if (!nextDays.length) return null;
+        const nextDay = nextDays[0];
+        const cards = all.filter(function (p) { return p.attributes.daily_set_date === nextDay; });
+        if (!cards.length) return null;
+        let points = 0;
+        cards.forEach(function (p) { points += flyoutNum(p.attributes.max); });
+        return { date: nextDay, cards: cards.length, points: points };
+    }
     function flyoutLevel(promos) {
         const list = Array.isArray(promos) ? promos : [];
         const p = list.find(function (x) { return x && x.name === 'level_info'; });
@@ -9740,12 +9815,20 @@
         if (info.balance != null && Number.isFinite(Number(info.balance))) { out.points = flyoutNum(info.balance); out.signedIn = true; }
         const search = flyoutSearchProgress(promos);
         if (search) { out.desktop = search.progress; out.desktopMax = search.max; }
+        // 2.81.0: the search promo doubles the daily cap today (2x searches).
+        if (search && search.multiplier > 1) out.multiplier = search.multiplier;
         const ds = flyoutDailySet(promos, todaySlash);
         if (ds) {
             out.dailySetDone = ds.done;
             out.dailySetMax = ds.max;
             if (ds.pointsLeft != null) out.dailySetPointsLeft = ds.pointsLeft;
             if (ds.cards && ds.cards.length) out.dailySetCards = ds.cards;
+        }
+        // 2.81.0: tomorrow's Daily set cards (the flyout list carries the next
+        // day when the rollover is close): count and points for the tooltip.
+        if (typeof flyoutDailySetNext === 'function') {
+            const next = flyoutDailySetNext(promos, todaySlash);
+            if (next) out.dailySetTomorrow = next;
         }
         const lvl = flyoutLevel(promos);
         if (lvl) Object.keys(lvl).forEach(function (k) { out[k] = lvl[k]; });
@@ -10601,6 +10684,10 @@
                 cards = stats.dailySetCards;
                 doneIds = cards.filter(function (c) { return c && c.done; }).map(function (c) { return c.id; });
             }
+            // 2.81.0: the page cards often carry no done mark (the dashboard
+            // puts "Completed" outside the link). The live flyout cards say
+            // which cards are done: match by title, then by order.
+            if (cards.length) doneIds = dailySetDoneIds(cards, stats.dailySetCards, doneIds);
             const items = dailySetItems(cards, doneIds);
             refs.dailyItems.hidden = !items.length || signedOut;
             refs.dailyItems.textContent = '';
@@ -12285,6 +12372,9 @@
         }
         refs.dailyLine.setAttribute('data-daily', stateName);
         refs.dailyLine.textContent = text;
+        // 2.81.0: tomorrow's Daily set cards in the tooltip.
+        const tm = stats.dailySetTomorrow;
+        refs.dailyLine.title = tm && tm.cards ? 'Tomorrow: ' + tm.cards + (tm.cards === 1 ? ' card' : ' cards') + ' \u00b7 ' + (Number(tm.points) || 0) + ' pts' : '';
     }
 
     // 2.37.0: countdown to the next Bing-day rollover, refreshed every tick.
