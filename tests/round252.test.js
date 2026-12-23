@@ -394,13 +394,13 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
   assert.match(css, /\.st\.done b\{color:var\(--ok\)\}/);
   assert.match(css, /\.card\[data-ui="simple"\] \.streakrow\{display:none\}/);
   assert.match(css, /\.card\[data-ui="advanced"\] \.streakrow\{animation:ra-reveal \.16s ease both\}/);
-  assert.match(source, /'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'\]/);
+  assert.match(source, /'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks', 'monthlyBonuses'\]/);
   assert.match(source, /streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null/);
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.65\.0/);
-  assert.match(source, /const VERSION = '2\.65\.0';/);
+  assert.match(source, /@version\s+2\.66\.0/);
+  assert.match(source, /const VERSION = '2\.66\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });

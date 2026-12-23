@@ -124,7 +124,7 @@ const FLYOUT = () => ({
   userInfo: {
     balance: '9346',
     promotions: [
-      { name: 'level_info', attributes: { todays_points: '120', points_per_pc_search: '5', claimable_points_breakdown: '{"TotalClaimablePoints":10}', level: 'newLevel2', level_keys: 'newLevel1;newLevel2;newLevel3', level_values: 'Member;Silver;Gold', progress: '620', max: '500' } },
+      { name: 'level_info', attributes: { todays_points: '120', points_per_pc_search: '5', claimable_points_breakdown: '{"TotalClaimablePoints":10}', level: 'newLevel2', level_keys: 'newLevel1;newLevel2;newLevel3', level_values: 'Member;Silver;Gold', progress: '620', max: '500', current_year_progress: '50120', level_up_actions_progress: '6', level_tasks: 'Earn at least 500 points each month to reach Silver Member;Earn at least 750 points and complete 2 level-up activities to reach Gold Member;Earn at least 750 points and complete 2 level-up activities to keep Gold Member', program_restructure_monthly_level_bonus_max: '700', program_restructure_monthly_level_bonus_state: 'COMPLETE', pointclaim_progress_levelbonus: '700', program_restructure_monthly_dse_bonus_max: '350', program_restructure_monthly_dse_bonus_state: 'PENDING', pointclaim_progress_dsebonus: '0', program_restructure_good_user_bonus_max: '3500', program_restructure_good_user_bonus_progress: '50', program_restructure_good_user_bonus_state: 'COMPLETE' } },
       { attributes: { type: 'search', progress: '65', max: '200', SearchMultiplier: '2' } },
       { attributes: { daily_set_date: todaySlash(), complete: 'True', max: '10', title: 'This or that' } },
       { attributes: { daily_set_date: todaySlash(), complete: 'False', max: '10', title: 'Daily poll' } },
@@ -1150,6 +1150,9 @@ const ok = result.errors.length === 0
   && result.flyoutMore.goals.filter((g) => /Complete this puzzle/.test(g)).length === 2
   && result.flyoutMore.goals.some((g) => /Complete the Daily Set for 7 days in a row/.test(g) && /5\/7/.test(g))
   && result.flyoutMore.goals.some((g) => /Get XBOX Game Pass Ultimate/.test(g) && /0\/1/.test(g))
+  && result.flyoutMore.goals.some((g) => /Level bonus/.test(g) && /700 pts/.test(g) && /done/.test(g))
+  && result.flyoutMore.goals.some((g) => /Default search engine bonus/.test(g) && /350 pts/.test(g) && /pending/.test(g))
+  && result.flyoutMore.goals.some((g) => /Star bonus/.test(g) && /50\/3500/.test(g))
   && /135 pts left · 27 searches · 2 daily set cards · 4 keep earning cards · claim 10 pts/.test(result.flyoutMore.plan || '')
   && result.flyoutMore.todayPts === '~220 pts left today'
   && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))
@@ -1174,8 +1177,11 @@ const ok = result.errors.length === 0
   && result.dapi.goals.some((g) => /Natural wonders/.test(g) && /15 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Complete this puzzle/.test(g) && /10 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Read to earn/.test(g) && /12\/30/.test(g) && /30 pts/.test(g) && /pending/.test(g))
+  && result.dapi.goals.some((g) => /Level bonus/.test(g) && /700 pts/.test(g) && /done/.test(g))
+  && result.dapi.goals.some((g) => /Default search engine bonus/.test(g) && /350 pts/.test(g) && /pending/.test(g))
   && result.dapi.todayPts === '~203 pts left today'
   && /app 12\/30/.test(result.dapi.debug || '')
+  && /level 620 pts/.test(result.dapi.debug || '') && /actions 6\/2/.test(result.dapi.debug || '')
   && result.dapi.inside && result.dapi.overflow <= 1
   && result.visibilityLoud.cardShown === true && result.visibilityLoud.ballShown === false && result.visibilityLoud.inside && result.visibilityLoud.overflow <= 1
   && result.visibilityLoud.host.hostZ === '2147483647' && result.visibilityLoud.host.cardZ === '2147483647' && result.visibilityLoud.host.card.w === 400 && result.visibilityLoud.host.card.x >= 0 && result.visibilityLoud.host.card.x + result.visibilityLoud.host.card.w <= 1441

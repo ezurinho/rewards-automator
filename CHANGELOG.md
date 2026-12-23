@@ -1,4 +1,13 @@
 # Changelog
+## 2.66.0 - 2026-12-23
+
+- **The monthly bonuses in the panel.** `level_info` carries the monthly bonuses: the level bonus (`program_restructure_monthly_level_bonus_max`, 700 points for Gold), the default search engine bonus (`program_restructure_monthly_dse_bonus_max`, 350 points) and the Star bonus (`program_restructure_good_user_bonus_max`, up to 3,500 points), plus the level-up actions done this month (`level_up_actions_progress`). `flyoutMonthlyBonuses` reads them, `flyoutStatsFrom` stores them as `monthlyBonuses`, and the goals list shows `Level bonus` (done when the state is COMPLETE) and `Default search engine bonus` in the Level up group. The Star bonus goal falls back to these fields when the flyout card is missing.
+- **Real month and year points on Bing pages.** `level_info.progress` is the points earned this month and `current_year_progress` the points earned this year. `flyoutLevel` now stores them as `month` and `year`, so the live line and the points line show `this month 6,366 · this year 64,160` instead of `month X tracked` on Bing pages. The page numbers still win on Rewards pages.
+- **HVA cards are skipped on the /earn page too.** The Keep earning list on `/earn` has the wallpaper HVA card (`Make the new year yours`, 20 points, link with `hva=20`). 2.65.0 skipped it in the flyout list, but the page reader still showed it as pending work worth 20 points. `earnCardHva` checks the card link for `hva=` and `readEarnGoals` skips the card.
+- **The debug line reads better.** `level 6,366/750` is now `level 6,366 pts` and the level-up actions show as `actions 6/2`.
+- **Live check.** On the real account the flyout gave month 6,366, year 64,160, level bonus 700 (COMPLETE), default search engine bonus 350 (PENDING), Star bonus 50/3,500 (COMPLETE) and 6 of 2 level-up actions. The `/earn` page showed the wallpaper card as pending 20 points before the fix. The monthly punch cards (`December trends to explore`, `Make the most of December`, 50 points each) complete their unlocked step through the quest server action.
+- **Tests:** 428 checks (5 new in `tests/round266.test.js`). Offline only. Research: `docs/research/round-2.66.0.md`.
+
 ## 2.65.0 - 2026-12-23
 
 - **Today's Daily set cards stay for the website flow.** The app claim (type 101) completes the cards but does not mark the Daily Set check-in partner (`partner_dset_completed` stays `False`, 0/3), so the Daily Set check-in streak breaks. The website server action marks the partner. `dapiClaimable` now skips today's and future `Gamification_DailySet_*` cards again and claims only the old quizzes and the app bonus offers. The app day is the Pacific Bing day (`dailyDayKey`), and `dapiUtcYmd` is gone.

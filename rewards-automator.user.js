@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.65.0
+// @version      2.66.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.65.0';
+    const VERSION = '2.66.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -5181,7 +5181,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, dapi: null, liveAt: 0, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, exploreReport: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -7019,6 +7019,23 @@
         }
         return null;
     }
+    // 2.66.0: HVA cards (the wallpaper card, the Star bonus) are one-time
+    // action cards, not daily Keep earning cards: the report and the app list
+    // do not credit them for points. The card link carries "hva=" in the URL.
+    function earnCardHva(card) {
+        if (!card) return false;
+        const hrefs = [];
+        try { if (card.getAttribute) { const h = card.getAttribute('href'); if (h) hrefs.push(h); } } catch (e) { /* no attr */ }
+        try { if (card.closest) { const a = card.closest('a[href]'); if (a) hrefs.push(a.getAttribute('href') || ''); } } catch (e) { /* no closest */ }
+        try {
+            if (card.querySelectorAll) {
+                const as = card.querySelectorAll('a[href]');
+                for (let i = 0; i < as.length && i < 4; i += 1) hrefs.push(as[i].getAttribute('href') || '');
+            }
+        } catch (e) { /* no links */ }
+        for (let i = 0; i < hrefs.length; i += 1) { if (/[?&]hva=/i.test(String(hrefs[i]))) return true; }
+        return false;
+    }
     function readEarnGoals(doc) {
         const d = doc || document;
         const out = [];
@@ -7034,6 +7051,7 @@
             for (let i = 0; i < cards.length && i < 60; i += 1) {
                 const card = cards[i];
                 if (card.closest && card.closest('#ra-host')) continue;
+                if (earnCardHva(card)) continue;
                 const raw = String(card.textContent || '').replace(/\s+/g, ' ').trim();
                 if (!raw || raw.length < 3) continue;
                 let title = earnCardTitle(card);
@@ -7368,10 +7386,32 @@
             }
             list.push({ id: id, title: t.title, points: null, progress: Number(t.max) > 0 ? { done: Number(t.done) || 0, max: Number(t.max) } : null, status: t.complete ? 'done' : 'pending', group: 'Level up' });
         });
+        // 2.66.0: the monthly bonuses from level_info: the level bonus and the
+        // default search engine bonus. A page goal with the same title wins.
+        const mb = st && st.monthlyBonuses ? st.monthlyBonuses : null;
+        const addBonus = function (id, title, points, done) {
+            if (!(points > 0)) return;
+            const hit = list.find(function (g) { return String(g.title || '').toLowerCase() === title.toLowerCase(); });
+            if (hit) {
+                if (hit.points == null) hit.points = points;
+                if (done && hit.status !== 'done') hit.status = 'done';
+                return;
+            }
+            if (has(id)) return;
+            const goal = { id: id, title: title, points: points, progress: null, status: done ? 'done' : 'pending', group: 'Level up' };
+            let at = -1;
+            for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
+            if (at >= 0) list.splice(at + 1, 0, goal); else list.push(goal);
+        };
+        if (mb && mb.level) addBonus('level-bonus', 'Level bonus', Number(mb.level.points) || 0, mb.level.done === true);
+        if (mb && mb.dse) addBonus('dse-bonus', 'Default search engine bonus', Number(mb.dse.points) || 0, mb.dse.done === true);
         // 2.60.0: the 2026 Star bonus (monthly, up to 3500 pts for Gold).
-        if (st && st.starBonus && Number(st.starBonus.max) > 0 && !has('star-bonus') && !hasTitle('Star bonus')) {
-            const sd = Number(st.starBonus.done) || 0;
-            const sm = Number(st.starBonus.max) || 0;
+        // 2.66.0: fall back to the level_info fields when the flyout card is
+        // missing.
+        const star = st && st.starBonus && Number(st.starBonus.max) > 0 ? st.starBonus : (mb && mb.star && Number(mb.star.points) > 0 ? { done: Number(mb.star.progress) || 0, max: Number(mb.star.points) || 0, text: '' } : null);
+        if (star && !has('star-bonus') && !hasTitle('Star bonus')) {
+            const sd = Number(star.done) || 0;
+            const sm = Number(star.max) || 0;
             const starGoal = { id: 'star-bonus', title: 'Star bonus', points: sm, progress: { done: sd, max: sm }, status: sd >= sm ? 'done' : 'pending', group: 'Level up' };
             let at = -1;
             for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
@@ -8015,7 +8055,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreReport', 'exploreCards', 'starBonus', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreReport', 'exploreCards', 'starBonus', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks', 'monthlyBonuses'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -8374,6 +8414,38 @@
         });
         return out.length ? out : null;
     }
+    // 2.66.0: the monthly bonuses from level_info: the level bonus (700 pts
+    // for Gold), the default search engine bonus (350 pts) and the Star bonus
+    // (up to 3500 pts), plus the level-up actions done this month.
+    function flyoutMonthlyBonuses(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) { return x && x.name === 'level_info'; });
+        if (!p) return null;
+        const a = p.attributes || {};
+        const stateOf = function (v) { return String(v || '').trim().toUpperCase(); };
+        const doneOf = function (s) { return /^(COMPLETE|COMPLETED|CLAIMED)$/.test(s); };
+        const out = {};
+        const lvlMax = flyoutNum(a.program_restructure_monthly_level_bonus_max) || flyoutNum(a.pointclaim_progress_levelbonus);
+        if (lvlMax > 0) {
+            const state = stateOf(a.program_restructure_monthly_level_bonus_state);
+            out.level = { points: lvlMax, done: doneOf(state), state: state };
+        }
+        const dseMax = flyoutNum(a.program_restructure_monthly_dse_bonus_max);
+        if (dseMax > 0) {
+            const state = stateOf(a.program_restructure_monthly_dse_bonus_state);
+            out.dse = { points: dseMax, done: doneOf(state), state: state };
+        }
+        const starMax = flyoutNum(a.program_restructure_good_user_bonus_max);
+        if (starMax > 0) {
+            const state = stateOf(a.program_restructure_good_user_bonus_state);
+            out.star = { points: starMax, progress: flyoutNum(a.program_restructure_good_user_bonus_progress), done: doneOf(state), state: state };
+        }
+        if (a.level_up_actions_progress != null && String(a.level_up_actions_progress).trim() !== '') {
+            const m = /complete\s+(\d+)\s+level-up activities/i.exec(String(a.level_tasks || ''));
+            out.actions = { done: flyoutNum(a.level_up_actions_progress), need: m ? Number(m[1]) : 0 };
+        }
+        return Object.keys(out).length ? out : null;
+    }
     function flyoutDailySet(promos, todaySlash) {
         const list = Array.isArray(promos) ? promos : [];
         const all = list.filter(function (p) { const a = p && p.attributes; return a && a.daily_set_date && !flyoutTrue(a.hidden); });
@@ -8422,6 +8494,11 @@
         if (t) { out.tier = t.name; out.tierLevel = t.level; }
         const max = flyoutNum(a.max);
         if (max > 0) out.levelProgress = { progress: flyoutNum(a.progress), max: max, name: name || (t ? t.name : '') };
+        // 2.66.0: progress is the points earned this month and
+        // current_year_progress the points earned this year: real numbers for
+        // the panel on Bing pages (the page itself has no month/year there).
+        if (a.progress != null && String(a.progress).trim() !== '' && Number.isFinite(Number(a.progress))) out.month = flyoutNum(a.progress);
+        if (a.current_year_progress != null && String(a.current_year_progress).trim() !== '' && Number.isFinite(Number(a.current_year_progress))) out.year = flyoutNum(a.current_year_progress);
         return out;
     }
     function flyoutStamps(promos) {
@@ -8569,6 +8646,10 @@
         if (more.length) out.moreOffers = more;
         const tasks = flyoutLevelTasks(promos);
         if (tasks) out.levelTasks = tasks;
+        // 2.66.0: the monthly bonuses (level bonus, default search engine
+        // bonus, Star bonus) and the level-up actions done this month.
+        const monthly = flyoutMonthlyBonuses(promos);
+        if (monthly) out.monthlyBonuses = monthly;
         const items = catalogItemsFrom({ catalog: { catalogItems: info.catalogItems } });
         if (items.length) out.catalogItems = items;
         return out;
@@ -9365,7 +9446,8 @@
         const last = lastRunInfo(readRuns(), todayKey());
         if (last) bits.push(last.text.replace(/^last run(?: \([^)]+\))?: /, 'last '));
         if (stats.tier) bits.push('tier ' + stats.tier);
-        if (stats.levelProgress) bits.push('level ' + fmtPts(stats.levelProgress.progress) + '/' + fmtPts(stats.levelProgress.max));
+        if (stats.levelProgress) bits.push('level ' + fmtPts(stats.levelProgress.progress) + ' pts');
+        if (stats.monthlyBonuses && stats.monthlyBonuses.actions && Number(stats.monthlyBonuses.actions.need) > 0) bits.push('actions ' + (Number(stats.monthlyBonuses.actions.done) || 0) + '/' + Number(stats.monthlyBonuses.actions.need));
         if (stats.dapi && stats.dapi.ok) bits.push('app ' + (stats.dapi.read ? fmtPts(stats.dapi.read.done) + '/' + fmtPts(stats.dapi.read.max) : 'on'));
         if (stats.source) bits.push('stats ' + stats.source);
         refs.debugLine.hidden = false;
