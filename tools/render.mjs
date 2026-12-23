@@ -108,7 +108,7 @@ const searchHtml = '<!doctype html><html><head><title>search</title></head><body
 const earnHtml = "<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today's points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>";
 
 // 2.57.0: the flyout JSON and the redeem page HTML for the Bing-page render.
-const todaySlash = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return p(d.getMonth() + 1) + '/' + p(d.getDate()) + '/' + d.getFullYear(); };
+const todaySlash = () => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('month') + '/' + g('day') + '/' + g('year'); };
 const FLYOUT = () => ({
   isRewardsUser: true,
   localizedStrings: {
@@ -224,7 +224,7 @@ async function pageFor(w, h, opts = {}) {
       if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
       return Promise.reject(new Error('offline in render'));
     };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : null, siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -282,6 +282,8 @@ async function metrics(page) {
       plan: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
       dailyItems: Array.from(sh.querySelectorAll('.daily-items .di')).map((n) => n.textContent),
       goals: Array.from(sh.querySelectorAll('.goals-list .gitem')).map((n) => n.textContent),
+      goalGroups: Array.from(sh.querySelectorAll('.goals-list .ggroup')).map((n) => n.textContent),
+      todayPts: sh.querySelector('.todaypts') && sh.querySelector('.todaypts').textContent,
       weekNote: sh.querySelector('.weeknote') && sh.querySelector('.weeknote').textContent,
       goalShown: shown(goal),
       goalInside: !!g && g.left >= 0 && g.right <= vw + 1,
@@ -776,6 +778,42 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9f) 2.62.0: Bing page with the flyout Keep earning cards, the Level up
+// tasks and the used-up streak protection: the goals list shows the Keep
+// earning and Level up groups, the plan line counts the keep earning cards,
+// the points left include them and the protection chip says used up.
+{
+  const fly = FLYOUT();
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  Object.assign(li.attributes, {
+    hva_dailyset_display: 'True', hva_dailyset_days: '5', hva_dailyset_days_max: '7', hva_dailyset_completed_amount: '3', hva_dailyset_completed_max: '4',
+    hva_dailystreaks_bing_display: 'True', hva_dailystreaks_bing_days: '1', hva_dailystreaks_bing_days_max: '7',
+    hva_dailystreaks_mobile_display: 'True', hva_dailystreaks_mobile_days: '0', hva_dailystreaks_mobile_days_max: '7',
+    hva_dse_display: 'True', hva_dse_days: '0', hva_dse_days_max: '14',
+    hva_gamepass_display: 'True', hva_gamepass_completed: 'False', hva_gamepass_completed_amount: '0', hva_gamepass_completed_max: '1',
+    hva_mastercard_display: 'True', hva_mastercard_completed: 'False', hva_mastercard_completed_amount: '0', hva_mastercard_completed_max: '1'
+  });
+  fly.userInfo.promotions.push(
+    { name: 'WW_Rewards_locked_level2_Dec26w4_offer1', attributes: { type: 'urlreward', offerid: 'WW_Rewards_locked_level2_Dec26w4_offer1', title: 'The roots of hip hop', max: '15', complete: 'False', destination: 'https://www.bing.com/search?q=history+of+hip+hop&form=ML2W4J' } },
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday', title: 'Quote of the day', max: '5', complete: 'False', destination: 'https://www.bing.com/search?q=Quote+of+the+day&form=ML2BFU' } },
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Monday', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Monday', title: 'Complete this puzzle', max: '5', complete: 'False', destination: 'https://www.bing.com/spotlight/imagepuzzle?form=ML2BF0' } },
+    { name: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2', attributes: { type: 'urlreward', offerid: 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2', title: 'Complete this puzzle', max: '10', complete: 'False', destination: 'https://www.bing.com/spotlight/imagepuzzle?form=ML2UXJ' } },
+    { name: 'HVA_StreakProtectionUsedUp', attributes: { type: 'urlreward', offerid: 'HVA_StreakProtectionUsedUp_offer', title: 'HVA_StreakProtectionOn_UsedUpTitle', max: '0', complete: 'False' } }
+  );
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://www.bing.com/search?q=weather+today', flyout: fly, wait: 2400 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-flyout-more-advanced-1440x900.png') });
+  result.flyoutMore = {
+    goals: m.goals, groups: m.goalGroups, plan: m.planLine, todayPts: m.todayPts, streakChips: m.streakChips,
+    inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 // 9d) Rewards page with loud page CSS: the host and the card keep their
 // position, size and top z-index.
 {
@@ -1007,6 +1045,16 @@ const ok = result.errors.length === 0
   && result.flyout.streakChips.some((c) => /app 0\/7/.test(c)) && result.flyout.streakChips.some((c) => /edge 1\/7/.test(c))
   && result.flyout.streakChips.some((c) => /stamps 10\/12 · 1,000 pts/.test(c)) && result.flyout.streakChips.some((c) => /streak bonus 4\/7 · 105 pts/.test(c))
   && result.flyout.streakChips.some((c) => /protection off/.test(c)) && result.flyout.stats === true && result.flyout.inside && result.flyout.overflow <= 1
+  && result.flyoutMore.groups.includes('Keep earning') && result.flyoutMore.groups.includes('Level up')
+  && result.flyoutMore.goals.some((g) => /The roots of hip hop/.test(g) && /15 pts/.test(g))
+  && result.flyoutMore.goals.some((g) => /Quote of the day/.test(g) && /5 pts/.test(g))
+  && result.flyoutMore.goals.filter((g) => /Complete this puzzle/.test(g)).length === 2
+  && result.flyoutMore.goals.some((g) => /Complete the Daily Set for 7 days in a row/.test(g) && /5\/7/.test(g))
+  && result.flyoutMore.goals.some((g) => /Get XBOX Game Pass Ultimate/.test(g) && /0\/1/.test(g))
+  && /135 pts left · 27 searches · 2 daily set cards · 4 keep earning cards · claim 10 pts/.test(result.flyoutMore.plan || '')
+  && result.flyoutMore.todayPts === '~220 pts left today'
+  && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))
+  && result.flyoutMore.inside && result.flyoutMore.overflow <= 1
   && result.visibilityLoud.cardShown === true && result.visibilityLoud.ballShown === false && result.visibilityLoud.inside && result.visibilityLoud.overflow <= 1
   && result.visibilityLoud.host.hostZ === '2147483647' && result.visibilityLoud.host.cardZ === '2147483647' && result.visibilityLoud.host.card.w === 400 && result.visibilityLoud.host.card.x >= 0 && result.visibilityLoud.host.card.x + result.visibilityLoud.host.card.w <= 1441
   && /Segoe UI/.test(result.visibilityLoud.host.cardFont) && result.visibilityLoud.host.cardColor === 'rgb(245, 241, 232)'
