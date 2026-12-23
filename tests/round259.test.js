@@ -222,8 +222,8 @@ test('2.59.0: the goals list shows a group label when the group changes', () => 
 });
 
 test('2.59.0: version pins', () => {
-  assert.match(source, /@version\s+2\.68\.0/);
-  assert.match(source, /const VERSION = '2\.68\.0';/);
+  assert.match(source, /@version\s+2\.69\.0/);
+  assert.match(source, /const VERSION = '2\.69\.0';/);
   assert.match(source, /const src = 'setInterval\(function \(\) \{ postMessage\(1\); \}, 1000\);';/);
   assert.match(source, /if \(typeof Worker !== 'function' \|\| typeof Blob !== 'function'/);
 });
