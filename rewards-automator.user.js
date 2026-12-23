@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.77.0
+// @version      2.78.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.77.0';
+    const VERSION = '2.78.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -6608,6 +6608,38 @@
         }
         return { month: mSeen ? month : null, year: ySeen ? year : null, since: keys.length ? keys[0] : '' };
     }
+    // 2.78.0: points earned on the last seven local days (today and the six
+    // before), from the recorded snapshots. Same earned rule as periodTotals:
+    // the day's own figure when it is above zero, else the lifetime (or
+    // balance) gain over the previous recorded day. Null when no day in the
+    // window was recorded, so a fresh install shows no pill.
+    function weekPts(history, today) {
+        const h = history && typeof history === 'object' ? history : {};
+        const keys = Object.keys(h).sort();
+        if (!keys.length) return null;
+        const dayKey = String(today || keys[keys.length - 1] || '');
+        const base = new Date(dayKey + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const from = new Date(base.getTime());
+        from.setDate(from.getDate() - 6);
+        const fromKey = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
+        let pts = 0; let seen = 0;
+        for (let i = 0; i < keys.length; i += 1) {
+            const k = keys[i];
+            if (k < fromKey || k > dayKey) continue;
+            const row = h[k] || {};
+            let earned = row.today != null ? Number(row.today) : null;
+            if (!(earned > 0) && i > 0) {
+                const prev = h[keys[i - 1]] || {};
+                if (row.lifetime != null && prev.lifetime != null) earned = Math.max(0, Number(row.lifetime) - Number(prev.lifetime));
+                else if (row.points != null && prev.points != null) earned = Math.max(0, Number(row.points) - Number(prev.points));
+            }
+            earned = earned != null && earned > 0 ? earned : 0;
+            pts += earned;
+            seen += 1;
+        }
+        return seen ? pts : null;
+    }
     // Inline SVG polyline for the last two weeks of recorded balances. Null with
     // fewer than two days, so a fresh install shows no empty box.
     function ptsSeries(history, limit) {
@@ -7825,7 +7857,7 @@
         if (/\bnot\s+(?:yet\s+)?(?:done|completed|started|finished|earned)\b|\bincomplete\b|\bunfinished\b/i.test(t)) return 'pending';
         // 2.55.0: a card locked by level ("Locked", "Unlock at Silver") is not
         // work for this account today.
-        if (/\blocked\b|\bunlock (?:at|with|by|when)\b|\brequires? (?:level|silver|gold|member)\b/i.test(t)) return 'locked';
+        if (/\blocked\b|\bunlocks? (?:at|with|by|when)\b|\bunlocks? (?:tomorrow|in \d+ days?)\b|\brequires? (?:level|silver|gold|member)\b/i.test(t)) return 'locked';
         if (/\bclaim(?:able)?\b|ready to claim/i.test(t)) return 'claim';
         if (/\bcompleted\b|\bdone\b|\bearned\b|\bclaimed\b|✔|✓/i.test(t)) return 'done';
         if (/\bpending\b|\bto do\b|\bavailable\b|\bin progress\b|\bstart(?:ed)?\b/i.test(t)) return 'pending';
@@ -8028,6 +8060,8 @@
                 if (new RegExp(wb + 'claim\\b|' + wb + 'ready to claim\\b', 'i').test(raw)) status = 'claim';
                 if (new RegExp(wb + 'in progress\\b|' + wb + 'started\\b', 'i').test(raw)) status = 'pending';
                 if (new RegExp(wb + 'unlocks? tomorrow\\b|' + wb + 'blocked\\b|' + wb + 'unlock (?:at|with|by|when)\\b', 'i').test(raw)) status = 'locked';
+                // 2.78.0: "Unlocks in 2 days" is a locked card too, not work for today.
+                if (new RegExp(wb + 'unlocks? in \\d+ days?\\b', 'i').test(raw)) status = 'locked';
                 // Streak cards: today's step ("Search: 1/1", "Check-in: 0/1") is
                 // the real status; the "Day X of Y streak completed" line is
                 // template text and can say completed with 0 days done.
@@ -10304,7 +10338,8 @@
         });
         const streak = streakOf(strip);
         const done = strip.reduce(function (n, d) { return n + (d.done > 0 ? 1 : 0); }, 0);
-        node.title = 'Last 7 days: ' + done + ' active, streak ' + streak;
+        const wkPts = weekPts(readPtsHistory(), todayKey());
+        node.title = 'Last 7 days: ' + done + ' active, streak ' + streak + (wkPts != null ? ', +' + fmtPts(wkPts) + ' pts' : '');
         node.setAttribute('data-streak', String(streak));
         node.setAttribute('data-active', String(done));
         if (refs.weekNote) {
@@ -10320,6 +10355,9 @@
             const bestRun = weekBestStreak(strip);
             if (bestRun > 0) {
                 note.appendChild(el('span', { class: 'wkstreak', text: 'best streak ' + bestRun + (bestRun === 1 ? ' day' : ' days'), title: 'Longest run of consecutive days with a search in the last 7 days' }));
+            }
+            if (wkPts != null) {
+                note.appendChild(el('span', { class: 'wkpts', text: '+' + fmtPts(wkPts) + ' pts this week', title: 'Points earned on the days this script recorded in the last 7 days' }));
             }
         }
     }
@@ -10701,6 +10739,12 @@
             refs.goalWorth.hidden = !bits.length;
             if (bits.length) refs.goalWorth.textContent = bits.join(' \u00b7 ');
         }
+        // 2.78.0: the goal is reached: show the link to the Rewards redeem page.
+        if (refs.goalRedeem) {
+            const showRedeem = !!(reached && reached.reached && !signedOut);
+            refs.goalRedeem.hidden = !showRedeem;
+            if (showRedeem) refs.goalRedeem.href = rewardsBase() + '/redeem';
+        }
         const last = readClaims().slice(-1)[0];
         const knownZero = (stats.claimable != null && Number(stats.claimable) === 0) || (stats.claimable == null && readReadyFromPage() === 0);
         let claimTxt = '';
@@ -10955,6 +10999,9 @@
         '.goal-retry{margin-top:7px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:9px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
         '.goal-retry:hover{border-color:var(--brass);transform:translateY(-1px)}',
         '.goal-retry[hidden]{display:none}',
+        '.goal-redeem{display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:800;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);border:1px solid color-mix(in srgb,var(--ok) 36%,transparent);text-decoration:none;width:fit-content;transition:filter .15s ease,transform .15s ease}',
+        '.goal-redeem:hover{filter:brightness(1.08);transform:translateY(-1px)}',
+        '.goal-redeem[hidden]{display:none}',
         '.goal-drop{margin-top:7px;font-size:11px;font-weight:800;color:var(--warn)}',
         '.goal-drop[hidden]{display:none}',
         '.goal-chart{margin:8px 0 2px;height:38px}',
@@ -11076,6 +11123,7 @@
         '@keyframes ra-best-in{from{opacity:0;transform:translateY(3px) scale(.96)}to{opacity:1;transform:none}}',
         '.wkstreak{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:color-mix(in srgb,var(--panel) 70%,transparent);font-weight:700;animation:ra-streak-in .16s ease both}',
         '@keyframes ra-streak-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}',
+        '.wkpts{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brass) 40%,var(--line));color:var(--brass);background:color-mix(in srgb,var(--brass) 8%,transparent);font-weight:800;font-variant-numeric:tabular-nums}',
         '.dailyline{margin:10px 14px 0;font:600 11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
         '.resetline{margin:6px 14px 0;font:600 11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
         '.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:10px 14px 0}',
@@ -11092,6 +11140,8 @@
         '.autoday.on{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,var(--panel));color:var(--ink)}',
         '.autoday .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;box-shadow:0 0 0 3px color-mix(in srgb,var(--dim) 16%,transparent)}',
         '.autoday.on .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}',
+        '.runnow{margin-top:8px}',
+        '.runnow .dot{background:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
         '.debugline{margin:8px 14px 0;padding:6px 9px;border-radius:10px;border:1px dashed var(--line);font:600 10.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);overflow-wrap:anywhere}',
         '.debugline[hidden]{display:none}',
 
@@ -11777,6 +11827,8 @@
         const goalClaim = el('div', { class: 'goal-claim', hidden: true, text: '' });
         const goalRetry = el('button', { class: 'goal-retry', type: 'button', hidden: true, text: 'retry claim', title: 'Try the claim again now' });
         const goalDrop = el('div', { class: 'goal-drop', hidden: true, text: '' });
+        // 2.78.0: when the goal is reached, one click opens the Rewards redeem page.
+        const goalRedeem = el('a', { class: 'goal-redeem', hidden: true, target: '_blank', rel: 'noreferrer noopener', text: 'open redeem page', title: 'Open the Rewards redeem page to pick this reward' });
         const goalChart = el('div', { class: 'goal-chart', hidden: true });
         const goalSelect = el('select', { class: 'goal-select', 'aria-label': 'Reward from your live catalog' });
         const goalCustomName = el('input', { class: 'goal-cname', type: 'text', placeholder: 'custom goal name', maxlength: '40', 'aria-label': 'Custom goal name' });
@@ -11790,6 +11842,7 @@
         const goalBox = el('section', { class: 'goal', 'aria-label': 'Rewards goal' },
             el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'Goal' }), goalName, goalBtnEdit),
             goalRail, goalChart, goalText, goalWorth, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm);
+        goalBox.insertBefore(goalRedeem, liveNode);
 
         const todayTitle = el('span', { class: 'today-title', text: 'Today' });
         // 2.58.0: the Goals button shows or hides the full goal list.
@@ -11824,6 +11877,10 @@
         // 2.17.0: optional title tab counter, advanced only, off by default.
         const tabTitleBtn = el('button', { class: 'autoday tabtitle', type: 'button', 'aria-pressed': 'false', title: 'Show the searches left today in the browser tab title' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'searches left in tab title' }));
+        // 2.78.0: Advanced only: do the Daily set, the open activities and the
+        // claims right now, the same as the Tampermonkey menu item.
+        const runNow = el('button', { class: 'autoday runnow', type: 'button', title: 'Do the Daily set, the open activities and the claims now' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'run daily tasks now' }));
         // 2.51.0: Advanced only: retries, fail streak, auto starts and the last run.
         const debugLine = el('div', { class: 'debugline', hidden: true, text: '' });
 
@@ -11846,6 +11903,7 @@
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
             head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
         card.insertBefore(lastAct, goalBox);
+        card.insertBefore(runNow, autoDay);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -11860,6 +11918,8 @@
         refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
+        refs.goalRedeem = goalRedeem;
+        refs.runNow = runNow;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -11988,6 +12048,10 @@
             if (!state.autoDaily && (state.running || state.dailyOnly || state.workTab)) stopRun();
             save();
             render();
+        });
+        runNow.addEventListener('click', function () {
+            const started = runDailyNow();
+            try { flashStatus(started ? 'Daily tasks started.' : 'Daily tasks could not start.'); } catch (e) { /* optional */ }
         });
         tabTitleBtn.addEventListener('click', function () {
             state.tabTitle = !state.tabTitle;
