@@ -305,6 +305,8 @@ async function metrics(page) {
       changelogText: changelog && changelog.textContent,
       changelogShown: shown(changelog),
       dailyText: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').textContent,
+      dailyTitle: sh.querySelector('.dailyline') && sh.querySelector('.dailyline').title,
+      statsText: stats && stats.textContent,
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
       plan: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
       dailyItems: Array.from(sh.querySelectorAll('.daily-items .di')).map((n) => n.textContent),
@@ -1266,6 +1268,86 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9m) 2.81.0: the dashboard "Daily Set Activity: 0/3" streak card is not the
+// Daily set: the RSC cards, the Completed page cards and the live flyout say
+// 3/3 done, the streak chip reads "search 2/7", the 2x search cap chip shows,
+// and the daily line tooltip shows tomorrow's cards.
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11453';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const tmr = (() => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.now() + 86400000)); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('month') + '/' + g('day') + '/' + g('year'); })();
+  fly.userInfo.promotions.push(
+    { attributes: { daily_set_date: tmr, complete: 'False', max: '10', title: 'Upcoming sporting events' } },
+    { attributes: { daily_set_date: tmr, complete: 'False', max: '30', title: 'Warpspeed quiz' } },
+    { attributes: { daily_set_date: tmr, complete: 'False', max: '10', title: 'Daily poll' } }
+  );
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '412';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  Object.assign(ci.attributes, { partner_bing_completed: 'True', partner_bing_currentStep: '2', partner_dset_completed: 'False', partner_dset_currentStep: '6', partner_sapphire_completed: 'True', partner_sapphire_currentStep: '2' });
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000418000023', price: 5000, attributes: { title: 'Xbox gift card $5', category: 'Shop', variableItemPointsToCurrencyConversionRatio: '1000' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const rsc = 'self.__next_f.push([1,"' + JSON.stringify({ dailySetItems: [
+    { offerId: 'Gamification_DailySet_20261223_Child1', hash: 'a'.repeat(32), isCompleted: true, title: 'Upcoming live music events', points: 10 },
+    { offerId: 'Gamification_DailySet_20261223_Child2', hash: 'b'.repeat(32), isCompleted: true, title: 'Know your celebrity news?', points: 10 },
+    { offerId: 'Gamification_DailySet_20261223_Child3', hash: 'c'.repeat(32), isCompleted: true, title: 'Daily poll', points: 10 }
+  ] }).replace(/"/g, '\\"') + '"]);';
+  const card = (title, desc, href) => '<a href="' + href + '"><div><p class="line-clamp-3 text-globalBody2Strong">' + title + '</p><p class="line-clamp-3">' + desc + '</p><div><p class="text-metadata">10</p><div class="line-clamp-2 text-metadata">Completed</div></div></div></a>';
+  const html = '<!doctype html><html><head><title>Dashboard - Microsoft Rewards</title></head><body>'
+    + '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,453</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">412</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>'
+    + '<main><section id="dailyset"><h2>Daily set</h2><span>Resets in 11h</span><div class="grid">'
+    + card('Upcoming live music events', 'Rock, pop, jazz, and more', 'https://www.bing.com/search?q=Concerts+near+me&form=ML2X9E')
+    + card('Know your celebrity news?', 'Test your pop culture IQ', 'https://www.bing.com/rewards/checkuser?ru=quiz')
+    + card('Daily poll', 'Pick your preference', 'https://www.bing.com/search?q=Daily+poll&form=dsetqu')
+    + '</div></section>'
+    + '<section><h3>Your activity</h3><p>Bing</p><p>Search: 1/1</p><p>Daily Set</p><p>Activity: 0/3</p></section>'
+    + '<script>self.__next_f=self.__next_f||[];</script>'
+    + '<script>' + rsc + '</script>'
+    + '</main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, rewardsHtml: html, flyout: fly, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-daily-streak-fix-advanced-1440x900.png') });
+  result.dailyFix = {
+    daily: m.dailyText, dailyTitle: m.dailyTitle, dailyItems: m.dailyItems, stats: m.statsText, plan: m.planLine,
+    streakChips: m.streakChips, goalName: m.goalName, goalText: m.goalText, goalWorth: m.goalWorth, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
+// 9n) 2.81.0: a fresh Bing page with no saved goal: the flyout catalog lands
+// before the balance, and the auto-picked goal is the cheapest reward above
+// the real balance (13,000), not the cheapest reward (1,465).
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11453';
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000418000023', price: 5000, attributes: { title: 'Xbox gift card $5', category: 'Shop', variableItemPointsToCurrencyConversionRatio: '1000' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '412';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://www.bing.com/search?q=weather+today', flyout: fly, wait: 2400 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(200);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-goal-autopick-1440x900.png') });
+  const storedGoal = await page.evaluate(() => JSON.parse(window.__ra.store.ra_goal_v1 || '{}'));
+  result.goalAutoPick = { goalName: m.goalName, goalText: m.goalText, goalWorth: m.goalWorth, stored: storedGoal, inside: m.inside, overflow: m.overflow };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1434,7 +1516,16 @@ const ok = result.errors.length === 0
   && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.hideDone.first.worth || '') && result.hideDone.first.drop === ''
   && result.hideDone.hidden.count === 16 && result.hideDone.hidden.doneBtn === 'show done (6)' && result.hideDone.hidden.pressed === 'true' && result.hideDone.hidden.stored === true
   && !result.hideDone.hidden.goals.some((g) => /· done$/.test(g))
-  && result.hideDone.again.count === 22 && result.hideDone.again.doneBtn === 'hide done (6)' && result.hideDone.again.pressed === 'false';
+  && result.hideDone.again.count === 22 && result.hideDone.again.doneBtn === 'hide done (6)' && result.hideDone.again.pressed === 'false'
+  && result.dailyFix.daily === 'daily set · done · 3/3 today' && result.dailyFix.dailyTitle === 'Tomorrow: 3 cards · 50 pts' && result.dailyFix.plan === 'all done for today'
+  && result.dailyFix.dailyItems.length === 3 && result.dailyFix.dailyItems.every((t) => /^✓/.test(t))
+  && /11,453 pts · today 412 · 200\/200/.test(result.dailyFix.stats || '')
+  && result.dailyFix.streakChips.some((c) => /search 2\/7/.test(c)) && result.dailyFix.streakChips.some((c) => /2x search cap/.test(c))
+  && result.dailyFix.goalName === '$10 Amazon.com Gift Card' && /^1,547 pts to go · 11,453 of 13,000 pts · 88\.1% · ~4 days at 412\/day$/.test(result.dailyFix.goalText || '')
+  && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.dailyFix.goalWorth || '') && result.dailyFix.inside && result.dailyFix.overflow <= 1
+  && result.goalAutoPick.goalName === '$10 Amazon.com Gift Card' && result.goalAutoPick.stored.id === '000800000064' && result.goalAutoPick.stored.points === 13000 && result.goalAutoPick.stored.auto === true
+  && /^1,547 pts to go · 11,453 of 13,000 pts · 88\.1% · ~4 days at 412\/day$/.test(result.goalAutoPick.goalText || '')
+  && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.goalAutoPick.goalWorth || '') && result.goalAutoPick.inside && result.goalAutoPick.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);

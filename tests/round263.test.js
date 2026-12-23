@@ -155,7 +155,7 @@ test('2.63.0: dapiClaimable picks the open urlreward cards and skips the rest', 
     'WW_Bing_MonthlyFeaturedTopic_20261222_31',
     'Gamification_DailySet_20261217_Child2',
     'Sapphire_AppNewBonus_trending_offer'
-  ], '2.80.0: old Daily set quizzes and the open app bonus offers are claimed; today\'s and future Daily set cards stay for the website flow');
+  ], '2.81.0: old Daily set quizzes and the open app bonus offers are claimed; today\'s and future Daily set cards stay for the website flow');
   assert.equal(f.dapiClaimable(promos, '').length, 3, 'no day: only the non Daily set cards');
   assert.equal(f.dapiClaimable([], '20261223').length, 0);
   assert.equal(f.dapiClaimable([{ offerId: 'Gamification_DailySet_20261223_Child1', points: 10, complete: false, type: 'urlreward' }], '20261223').length, 0, 'today is not claimed by the app');
@@ -278,7 +278,7 @@ test('2.63.0: completeDapiOffers claims the check-in, the cards and the read tas
     'ENUS_readarticle3_30points',
     'ENUS_readarticle3_30points',
     'ENUS_readarticle3_30points'
-  ], '2.80.0: check-in, the two open cards, the app bonus offer (today\'s and the future Daily set cards stay for the website flow), then 3 read calls');
+  ], '2.81.0: check-in, the two open cards, the app bonus offer (today\'s and the future Daily set cards stay for the website flow), then 3 read calls');
   assert.equal(posts[0].type, 103, 'the check-in uses type 103');
   assert.equal(posts[1].type, 101);
   assert.equal(posts[1].channel, 'SAAndroid');
@@ -417,8 +417,8 @@ test('2.63.0: the about:blank navigation is guarded and the work marks are clear
 });
 
 test('2.63.0: version pins and the new @connect grants', () => {
-  assert.match(source, /@version\s+2\.80\.0/);
-  assert.match(source, /const VERSION = '2\.80\.0';/);
+  assert.match(source, /@version\s+2\.81\.0/);
+  assert.match(source, /const VERSION = '2\.81\.0';/);
   assert.match(source, /@connect\s+login\.live\.com/);
   assert.match(source, /@connect\s+prod\.rewardsplatform\.microsoft\.com/);
   assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0/);
