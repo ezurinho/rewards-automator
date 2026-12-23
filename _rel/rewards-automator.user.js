@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.53.0
+// @version      2.54.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.53.0';
+    const VERSION = '2.54.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -161,6 +161,7 @@
         runStartDesktop: null, // 2.52.0: search counter when the run started (no-credit check)
         runStartToday: null, // 2.52.0: today's points when the run started (no-credit check)
         stagnant: 0,         // 2.52.0: credited searches in a row with no points move
+        creditCheck: null,   // 2.54.0: { at, base } waiting for a stats read newer than the search
         lastNoCreditAt: 0,   // 2.52.0: last time the run stopped because searches did not count
         tabTitle: false,     // 2.17.0: append the searches-left count to the browser tab title
         recovered: 0,        // successful retries in this run (diagnostics only)
@@ -305,6 +306,14 @@
         else if (prev.ms != null) out.ms = prev.ms;
         if (extra && extra.at) out.at = extra.at;
         else if (prev.at) out.at = prev.at;
+        // 2.54.0: keep the last run apart from the day max, so the last-run
+        // line never mixes the day's best count with another run's points.
+        out.last = {
+            done: done,
+            earned: extra && extra.earned != null ? extra.earned : null,
+            ms: extra && extra.ms != null ? extra.ms : null,
+            at: extra && extra.at ? extra.at : ((prev.last && prev.last.at) || 0)
+        };
         runs[key] = out;
         writeRuns(runs);
         paintWeek();
@@ -321,17 +330,19 @@
         if (!keys.length) return null;
         const key = keys[keys.length - 1];
         const r = runs[key] || {};
-        const done = Number(r.done) || 0;
+        // 2.54.0: the last run has its own record; old entries fall back to the day fields.
+        const lr = r.last && typeof r.last === 'object' ? r.last : r;
+        const done = Number(lr.done) || 0;
         if (done < 1) return null;
         const word = done === 1 ? ' search' : ' searches';
         const when = key === today ? 'last run: ' : 'last run (' + key.slice(5) + '): ';
-        if (r.earned === 0) {
+        if (lr.earned === 0) {
             return { text: when + done + word + ' \u00b7 +0 pts \u2014 searches may not be counting', warn: true, key: key, done: done, earned: 0 };
         }
         const bits = [done + word];
-        if (r.earned != null) bits.push('+' + fmtPts(r.earned) + ' pts');
-        if (r.ms != null && r.ms > 0) bits.push(fmtMin(r.ms));
-        return { text: when + bits.join(' \u00b7 '), warn: false, key: key, done: done, earned: r.earned != null ? r.earned : null };
+        if (lr.earned != null) bits.push('+' + fmtPts(lr.earned) + ' pts');
+        if (lr.ms != null && lr.ms > 0) bits.push(fmtMin(lr.ms));
+        return { text: when + bits.join(' \u00b7 '), warn: false, key: key, done: done, earned: lr.earned != null ? lr.earned : null };
     }
     // Pure: the last seven local days, oldest first, each with its result.
     function weekStrip(runs, today) {
@@ -1150,6 +1161,9 @@
     }
     function adoptWorkTab() {
         if (!isWorkTab()) return;
+        // 2.54.0: keep the work tab name across navigations (window.name survives
+        // same-tab navigation even when the URL loses ?ra=work).
+        try { window.name = WORK_NAME; } catch (e) { /* blocked */ }
         // 2.9.0: remember this tab in sessionStorage. Every navigation inside the
         // tab keeps the key, so the work tab stays the work tab even when the
         // URL loses ?ra=work (search pages, activity pages, redirects).
@@ -1472,8 +1486,13 @@
             let points = null;
             try {
                 const badge = a.querySelector('[class*="text-caption1Stronger"], [class*="caption1"]');
-                const m = String((badge && badge.textContent) || a.textContent || '').match(/(\d{1,4})/);
-                if (m) points = parseInt(m[1], 10);
+                const badgeTxt = String((badge && badge.textContent) || '').replace(/\s+/g, ' ').trim();
+                const allTxt = String(a.textContent || '').replace(/\s+/g, ' ').trim();
+                // 2.54.0: only a real points number. "3 answers" or "2 min" is not points.
+                const pm = allTxt.match(/(\d{1,4})\s*(?:pts?|points?|puntos?)\b/i) || badgeTxt.match(/(\d{1,4})\s*(?:pts?|points?|puntos?)\b/i);
+                const bm = badgeTxt.match(/^\+?\s*(\d{1,4})$/);
+                if (pm) points = parseInt(pm[1], 10);
+                else if (bm) points = parseInt(bm[1], 10);
             } catch (e) { points = null; }
             let href = '';
             try { href = a.getAttribute('href') || ''; } catch (e) { href = ''; }
@@ -2004,10 +2023,10 @@
     // 2.36.0: Bing-day rollover watcher. The first look only records the day;
     // when the Pacific date moves, yesterday's daily set is dropped: done list,
     // finished flag, current card, tries, chips (derived from done), the RSC
-    // cache and the 45 s throttle. state.dailySet.date stays keyed by todayKey()
-    // so the existing local-midnight reset keeps working; dailyDaySeen is the
-    // Bing day the set belongs to. On the dashboard the next tick re-reads the
-    // payload and credits the new cards without a reload.
+    // cache and the 45 s throttle. 2.54.0: state.dailySet.date is keyed by the
+    // Bing day (dailyDayKey), the same day the rollover uses. On the dashboard
+    // the next tick re-reads the payload and credits the new cards without a
+    // reload.
     let dailyDaySeen = '';
     let dailyRolloverAt = 0;
     try { syncStaleOffers(); } catch (e) { /* optional */ }
@@ -2027,7 +2046,7 @@
         const prevOffers = readOfferIds();
         staleOfferIds = (prevOffers && prevOffers.day !== day) ? prevOffers.ids.map(String) : [];
         staleOfferDay = staleOfferIds.length ? day : '';
-        state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0, bingDay: day };
+        state.dailySet = { date: day, done: [], finished: false, current: null, nextClickAt: 0, bingDay: day };
         state.dailySet.tries = {};
         state.dailySet.startedAt = 0;
         state.dailySet.giveUpAt = 0;
@@ -2036,8 +2055,16 @@
         state.autoCooldownUntil = 0;
         rscDaily = null;
         rscTriedAt = 0;
-        try { stats.dailySetDone = 0; stats.dailySetMax = null; stats.dailySetLocal = false; } catch (e) { /* optional */ }
-        try { stats.today = 0; } catch (e2) { /* optional */ }
+        // 2.54.0: clear every day-scoped stat so yesterday's offers, goals and
+        // claimable points never leak into the new Bing day.
+        try {
+            stats.dailySetDone = 0; stats.dailySetMax = null; stats.dailySetLocal = false;
+            stats.today = 0;
+            stats.bonusOffers = null; stats.bonusDone = null; stats.bonusMax = null; stats.bonusOpen = null;
+            stats.punchCards = null; stats.punchDone = null; stats.punchMax = null; stats.punchOpen = null;
+            stats.exploreOffers = null; stats.visualActivation = null; stats.streaks = null;
+            stats.goals = []; stats.activities = []; stats.claimable = null;
+        } catch (e) { /* optional */ }
         save();
         if (typeof render === 'function') render();
         if (typeof window !== 'undefined' && window.document && onDashboardPage(window.document)) {
@@ -2156,6 +2183,11 @@
     // A punch card is a parent offer (pcparent / punchcard in the offerId or
     // type) with pcchild steps; the parent carries the points, the children
     // carry the hashes.
+    // 2.54.0: the shared stem of a punch card id: "ENUS_pcparent_holiday_movie"
+    // and "ENUS_pcchild_holiday_movie_1" both give "enus_holiday_movie".
+    function punchStem(offerId) {
+        return String(offerId || '').toLowerCase().replace(/pcparent|pcchild/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    }
     function punchCardsFromOffers(offers) {
         const list = Array.isArray(offers) ? offers : [];
         const out = [];
@@ -2168,8 +2200,16 @@
             if (/pcchild/i.test(id)) return;
             if (seen[id]) return;
             seen[id] = true;
-            let kids = list.filter(function (k) { return k && k.offerId && /pcchild/i.test(String(k.offerId)) && String(k.offerId).indexOf(id) >= 0; });
-            if (!kids.length) kids = list.filter(function (k) { return k && k.offerId && /pcchild/i.test(String(k.offerId)); });
+            // 2.54.0: match children by the payload link or the shared stem.
+            // Never give every parent every child of the page.
+            const ps = punchStem(id);
+            const declared = Array.isArray(o.childOfferIds) && o.childOfferIds.length ? o.childOfferIds.map(String) : null;
+            const kids = list.filter(function (k) {
+                if (!k || !k.offerId || !/pcchild/i.test(String(k.offerId))) return false;
+                if (declared) return declared.indexOf(String(k.offerId)) >= 0;
+                if (k.parentOfferId && String(k.parentOfferId) === id) return true;
+                return !!ps && punchStem(k.offerId).indexOf(ps) === 0;
+            });
             out.push({
                 offerId: id,
                 title: String(o.title || id).slice(0, 120),
@@ -2240,6 +2280,8 @@
                             date: normalizeOfferDate(obj.date || attrs.date),
                             activityType: Number.isInteger(actNum) && actNum > 0 ? actNum : null,
                             promotionType: String(obj.promotionType || attrs.type || '').toLowerCase(),
+                            parentOfferId: String(obj.parentOfferId || attrs.parentOfferId || attrs.parentOfferid || ''),
+                            childOfferIds: Array.isArray(obj.childOfferIds) ? obj.childOfferIds.map(String) : (Array.isArray(attrs.childOfferIds) ? attrs.childOfferIds.map(String) : []),
                             name: String(obj.name || '')
                         };
                         const old = seen[offerId];
@@ -2356,7 +2398,9 @@
         const seen = {};
         if (!text) return out;
         const anchors = [];
-        const patterns = [/\/earn\/quest\/([A-Za-z0-9_]+)/g, /"id":"quest_([A-Za-z0-9_]+)"/g, /([A-Za-z0-9_]*pcparent[A-Za-z0-9_]*)/gi];
+        // 2.54.0: only real pcparent ids (ENUS_pcparent_...), never JSON keys
+        // like pcparentId, pcparentType or pcparentTitle.
+        const patterns = [/\/earn\/quest\/([A-Za-z0-9_]+)/g, /"id":"quest_([A-Za-z0-9_]+)"/g, /\b([A-Za-z0-9]{2,10}_pcparent_[A-Za-z0-9_]+)/g];
         patterns.forEach(function (re) {
             let m;
             while ((m = re.exec(text)) && anchors.length < 80) {
@@ -2378,6 +2422,7 @@
             const low = a.id.toLowerCase();
             if (low.indexOf('pcchild') >= 0) continue;
             if (low.indexOf('pcparent') < 0 && low.indexOf('punchcard') < 0) continue;
+            if (/(?:id|type|title|name|key|url|href)$/i.test(a.id)) continue;
             if (seen[a.id]) continue;
             seen[a.id] = true;
             const next = i + 1 < uniq.length ? uniq[i + 1].index : text.length;
@@ -2507,7 +2552,8 @@
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !onDashboardPage(w.document)) return false;
         if (bonusBusy) return false;
-        let apiList = Array.isArray(stats.bonusOffers) ? stats.bonusOffers : null;
+        // 2.54.0: an empty API list is "no data": use the RSC fallback.
+        let apiList = Array.isArray(stats.bonusOffers) && stats.bonusOffers.length ? stats.bonusOffers : null;
         if (!apiList) {
             // 2.51.0: no API list (the 2026-11 /api/getuserinfo answers 401):
             // read the offers from the RSC payload of /dashboard and /earn.
@@ -2552,9 +2598,11 @@
                     }
                 }
                 if (!ok && reportActionStale) break;
-                if (nowTried.indexOf(item.offerId) < 0) nowTried.push(item.offerId);
-                writeTriedIds(BONUS_TRIED_KEY, nowTried);
+                // 2.54.0: only a credited card is marked tried. A network or
+                // server error keeps the card for the next pass.
                 if (ok) {
+                    if (nowTried.indexOf(item.offerId) < 0) nowTried.push(item.offerId);
+                    writeTriedIds(BONUS_TRIED_KEY, nowTried);
                     done += 1;
                     try { flashStatus('More activity done: ' + item.title); } catch (e) { /* optional */ }
                 }
@@ -2691,7 +2739,8 @@
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !onDashboardPage(w.document)) return false;
         if (punchBusy) return false;
-        let cardList = Array.isArray(stats.punchCards) ? stats.punchCards : null;
+        // 2.54.0: an empty API list is "no data": use the RSC fallback.
+        let cardList = Array.isArray(stats.punchCards) && stats.punchCards.length ? stats.punchCards : null;
         if (!cardList) {
             // 2.51.0: no API list (the 2026-11 /api/getuserinfo answers 401):
             // read the punch card offers from the RSC payload.
@@ -2731,6 +2780,7 @@
                 const offers = await fetchQuestOffers(w, card.offerId);
                 if (!offers.length) continue;
                 const picked = pickPunchChildren(offers, card, nowTried);
+                let doneThisCard = 0;
                 for (let k = 0; k < picked.length; k += 1) {
                     const child = picked[k];
                     reportActionStale = false;
@@ -2744,17 +2794,24 @@
                         }
                     }
                     if (!ok && reportActionStale) { staleStop = true; break; }
-                    if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
-                    writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                    // 2.54.0: only a credited step is marked tried.
                     if (ok) {
+                        if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
+                        writeTriedIds(PUNCH_TRIED_KEY, nowTried);
                         done += 1;
+                        doneThisCard += 1;
                         try { flashStatus('Punch card step done: ' + (child.title || card.title)); } catch (e) { /* optional */ }
                     }
                     if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
                 }
                 if (staleStop) break;
-                if (nowTried.indexOf(parentKey) < 0) nowTried.push(parentKey);
-                writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                // 2.54.0: mark the parent only when a step credited or every
+                // child is already done. A failed pass retries next time.
+                const allKidsDone = card.children.length > 0 && card.children.every(function (k) { return nowTried.indexOf(k.offerId) >= 0; });
+                if (doneThisCard > 0 || allKidsDone) {
+                    if (nowTried.indexOf(parentKey) < 0) nowTried.push(parentKey);
+                    writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                }
             }
             if (done > 0) { save(); render(); }
             return done > 0;
@@ -2970,8 +3027,14 @@
                 const cards = exploreCardsFrom(document);
                 const still = cards.filter(function (c) { return c.id === cur.id; })[0];
                 const ptsUp = cur.beforePoints != null && stats.points != null && Number(stats.points) > Number(cur.beforePoints);
-                const gone = !still || /completed/i.test(still.desc || '');
+                // 2.54.0: never mark a card done when the page has not painted
+                // the Explore cards yet. Wait up to 15 s, then mark it tried.
+                let painted = false;
+                try { painted = !!(document.querySelectorAll && document.querySelectorAll('section#exploreonbing a[href], a[href*="rwAutoFlyout=exb"], a[href*="exploreonbing"]').length); } catch (e) { painted = false; }
+                const gone = painted && !still;
                 if (gone || ptsUp) { if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id); }
+                else if (painted) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); }
+                else if (now - (Number(cur.at) || now) < 15000) return true;
                 else if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
                 ex.current = null;
                 writeExplore(ex);
@@ -3016,7 +3079,16 @@
         if (!state.autoDaily || state.autoPaused || state.running || state.workTab || state.paused) return false;
         if (!onDashboardPage(document)) return false;
         const t = exploreTodo(document);
-        if (t.ex.current || !t.todo.length) return false;
+        if (t.ex.current) {
+            const curAt = Number(t.ex.current.at) || 0;
+            // 2.54.0: a worker that died mid-card leaves current behind: after
+            // 5 minutes drop it and try again instead of staying stuck all day.
+            if (curAt && now - curAt > 5 * 60000) {
+                t.ex.current = null;
+                writeExplore(t.ex);
+            } else return false;
+        }
+        if (!t.todo.length) return false;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
         state.dailyOnly = true;
         state.dailyOnlyAt = now;
@@ -3139,8 +3211,18 @@
             }
             if (now - (v.at || now) < 5000) return true;
             const ptsUp = v.beforePoints != null && stats.points != null && Number(stats.points) > Number(v.beforePoints);
-            const still = visualSearchPending(stats);
-            if (!still || ptsUp) v.done = true; else v.tried = true;
+            // 2.54.0: only fresh numbers (read after this verify stage started)
+            // can say the visual search is done. No fresh read: wait, then try
+            // again later instead of marking it done without proof.
+            const fresh = !!(stats.at && stats.at > (Number(v.at) || 0));
+            if (ptsUp) v.done = true;
+            else if (!fresh) {
+                if (now - (v.at || now) < 20000) return true;
+                v.tried = true;
+            } else {
+                const still = visualSearchPending(stats);
+                if (!still) v.done = true; else v.tried = true;
+            }
             v.stage = '';
             v.at = 0;
             writeVisual(v);
@@ -3181,7 +3263,13 @@
         if (!state.autoDaily || state.autoPaused || state.running || state.workTab || state.paused) return false;
         if (!onDashboardPage(document)) return false;
         const v = readVisual();
-        if (v.done || v.tried || v.stage) return false;
+        if (v.done || v.tried) return false;
+        if (v.stage) {
+            // 2.54.0: a worker that died mid-flow leaves stage behind: after
+            // 5 minutes drop it and try again.
+            if (v.at && now - v.at > 5 * 60000) { v.stage = ''; v.at = 0; writeVisual(v); }
+            else return false;
+        }
         if (!visualSearchPending(stats)) return false;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
         state.dailyOnly = true;
@@ -3673,8 +3761,9 @@
         return true;
     }
     function dailySetToday() {
-        if (!state.dailySet || state.dailySet.date !== todayKey()) {
-            state.dailySet = { date: todayKey(), done: [], finished: false, current: null, nextClickAt: 0 };
+        // 2.54.0: the Daily set belongs to the Bing day (Pacific), not the local day.
+        if (!state.dailySet || state.dailySet.date !== dailyDayKey()) {
+            state.dailySet = { date: dailyDayKey(), done: [], finished: false, current: null, nextClickAt: 0 };
             state.dailySet.tries = {};
             state.dailySet.startedAt = 0;
             state.dailySet.giveUpAt = 0;
@@ -4021,16 +4110,26 @@
         // 2.52.0: stop the run when Bing stops counting. Three credited
         // searches in a row with fresh numbers and no move: pause auto for
         // 30 minutes instead of spending the rest of the plan.
+        // 2.54.0: only a stats read taken AFTER this search started can tell
+        // if it counted. A stale read waits for the next fresh one.
         if (state.running) {
             const base = { points: state.runStartPoints || null, desktop: state.runStartDesktop, today: state.runStartToday };
-            const moved = creditMoved(stats, base);
-            if (moved === true) {
-                if (stats.points != null) state.runStartPoints = Number(stats.points);
-                if (stats.desktop != null) state.runStartDesktop = Number(stats.desktop);
-                if (stats.today != null) state.runStartToday = Number(stats.today);
-                state.stagnant = 0;
-            } else if (moved === false && stats.at && stats.at > (Number(state.runStartedAt) || 0) + 15000) {
-                state.stagnant = (Number(state.stagnant) || 0) + 1;
+            const pAt = Number(p.at) || 0;
+            if (stats.at && stats.at > pAt) {
+                const moved = creditMoved(stats, base);
+                if (moved === true) {
+                    if (stats.points != null) state.runStartPoints = Number(stats.points);
+                    if (stats.desktop != null) state.runStartDesktop = Number(stats.desktop);
+                    if (stats.today != null) state.runStartToday = Number(stats.today);
+                    state.stagnant = 0;
+                    state.creditCheck = null;
+                } else if (moved === false) {
+                    state.stagnant = (Number(state.stagnant) || 0) + 1;
+                    state.creditCheck = null;
+                }
+            } else {
+                state.creditCheck = { at: pAt || Date.now(), base: base };
+                try { if (typeof refreshStats === 'function') refreshStats(true); } catch (e) { /* optional */ }
             }
             if (Number(state.stagnant) >= NO_CREDIT_STOP) { stopNoCredit(); return; }
         }
@@ -4038,6 +4137,26 @@
         save();
         render();
         if (state.running && state.nextAt) simulateActivity(state.nextAt);
+    }
+    // 2.54.0: evaluate the no-credit check once a stats read newer than the
+    // credited search arrives (mergeStats calls this on every fresh read).
+    function checkCreditFresh() {
+        const cc = state.creditCheck;
+        if (!cc || !state.running) return;
+        if (!stats.at || stats.at <= (Number(cc.at) || 0)) return;
+        state.creditCheck = null;
+        const moved = creditMoved(stats, cc.base);
+        if (moved === true) {
+            if (stats.points != null) state.runStartPoints = Number(stats.points);
+            if (stats.desktop != null) state.runStartDesktop = Number(stats.desktop);
+            if (stats.today != null) state.runStartToday = Number(stats.today);
+            state.stagnant = 0;
+        } else if (moved === false) {
+            state.stagnant = (Number(state.stagnant) || 0) + 1;
+            if (Number(state.stagnant) >= NO_CREDIT_STOP) { stopNoCredit(); return; }
+        }
+        save();
+        render();
     }
     // 2.52.0: Bing stopped counting searches (cap reached, a cooldown or a
     // bot check). Stop the run, keep the day open and let auto try again
@@ -4052,6 +4171,7 @@
         state.nextAt = 0;
         state.breakUntil = 0;
         state.stagnant = 0;
+        state.creditCheck = null;
         state.lastNoCreditAt = Date.now();
         state.autoCooldownUntil = Date.now() + NO_CREDIT_COOLDOWN_MS;
         recordRun(totalDone(), totalPlanned(), runExtra());
@@ -4308,7 +4428,7 @@
         // 2.9.0: while the Daily set cards are being worked the step clock is
         // owned by tickDailySet (its own dwell and back-off); never let the
         // search watchdog navigate away in the middle of a card.
-        if (state.dailySet && state.dailySet.date === todayKey() && !state.dailySet.finished) return;
+        if (state.dailySet && state.dailySet.date === dailyDayKey() && !state.dailySet.finished) return;
         const now = Date.now();
         // A break in progress: nothing to watch, only the break clock.
         if (state.breakUntil && now < state.breakUntil) {
@@ -4408,8 +4528,9 @@
         state.runStartDesktop = stats.desktop != null ? Number(stats.desktop) : null;
         state.runStartToday = stats.today != null ? Number(stats.today) : null;
         state.stagnant = 0;
-        state.autoDailyStarted = todayKey();
-        try { if (typeof GM_setValue === 'function') GM_setValue('ra_autostart_v1', todayKey()); } catch (e) { /* ignore */ }
+        state.creditCheck = null;
+        state.autoDailyStarted = dailyDayKey();
+        try { if (typeof GM_setValue === 'function') GM_setValue('ra_autostart_v1', dailyDayKey()); } catch (e) { /* ignore */ }
         save();
         // The dashboard tab stays untouched. On a Bing page the loop runs in
         // this tab in the hidden frame (2.43.0: no tab, no window, no page
@@ -4462,13 +4583,27 @@
         save();
         render();
     }
+    // 2.54.0: another tab is working right now (fresh worker ping in storage).
+    function otherWorkerFresh(now) {
+        try {
+            if (typeof GM_getValue === 'function') {
+                const ping = Number(GM_getValue(ROOT_KEY + '_ping', 0)) || 0;
+                if (ping && now - ping < 30000) return true;
+            }
+        } catch (e) { /* storage blocked */ }
+        return false;
+    }
     function resumeAuto() {
         state.autoPaused = false;
+        state.autoDaily = true;
         state.paused = '';
         state.pausedAt = 0;
         state.autoCooldownUntil = 0;
         save();
-        if (autoStartDue(Date.now())) { startRun(); return; }
+        const now = Date.now();
+        if (autoStartDue(now)) { startRun(); return; }
+        // 2.54.0: another tab is already working: never start a second worker.
+        if (otherWorkerFresh(now)) { render(); return; }
         // No live plan yet: run the planned searches right away; the auto timer
         // refines the plan as soon as the live counters arrive.
         // 2.49.0: a finished day never starts again from Resume auto.
@@ -4498,6 +4633,7 @@
     let catalog = [];
     let catalogAt = 0;
     let catalogTriedAt = 0;
+    const CATALOG_TTL_MS = 6 * 3600 * 1000; // 2.54.0: refresh the catalog every 6 hours
     let claimBusy = false;
     let claimTriedAt = 0;
     let claimPasses = 0; // 2.28.0: extra passes while Ready to claim still shows a positive value
@@ -4515,6 +4651,7 @@
     }
     let goalSelSig = '';
     let priceDropNote = '';
+    let priceDropNoteAt = 0;
     let chartSig = '';
     let todayGoalsSig = '';
     try {
@@ -4837,7 +4974,7 @@
             if (!ok || !html) return;
             const out = statsFromFlight(html);
             const items = catalogFromFlight(html);
-            if (items.length && !catalog.length) {
+            if (items.length && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) {
                 noteCatalog(items);
                 catalog = items;
                 catalogAt = Date.now();
@@ -4869,7 +5006,10 @@
     }
     function fetchCatalog() {
         const now = Date.now();
-        if (catalog.length || now - catalogTriedAt < 5 * 60000) return;
+        // 2.54.0: refresh the catalog when it is older than 6 hours, not only
+        // when it is empty. The 5 minute throttle still applies.
+        if (now - catalogTriedAt < 5 * 60000) return;
+        if (catalog.length && catalogAt && now - catalogAt < CATALOG_TTL_MS) return;
         catalogTriedAt = now;
         const done = function (ok, html) {
             if (!ok || !html) return;
@@ -5027,7 +5167,7 @@
             notify('Reward price drop', d.title + ' dropped ' + fmtPts(d.from) + ' → ' + fmtPts(d.to) + ' pts');
         });
         recent.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
-        if (recent.length) priceDropNote = priceDropText(recent[0]);
+        if (recent.length) { priceDropNote = priceDropText(recent[0]); priceDropNoteAt = Date.now(); }
         writeJsonKey(PRICE_KEY, { at: Date.now(), items: items.slice(0, 80), drops: recent.slice(0, 10) });
     }
     // Goal arithmetic: have and need in points, pace in points/day. The days
@@ -5339,6 +5479,17 @@
             let box = label;
             let points = null;
             for (let up = 0; up < 7 && box; up += 1) {
+                // 2.54.0: stop at the card. A box that no longer holds the label,
+                // or that holds another claim label, is a list of cards, not
+                // this card: never read a number there.
+                if (up > 0) {
+                    if (typeof box.contains === 'function' && !box.contains(label)) break;
+                    if (box.querySelectorAll) {
+                        let labels = 0;
+                        try { labels = box.querySelectorAll('[class*="text-caption1Stronger"], [class*="text-caption1"]').length; } catch (e) { labels = 0; }
+                        if (labels > 1) break;
+                    }
+                }
                 // 2.35.0: the claim number uses text-title1 (older cards) or
                 // text-pageHeader (2026-12 card: `Ready to claim` 0 Claim).
                 const num = box.querySelector && box.querySelector('[class*="text-title1"], [class*="text-pageHeader"]');
@@ -5622,42 +5773,53 @@
         try {
             if (typeof fetch !== 'function' || !onRewardsHost()) return null;
             const base = rewardsBase();
-            const res = await fetch(base + '/dashboard', { credentials: 'include', headers: { Accept: 'text/html' } });
-            if (!res || !res.ok) return null;
-            const html = await res.text();
-            const build = parseBuildId(html);
-            if (!force && claimActionMem && claimActionMem.id && (!build || claimActionMem.build === build)) return claimActionMem.id;
-            const paths = [];
-            const seen = {};
-            const re = /(?:\/_next\/)?(static\/(?:chunks|immutable|media)\/[\w\-./()]+?\.js)/g;
-            let m;
-            while ((m = re.exec(html)) && paths.length < 80) {
-                const p = '/_next/' + m[1];
-                if (!seen[p]) { seen[p] = true; paths.push(p); }
-            }
-            for (let i = 0; i < paths.length; i += 1) {
-                try {
-                    const r = await fetch(base + paths[i], { credentials: 'include' });
-                    if (!r || !r.ok) continue;
-                    const js = await r.text();
-                    const id = parseClaimActionId(js);
-                    if (id) {
-                        claimActionMem = { id: id, build: build, at: Date.now() };
-                        writeJsonKey(CLAIM_ACTION_KEY, claimActionMem);
-                        return id;
-                    }
-                } catch (e) { /* next chunk */ }
+            // 2.54.0: the 2026-11 site moved the dashboard to /earn. Try both
+            // routes and remember the one that carried the action.
+            const routes = claimActionMem && claimActionMem.route === 'earn' ? ['earn', 'dashboard'] : ['dashboard', 'earn'];
+            for (let rt = 0; rt < routes.length; rt += 1) {
+                const route = routes[rt];
+                const res = await fetch(base + '/' + route, { credentials: 'include', headers: { Accept: 'text/html' } });
+                if (!res || !res.ok) continue;
+                const html = await res.text();
+                const build = parseBuildId(html);
+                if (!force && claimActionMem && claimActionMem.id && (!build || claimActionMem.build === build)) {
+                    if (!claimActionMem.route) claimActionMem.route = route;
+                    return claimActionMem.id;
+                }
+                const paths = [];
+                const seen = {};
+                const re = /(?:\/_next\/)?(static\/(?:chunks|immutable|media)\/[\w\-./()]+?\.js)/g;
+                let m;
+                while ((m = re.exec(html)) && paths.length < 80) {
+                    const p = '/_next/' + m[1];
+                    if (!seen[p]) { seen[p] = true; paths.push(p); }
+                }
+                for (let i = 0; i < paths.length; i += 1) {
+                    try {
+                        const r = await fetch(base + paths[i], { credentials: 'include' });
+                        if (!r || !r.ok) continue;
+                        const js = await r.text();
+                        const id = parseClaimActionId(js);
+                        if (id) {
+                            claimActionMem = { id: id, build: build, route: route, at: Date.now() };
+                            writeJsonKey(CLAIM_ACTION_KEY, claimActionMem);
+                            return id;
+                        }
+                    } catch (e) { /* next chunk */ }
+                }
             }
         } catch (e) { /* offline or blocked */ }
         return null;
     }
     async function postClaimServerAction() {
         if (typeof fetch !== 'function' || !onRewardsHost()) return { ok: false, reason: 'no-host' };
-        const url = rewardsBase() + '/dashboard';
-        const tree = nextRouterStateTree('dashboard');
         for (let attempt = 0; attempt < 2; attempt += 1) {
             const actionId = attempt === 0 ? await discoverClaimActionId(false) : await discoverClaimActionId(true);
             if (!actionId) return { ok: false, reason: 'no-action-id' };
+            // 2.54.0: post to the route the action was found on (/dashboard or /earn).
+            const route = claimActionMem && claimActionMem.route === 'earn' ? 'earn' : 'dashboard';
+            const url = rewardsBase() + '/' + route;
+            const tree = nextRouterStateTree(route);
             try {
                 const r = await fetch(url, {
                     method: 'POST',
@@ -5691,7 +5853,7 @@
         const extrasOpen = (s.bonusOpen != null && Number(s.bonusOpen) > 0) || (s.punchOpen != null && Number(s.punchOpen) > 0);
         if (extrasOpen && typeof dailyDayKey === 'function' && state.bonusDay !== dailyDayKey()) return false;
         if (s.dailySetDone != null && s.dailySetMax != null) return Number(s.dailySetDone) >= Number(s.dailySetMax);
-        return !!(state.dailySet && state.dailySet.date === todayKey() && state.dailySet.finished);
+        return !!(state.dailySet && state.dailySet.date === dailyDayKey() && state.dailySet.finished);
     }
     // 2.27.0: one line "nothing to claim", close the hidden tab and stop. No
     // retry timer, no loop, no second attempt.
@@ -5804,18 +5966,22 @@
                     const after = stats.points;
                     const dropped = readReadyFromPage();
                     const zero = (stats.claimable === 0) || dropped === 0 || (rec.points != null && rec.points > 0 && dropped != null && dropped < rec.points);
-                    const chk = claimBalanceCheck(rec.before, after, rec.points);
+                    const chk = claimBalanceCheck(rec.before, after, rec.points, zero);
                     const grew = chk.verified;
                     // 2.50.0: a claim the page accepted (clicked > 0) is a sent
                     // claim even when the balance takes a minute to update. The
                     // record turns verified as soon as the balance rises.
-                    const ok = grew || zero || clicked > 0;
+                    // 2.54.0: a click alone is not a claim. It is a sent claim
+                    // (sent: true) that turns ok when the numbers confirm it.
+                    const ok = grew || zero;
+                    const sent = clicked > 0 && !ok;
                     if (!grew && !zero && !last) { confirmAt(5000, true); return; }
                     const l2 = readClaims();
                     for (let i = l2.length - 1; i >= 0; i -= 1) {
                         if (l2[i].at === rec.at) {
                             l2[i].after = after != null ? after : rec.after;
                             l2[i].ok = ok;
+                            l2[i].sent = sent;
                             l2[i].verified = chk.verified === true;
                             l2[i].delta = chk.delta;
                             if (chk.verified) l2[i].check = chk.text;
@@ -6032,9 +6198,11 @@
     ];
     function goalStatusOf(text) {
         const t = String(text || '');
+        // 2.54.0: negative phrases first: "not completed" is pending, not done.
+        if (/\bnot\s+(?:yet\s+)?(?:done|completed|started|finished|earned)\b|\bincomplete\b|\bunfinished\b/i.test(t)) return 'pending';
         if (/\bclaim(?:able)?\b|ready to claim/i.test(t)) return 'claim';
-        if (/\bcompleted\b|\bdone\b|\bearned\b|✔|✓/i.test(t)) return 'done';
-        if (/\bpending\b|\bto do\b|\bnot (?:yet )?(?:done|completed|started)\b|\bavailable\b|\bin progress\b|\bstart(?:ed)?\b/i.test(t)) return 'pending';
+        if (/\bcompleted\b|\bdone\b|\bearned\b|\bclaimed\b|✔|✓/i.test(t)) return 'done';
+        if (/\bpending\b|\bto do\b|\bavailable\b|\bin progress\b|\bstart(?:ed)?\b/i.test(t)) return 'pending';
         return '';
     }
     function goalFromCardText(text) {
@@ -6070,7 +6238,7 @@
         const lines = raw.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
         const out = [];
         const seen = {};
-        const stopRe = /^(available points|today'?s points|daily streak|bing search|searches today|this month|this year|lifetime|ready to claim|mobile search|desktop|mobile)\b/i;
+        const stopRe = /^(available points|today'?s points|daily streak|bing search|searches today|this month|this year|lifetime|ready to claim|desktop|mobile(?!\s*search))\b/i;
         const statusRe = /\b(pending|claim|claimable|completed|done|earned|to do|in progress|not started)\b|✔|✓/i;
         const progRe = /\b\d{1,4}\s*(?:\/|of|de)\s*\d{1,4}\b/;
         const titleRe = /^[A-Za-z][A-Za-z '&:+-]{1,40}$/;
@@ -6202,7 +6370,7 @@
     }
     // Claim balance check: a claim counts as verified only when the balance
     // really went up; the delta is compared with the pending points when known.
-    function claimBalanceCheck(before, after, pendingPoints) {
+    function claimBalanceCheck(before, after, pendingPoints, claimableDropped) {
         const b = before != null && Number.isFinite(Number(before)) ? Number(before) : null;
         const a = after != null && Number.isFinite(Number(after)) ? Number(after) : null;
         const exp = pendingPoints != null && Number(pendingPoints) > 0 ? Number(pendingPoints) : null;
@@ -6210,7 +6378,17 @@
         const delta = a - b;
         if (delta > 0) {
             const exact = exp != null && delta === exp;
-            return { ok: true, verified: true, delta: delta, expected: exp, exact: exact, text: 'balance +' + fmtPts(delta) + (exp != null ? (exact ? ' · matches ' + fmtPts(exp) + ' pending' : ' · ' + fmtPts(exp) + ' was pending') : '') };
+            // 2.54.0: verified only when the rise matches the pending points, or
+            // covers them and the claimable counter went down. Any other rise
+            // (a search, another activity) is not proof of this claim.
+            const covered = exp != null && delta >= exp && claimableDropped === true;
+            const verified = exact || covered;
+            let text = 'balance +' + fmtPts(delta);
+            if (exp == null) text += ' · pending unknown';
+            else if (exact) text += ' · matches ' + fmtPts(exp) + ' pending';
+            else if (verified) text += ' · covers ' + fmtPts(exp) + ' pending';
+            else text += ' · ' + fmtPts(exp) + ' was pending, does not match';
+            return { ok: true, verified: verified, delta: delta, expected: exp, exact: exact, text: text };
         }
         return { ok: false, verified: false, delta: delta, expected: exp, exact: false, text: delta === 0 ? 'balance unchanged' : 'balance ' + fmtPts(delta) };
     }
@@ -6439,7 +6617,8 @@
         if (!live || !live.at) return null;                       // wait for live numbers
         if (live.signedIn === false) return null;                 // 2.43.0: signed out, nothing to earn
         if (st.autoCooldownUntil && now < st.autoCooldownUntil) return null;
-        const day = todayKey();
+        // 2.54.0: the caps follow the Bing day (Pacific), not the local day.
+        const day = dailyDayKey();
         const runs = st.autoRunsDay === day ? Number(st.autoRuns) || 0 : 0;
         if (runs >= 6) return null;                                // 2.50.0: at most 6 auto starts a day, so a stuck counter never loops
         const left = live.left;
@@ -6448,7 +6627,7 @@
             // 2.30.0: counters full but a search goal is still pending (Default
             // search 93%): one bounded push per day, never a loop.
             const need = Number(live.goalSearches) || 0;
-            if (need <= 0 || st.goalSearchDay === todayKey()) return null;
+            if (need <= 0 || st.goalSearchDay === dailyDayKey()) return null;
             return { searches: need, desktop: need, mobile: 0, goal: true };
         }
         // 2.41.1: the live counters are points, not searches (the Earn sidebar
@@ -6479,7 +6658,7 @@
         if (live && live.signedIn === false) return null;      // signed out: no searches
         if (dailyDoneToday()) return null;                     // today's run already finished
         if (!boot || now - boot < AUTO_FALLBACK_DELAY_MS) return null;
-        if (st.fallbackDay === todayKey()) return null;        // once per day
+        if (st.fallbackDay === dailyDayKey()) return null;     // once per Bing day
         return { searches: AUTO_FALLBACK_SEARCHES, desktop: AUTO_FALLBACK_SEARCHES, mobile: 0, fallback: true };
     }
     // 2.41.0: a verification pause never needs a manual click: after 10 minutes
@@ -6510,16 +6689,11 @@
         // 2.41.1: one worker for all tabs. The ping check runs BEFORE anything is
         // consumed: when another tab is working (fresh ping) this tab returns
         // without burning the fallback day, so the run still starts later.
-        try {
-            if (typeof GM_getValue === 'function') {
-                const ping = Number(GM_getValue(ROOT_KEY + '_ping', 0)) || 0;
-                if (ping && now - ping < 30000) return false;
-            }
-        } catch (e) { /* storage blocked */ }
+        if (otherWorkerFresh(now)) return false;
         state.autoPlan = plan;
-        if (plan.goal) state.goalSearchDay = todayKey();
-        if (usedFallback) state.fallbackDay = todayKey();
-        const day = todayKey();
+        if (plan.goal) state.goalSearchDay = dailyDayKey();
+        if (usedFallback) state.fallbackDay = dailyDayKey();
+        const day = dailyDayKey();
         state.autoRuns = (state.autoRunsDay === day ? Number(state.autoRuns) || 0 : 0) + 1;
         state.autoRunsDay = day;
         return true;
@@ -6697,8 +6871,9 @@
                 const prof = document.querySelector('button[aria-label*="profile" i] p, button[aria-label*="profil" i] p, button[aria-label*="perfil" i] p');
                 if (prof) out.points = toInt(prof.textContent);
             }
-            // today's points
-            out.today = readPointsByLabel(LBL_TODAY);
+            // today's points: the label first, else the value parsed from the text (2.54.0)
+            const todayLabel = readPointsByLabel(LBL_TODAY);
+            if (todayLabel != null) out.today = todayLabel;
             // search progress: 10/200, desktop and mobile
             const ctr = readSearchCounter();
             if (ctr) { out.desktop = ctr.done; out.desktopMax = ctr.max; }
@@ -6736,6 +6911,7 @@
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
+        let fresh = false;
         const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
@@ -6744,13 +6920,18 @@
         for (const k of keys) {
             if (src[k] == null) continue;
             if (k === 'goals' && Array.isArray(src[k]) && !src[k].length) continue;
+            fresh = true;
             if (from !== 'page' && src[k] !== stats[k] && pageStats && pageStats[k] != null && Date.now() - pageStatsAt < 15000 && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
             if (src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
         }
         if (stats.points != null) stats.signedIn = true;
         if (src.dailySetMax != null && Number(src.dailySetMax) >= 2) stats.dailySetLocal = false;
-        if (changed || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
+        // 2.54.0: a read with live values is fresh even when nothing changed.
+        // The no-credit check and the live plan need the read time, not the
+        // last time a value changed.
+        if (changed || fresh || !stats.at) { stats.at = Date.now(); stats.source = from || stats.source; }
         if (Array.isArray(src.goals) && src.goals.length) { try { noteGoals(src.goals); } catch (e) { /* goal watch failed */ } }
+        try { if (typeof checkCreditFresh === 'function') checkCreditFresh(); } catch (e) { /* optional */ }
     }
 
     // Ask the Rewards API (same origin as the dashboard, so cookies apply). The
@@ -6815,8 +6996,9 @@
                     if (cp != null && cp >= 0) out.claimable = cp;
                 }
                 // 2.46.0: More activities and punch cards from the same payload.
+                // 2.54.0: an empty list is not stored, so the RSC fallback runs.
                 const bonus = bonusOffersFromApi(dash);
-                out.bonusOffers = bonus;
+                if (bonus.length) out.bonusOffers = bonus;
                 let bmax = 0; let bdone = 0; let bopen = 0;
                 bonus.forEach(function (o) {
                     if (!bonusOfferBase(o) || !(Number(o.points) > 0)) return;
@@ -6825,7 +7007,7 @@
                 });
                 out.bonusMax = bmax; out.bonusDone = bdone; out.bonusOpen = bopen;
                 const punch = punchCardsFromApi(dash);
-                out.punchCards = punch;
+                if (punch.length) out.punchCards = punch;
                 let pmax = 0; let pdone = 0; let popen = 0;
                 punch.forEach(function (c) {
                     if (!c || !(Number(c.points) > 0)) return;
@@ -6881,7 +7063,7 @@
         try {
             if (stats.signedIn !== false && onDashboardPage(document)) {
                 const cardsNow = dailySetCollect(document);
-                const dsT = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+                const dsT = state.dailySet && state.dailySet.date === dailyDayKey() ? state.dailySet : null;
                 const verified = dsT && Array.isArray(dsT.done) ? dsT.done.length : 0;
                 const apiMax = stats.dailySetMax != null && Number(stats.dailySetMax) >= 2 ? Number(stats.dailySetMax) : 0;
                 const total = Math.max(cardsNow.length, verified, apiMax);
@@ -6899,7 +7081,7 @@
         if (onRewardsHost() || isBingHost()) {
             // 2.41.0: live counters on every Bing and Rewards tab, not only the dashboard.
             fetchStatsApi(!!force);
-            if (onRewardsHost() && !catalog.length) fetchCatalog();
+            if (onRewardsHost() && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) fetchCatalog();
         }
         maybeClaim();
         maybeDailySet();
@@ -6937,20 +7119,24 @@
     // 135). Null when the counters are missing.
     function searchPointsLeft(st) {
         const s = st || {};
-        if (s.desktop == null || s.desktopMax == null) return null;
-        let pts = Math.max(0, Number(s.desktopMax) - Number(s.desktop));
-        if (s.mobile != null && s.mobileMax != null) pts += Math.max(0, Number(s.mobileMax) - Number(s.mobile));
-        return Number.isFinite(pts) ? pts : null;
+        let pts = 0;
+        let known = false;
+        if (s.desktop != null && s.desktopMax != null) { pts += Math.max(0, Number(s.desktopMax) - Number(s.desktop)); known = true; }
+        if (s.mobile != null && s.mobileMax != null) { pts += Math.max(0, Number(s.mobileMax) - Number(s.mobile)); known = true; }
+        return known && Number.isFinite(pts) ? pts : null;
     }
     // 2.53.0: the hero ring shows the real daily points when the live numbers
     // are there ("65 of 200 pts"), not the planned searches ("20 of 20"). The
     // planned searches are only the fallback while the counters are missing.
     function heroProgress(st) {
         const st2 = st || {};
-        const hasPts = st2.desktop != null && st2.desktopMax != null && Number(st2.desktopMax) > 0 && st2.signedIn !== false;
+        // 2.54.0: use whichever counters exist (desktop, mobile or both).
+        const hasDesk = st2.desktop != null && st2.desktopMax != null && Number(st2.desktopMax) > 0;
+        const hasMob = st2.mobile != null && st2.mobileMax != null && Number(st2.mobileMax) > 0;
+        const hasPts = (hasDesk || hasMob) && st2.signedIn !== false;
         if (hasPts) {
-            const donePts = Math.max(0, Number(st2.desktop)) + (st2.mobile != null ? Math.max(0, Number(st2.mobile)) : 0);
-            const maxPts = Math.max(0, Number(st2.desktopMax)) + (st2.mobileMax != null ? Math.max(0, Number(st2.mobileMax)) : 0);
+            const donePts = (hasDesk ? Math.max(0, Number(st2.desktop)) : 0) + (hasMob ? Math.max(0, Number(st2.mobile)) : 0);
+            const maxPts = (hasDesk ? Math.max(0, Number(st2.desktopMax)) : 0) + (hasMob ? Math.max(0, Number(st2.mobileMax)) : 0);
             const pct = maxPts > 0 ? Math.max(0, Math.min(100, Math.round((donePts / maxPts) * 100))) : 0;
             const leftPts = Math.max(0, maxPts - donePts);
             const leftSearches = Math.ceil(leftPts / pointsPerSearchOf(st2));
@@ -7111,7 +7297,7 @@
                 });
             }
         }
-        const dayKey = todayKey();
+        const dayKey = dailyDayKey();
         if (refs.dailyItems) {
             const ds = state.dailySet && state.dailySet.date === dayKey ? state.dailySet : null;
             const doneIds = ds && Array.isArray(ds.done) ? ds.done.slice() : [];
@@ -7307,12 +7493,13 @@
         let claimTxt = '';
         // 2.30.0: "nothing to claim" is about claims only; it never hides a Daily
         // set or searches that are still pending.
-        const dsDayN = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+        const dsDayN = state.dailySet && state.dailySet.date === dailyDayKey() ? state.dailySet : null;
         const dsPendingN = stats.dailySetDone != null && stats.dailySetMax != null ? Number(stats.dailySetDone) < Number(stats.dailySetMax) : !!(dsDayN && !dsDayN.finished && !(dsDayN.giveUpAt && Date.now() < dsDayN.giveUpAt));
         const workPendingN = (searchesLeft(stats) || 0) > 0 || !!state.dailyOnly || !!(dsDayN && !dsDayN.finished && (dsDayN.startedAt > 0 || (dsDayN.current && dsDayN.current.stage === 'verify')));
         if (claimNote && !(claimNote === 'nothing to claim' && ((stats.claimable != null && Number(stats.claimable) > 0) || workPendingN || dsPendingN))) claimTxt = claimNote;
         else if (last && last.at) {
-            const pts = last.ok === false ? 'claim not confirmed' : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
+            // 2.54.0: a click is a sent claim, not a confirmed claim.
+            const pts = last.ok === false ? (last.sent ? 'claim sent' : 'claim not confirmed') : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
             const bal = last.before != null && last.after != null && (last.after !== last.before || last.verified) ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) + (last.verified ? ' (verified +' + fmtPts(last.after - last.before) + ')' : '') : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
         } else if (knownZero) {
@@ -7326,7 +7513,8 @@
         if (claimTxt) refs.goalClaim.textContent = claimTxt;
         let claimKind = '';
         if (claimTxt) {
-            if (/^(claimed|claim sent)/.test(claimTxt)) claimKind = 'ok';
+            if (/^claimed/.test(claimTxt)) claimKind = 'ok';
+            else if (/^claim sent/.test(claimTxt)) claimKind = 'info';
             else if (/^claim not confirmed/.test(claimTxt)) claimKind = 'warn';
             else if (claimTxt === 'nothing to claim') claimKind = 'none';
             else if (/ready to claim|pending:/.test(claimTxt)) claimKind = 'ready';
@@ -7335,7 +7523,9 @@
         refs.goalClaim.setAttribute('data-claim', claimKind);
         // 2.15.0: retry-claim button, price-drop alert and the points chart.
         const pds = readJsonKey(PRICE_KEY, null);
-        const drop = priceDropNote || (pds && Array.isArray(pds.drops) && pds.drops[0] && Date.now() - (Number(pds.drops[0].at) || 0) < 7 * 24 * 3600 * 1000 ? priceDropText(pds.drops[0]) : '');
+        // 2.54.0: the in-memory price drop note expires after 7 days too.
+        const noteFresh = priceDropNote && priceDropNoteAt && Date.now() - priceDropNoteAt < 7 * 24 * 3600 * 1000;
+        const drop = (noteFresh ? priceDropNote : '') || (pds && Array.isArray(pds.drops) && pds.drops[0] && Date.now() - (Number(pds.drops[0].at) || 0) < 7 * 24 * 3600 * 1000 ? priceDropText(pds.drops[0]) : '');
         if (refs.goalDrop) { refs.goalDrop.hidden = !drop; if (drop) refs.goalDrop.textContent = drop; }
         if (refs.goalRetry) {
             // 2.26.0: only offer retry when something is really claimable; a
@@ -7961,6 +8151,14 @@
             const rawUrl = UPDATE_RAW + '?t=' + Date.now();
             const onRaw = function (ok, text) {
                 const st = ok ? updateFromMeta(text) : null;
+                // 2.54.0: main can be ahead of the release. Only show the update
+                // when the release tag really exists (its SHA256SUMS.txt answers).
+                if (st && st.state === 'newer' && st.latest) {
+                    fetchTextRetry(rawTagUrl(st.latest, 'SHA256SUMS.txt') + '?t=' + Date.now(), 1, function (okTag) {
+                        apply(okTag ? st : { state: 'latest', latest: st.latest, url: st.url, asset: st.asset, sums: st.sums, notes: '', via: 'raw' });
+                    });
+                    return;
+                }
                 apply(st);
             };
             try {
@@ -8421,12 +8619,14 @@
             // retries and checked against SHA256SUMS.txt before Tampermonkey
             // installs it; no popup window is ever opened.
             if (updateState.state === 'newer' && updateState.url) {
-                if (typeof GM_xmlhttpRequest === 'function') { startUpdateDownload(); return; }
+                startUpdateDownload();
             }
         });
         changelog.addEventListener('click', function (ev) {
             const a = ev.target && ev.target.closest ? ev.target.closest('.changelog-link') : null;
-            if (!a || typeof GM_xmlhttpRequest !== 'function' || !updateShown()) return;
+            if (!a || !updateShown()) return;
+            // 2.54.0: always verify before install. The link never navigates
+            // straight to the asset; the download path checks SHA-256 and version.
             ev.preventDefault();
             startUpdateDownload();
         });
@@ -8512,7 +8712,7 @@
         });
 
         cta.addEventListener('click', function () {
-            if (state.autoPaused) resumeAuto(); else pauseAuto();
+            if (state.autoPaused || !state.autoDaily) resumeAuto(); else pauseAuto();
         });
         signinWarn.addEventListener('click', function (ev) {
             const btn = ev.target && ev.target.closest ? ev.target.closest('.signinbtn') : null;
@@ -8654,7 +8854,7 @@
     // 2.9.0: Daily set line in the Advanced view.
     function paintDaily() {
         if (!refs.dailyLine) return;
-        const ds = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+        const ds = state.dailySet && state.dailySet.date === dailyDayKey() ? state.dailySet : null;
         const done = ds && Array.isArray(ds.done) ? ds.done.length : 0;
         let stateName = 'idle';
         let text = 'daily set · not run yet';
@@ -8684,7 +8884,15 @@
         if (!state.running) {
             if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
             if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it in Bing; auto retries by itself.';
-            if (state.autoPaused) return 'Auto paused. Press Resume auto: ' + done + '/' + total + ' done today.';
+            if (state.autoPaused) {
+                // 2.54.0: show the real points left when the counters are there.
+                const ptsLeftP = searchPointsLeft(stats);
+                if (ptsLeftP != null && ptsLeftP > 0) {
+                    const leftP = searchesLeft(stats);
+                    return 'Auto paused. Press Resume auto: ' + fmtPts(ptsLeftP) + ' pts left' + (leftP != null ? ' (' + leftP + (leftP === 1 ? ' search' : ' searches') + ')' : '') + '.';
+                }
+                return 'Auto paused. Press Resume auto: ' + done + '/' + total + ' done today.';
+            }
             if (state.dailyOnly) return 'Daily set: working in the hidden tab…';
             // 2.52.0: the last run stopped because searches did not count.
             if (state.lastNoCreditAt && state.autoCooldownUntil && now < state.autoCooldownUntil && now - state.lastNoCreditAt < NO_CREDIT_COOLDOWN_MS) {
@@ -8723,7 +8931,7 @@
         }
         if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
         if (state.paused) return 'Paused: verification page detected. Auto retries by itself.';
-        if (state.workTab && state.dailySet && state.dailySet.date === todayKey() && !state.dailySet.finished) {
+        if (state.workTab && state.dailySet && state.dailySet.date === dailyDayKey() && !state.dailySet.finished) {
             const ds = state.dailySet;
             const dn = Array.isArray(ds.done) ? ds.done.length : 0;
             if (ds.current) return 'Daily set: ' + ds.current.title + ' (' + dn + ' done)…';
@@ -8784,7 +8992,10 @@
 
         const done = totalDone();
         const total = totalPlanned();
-        refs.ballBadge.textContent = done + '/' + total;
+        // 2.54.0: the floating chip shows the real points (65/200) when the live
+        // counters are there, not the planned searches.
+        const ballHp = heroProgress(stats);
+        refs.ballBadge.textContent = ballHp.kind === 'points' ? ballHp.num + '/' + ballHp.max : done + '/' + total;
 
         // modes
         const modeBtns = refs.modes.querySelectorAll('.mode');
@@ -8848,10 +9059,12 @@
         tickPing();
 
         // cta: the button pauses or resumes the automatic mode (2.41.0).
+        // 2.54.0: when auto is off the main button turns it on again.
+        const autoOff = !state.autoDaily;
         refs.cta.classList.toggle('stop', !!state.running);
-        refs.cta.classList.toggle('resume', !!state.autoPaused);
-        refs.ctaLabel.textContent = state.autoPaused ? 'Resume auto' : 'Pause auto';
-        refs.cta.setAttribute('aria-label', state.autoPaused ? 'Resume automatic mode' : 'Pause automatic mode');
+        refs.cta.classList.toggle('resume', !!state.autoPaused || autoOff);
+        refs.ctaLabel.textContent = state.autoPaused ? 'Resume auto' : (autoOff ? 'Turn auto on' : 'Pause auto');
+        refs.cta.setAttribute('aria-label', state.autoPaused || autoOff ? 'Turn automatic mode on' : 'Pause automatic mode');
 
         // status
         let over = '';
@@ -8866,7 +9079,7 @@
         }
         const tone = (state.paused || state.autoPaused) ? 'warn'
             : ((state.running || state.dailyOnly || state.workTab) ? 'run'
-            : (/^(nothing to claim|Run done)/.test(statusEl.textContent) ? 'ok' : (/^Searches are not counting/.test(statusEl.textContent) ? 'warn' : 'idle')));
+            : (/^(nothing to claim|Run done|Done for today)/.test(statusEl.textContent) ? 'ok' : (/^Searches are not counting/.test(statusEl.textContent) ? 'warn' : 'idle')));
         statusEl.setAttribute('data-tone', tone);
     }
 
@@ -8878,7 +9091,7 @@
         const pct = hp.pct;
         refs.fill.style.width = pct + '%';
         if (refs.ringFill) refs.ringFill.style.strokeDashoffset = String(100 - pct);
-        if (refs.ballBadge) refs.ballBadge.textContent = done + '/' + total;
+        if (refs.ballBadge) refs.ballBadge.textContent = hp.kind === 'points' ? hp.num + '/' + hp.max : done + '/' + total;
         if (refs.meterNum) refs.meterNum.textContent = hp.num;
         if (refs.meterOf) refs.meterOf.textContent = hp.of;
         if (refs.meterPct) refs.meterPct.textContent = hp.pctText;
@@ -8980,7 +9193,7 @@
                 const dsp = state.workTabPing || 0;
                 if (dsp && Date.now() - dsp > 35000) {
                     pull();
-                    const dsx = state.dailySet && state.dailySet.date === todayKey() ? state.dailySet : null;
+                    const dsx = state.dailySet && state.dailySet.date === dailyDayKey() ? state.dailySet : null;
                     if (dsx) {
                         if (dsx.current && dsx.current.id) {
                             dsx.tries = dsx.tries && typeof dsx.tries === 'object' ? dsx.tries : {};
