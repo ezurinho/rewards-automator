@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.59.0
+// @version      2.60.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.59.0';
+    const VERSION = '2.60.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1819,6 +1819,9 @@
     const REPORT_ACTION_KEY = 'ra_reportAction_v1';
     let reportActionMem = null;   // { id, build, at }
     let reportActionStale = false;
+    // 2.60.0: true when the server answered the action with a real false (not
+    // a stale action id, not a network error): the step is a visit task.
+    let reportActionAnswered = false;
     // 2.51.0: the 2026-11 dashboard lists the day's cards in "dailySetItems"
     // (the API shape uses "dailySetPromotions"). Read those arrays first: they
     // carry every card (quizzes, polls, Explore, Wrapped quiz, Test your
@@ -2761,6 +2764,7 @@
                 const t = await r.text();
                 if (r.ok && /(^|\n)1:true/.test(t)) return true;
                 if (actionStaleResponse(r.status, t)) { reportActionStale = true; return false; }
+                if (r.ok) reportActionAnswered = true;
             } catch (e) { /* try the next route */ }
         }
         return false;
@@ -2824,6 +2828,7 @@
             for (let i = 0; i < picked.length; i += 1) {
                 const item = picked[i];
                 reportActionStale = false;
+                reportActionAnswered = false;
                 let ok = await reportBonusOfferAction(w, item, actionId);
                 if (!ok && reportActionStale) {
                     const fresh = await discoverReportAction(w, true);
@@ -2834,6 +2839,12 @@
                     }
                 }
                 if (!ok && reportActionStale) break;
+                // 2.60.0: the server answered false (a visit task, not a server
+                // action): mark it tried for the day, do not ask every 45 s.
+                if (!ok && reportActionAnswered) {
+                    if (nowTried.indexOf(item.offerId) < 0) nowTried.push(item.offerId);
+                    writeTriedIds(BONUS_TRIED_KEY, nowTried);
+                }
                 // 2.54.0: only a credited card is marked tried. A network or
                 // server error keeps the card for the next pass.
                 if (ok) {
@@ -2958,6 +2969,7 @@
             const t = await r.text();
             if (r.ok && /(^|\n)1:true/.test(t)) return true;
             if (actionStaleResponse(r.status, t)) reportActionStale = true;
+            else if (r.ok) reportActionAnswered = true;
             return false;
         } catch (e) { return false; }
     }
@@ -3020,6 +3032,7 @@
                 for (let k = 0; k < picked.length; k += 1) {
                     const child = picked[k];
                     reportActionStale = false;
+                    reportActionAnswered = false;
                     let ok = await reportPunchChildAction(w, card.offerId, child, actionId);
                     if (!ok && reportActionStale) {
                         const fresh = await discoverReportAction(w, true);
@@ -3030,6 +3043,13 @@
                         }
                     }
                     if (!ok && reportActionStale) { staleStop = true; break; }
+                    // 2.60.0: the server answered false (a visit task, not a
+                    // server action): mark it tried for the day, do not ask
+                    // again every 45 s.
+                    if (!ok && reportActionAnswered) {
+                        if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
+                        writeTriedIds(PUNCH_TRIED_KEY, nowTried);
+                    }
                     // 2.54.0: only a credited step is marked tried.
                     if (ok) {
                         if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
@@ -5020,7 +5040,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, liveAt: 0, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, exploreCards: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, starBonus: null, liveAt: 0, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -6921,6 +6941,9 @@
                 // template text and can say completed with 0 days done.
                 if (todayProg) status = todayProg.max > 0 && todayProg.done >= todayProg.max ? 'done' : 'pending';
                 else if (dayProg && !taskProg) status = dayProg.done >= 1 ? 'done' : 'pending';
+                // 2.60.0: Keep earning promo cards (sweepstakes, bonus entries)
+                // carry no points and no progress: they are ads, not goals.
+                if (def.sel === '#moreactivities' && points == null && !progress && status === 'pending') continue;
                 out.push({ id: 'earn-' + key, title: title, points: points, progress: progress, status: status, group: def.group });
                 added += 1;
             }
@@ -7098,10 +7121,18 @@
         }
         // 2.59.0: Explore on Bing cards from the flyout when the page has no
         // goal card for them (Bing pages). The flyout knows the lock state.
+        // 2.60.0: the /earn card text does not say "Unlocks tomorrow", so the
+        // flyout lock state also fixes a page goal with the same title.
         const exCards = Array.isArray(st && st.exploreCards) ? st.exploreCards : [];
         exCards.forEach(function (c) {
             if (!c || !c.title) return;
-            if (hasTitle(c.title)) return;
+            const t = String(c.title).toLowerCase();
+            const hit = list.find(function (g) { return String(g.title || '').toLowerCase() === t; });
+            if (hit) {
+                if (c.complete) hit.status = 'done';
+                else if (c.unlocked === false && hit.status !== 'done') hit.status = 'locked';
+                return;
+            }
             const id = 'explore-' + String(c.offerId || c.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
             if (has(id)) return;
             const status = c.complete ? 'done' : (c.unlocked === false ? 'locked' : 'pending');
@@ -7114,10 +7145,19 @@
         const streakNames = { bing: 'Bing Search Streak', dailyset: 'Daily Set Streak', daily_set: 'Daily Set Streak', bingapp: 'Bing App Streak', app: 'Bing App Streak', sapphire: 'Bing App Streak', edge: 'Edge Browsing Streak', visualsearch: 'Visual Search Streak', visual: 'Visual Search Streak', outlook: 'Outlook Streak', ntp: 'New Tab Streak' };
         const addStreak = function (key, title, doneDays, totalDays, doneToday, enabled, prize) {
             const id = 'streak-' + key;
-            if (has(id) || hasTitle(title)) return;
+            if (has(id)) return;
             const maxD = Number(totalDays) || 0;
             const doneD = Math.max(0, Math.min(maxD || 999, Number(doneDays) || 0));
             const status = enabled === false ? 'off' : (doneToday ? 'done' : 'pending');
+            const hit = list.find(function (g) { return String(g.title || '').toLowerCase() === String(title || '').toLowerCase(); });
+            if (hit) {
+                // 2.60.0: a page card with no day count ("How to activate")
+                // gets the progress and the prize from the streak data.
+                if (!hit.progress && maxD > 0) hit.progress = { done: doneD, max: maxD };
+                if (hit.points == null && prize > 0) hit.points = prize;
+                if (hit.status === 'pending' && status === 'done') hit.status = 'done';
+                return;
+            }
             list.push({ id: id, title: title, points: prize > 0 ? prize : null, progress: maxD > 0 ? { done: doneD, max: maxD } : null, status: status, group: 'Streaks' });
         };
         if (streaks.length) {
@@ -7146,7 +7186,19 @@
         if (st && st.streakBonus && Number(st.streakBonus.total) > 0 && !has('streak-bonus') && !hasTitle('Streak bonus')) {
             const bd = Number(st.streakBonus.done) || 0;
             const bt = Number(st.streakBonus.total) || 0;
-            list.push({ id: 'streak-bonus', title: 'Streak bonus', points: Number(st.streakBonus.points) || null, progress: { done: bd, max: bt }, status: bd >= bt ? 'done' : 'pending', group: 'Streaks' });
+            const bonusGoal = { id: 'streak-bonus', title: 'Streak bonus', points: Number(st.streakBonus.points) || null, progress: { done: bd, max: bt }, status: bd >= bt ? 'done' : 'pending', group: 'Streaks' };
+            let at = -1;
+            for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Streaks') { at = i; break; } }
+            if (at >= 0) list.splice(at + 1, 0, bonusGoal); else list.push(bonusGoal);
+        }
+        // 2.60.0: the 2026 Star bonus (monthly, up to 3500 pts for Gold).
+        if (st && st.starBonus && Number(st.starBonus.max) > 0 && !has('star-bonus') && !hasTitle('Star bonus')) {
+            const sd = Number(st.starBonus.done) || 0;
+            const sm = Number(st.starBonus.max) || 0;
+            const starGoal = { id: 'star-bonus', title: 'Star bonus', points: sm, progress: { done: sd, max: sm }, status: sd >= sm ? 'done' : 'pending', group: 'Level up' };
+            let at = -1;
+            for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
+            if (at >= 0) list.splice(at + 1, 0, starGoal); else list.push(starGoal);
         }
         return list;
     }
@@ -7169,6 +7221,9 @@
         if (bopen > 0) out.steps.push(bopen + ' more ' + (bopen === 1 ? 'activity' : 'activities'));
         const popen = st.punchOpen != null ? Number(st.punchOpen) : 0;
         if (popen > 0) out.steps.push(popen + ' punch ' + (popen === 1 ? 'card' : 'cards'));
+        // 2.60.0: the open Explore on Bing cards are part of today's plan.
+        const exOpen = Array.isArray(st.exploreCards) ? st.exploreCards.filter(function (c) { return c && !c.complete && c.unlocked !== false; }).length : 0;
+        if (exOpen > 0) out.steps.push(exOpen + ' explore ' + (exOpen === 1 ? 'card' : 'cards'));
         if (out.claim) out.steps.push('claim ' + fmtPts(out.claim) + ' pts');
         const pend = goalsForDisplay(st).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards' && !g.group; });
         if (pend.length) out.steps.push(pend.slice(0, 3).map(function (g) { return g.title; }).join(', '));
@@ -7266,6 +7321,11 @@
             const total = Number(s.streakBonus.total) || 0;
             const pts = Number(s.streakBonus.points) || 0;
             out.push({ key: 'bonus', done: done >= total, text: 'streak bonus ' + done + '/' + total + (pts > 0 ? ' \u00b7 ' + fmtPts(pts) + ' pts' : ''), title: s.streakBonus.text || ('Streak bonus: ' + done + ' of ' + total + ' days') });
+        }
+        if (s.starBonus && Number(s.starBonus.max) > 0) {
+            const done = Number(s.starBonus.done) || 0;
+            const max = Number(s.starBonus.max) || 0;
+            out.push({ key: 'star', done: done >= max, text: 'star ' + fmtPts(done) + '/' + fmtPts(max), title: s.starBonus.text || ('Star bonus: ' + fmtPts(done) + ' of ' + fmtPts(max) + ' points this month') });
         }
         if (s.streakProtection && Number(s.streakProtection.days) > 0) {
             const days = Number(s.streakProtection.days) || 0;
@@ -7753,7 +7813,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreCards', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'exploreCards', 'starBonus', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -8069,6 +8129,23 @@
         const prize = nums.reduce(function (m, n) { return n > m ? n : m; }, 0);
         return { done: flyoutNum(a.activity_progress), total: total, points: prize > total ? prize : 0, text: text };
     }
+    // 2.60.0: the 2026 Star bonus card from the flyout: "You're on track for
+    // Star bonus points", progress 50 of 3500 this month for Gold.
+    function flyoutStarBonus(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const p = list.find(function (x) {
+            const a = x && x.attributes;
+            if (!a) return false;
+            const id = String(x.name || a.offerid || '');
+            if (!/Weekly_Bonus_Flyout|Star.?Bonus/i.test(id)) return false;
+            const max = flyoutNum(a.max);
+            return max > 0 && flyoutNum(a.progress) <= max;
+        });
+        if (!p) return null;
+        const a = p.attributes || {};
+        const text = String(a.description || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+        return { done: flyoutNum(a.progress), max: flyoutNum(a.max), text: text };
+    }
     function flyoutCheckIn(promos, strings) {
         const list = Array.isArray(promos) ? promos : [];
         const promo = list.find(function (p) { return p && p.attributes && p.attributes.type === 'daily_checkin'; });
@@ -8137,6 +8214,8 @@
         }
         const bonus = flyoutStreakBonus(promos);
         if (bonus) out.streakBonus = bonus;
+        const star = flyoutStarBonus(promos);
+        if (star) out.starBonus = star;
         const checkIn = flyoutCheckIn(promos, data.localizedStrings);
         if (checkIn) out.checkIn = checkIn;
         const explore = flyoutExploreOffers(promos);
@@ -8376,6 +8455,7 @@
         if (stats.year != null) more.push('this year ' + fmtPts(stats.year));
         if (stats.lifetime != null) more.push('lifetime ' + fmtPts(stats.lifetime));
         if (stats.tier) more.push('tier ' + stats.tier);
+        if (stats.starBonus && Number(stats.starBonus.max) > 0) more.push('star ' + fmtPts(stats.starBonus.done) + '/' + fmtPts(stats.starBonus.max));
         if (Array.isArray(stats.activities) && stats.activities.length) more.push('pending: ' + stats.activities.slice(0, 3).join(', '));
         if (b) {
             b.hidden = !more.length;

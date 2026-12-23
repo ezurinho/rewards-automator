@@ -79,6 +79,6 @@ test('2.37.0: the countdown is visible in Simple and Advanced and painted on eve
 });
 
 test('2.37.0: version pins', () => {
-  assert.match(source, /@version\s+2\.59\.0/);
-  assert.match(source, /const VERSION = '2.59.0';/);
+  assert.match(source, /@version\s+2\.60\.0/);
+  assert.match(source, /const VERSION = '2.60.0';/);
 });

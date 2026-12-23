@@ -251,6 +251,7 @@ const flyoutCode = [
   extractFn('flyoutStamps'),
   extractFn('flyoutProtection'),
   extractFn('flyoutStreakBonus'),
+  extractFn('flyoutStarBonus'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
   extractFn('flyoutStatsFrom'),
@@ -669,7 +670,7 @@ test('2.58.0: goals are optional: the Goals button hides and shows the list', ()
 });
 
 test('2.58.0: version pins and the Bing connect grant', () => {
-  assert.match(source, /@version\s+2\.59\.0/);
-  assert.match(source, /const VERSION = '2\.59\.0';/);
+  assert.match(source, /@version\s+2\.60\.0/);
+  assert.match(source, /const VERSION = '2\.60\.0';/);
   assert.match(source, /@connect\s+www\.bing\.com/);
 });
