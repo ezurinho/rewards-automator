@@ -383,8 +383,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
   assert.match(source, /el\('div', \{ class: 'today-head' \}, todayTitle, planLine\), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews\);/);
   assert.match(source, /lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems/);
   assert.match(source, /if \(refs\.streakRow\) \{/);
-  assert.match(source, /const sum = signedOut \? null : streakSummary\(stats\.streaks\);/);
-  assert.match(source, /refs\.streakRow\.hidden = !sum;/);
+  assert.match(source, /const sum = signedOut \? null : streakSummary\(stats\.streaks, stats\.checkIn\);/);
+  assert.match(source, /refs\.streakRow\.hidden = !sum && !extra\.length;/);
   assert.match(source, /const chip = el\('span', \{ class: 'st' \+ \(it\.done \? ' done' : ''\), role: 'listitem'/);
   assert.match(source, /el\('b', \{ text: \(it\.done \? '\\u2713' : '\\u25cb'\) \+ ' ' \}\),/);
   assert.match(css, /\.streakrow\{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px\}/);
@@ -393,13 +393,13 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
   assert.match(css, /\.st\.done b\{color:var\(--ok\)\}/);
   assert.match(css, /\.card\[data-ui="simple"\] \.streakrow\{display:none\}/);
   assert.match(css, /\.card\[data-ui="advanced"\] \.streakrow\{animation:ra-reveal \.16s ease both\}/);
-  assert.match(source, /'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel'\]/);
-  assert.match(source, /streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, signedIn: null/);
+  assert.match(source, /'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'\]/);
+  assert.match(source, /streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null/);
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.55\.0/);
-  assert.match(source, /const VERSION = '2\.55\.0';/);
+  assert.match(source, /@version\s+2\.56\.0/);
+  assert.match(source, /const VERSION = '2\.56\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });
