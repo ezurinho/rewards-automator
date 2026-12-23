@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.60.0/);
-  assert.match(source, /const VERSION = '2.60.0';/);
+  assert.match(source, /@version\s+2.61.0/);
+  assert.match(source, /const VERSION = '2.61.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -510,7 +510,7 @@ test('2.10.0: goal box and floating ball show the live goal, Simple keeps it and
   assert.match(source, /const ballTxt = reached \? \(reached\.reached \? 'goal reached' : 'goal ' \+ reached\.percent \+ '%'\) : '';/);
   assert.match(source, /claimTxt = pts \+ ' at ' \+ formatTime\(last\.at\) \+ bal;/);
   assert.match(source, /refs\.goalClaim\.hidden = !claimTxt;/);
-  assert.doesNotMatch(source, /\.card\[data-ui="simple"\] \.goal-claim/, 'the claim status stays visible in Simple');
+  assert.match(source, /\.card\[data-ui="simple"\] \.goal-claim/, '2.61.0: the claim status is Advanced only');
   assert.match(source, /\.goal\{margin:8px 14px 0/);
   assert.match(source, /\.goal\.reached \.goal-fill\{background:var\(--ok\)\}/);
   assert.match(source, /\.goal-fill\{height:100%;width:0%;border-radius:99px;background:var\(--brass\);transition:width \.4s/);
@@ -1640,7 +1640,7 @@ test('2.22.0: clean footer without export/import or icon row, live today section
   assert.doesNotMatch(source, /class: 'social'/);
   assert.match(source, /if \(gl\.length\) out\.goals = gl;/);
   assert.match(source, /if \(k === 'goals' && Array\.isArray\(src\[k\]\) && !src\[k\]\.length\) continue;/);
-  assert.doesNotMatch(source, /\.card\[data-ui="simple"\][^}]*\.today/);
+  assert.match(source, /\.card\[data-ui="simple"\] \.today[^{]*\{display:none\}/, '2.61.0: the Today box is Advanced only');
 });
 
 test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.bing.com, rewards.microsoft.com)', () => {

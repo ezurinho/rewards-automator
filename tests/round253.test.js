@@ -128,7 +128,7 @@ test('2.53.0: the panel uses the real points in the ring, the label and the phas
   assert.match(source, /const hasLive = liveGot != null && liveMax != null && liveMax > 0 && stats\.signedIn !== false;/);
   assert.match(source, /if \(b\) b\.textContent = got \+ '\/' \+ max;/);
   assert.match(source, /const needNow = searchesLeft\(stats\);/);
-  assert.match(source, /if \(needNow != null && total - done > needNow \+ 1\) over = 'More searches than you need today \(' \+ needNow \+ ' left\)\. Extra searches may not count\.';/);
+  assert.match(source, /if \(!simpleUi && needNow != null && total - done > needNow \+ 1\) over = 'More searches than you need today \(' \+ needNow \+ ' left\)\. Extra searches may not count\.';/);
   assert.doesNotMatch(source, /Above the usual daily cap/);
   assert.match(source, /'aria-label': 'Today progress'/);
 });
@@ -139,17 +139,24 @@ test('2.53.0: Simple mode hides the extras, Advanced keeps everything', () => {
   assert.match(css, /\.card\[data-ui="simple"\] \.streakrow\{display:none\}/);
   assert.match(css, /\.card\[data-ui="simple"\] \.section-label,\.card\[data-ui="simple"\] \.grid,\.card\[data-ui="simple"\] \.autoday,\.card\[data-ui="simple"\] \.socials,\.card\[data-ui="simple"\] \.debugline\{display:none\}/);
   assert.match(source, /uiMode = String\(GM_getValue\(UI_MODE_KEY, 'simple'\)\) === 'advanced' \? 'advanced' : 'simple';/);
-  assert.doesNotMatch(css, /\.card\[data-ui="simple"\][^}]*\.today/);
-  assert.doesNotMatch(css, /\.card\[data-ui="simple"\][^}]*\.resetline/);
-  const hideRule = css.slice(css.indexOf('.card[data-ui="simple"] .modes'), css.indexOf('}', css.indexOf('.card[data-ui="simple"] .modes')));
-  assert.ok(!hideRule.includes('.goal-claim'), 'the claim pill stays in Simple');
-  assert.ok(!hideRule.includes('.daily-items'), 'the daily set chips stay in Simple');
-  assert.ok(!hideRule.includes('.changelog'), 'the update card stays in Simple');
-  assert.ok(!hideRule.includes('.today'), 'the today card stays in Simple');
+  // 2.61.0: Simple is only the basics: the Today box, the reset countdown,
+  // the claim pill, the daily set chips and the update card are Advanced only.
+  const simple261 = css.slice(css.indexOf('.card[data-ui="simple"] .autopill'), css.indexOf('}', css.indexOf('.card[data-ui="simple"] .autopill')));
+  assert.ok(simple261.includes('.card[data-ui="simple"] .today'), 'the today box is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .resetline'), 'the reset countdown is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .goal-claim'), 'the claim pill is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .changelog'), 'the update card is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .goal-sub'), 'the goal sub line is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .meter-pct'), 'the percent chip is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .autopill'), 'the auto pill is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .subtitle'), 'the subtitle is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .goal-edit'), 'the change goal button is hidden in Simple');
+  assert.ok(simple261.includes('.card[data-ui="simple"] .goal-label'), 'the Goal label is hidden in Simple');
+  assert.match(css, /\.card\[data-ui="simple"\] \.goal\{background:none;border:0;box-shadow:none;padding:2px 0 0\}/);
 });
 
 test('2.53.0: version pins', () => {
-  assert.match(source, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2\.60\.0';/);
+  assert.match(source, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2\.61\.0';/);
   assert.match(source, /const AUTO_FALLBACK_SEARCHES = 40;/);
 });

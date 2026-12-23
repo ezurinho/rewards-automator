@@ -126,7 +126,7 @@ test('2.52.0: tickExplore reports the card through the server action, then opens
   const reports = [];
   const win = { location: { origin: 'https://rewards.bing.com' } };
   const fn = new Function('state', 'location', 'document', 'stats', 'GM_getValue', 'GM_setValue', 'dailyDayKey', 'dailySetToday', 'dailySetCollect', 'onDashboardPage', 'searchInfo', 'hasResults', 'rewardsBase', 'save', 'render', 'window', 'discoverReportAction', 'reportBonusOfferAction',
-    exploreRules() + '\n' + extractFn('exploreQueryFor') + '\n' + extractFn('exploreCardInfo') + '\n' + extractFn('exploreCardsFrom') + '\n' + extractFn('readExplore') + '\n' + extractFn('writeExplore') + '\n' + extractFn('exploreTodo') + '\n' + extractFn('dailySetResting') + '\n' + extractFn('exploreOfferFor') + '\n' + extractFn('tickExplore')
+    exploreRules() + '\n' + extractFn('exploreQueryFor') + '\n' + extractFn('exploreCardInfo') + '\n' + extractFn('exploreCardsFrom') + '\n' + extractFn('readExplore') + '\n' + extractFn('writeExplore') + '\n' + extractFn('exploreTodo') + '\n' + extractFn('dailySetResting') + '\n' + extractFn('exploreOfferFor') + '\n' + extractFn('exploreHome') + '\n' + extractFn('tickExplore')
     + '\nreturn { tickExplore: tickExplore, readExplore: readExplore };'
   )(state, loc, doc, stats, (k, d) => (k in store ? store[k] : d), (k, v) => { store[k] = v; }, () => '2026-12-22', () => ({ finished: true, giveUpAt: 0, current: null }), () => [], () => true, () => null, () => false, () => 'https://rewards.bing.com', () => {}, () => {},
     win, async () => 'act123', async (w, item, actionId) => { reports.push({ item: item, actionId: actionId }); return true; });
@@ -145,7 +145,7 @@ test('2.52.0: tickExplore reports the card through the server action, then opens
   assert.equal(loc.last, 'https://www.bing.com/search?q=read&rwAutoFlyout=exb');
   ex = fn.readExplore();
   assert.equal(ex.current.stage, 'open');
-  assert.equal(fn.tickExplore(5000), true, 'then search the mapped term');
+  assert.equal(fn.tickExplore(6500), true, 'then search the mapped term');
   assert.equal(loc.last, 'https://www.bing.com/search?q=book%20stores%20near%20me&form=QBLH');
   assert.equal(fn.readExplore().current.stage, 'search');
 });
@@ -399,8 +399,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2\.60\.0';/);
+  assert.match(source, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2\.61\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });

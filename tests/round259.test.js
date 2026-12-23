@@ -109,6 +109,7 @@ const flyoutCode = [
   extractFn('flyoutProtection'),
   extractFn('flyoutStreakBonus'),
   extractFn('flyoutStarBonus'),
+  extractFn('flyoutExploreReport'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
   extractFn('flyoutStatsFrom'),
@@ -219,8 +220,8 @@ test('2.59.0: the goals list shows a group label when the group changes', () => 
 });
 
 test('2.59.0: version pins', () => {
-  assert.match(source, /@version\s+2\.60\.0/);
-  assert.match(source, /const VERSION = '2\.60\.0';/);
+  assert.match(source, /@version\s+2\.61\.0/);
+  assert.match(source, /const VERSION = '2\.61\.0';/);
   assert.match(source, /const src = 'setInterval\(function \(\) \{ postMessage\(1\); \}, 1000\);';/);
   assert.match(source, /if \(typeof Worker !== 'function' \|\| typeof Blob !== 'function'/);
 });
