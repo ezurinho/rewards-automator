@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.52.0
+// @version      2.53.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.52.0';
+    const VERSION = '2.53.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -63,7 +63,7 @@
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
     const RGB_KEY = 'ra_rgb_v1'; // 2.39.0: 'on' cycles the accent hue, 'off' (default) keeps brass
     const AUTO_FALLBACK_DELAY_MS = 9000;     // 2.41.0: wait for live counters before the default plan
-    const AUTO_FALLBACK_SEARCHES = 20;       // 2.41.0: Bing desktop searches per day (typical cap)
+    const AUTO_FALLBACK_SEARCHES = 40;       // 2.53.0: 200 pts a day at 5 pts a search (the fallback plan)
     const AUTO_CAPTCHA_RETRY_MS = 10 * 60000; // 2.41.0: retry by itself after a verification pause
     // 2.46.0: More activities, punch card steps and the Bing sign-in check.
     const BONUS_TRIED_KEY = 'ra_bonus_tried_v1';   // { day, ids } More activities tried today
@@ -6247,12 +6247,16 @@
     // Today's plan: what is left today, computed only from live numbers.
     function planActions(st) {
         if (!st) return null;
-        const out = { searches: null, dailySet: null, claim: null, steps: [] };
+        const out = { searches: null, dailySet: null, claim: null, pointsLeft: null, steps: [] };
         const left = searchesLeft(st);
         if (left != null && left > 0) out.searches = left;
+        // 2.53.0: real search points left today (65 of 200 -> 135 pts left).
+        const ptsLeft = searchPointsLeft(st);
+        if (ptsLeft != null) out.pointsLeft = ptsLeft;
         const dsd = st.dailySetDone != null ? Number(st.dailySetDone) : (st.dailySet != null ? Number(st.dailySet) : null);
         if (st.dailySetMax != null && dsd != null) out.dailySet = Math.max(0, Number(st.dailySetMax) - dsd);
         if (st.claimable != null && Number(st.claimable) > 0) out.claim = Number(st.claimable);
+        if (out.pointsLeft != null && out.pointsLeft > 0) out.steps.push(fmtPts(out.pointsLeft) + ' pts left');
         if (out.searches) out.steps.push(out.searches + (out.searches === 1 ? ' search' : ' searches'));
         if (out.dailySet) out.steps.push(out.dailySet + ' daily set ' + (out.dailySet === 1 ? 'card' : 'cards'));
         const bopen = st.bonusOpen != null ? Number(st.bonusOpen) : 0;
@@ -6451,14 +6455,14 @@
         // shows "Bing search 0/200" = 0 of 200 points), so the plan is capped
         // at the practical daily search ceiling. Uncapped it planned 200 searches
         // on its own on the Earn page.
+        // 2.53.0: plan every search the live counters still miss (65 of 200 pts
+        // = 27 searches), not a flat 20. The live max is the real daily cap.
         let desktopLeft = live.desktopLeft != null ? Number(live.desktopLeft) : Number(left);
         let mobileLeft = live.mobileLeft != null ? Number(live.mobileLeft) : 0;
         if (!Number.isFinite(desktopLeft) || desktopLeft < 0) desktopLeft = 0;
         if (!Number.isFinite(mobileLeft) || mobileLeft < 0) mobileLeft = 0;
-        const cap = 20; // SOFT_DAILY_CAP: practical daily search ceiling
-        let d = Math.min(Math.floor(desktopLeft), cap);
-        let m = Math.min(Math.floor(mobileLeft), cap);
-        if (d + m > cap) m = Math.max(0, cap - d);
+        let d = Math.min(Math.floor(desktopLeft), 100);
+        let m = Math.min(Math.floor(mobileLeft), 100);
         if (d + m <= 0) return null;
         return { searches: d + m, desktop: d, mobile: m };
     }
@@ -6928,6 +6932,34 @@
         if (st.mobile != null && st.mobileMax != null) { points += Math.max(0, Number(st.mobileMax) - Number(st.mobile)); known = true; }
         if (!known || !Number.isFinite(points)) return null;
         return Math.ceil(points / pointsPerSearchOf(st));
+    }
+    // 2.53.0: search points still open today from the live counters (65/200 ->
+    // 135). Null when the counters are missing.
+    function searchPointsLeft(st) {
+        const s = st || {};
+        if (s.desktop == null || s.desktopMax == null) return null;
+        let pts = Math.max(0, Number(s.desktopMax) - Number(s.desktop));
+        if (s.mobile != null && s.mobileMax != null) pts += Math.max(0, Number(s.mobileMax) - Number(s.mobile));
+        return Number.isFinite(pts) ? pts : null;
+    }
+    // 2.53.0: the hero ring shows the real daily points when the live numbers
+    // are there ("65 of 200 pts"), not the planned searches ("20 of 20"). The
+    // planned searches are only the fallback while the counters are missing.
+    function heroProgress(st) {
+        const st2 = st || {};
+        const hasPts = st2.desktop != null && st2.desktopMax != null && Number(st2.desktopMax) > 0 && st2.signedIn !== false;
+        if (hasPts) {
+            const donePts = Math.max(0, Number(st2.desktop)) + (st2.mobile != null ? Math.max(0, Number(st2.mobile)) : 0);
+            const maxPts = Math.max(0, Number(st2.desktopMax)) + (st2.mobileMax != null ? Math.max(0, Number(st2.mobileMax)) : 0);
+            const pct = maxPts > 0 ? Math.max(0, Math.min(100, Math.round((donePts / maxPts) * 100))) : 0;
+            const leftPts = Math.max(0, maxPts - donePts);
+            const leftSearches = Math.ceil(leftPts / pointsPerSearchOf(st2));
+            return { kind: 'points', done: donePts, max: maxPts, pct: pct, left: leftPts, leftSearches: leftSearches, num: String(donePts), of: 'of ' + maxPts + ' pts', pctText: pct + '%', label: 'Points today' };
+        }
+        const planned = Math.max(0, Number(totalPlanned()) || 0);
+        const done = Math.max(0, Number(totalDone()) || 0);
+        const pct = planned > 0 ? Math.max(0, Math.min(100, Math.round((done / planned) * 100))) : 0;
+        return { kind: 'plan', done: done, max: planned, pct: pct, left: Math.max(0, planned - done), leftSearches: Math.max(0, planned - done), num: String(done), of: 'of ' + planned, pctText: pct + '%', label: 'Searches today' };
     }
     // A small pill under the meter: "9,346 pts · today 120 · 1/20 · 19 searches left · offers 110".
     function statsLine(st) {
@@ -7687,6 +7719,10 @@
         '.card[data-ui="simple"] .livedata,.card[data-ui="simple"] .breakdown,.card[data-ui="simple"] .goal-chart,.card[data-ui="simple"] .goal-drop,.card[data-ui="simple"] .goal-retry,.card[data-ui="simple"] .goal-news,',
         '.card[data-ui="simple"] .section-label,.card[data-ui="simple"] .grid,.card[data-ui="simple"] .autoday,.card[data-ui="simple"] .socials,.card[data-ui="simple"] .debugline{display:none}',
         '.card[data-ui="simple"] .streakrow{display:none}',
+        // 2.53.0: simpler Simple: no mode picker, no phase chips, no RGB, no
+        // streak/points pills, no last run, no goal list, no worth line.
+        '.card[data-ui="simple"] .modes,.card[data-ui="simple"] .phases,.card[data-ui="simple"] .rgbbtn,.card[data-ui="simple"] .lastrun,.card[data-ui="simple"] .goals-list,.card[data-ui="simple"] .goal-worth{display:none}',
+        '[data-ui="simple"] .today-meta{display:none}',
         '.card[data-ui="simple"] .status{min-height:0}',
         // 2.51.0: Simple stays inside a 1440x900 screen with the new worth and
         // last-run lines: tighter vertical rhythm only in Simple.
@@ -8233,7 +8269,7 @@
         const meterOf = el('span', { class: 'meter-of', text: 'of 0' });
         const meterPct = el('span', { class: 'meter-pct', text: '0%' });
         const fill = el('div', { class: 'fill' });
-        const rail = el('div', { class: 'rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Searches done' }, fill);
+        const rail = el('div', { class: 'rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Today progress' }, fill);
         const phaseDesk = el('div', { class: 'phase', 'data-phase': 'desktop' }, icon('monitor', 12), el('span', { text: 'Desktop' }), el('b', { text: '0/0' }));
         const phaseMob = el('div', { class: 'phase', 'data-phase': 'mobile' }, icon('phone', 12), el('span', { text: 'Mobile' }), el('b', { text: '0/0' }));
         const phases = el('div', { class: 'phases' }, phaseDesk, phaseMob);
@@ -8255,8 +8291,9 @@
         ringSvg.appendChild(ringTrack);
         ringSvg.appendChild(ringFill);
         const ringWrap = el('div', { class: 'ringwrap' }, ringSvg, el('div', { class: 'ringcenter' }, meterNum, meterOf));
+        const heroLabel = el('span', { class: 'hero-label', text: 'Searches today' });
         const heroMain = el('div', { class: 'hero-main' },
-            el('div', { class: 'meter-head' }, el('span', { class: 'hero-label', text: 'Searches today' }), meterPct),
+            el('div', { class: 'meter-head' }, heroLabel, meterPct),
             rail, phases);
         const progress = el('div', { class: 'meter' }, el('div', { class: 'hero' }, ringWrap, heroMain));
 
@@ -8366,7 +8403,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, debugLine: debugLine });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -8666,6 +8703,12 @@
             // ask for a click. Just say there is nothing to claim and wait.
             if (left === 0 && dailyDone && claimable === 0 && !work.goals.length && !work.extras) return 'nothing to claim';
             if (left != null && left > 0) {
+                // 2.53.0: show the real points left (65 of 200 -> 135 pts left).
+                const ptsLeft = searchPointsLeft(stats);
+                if (ptsLeft != null && ptsLeft > 0) {
+                    const n = fmtPts(ptsLeft) + ' pts left (' + left + (left === 1 ? ' search' : ' searches') + ')';
+                    return state.autoDaily ? 'Starting automatically: ' + n + '.' : 'Auto is off. Switch it on: ' + n + '.';
+                }
                 const n = left === 1 ? '1 search left' : left + ' searches left';
                 return state.autoDaily ? 'Starting automatically on this tab: ' + n + '.' : 'Auto is off. Switch it on to run ' + n + '.';
             }
@@ -8689,11 +8732,13 @@
         if (state.breakUntil && now < state.breakUntil) {
             return 'Break for cooldown: ' + done + '/' + total + ' done. Resumes at ' + formatTime(state.breakUntil) + ' (' + fmtClock(state.breakUntil - now) + ').';
         }
+        const ptsLeft = searchPointsLeft(stats);
+        const leftTxt = ptsLeft != null && ptsLeft > 0 ? fmtPts(ptsLeft) + ' pts left · ' : '';
         if (state.nextAt && now < state.nextAt) {
             const retry = state.lastRecovered ? ' (' + state.lastRecovered + ')' : '';
-            return 'Next search in ' + fmtClock(state.nextAt - now) + ' · ' + done + '/' + total + ' done.' + retry;
+            return 'Next search in ' + fmtClock(state.nextAt - now) + ' · ' + leftTxt + done + '/' + total + ' done.' + retry;
         }
-        return 'Searching… ' + done + '/' + total + ' done.';
+        return 'Searching… ' + leftTxt + done + '/' + total + ' done.';
     }
 
     function render() {
@@ -8757,25 +8802,32 @@
             if (active !== input) input.value = String(state[key]);
         });
 
-        // progress
-        const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+        // progress: 2.53.0 the ring shows the real daily points (65 of 200 pts)
+        // when the live numbers are there; planned searches only as a fallback.
+        const hp = heroProgress(stats);
+        const pct = hp.pct;
         refs.fill.style.width = pct + '%';
         if (refs.ringFill) refs.ringFill.style.strokeDashoffset = String(100 - pct);
-        if (refs.meterNum) refs.meterNum.textContent = String(done);
-        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total;
-        if (refs.meterPct) refs.meterPct.textContent = pct + '%';
+        if (refs.meterNum) refs.meterNum.textContent = hp.num;
+        if (refs.meterOf) refs.meterOf.textContent = hp.of;
+        if (refs.meterPct) refs.meterPct.textContent = hp.pctText;
         if (refs.rail) refs.rail.setAttribute('aria-valuenow', String(pct));
+        if (refs.heroLabel) refs.heroLabel.textContent = hp.label;
         const phasesOn = activePhases();
         [[refs.phaseDesk, 'desktop'], [refs.phaseMob, 'mobile']].forEach(function (pair) {
             const node = pair[0], key = pair[1];
             if (!node) return;
             const on = phasesOn.includes(key);
             const lim = phaseTotal(key);
-            const got = Math.min(state.progress[key], lim);
+            const liveMax = stats[key + 'Max'] != null ? Number(stats[key + 'Max']) : null;
+            const liveGot = stats[key] != null ? Number(stats[key]) : null;
+            const hasLive = liveGot != null && liveMax != null && liveMax > 0 && stats.signedIn !== false;
+            const got = hasLive ? liveGot : Math.min(state.progress[key], lim);
+            const max = hasLive ? liveMax : lim;
             node.classList.toggle('off', !on);
-            node.classList.toggle('done', on && lim > 0 && got >= lim);
+            node.classList.toggle('done', on && max > 0 && got >= max);
             const b = node.querySelector('b');
-            if (b) b.textContent = got + '/' + lim;
+            if (b) b.textContent = got + '/' + max;
         });
         paintToday();
         paintGoal();
@@ -8803,7 +8855,8 @@
 
         // status
         let over = '';
-        if (total > SOFT_DAILY_CAP) over = 'Above the usual daily cap (' + SOFT_DAILY_CAP + ' searches). Your account may stop counting.';
+        const needNow = searchesLeft(stats);
+        if (needNow != null && total > needNow + 1) over = 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
         const statusEl = refs.status;
         statusEl.textContent = '';
         statusEl.appendChild(document.createTextNode(statusText()));
@@ -8821,13 +8874,15 @@
         if (!refs.fill) return;
         const total = totalPlanned();
         const done = totalDone();
-        const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+        const hp = heroProgress(stats);
+        const pct = hp.pct;
         refs.fill.style.width = pct + '%';
         if (refs.ringFill) refs.ringFill.style.strokeDashoffset = String(100 - pct);
         if (refs.ballBadge) refs.ballBadge.textContent = done + '/' + total;
-        if (refs.meterNum) refs.meterNum.textContent = String(done);
-        if (refs.meterOf) refs.meterOf.textContent = 'of ' + total;
-        if (refs.meterPct) refs.meterPct.textContent = pct + '%';
+        if (refs.meterNum) refs.meterNum.textContent = hp.num;
+        if (refs.meterOf) refs.meterOf.textContent = hp.of;
+        if (refs.meterPct) refs.meterPct.textContent = hp.pctText;
+        if (refs.heroLabel) refs.heroLabel.textContent = hp.label;
         render();
     }
 
