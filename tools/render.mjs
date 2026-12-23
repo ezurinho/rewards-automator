@@ -310,6 +310,7 @@ async function metrics(page) {
       title: sh.querySelector('.title') && sh.querySelector('.title').textContent,
       plan: sh.querySelector('.plan-line') && sh.querySelector('.plan-line').textContent,
       dailyItems: Array.from(sh.querySelectorAll('.daily-items .di')).map((n) => n.textContent),
+      dailyItemTitles: Array.from(sh.querySelectorAll('.daily-items .di')).map((n) => n.title),
       goals: Array.from(sh.querySelectorAll('.goals-list .gitem')).map((n) => n.textContent),
       goalGroups: Array.from(sh.querySelectorAll('.goals-list .ggroup')).map((n) => n.textContent),
       todayPts: sh.querySelector('.todaypts') && sh.querySelector('.todaypts').textContent,
@@ -1348,6 +1349,54 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9o) 2.82.0: the "Sweepstakes: Xbox Series X 500 pts" text is not a streak of
+// 500, the 2026 "Your perks" cards are not offers, the site goal shows the
+// catalog title, and the dashboard Daily set badge gives the card points.
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11453';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '412';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000418000023', price: 5000, attributes: { title: 'Xbox gift card $5', category: 'Shop', variableItemPointsToCurrencyConversionRatio: '1000' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const card = (title, desc, href) => '<a href="' + href + '"><div><p class="line-clamp-3 text-globalBody2Strong">' + title + '</p><p class="line-clamp-3">' + desc + '</p><div><p class="text-metadata text-fgCtrlOnImage">10</p><div class="line-clamp-2 text-metadata">Completed</div></div></div></a>';
+  const html = '<!doctype html><html><head><title>Dashboard - Microsoft Rewards</title></head><body>'
+    + '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,453</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">412</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>'
+    + '<main><section id="dailyset"><h2>Daily set</h2><div class="grid">'
+    + card('Upcoming live music events', 'Rock, pop, jazz, and more', 'https://www.bing.com/search?q=Concerts+near+me&form=ML2X9E')
+    + card('Know your celebrity news?', 'Test your pop culture IQ', 'https://www.bing.com/rewards/checkuser?ru=quiz')
+    + card('Daily poll', 'Pick your preference', 'https://www.bing.com/search?q=Daily+poll&form=dsetqu')
+    + '</div></section>'
+    + '<section id="offers"><div class="min-h-22"><p>Your perks</p><p>The $2,000,000 USD Total Prize Drop is on NOW. Get a free entry.</p>'
+    + '<div class="react-aria-Disclosure"><p>Up to 3,500 Points</p><p>Bing Star bonus</p><p>Earned last month: 50/3,500</p></div>'
+    + '<div class="react-aria-Disclosure"><p>700 Points</p><p>Monthly level up bonus</p><p>Earned last month: 700/700</p></div>'
+    + '<div class="react-aria-Disclosure"><p>350 Points</p><p>Default search bonus</p><p>Earned last month: Pending</p></div></div></section>'
+    + '<section><h3>Your activity</h3><p>Daily streak</p><p>110 days</p><p>Sweepstakes: Xbox Series X 500 pts</p></section>'
+    + '</main></body></html>';
+  const card2 = '"instrument":{"name":"RedeemGoalCard","data":{"isSignedIn":true,"children":"Your goal"}},"children":"Amazon.com Gift Card","value":11453,"maxValue":13000,"alt":"Amazon.com Gift Card"';
+  const next = '"instrument":{"name":"OtherCard","value":1,"maxValue":2}';
+  const redeemHtml = '<!doctype html><html><body><script>self.__next_f.push([1,"{\\"href\\":\\"/redeem/sku/000800000064?section=shop\\",' + card2.replace(/"/g, '\\"') + ',' + next.replace(/"/g, '\\"') + '}"])</script></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, rewardsHtml: html, flyout: fly, siteGoalHtml: redeemHtml, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-redeem-fixes-advanced-1440x900.png') });
+  result.redeemFixes = {
+    stats: m.statsText, daily: m.dailyText, dailyItems: m.dailyItems, dailyItemTitles: m.dailyItemTitles,
+    goalName: m.goalName, goalText: m.goalText, goalWorth: m.goalWorth, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1525,7 +1574,15 @@ const ok = result.errors.length === 0
   && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.dailyFix.goalWorth || '') && result.dailyFix.inside && result.dailyFix.overflow <= 1
   && result.goalAutoPick.goalName === '$10 Amazon.com Gift Card' && result.goalAutoPick.stored.id === '000800000064' && result.goalAutoPick.stored.points === 13000 && result.goalAutoPick.stored.auto === true
   && /^1,547 pts to go · 11,453 of 13,000 pts · 88\.1% · ~4 days at 412\/day$/.test(result.goalAutoPick.goalText || '')
-  && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.goalAutoPick.goalWorth || '') && result.goalAutoPick.inside && result.goalAutoPick.overflow <= 1;
+  && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.goalAutoPick.goalWorth || '') && result.goalAutoPick.inside && result.goalAutoPick.overflow <= 1
+  && result.redeemFixes.stats === '11,453 pts · today 412 · 200/200 · streak 110'
+  && result.redeemFixes.daily === 'daily set · done · 3/3 today'
+  && result.redeemFixes.dailyItems.length === 3 && result.redeemFixes.dailyItems.every((t) => /^✓/.test(t))
+  && result.redeemFixes.dailyItemTitles.length === 3 && result.redeemFixes.dailyItemTitles.every((t) => /· \+10 pts · done$/.test(t))
+  && result.redeemFixes.goalName === '$10 Amazon.com Gift Card'
+  && /^1,547 pts to go · 11,453 of 13,000 pts · 88\.1% · ~4 days at 412\/day$/.test(result.redeemFixes.goalText || '')
+  && /11,453 pts ≈ \$11\.45 · goal ≈ \$13\.00/.test(result.redeemFixes.goalWorth || '')
+  && result.redeemFixes.inside && result.redeemFixes.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
