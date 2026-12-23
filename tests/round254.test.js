@@ -36,6 +36,7 @@ test('2.54.0: mergeStats marks every live read as fresh and runs the no-credit c
   const code = [
     'let stats = { points: null, desktop: null, at: 0, source: "", signedIn: null };',
     'let pageStats = null; let pageStatsAt = 0; let claimClickedAt = 0;',
+    'const liveAt = {};',
     'let creditChecks = 0;',
     'const noteGoals = () => {};',
     'const checkCreditFresh = () => { creditChecks += 1; };',

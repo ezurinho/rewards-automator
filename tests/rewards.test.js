@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+2.57.0/);
-  assert.match(source, /const VERSION = '2.57.0';/);
+  assert.match(source, /@version\s+2.58.0/);
+  assert.match(source, /const VERSION = '2.58.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -66,8 +66,9 @@ test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', (
   // The loop only navigates the work tab; the dashboard tab leaves the page alone.
   assert.match(source, /if \(state\.workTab\) location\.assign\(buildSearchUrl\(query\)\);/);
   assert.doesNotMatch(source, /^\s*location\.assign\(buildSearchUrl\(query\)\);$/m);
-  // Start in the dashboard tab uses the hidden frame on Bing pages, else opens the work tab.
-  assert.match(source, /if \(!state\.workTab\) \{\s*if \(canFrameSearch\(\)\) \{/);
+  // 2.58.0: Start uses the invisible HTTP runner first, then the hidden frame on Bing pages, else opens the work tab.
+  assert.match(source, /if \(!state\.workTab\) \{\s*if \(canHttpSearch\(\)\) \{/);
+  assert.match(source, /if \(canFrameSearch\(\)\) \{\s*startFrameRun\(\);/);
   assert.match(source, /const opened = openWorkTab\(\);/);
   // The engine only advances while this tab is the work tab.
   assert.match(source, /if \(state\.running && !state\.paused && state\.workTab\) \{/);
@@ -1363,7 +1364,7 @@ test('2.19.0: the claim waits for Pending to clear, retries the CTA and opens th
 test('2.19.0: live page numbers win over cached API values and the panel shows the real counter breakdown', () => {
   const f0 = fnOf(['pointsPerSearchOf', 'mergeStats', 'statsLine', 'searchesLeft']);
   let now = 1000;
-  const api = new Function('stats', 'Date', 'pageStats', 'pageStatsAt', 'claimClickedAt', 'mergeStats', 'statsLine', 'searchesLeft', 'const POINTS_PER_SEARCH = 5;\n' + f0.src + '\nreturn { mergeStats: mergeStats, statsLine: statsLine, seeds: { s: stats, get pageStats(){ return pageStats; }, set pageStats(v){ pageStats = v; }, get pageStatsAt(){ return pageStatsAt; }, set pageStatsAt(v){ pageStatsAt = v; } } };');
+  const api = new Function('stats', 'Date', 'pageStats', 'pageStatsAt', 'claimClickedAt', 'mergeStats', 'statsLine', 'searchesLeft', 'const POINTS_PER_SEARCH = 5;\nconst liveAt = {};\n' + f0.src + '\nreturn { mergeStats: mergeStats, statsLine: statsLine, seeds: { s: stats, get pageStats(){ return pageStats; }, set pageStats(v){ pageStats = v; }, get pageStatsAt(){ return pageStatsAt; }, set pageStatsAt(v){ pageStatsAt = v; } } };');
   const g = { pageStats: null, pageStatsAt: 0 };
   const api2 = api({ points: null, today: null, lifetime: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, signedIn: null, at: 0, source: '' }, { now: () => now }, g, 0, -1000000);
   api2.seeds.pageStats = null;

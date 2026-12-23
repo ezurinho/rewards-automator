@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.57.0
+// @version      2.58.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -21,6 +21,7 @@
 // @grant        GM_addStyle
 // @grant        unsafeWindow
 // @connect      api.bing.com
+// @connect      www.bing.com
 // @connect      rewards.microsoft.com
 // @connect      rewards.bing.com
 // @connect      api.github.com
@@ -36,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.57.0';
+    const VERSION = '2.58.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -82,6 +83,10 @@
     // cooldown or a bot check). Auto tries again after 30 minutes.
     const NO_CREDIT_STOP = 3;
     const NO_CREDIT_COOLDOWN_MS = 30 * 60000;
+    // 2.58.0: a search credit can take a few seconds to show up in the live
+    // numbers. The no-credit check waits for a read at least this long after
+    // the search started before it counts a search as not credited.
+    const CREDIT_GRACE_MS = 2500;
     // 2.39.0: RGB accent toggle helpers. Any stored value other than 'on' reads
     // as 'off', so a corrupt key never turns the motion on by accident.
     function rgbModeOf(v) {
@@ -164,6 +169,8 @@
         creditCheck: null,   // 2.54.0: { at, base } waiting for a stats read newer than the search
         lastNoCreditAt: 0,   // 2.52.0: last time the run stopped because searches did not count
         tabTitle: false,     // 2.17.0: append the searches-left count to the browser tab title
+        showGoals: true,     // 2.58.0: show every goal in the panel (the Goals button hides them)
+        runner: '',          // 2.58.0: how the run searches: 'http' (invisible), 'frame' or 'tab'
         recovered: 0,        // successful retries in this run (diagnostics only)
         failStreak: 0,       // consecutive failed steps (diagnostics only)
         progress: { desktop: 0, mobile: 0 },
@@ -241,6 +248,8 @@
         out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
         out.suggestQueue = Array.isArray(out.suggestQueue) ? out.suggestQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-SUGGEST_QUEUE_MAX) : [];
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
+        out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
+        out.runner = s && typeof s === 'object' && (s.runner === 'http' || s.runner === 'frame' || s.runner === 'tab') ? s.runner : '';
         out.autoPaused = s && typeof s === 'object' ? s.autoPaused === true : false;
         out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
         out.fallbackDay = s && typeof s === 'object' && s.fallbackDay ? String(s.fallbackDay) : '';
@@ -976,6 +985,7 @@
         removeSearchFrame();
         try { sessionStorage.removeItem('ra_frame_runner'); } catch (e) { /* storage blocked */ }
         state.workTab = false;
+        state.runner = '';
         state.dailyOnly = false;
         state.dailyOnlyAt = 0;
         state.pending = null;
@@ -989,6 +999,7 @@
         if (!state.running || state.paused) return false;
         iframeRun = true;
         state.workTab = true;
+        state.runner = 'frame';
         state.workTabPing = Date.now();
         if (state.pending && !state.pending.credited) { state.pending = null; state.pendingSince = 0; }
         if (!state.nextAt) state.nextAt = Date.now() + 400;
@@ -1024,6 +1035,177 @@
         const opened = openWorkTab(true);
         render();
         return opened;
+    }
+
+    // ---- 2.58.0: invisible HTTP search runner ------------------------------
+    // A search counts when Bing gets the results page request with the signed-in
+    // cookies and the page's own report calls: GET /search?q=...&form=QBLH gives
+    // the page IG, then POST /rewardsapp/ncheader and /rewardsapp/reportActivity
+    // with that IG. GM_xmlhttpRequest sends the cookies and is not blocked by
+    // CORS, so the whole search runs with no tab, no frame and no visible page.
+    let httpRun = false;
+    let httpStep = null;
+    function canHttpSearch() {
+        return typeof GM_xmlhttpRequest === 'function';
+    }
+    function httpSearchUrl(query) {
+        return 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&form=QBLH';
+    }
+    function searchIgFromHtml(html) {
+        const m = String(html || '').match(/\bIG\s*:\s*"([^"]{8,64})"/);
+        return m ? m[1] : '';
+    }
+    function httpPost(url, body, cb) {
+        let done = false;
+        const finish = function (ok) { if (done) return; done = true; cb(ok); };
+        try {
+            GM_xmlhttpRequest({
+                method: 'POST', url: url, timeout: 12000,
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': '*/*' },
+                data: body,
+                onload: function (res) { finish(!!res && res.status >= 200 && res.status < 300); },
+                onerror: function () { finish(false); },
+                ontimeout: function () { finish(false); }
+            });
+        } catch (e) { finish(false); }
+    }
+    function httpSearchCredit(query, ig, cb) {
+        const base = 'https://www.bing.com';
+        const searchUrl = httpSearchUrl(query);
+        let left = 2;
+        let ok = true;
+        const one = function (good) {
+            if (!good) ok = false;
+            left -= 1;
+            if (left <= 0) cb(ok);
+        };
+        httpPost(base + '/rewardsapp/ncheader?ver=78994489&IID=SERP.5050&IG=' + encodeURIComponent(ig) + '&ajaxreq=1', 'wb=1', one);
+        httpPost(base + '/rewardsapp/reportActivity?IG=' + encodeURIComponent(ig) + '&IID=SERP.5060&q=' + encodeURIComponent(query) + '&form=QBLH&ajaxreq=', 'url=' + encodeURIComponent(searchUrl), one);
+    }
+    function httpSearchStep(query, cb) {
+        let done = false;
+        const finish = function (ok) { if (done) return; done = true; cb(ok); };
+        try {
+            GM_xmlhttpRequest({
+                method: 'GET', url: httpSearchUrl(query), timeout: 15000,
+                headers: { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
+                onload: function (res) {
+                    if (!res || res.status < 200 || res.status >= 300) { finish(false); return; }
+                    const ig = searchIgFromHtml(res.responseText);
+                    if (!ig) { finish(false); return; }
+                    httpSearchCredit(query, ig, finish);
+                },
+                onerror: function () { finish(false); },
+                ontimeout: function () { finish(false); }
+            });
+        } catch (e) { finish(false); }
+    }
+    function startHttpRun() {
+        if (httpRun || !canHttpSearch()) return false;
+        if (!state.running || state.paused) return false;
+        httpRun = true;
+        httpStep = null;
+        state.workTab = true;
+        state.runner = 'http';
+        state.workTabPing = Date.now();
+        if (state.pending && !state.pending.credited) { state.pending = null; state.pendingSince = 0; }
+        if (!state.nextAt) state.nextAt = Date.now() + 400;
+        save();
+        render();
+        return true;
+    }
+    function endHttpRun() {
+        httpRun = false;
+        httpStep = null;
+        state.workTab = false;
+        state.runner = '';
+        state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = 0;
+        state.workTabPing = 0;
+        save();
+    }
+    function resumeHttpRun() {
+        if (httpRun || !canHttpSearch()) return false;
+        if (!state.running || state.paused) return false;
+        if (state.runner !== 'http') return false;
+        httpRun = true;
+        httpStep = null;
+        state.workTab = true;
+        if (state.pending && !state.pending.credited) { state.pending = null; state.pendingSince = 0; }
+        if (!state.nextAt) state.nextAt = Date.now() + 400;
+        save();
+        render();
+        return true;
+    }
+    // The HTTP runner failed twice (blocked request, no IG): fall back to the
+    // hidden frame on a Bing page or to the background work tab on Rewards.
+    function fallbackFromHttp() {
+        if (!httpRun) return false;
+        httpRun = false;
+        httpStep = null;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = Date.now() + 400;
+        if (canFrameSearch()) {
+            state.runner = 'frame';
+            save();
+            const ok = startFrameRun();
+            render();
+            return ok;
+        }
+        state.workTab = false;
+        state.runner = 'tab';
+        save();
+        const opened = openWorkTab(true);
+        render();
+        return opened;
+    }
+    function tickHttp(now) {
+        pull();
+        if (!httpRun || !state.running || state.paused) {
+            if (httpRun) endHttpRun();
+            render();
+            return;
+        }
+        if (state.breakUntil && now < state.breakUntil) {
+            if (state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+        } else if (state.nextAt && now >= state.nextAt && (!state.pending || now >= (state.pending.deadlineAt || 0))) {
+            startNextSearch();
+        } else if (!state.nextAt && !state.pending) {
+            state.nextAt = now + 300;
+            save();
+        }
+        render();
+    }
+    function watchdogHttp() {
+        const now = Date.now();
+        if (state.breakUntil && now < state.breakUntil) {
+            if (!state.nextAt || state.nextAt !== state.breakUntil) { state.nextAt = state.breakUntil; save(); }
+            return;
+        }
+        const p = state.pending;
+        if (p && !p.credited) {
+            const since = p.at || now;
+            if (now - since > (p.deadlineAt ? Math.max(STEP_TIMEOUT_MS, p.deadlineAt - since) : STEP_TIMEOUT_MS) + 1500) {
+                state.failStreak = (state.failStreak || 0) + 1;
+                state.pending = null;
+                state.pendingSince = 0;
+                state.lastRecovered = 'http retry #' + state.failStreak + ' at ' + formatTime(now);
+                const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
+                state.nextAt = now + backoff;
+                save();
+                render();
+                if (state.failStreak >= 2) fallbackFromHttp();
+                return;
+            }
+        }
+        if (!state.pending) {
+            if (!state.nextAt) { state.nextAt = now + 250; save(); }
+            else if (now >= state.nextAt) startNextSearch();
+        }
     }
 
     // ---- dedicated work tab ------------------------------------------------
@@ -1123,6 +1305,12 @@
         autoTimer = null;
     }
     function shutdownWorker() {
+        // 2.58.0: the HTTP runner lives in your own tab too: it only clears
+        // the run flags, no window.close().
+        if (typeof httpRun !== 'undefined' && httpRun) {
+            if (typeof endHttpRun === 'function') endHttpRun();
+            return;
+        }
         // 2.43.0: the frame runner lives in your own tab. It must never call
         // window.close() or go to about:blank. It only drops the frame and
         // clears the run flags.
@@ -1508,6 +1696,9 @@
         for (let i = 0; i < extra.length && out.length < 12; i += 1) {
             const a = extra[i];
             if (a.closest && a.closest('#ra-host')) continue;
+            // 2.58.0: Keep earning, Quests, Explore, Level up and Streaks cards
+            // are not Daily set cards (on /earn they can share quiz names).
+            if (a.closest && a.closest('#moreactivities, #quests, #exploreonbing, #levelup, #streaks, #microsoft')) continue;
             const text = String(a.textContent || '').replace(/\s+/g, ' ').trim();
             const info = dailySetTitleOf(text);
             if (!info) continue;
@@ -3443,6 +3634,9 @@
         for (let i = 0; i < nodes.length && out.length < 12; i += 1) {
             const node = nodes[i];
             if (node.closest && node.closest('#ra-host')) continue;
+            // 2.58.0: Keep earning, Quests, Explore, Level up and Streaks cards
+            // are not Daily set cards (on /earn they can share quiz names).
+            if (node.closest && node.closest('#moreactivities, #quests, #exploreonbing, #levelup, #streaks, #microsoft')) continue;
             const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
             if (!text || text.length > 140) continue;
             const info = dailySetTitleOf(text);
@@ -4024,7 +4218,7 @@
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
         const claimable = stats.claimable != null ? Number(stats.claimable) : null;
         const needClaim = claimable != null && claimable > 0 && now - (state.claimWorkerAt || 0) > 10 * 60 * 1000;
-        const needCheck = claimable == null && state.claimCheckDay !== todayKey();
+        const needCheck = claimable == null && !!stats.at && state.claimCheckDay !== todayKey();
         if (!needClaim && !needCheck) return false;
         state.dailyOnlyAt = now;
         state.dailyOnly = true;
@@ -4058,11 +4252,35 @@
         if ((!onRewardsHost() && !isBingHost()) || state.workTab || state.running || state.paused) return;
         if (!state.autoDaily || state.autoPaused) return;
         const now = Date.now();
+        const ds = dailySetToday();
+        // 2.58.0: the live numbers say the Daily set is done (3/3) or there is
+        // nothing left to claim: mark it finished. A daily-only worker opened
+        // before the numbers arrived is closed, so auto is not blocked.
+        const liveDsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetMax) >= 2 && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+        const liveDsNone = stats.dailySetPointsLeft != null && Number(stats.dailySetPointsLeft) === 0 && stats.dailySetDone != null;
+        if ((liveDsDone || liveDsNone) && !ds.finished) {
+            ds.finished = true;
+            if (Array.isArray(stats.dailySetCards)) ds.done = stats.dailySetCards.filter(function (c) { return c && c.done; }).map(function (c) { return c.id; });
+            save();
+        }
+        if (ds.finished && state.dailyOnly && !state.running) {
+            state.dailyOnly = false;
+            state.dailyOnlyAt = 0;
+            state.workTabPing = 0;
+            closeWorkTab();
+            try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', 0); } catch (e) { /* storage blocked */ }
+            save();
+            render();
+        }
         if (now - dailyCheckAt < 5000) return;
-        dailyCheckAt = now;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return;
         if (state.dailyOnly && !state.workTabPing) state.dailyOnly = false;
-        const ds = dailySetToday();
+        // 2.58.0: on a Bing page wait for the live numbers before opening a
+        // worker. The flyout says the Daily set is done (3/3) and there is
+        // nothing to claim: no worker tab, no blocked auto run. The wait does
+        // not burn the 5 s check slot: the next tick looks again.
+        if (!onDashboardPage(document) && !stats.at && bootAt && now - bootAt < 8000) return;
+        dailyCheckAt = now;
         // 2.35.0: sync with the RSC payload before the finished gate (see
         // tickDailySet).
         if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
@@ -4158,7 +4376,31 @@
         state.nextAt = 0;
         save();
         try {
-            if (iframeRun) {
+            if (httpRun) {
+                const p = state.pending;
+                const pAt = p.at;
+                const pQ = p.query;
+                httpStep = { at: now, query: query };
+                httpSearchStep(query, function (ok) {
+                    httpStep = null;
+                    if (!httpRun || !state.running || state.paused) return;
+                    pull();
+                    if (!state.pending || state.pending.credited || state.pending.query !== pQ || state.pending.at !== pAt) return;
+                    if (ok) {
+                        creditPending(state.pending, 'http');
+                    } else {
+                        state.failStreak = (state.failStreak || 0) + 1;
+                        state.pending = null;
+                        state.pendingSince = 0;
+                        state.lastRecovered = 'http retry #' + state.failStreak + ' at ' + formatTime(Date.now());
+                        const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
+                        state.nextAt = Date.now() + backoff;
+                        save();
+                        render();
+                        if (state.failStreak >= 2) fallbackFromHttp();
+                    }
+                });
+            } else if (iframeRun) {
                 const f = ensureSearchFrame();
                 f.src = buildFrameSearchUrl(query);
             } else if (state.workTab) location.assign(buildSearchUrl(query));
@@ -4195,7 +4437,11 @@
         if (state.running) {
             const base = { points: state.runStartPoints || null, desktop: state.runStartDesktop, today: state.runStartToday };
             const pAt = Number(p.at) || 0;
-            if (stats.at && stats.at > pAt) {
+            // 2.58.0: only a live read (flyout, API, live page text) taken
+            // after the search started can tell if the search counted. The
+            // RSC copy in the HTML is from page load and never counts.
+            const liveAt = Number(stats.liveAt) || 0;
+            if (liveAt && liveAt > pAt) {
                 const moved = creditMoved(stats, base);
                 if (moved === true) {
                     if (stats.points != null) state.runStartPoints = Number(stats.points);
@@ -4208,7 +4454,9 @@
                     state.creditCheck = null;
                 }
             } else {
-                state.creditCheck = { at: pAt || Date.now(), base: base };
+                // 2.58.0: the credit can take a few seconds to show up. The
+                // check waits for a live read taken after the grace window.
+                state.creditCheck = { at: pAt || Date.now(), base: base, dueAt: (pAt || Date.now()) + CREDIT_GRACE_MS };
                 try { if (typeof refreshStats === 'function') refreshStats(true); } catch (e) { /* optional */ }
             }
             if (Number(state.stagnant) >= NO_CREDIT_STOP) { stopNoCredit(); return; }
@@ -4223,7 +4471,18 @@
     function checkCreditFresh() {
         const cc = state.creditCheck;
         if (!cc || !state.running) return;
-        if (!stats.at || stats.at <= (Number(cc.at) || 0)) return;
+        // 2.58.0: only a live read counts (not the RSC copy from page load).
+        const liveAt = Number(stats.liveAt) || 0;
+        if (!liveAt || liveAt <= (Number(cc.at) || 0)) return;
+        // 2.58.0: a read taken too soon after the search is not proof that the
+        // search did not count: wait for a later read instead.
+        if (liveAt < (Number(cc.dueAt) || 0)) {
+            if (!cc.again) {
+                cc.again = true;
+                try { setTimeout(function () { if (state.creditCheck === cc) refreshStats(true); }, 3500); } catch (e) { /* optional */ }
+            }
+            return;
+        }
         state.creditCheck = null;
         const moved = creditMoved(stats, cc.base);
         if (moved === true) {
@@ -4362,6 +4621,8 @@
         if (typeof maybeDailyRollover === 'function') maybeDailyRollover(now);
         if (state.running || (state.workTab && state.dailyOnly)) tickPing();
         if (state.running && !state.workTab) pull();
+        // 2.58.0: the HTTP runner searches with no tab and no frame.
+        if (httpRun) { tickHttp(now); return; }
         // 2.43.0: the frame runner lives in a normal Bing tab.
         // Its search loop never touches the page you are reading.
         if (iframeRun) { tickFrame(now); return; }
@@ -4504,6 +4765,7 @@
     // growing backoff and a visible status line.
     function watchdog() {
         if (!state.running || state.paused || !state.workTab) return;
+        if (httpRun) { watchdogHttp(); return; }
         if (iframeRun) { watchdogFrame(); return; }
         // 2.9.0: while the Daily set cards are being worked the step clock is
         // owned by tickDailySet (its own dwell and back-off); never let the
@@ -4616,12 +4878,19 @@
         // this tab in the hidden frame (2.43.0: no tab, no window, no page
         // change). Rewards tabs use the background work tab.
         if (!state.workTab) {
+            if (canHttpSearch()) {
+                startHttpRun();
+                startNextSearch();
+                render();
+                return;
+            }
             if (canFrameSearch()) {
                 startFrameRun();
                 startNextSearch();
                 render();
                 return;
             }
+            state.runner = 'tab';
             const opened = openWorkTab();
             if (!opened) flashStatus('Allow background tabs for Bing to open the hidden search tab.');
             render();
@@ -4698,7 +4967,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, liveAt: 0, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -4983,6 +5252,7 @@
             if (out.desktop == null && pc.desktop != null && pc.desktopMax != null) { out.desktop = pc.desktop; out.desktopMax = pc.desktopMax; }
             if (out.mobile == null && pc.mobile != null && pc.mobileMax != null) { out.mobile = pc.mobile; out.mobileMax = pc.mobileMax; }
             if (out.points == null && pc.points != null) out.points = pc.points;
+            if (out.today == null && pc.today != null) out.today = pc.today;
             if (out.searches == null && pc.searches != null) { out.searches = pc.searches; out.searchesMax = pc.searchesMax; }
             if (pc.pointsPerSearch != null) out.pointsPerSearch = pc.pointsPerSearch;
         } catch (e) { /* optional */ }
@@ -6362,7 +6632,8 @@
                 if (max && max >= 10) return { done: nowV != null ? nowV : 0, max: max };
             }
             const m2 = text.match(/(?:bing search|búsqueda de bing|buscar en bing)[^\d]{0,30}(\d{1,3})\D{1,12}(\d{1,4})/i);
-            if (m2) return { done: parseInt(m2[1], 10), max: parseInt(m2[2], 10) };
+            // 2.58.0: 'Bing Search Streak Day 1 of 7' is a streak, not the search counter.
+            if (m2 && !/streak|day|día|jour|tag/i.test(m2[0])) return { done: parseInt(m2[1], 10), max: parseInt(m2[2], 10) };
             const m = text.match(/\b(\d{1,3})\s*\/\s*(\d{1,4})\b/);
             if (m && parseInt(m[2], 10) >= 20 && parseInt(m[2], 10) <= 1000) {
                 const around = text.slice(Math.max(0, m.index - 60), m.index + m[0].length + 20).toLowerCase();
@@ -6480,11 +6751,148 @@
         }
         return out;
     }
+    // 2.58.0: read the goals from the live /earn page sections. Each section
+    // (Streaks, Explore on Bing, Level up activities, Quests, Keep earning)
+    // has a title, a progress counter and a grid of cards. The cards carry a
+    // clean title and a real status, so the panel shows every goal without
+    // the junk the plain text parser made.
+    const EARN_SECTIONS = [
+        { sel: '#streaks', group: 'Streaks' },
+        { sel: '#exploreonbing', group: 'Explore on Bing' },
+        { sel: '#levelup', group: 'Level up' },
+        { sel: '#quests', group: 'Quests' },
+        { sel: '#moreactivities', group: 'Keep earning' },
+        { sel: '#microsoft', group: 'Microsoft' }
+    ];
+    function earnCardTitle(card) {
+        if (!card || !card.querySelector) return '';
+        const sels = ['h3', 'h2', 'p.text-globalBody2Strong', 'p.line-clamp-3', 'p.line-clamp-2', 'img[alt]'];
+        for (let i = 0; i < sels.length; i += 1) {
+            let n = null;
+            try { n = card.querySelector(sels[i]); } catch (e) { n = null; }
+            if (!n) continue;
+            const alt = n.getAttribute ? n.getAttribute('alt') : '';
+            const t = String(alt || n.textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+            if (t && t.length >= 2) return t.slice(0, 80);
+        }
+        return '';
+    }
+    function earnCardPoints(card, text) {
+        if (card && card.querySelectorAll) {
+            let nodes = [];
+            try { nodes = card.querySelectorAll('p.text-metadata, [class*="text-metadata"]'); } catch (e) { nodes = []; }
+            for (let i = 0; i < nodes.length && i < 8; i += 1) {
+                const t = String(nodes[i].textContent || '').replace(/\s+/g, ' ').trim();
+                const m = t.match(/^\+?\s*(\d{1,5})\s*(?:pts?|points?)?$/i);
+                if (m) return parseInt(m[1], 10);
+            }
+        }
+        const raw = String(text || '');
+        let m = raw.match(/\+\s*(\d{1,5})\s*(?:pts?|points?)?\b/i);
+        if (m) return parseInt(m[1], 10);
+        m = raw.match(/(\d{1,5})\s*(?:pts?|points?)\b/i);
+        if (m) return parseInt(m[1], 10);
+        return null;
+    }
+    function earnSectionProgress(sec) {
+        if (!sec || !sec.querySelectorAll) return null;
+        let nodes = [];
+        try { nodes = sec.querySelectorAll('p.text-metadata, [class*="text-metadata"]'); } catch (e) { nodes = []; }
+        for (let i = 0; i < nodes.length && i < 6; i += 1) {
+            const t = String(nodes[i].textContent || '').replace(/\s+/g, ' ').trim();
+            const m = t.match(/^(\d{1,4})\s*\/\s*(\d{1,4})$/);
+            if (m) return { done: parseInt(m[1], 10), max: parseInt(m[2], 10) };
+        }
+        return null;
+    }
+    function readEarnGoals(doc) {
+        const d = doc || document;
+        const out = [];
+        const seen = {};
+        EARN_SECTIONS.forEach(function (def) {
+            let sec = null;
+            try { sec = d.querySelector(def.sel); } catch (e) { sec = null; }
+            if (!sec) return;
+            let cards = [];
+            try { cards = sec.querySelectorAll('[class*="group/ctrl"]'); } catch (e) { cards = []; }
+            const secProg = earnSectionProgress(sec);
+            let added = 0;
+            for (let i = 0; i < cards.length && i < 60; i += 1) {
+                const card = cards[i];
+                if (card.closest && card.closest('#ra-host')) continue;
+                const raw = String(card.textContent || '').replace(/\s+/g, ' ').trim();
+                if (!raw || raw.length < 3) continue;
+                let title = earnCardTitle(card);
+                if (!title && /stamps?/i.test(raw)) title = 'Stamp bonus';
+                if (!title) continue;
+                const points = earnCardPoints(card, raw);
+                const key = (title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + (points != null ? '-' + points : '')).slice(0, 48);
+                if (!key || seen[key]) continue;
+                seen[key] = true;
+                let status = 'pending';
+                let progress = null;
+                // Progress from the card meta ("4/4 tasks", "Day 1/7", "Search: 1/1").
+                let metas = [];
+                try { metas = card.querySelectorAll('p.text-metadata, [class*="text-metadata"]'); } catch (e) { metas = []; }
+                let taskProg = null;
+                let dayProg = null;
+                let todayProg = null;
+                for (let k = 0; k < metas.length && k < 10; k += 1) {
+                    const mt = String(metas[k].textContent || '').replace(/\s+/g, ' ').trim();
+                    let mm = mt.match(/^(\d{1,4})\s*\/\s*(\d{1,4})\s*(?:tasks?|steps?)$/i);
+                    if (mm && !taskProg) taskProg = { done: parseInt(mm[1], 10), max: parseInt(mm[2], 10) };
+                    mm = mt.match(/^Day\s+(\d{1,3})\s*\/\s*(\d{1,3})$/i);
+                    if (mm && !dayProg) dayProg = { done: parseInt(mm[1], 10), max: parseInt(mm[2], 10) };
+                    mm = mt.match(/^(?:Search|Activity|Check-in|Browse|Visual search|Outlook|New tab):\s*(\d{1,3})\s*\/\s*(\d{1,3})$/i);
+                    if (mm && !todayProg) todayProg = { done: parseInt(mm[1], 10), max: parseInt(mm[2], 10) };
+                }
+                const sm = raw.match(/Day\s+(\d{1,3})\s+of\s+(\d{1,3})/i);
+                if (sm) dayProg = { done: parseInt(sm[1], 10), max: parseInt(sm[2], 10) };
+                progress = taskProg || dayProg || null;
+                if (taskProg && taskProg.max > 0 && taskProg.done >= taskProg.max) status = 'done';
+                if (/stamps?/i.test(raw) && !points) {
+                    let bar = null;
+                    try { bar = card.querySelector('[role="progressbar"]'); } catch (e) { bar = null; }
+                    if (bar) {
+                        const now = parseInt(bar.getAttribute('aria-valuenow') || '0', 10);
+                        const max = parseInt(bar.getAttribute('aria-valuemax') || '0', 10);
+                        if (max > 0) { progress = { done: now, max: max }; status = now >= max ? 'done' : 'pending'; }
+                    }
+                }
+                if (/(?:^|[^a-z])completed\b|\bdone\b|\bclaimed\b/i.test(raw)) status = 'done';
+                if (/\bclaim\b|\bready to claim\b/i.test(raw)) status = 'claim';
+                if (/\bin progress\b|\bstarted\b/i.test(raw)) status = 'pending';
+                if (/\bunlocks? tomorrow\b|\blocked\b|\bunlock (?:at|with|by|when)\b/i.test(raw)) status = 'locked';
+                // Streak cards: today's step ("Search: 1/1", "Check-in: 0/1") is
+                // the real status; the "Day X of Y streak completed" line is
+                // template text and can say completed with 0 days done.
+                if (todayProg) status = todayProg.max > 0 && todayProg.done >= todayProg.max ? 'done' : 'pending';
+                else if (dayProg && !taskProg) status = dayProg.done >= 1 ? 'done' : 'pending';
+                out.push({ id: 'earn-' + key, title: title, points: points, progress: progress, status: status, group: def.group });
+                added += 1;
+            }
+            if (!added && secProg && secProg.max > 0) {
+                const id = 'earn-' + def.sel.replace(/[^a-z0-9]+/gi, '');
+                if (!seen[id]) {
+                    seen[id] = true;
+                    out.push({ id: id, title: def.group, points: null, progress: { done: secProg.done, max: secProg.max }, status: secProg.done >= secProg.max ? 'done' : 'pending', group: def.group });
+                }
+            }
+        });
+        return out;
+    }
     function readGoalsFromPage(doc) {
         const d = doc || document;
         const out = [];
         const seen = {};
         const add = function (g) { if (!g || !g.id || seen[g.id]) return; seen[g.id] = true; out.push(g); };
+        // 2.58.0: the live /earn page sections first: clean titles, real
+        // progress and every goal (streaks, Explore, Level up, Quests, Keep
+        // earning). When they give goals, the old selectors and the plain text
+        // parser are skipped so no junk goal gets in.
+        let earn = [];
+        try { earn = readEarnGoals(d); } catch (e) { earn = []; }
+        if (earn.length) { earn.forEach(add); return out; }
         const sels = ['section#offers [class*="card" i]', 'section#offers .react-aria-Disclosure', '#moreactivities a[data-rac]', '#moreactivities [class*="card" i]', '[class*="goal" i][class*="card" i]', '[data-testid*="goal" i]', '[class*="earn" i] [class*="card" i]'];
         let nodes = [];
         try { nodes = d.querySelectorAll(sels.join(', ')); } catch (e) { nodes = []; }
@@ -6605,15 +7013,18 @@
         return { ok: false, verified: false, delta: delta, expected: exp, exact: false, text: delta === 0 ? 'balance unchanged' : 'balance ' + fmtPts(delta) };
     }
     // Goals shown in the panel: every goal read from the page plus the Daily set
-    // progress the counters know, without duplicates.
+    // progress the counters know, without duplicates. 2.58.0: all the goals,
+    // including the streaks, the stamp bonus and the streak bonus.
     function goalsForDisplay(st) {
-        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { return { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending' }; }) : [];
+        const list = Array.isArray(st && st.goals) ? st.goals.map(function (g) { return { id: g.id, title: g.title, points: g.points != null ? g.points : null, progress: g.progress ? { done: g.progress.done, max: g.progress.max } : null, status: g.status || 'pending', group: g.group || '' }; }) : [];
+        const has = function (id) { return list.some(function (g) { return g.id === id; }); };
+        const hasTitle = function (title) { const t = String(title || '').toLowerCase(); return list.some(function (g) { return String(g.title || '').toLowerCase() === t; }); };
         const done = st && st.dailySetDone != null ? Number(st.dailySetDone) : (st && st.dailySet != null ? Number(st.dailySet) : null);
         const max = st && st.dailySetMax != null ? Number(st.dailySetMax) : null;
         if (max && max >= 2) {
             const hit = list.find(function (g) { return g.id === 'daily-set'; });
             if (hit) { hit.progress = { done: done || 0, max: max }; if (hit.status !== 'claim') hit.status = (done || 0) >= max ? 'done' : 'pending'; }
-            else list.unshift({ id: 'daily-set', title: 'Daily set', points: null, progress: { done: done || 0, max: max }, status: (done || 0) >= max ? 'done' : 'pending' });
+            else list.unshift({ id: 'daily-set', title: 'Daily set', points: null, progress: { done: done || 0, max: max }, status: (done || 0) >= max ? 'done' : 'pending', group: '' });
         }
         // 2.46.0: More activities and punch cards from the live API list.
         const bmax = st && st.bonusMax != null ? Number(st.bonusMax) : 0;
@@ -6622,7 +7033,7 @@
             const hitB = list.find(function (g) { return g.id === 'more-activities'; });
             const bStatus = bdone >= bmax ? 'done' : 'pending';
             if (hitB) { hitB.progress = { done: bdone, max: bmax }; if (hitB.status !== 'claim') hitB.status = bStatus; }
-            else list.push({ id: 'more-activities', title: 'More activities', points: null, progress: { done: bdone, max: bmax }, status: bStatus });
+            else list.push({ id: 'more-activities', title: 'More activities', points: null, progress: { done: bdone, max: bmax }, status: bStatus, group: '' });
         }
         const pmax = st && st.punchMax != null ? Number(st.punchMax) : 0;
         if (pmax >= 1) {
@@ -6630,7 +7041,48 @@
             const hitP = list.find(function (g) { return g.id === 'punch-cards'; });
             const pStatus = pdone >= pmax ? 'done' : 'pending';
             if (hitP) { hitP.progress = { done: pdone, max: pmax }; if (hitP.status !== 'claim') hitP.status = pStatus; }
-            else list.push({ id: 'punch-cards', title: 'Punch cards', points: null, progress: { done: pdone, max: pmax }, status: pStatus });
+            else list.push({ id: 'punch-cards', title: 'Punch cards', points: null, progress: { done: pdone, max: pmax }, status: pStatus, group: '' });
+        }
+        // 2.58.0: streak goals from the RSC streaks (or the flyout check-in
+        // partners when the page has no streaks payload). A page card with the
+        // same title wins, so nothing shows twice.
+        const streaks = Array.isArray(st && st.streaks) ? st.streaks : [];
+        const streakNames = { bing: 'Bing Search Streak', dailyset: 'Daily Set Streak', daily_set: 'Daily Set Streak', bingapp: 'Bing App Streak', app: 'Bing App Streak', sapphire: 'Bing App Streak', edge: 'Edge Browsing Streak', visualsearch: 'Visual Search Streak', visual: 'Visual Search Streak', outlook: 'Outlook Streak', ntp: 'New Tab Streak' };
+        const addStreak = function (key, title, doneDays, totalDays, doneToday, enabled, prize) {
+            const id = 'streak-' + key;
+            if (has(id) || hasTitle(title)) return;
+            const maxD = Number(totalDays) || 0;
+            const doneD = Math.max(0, Math.min(maxD || 999, Number(doneDays) || 0));
+            const status = enabled === false ? 'off' : (doneToday ? 'done' : 'pending');
+            list.push({ id: id, title: title, points: prize > 0 ? prize : null, progress: maxD > 0 ? { done: doneD, max: maxD } : null, status: status, group: 'Streaks' });
+        };
+        if (streaks.length) {
+            streaks.forEach(function (s) {
+                if (!s || !s.partner) return;
+                const key = String(s.partner).toLowerCase();
+                const title = streakNames[key] || (key.charAt(0).toUpperCase() + key.slice(1) + ' Streak');
+                const pts = Array.isArray(s.dailyPoints) && s.dailyPoints.length ? Number(s.dailyPoints[s.dailyPoints.length - 1]) : 0;
+                addStreak(key, title, s.completedDays, s.totalDays, s.isCurrentDayCompleted === true, s.isEnabled !== false, pts);
+            });
+        } else if (Array.isArray(st && st.checkIn)) {
+            st.checkIn.forEach(function (p) {
+                if (!p || !p.key) return;
+                const key = String(p.key).toLowerCase();
+                const title = streakNames[key] || String(p.label || key).replace(/\([^)]*\)/g, '').trim() || (key + ' streak');
+                const step = Number(p.step) || 0;
+                const days = p.done === true ? step : Math.max(0, step - 1);
+                addStreak(key, title, days, p.total, p.done === true, p.enabled !== false, Number(p.prize) || 0);
+            });
+        }
+        if (st && st.stamps && Number(st.stamps.max) > 0 && !has('stamps') && !hasTitle('Stamp bonus')) {
+            const sd = Number(st.stamps.done) || 0;
+            const sm = Number(st.stamps.max) || 0;
+            list.push({ id: 'stamps', title: 'Stamp bonus', points: Number(st.stamps.points) || null, progress: { done: sd, max: sm }, status: sd >= sm ? 'done' : 'pending', group: 'Streaks' });
+        }
+        if (st && st.streakBonus && Number(st.streakBonus.total) > 0 && !has('streak-bonus') && !hasTitle('Streak bonus')) {
+            const bd = Number(st.streakBonus.done) || 0;
+            const bt = Number(st.streakBonus.total) || 0;
+            list.push({ id: 'streak-bonus', title: 'Streak bonus', points: Number(st.streakBonus.points) || null, progress: { done: bd, max: bt }, status: bd >= bt ? 'done' : 'pending', group: 'Streaks' });
         }
         return list;
     }
@@ -6654,7 +7106,7 @@
         const popen = st.punchOpen != null ? Number(st.punchOpen) : 0;
         if (popen > 0) out.steps.push(popen + ' punch ' + (popen === 1 ? 'card' : 'cards'));
         if (out.claim) out.steps.push('claim ' + fmtPts(out.claim) + ' pts');
-        const pend = goalsForDisplay(st).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards'; });
+        const pend = goalsForDisplay(st).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards' && !g.group; });
         if (pend.length) out.steps.push(pend.slice(0, 3).map(function (g) { return g.title; }).join(', '));
         if (st.signedIn === false) out.text = '';
         else if (out.steps.length) out.text = out.steps.join(' · ');
@@ -6828,7 +7280,7 @@
         if (!st) return null;
         const saved = loadState();
         st.mode = saved.mode; st.desktopCount = saved.desktopCount; st.mobileCount = saved.mobileCount;
-        st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle;
+        st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle; st.showGoals = saved.showGoals !== false;
         st.notify = saved.notify === true; st.panelOpen = saved.panelOpen === true ? true : (saved.panelOpen === false ? false : null);
         return st;
     }
@@ -7014,11 +7466,12 @@
             const mob = block.mobile && typeof block.mobile === 'object' ? block.mobile : null;
             if (pc && pc.max != null && Number(pc.max) >= 0) { out.desktop = Number(pc.progress) || 0; out.desktopMax = Number(pc.max) || 0; }
             if (mob && mob.max != null && Number(mob.max) >= 0) { out.mobile = Number(mob.progress) || 0; out.mobileMax = Number(mob.max) || 0; }
-            if (block.totalPoints != null) out.points = Number(block.totalPoints) || 0;
+            if (block.totalPoints != null) out.today = Number(block.totalPoints) || 0;
             if (block.dailyOffer != null) out.dailyOffer = Number(block.dailyOffer) || 0;
         }
         const bal = text.match(/"balance"\s*:\s*"?(\d+)"?(?=\s*[,}])/);
-        if (bal && out.points == null) out.points = parseInt(bal[1], 10);
+        if (bal) out.points = parseInt(bal[1], 10);
+        else if (out.points == null && out.today != null) out.points = out.today;
         const cs = text.match(/"combinedSearch"\s*:\s*\{\s*"progress"\s*:\s*"?(\d+)"?\s*,\s*"max"\s*:\s*"?(\d+)"?/);
         if (cs) { out.searches = parseInt(cs[1], 10); out.searchesMax = parseInt(cs[2], 10); }
         const pps = text.match(/"pointsPerSearch"\s*:\s*"?(\d{1,2})"?/);
@@ -7153,6 +7606,9 @@
     }
     function readRewardsFromPage() {
         const out = { points: null, today: null, desktop: null, desktopMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, goals: null, streaks: null };
+        // 2.58.0: keys that come from the RSC data in the HTML. That data is a
+        // copy from page load: a live read (flyout, API) always wins over it.
+        const rscKeys = {};
         if (!onRewardsHost() && !/(^|\.)bing\.com$/i.test(location.hostname)) return out;
         try {
             const pageTxt = (document.body && document.body.innerText) ? document.body.innerText : '';
@@ -7170,9 +7626,21 @@
             // today's points: the label first, else the value parsed from the text (2.54.0)
             const todayLabel = readPointsByLabel(LBL_TODAY);
             if (todayLabel != null) out.today = todayLabel;
+            // 2.58.0: the RSC counters are the real numbers (15/200). The page
+            // text can say 'Bing Search Streak Day 1 of 7' and must never win.
+            try {
+                const rsc0 = parsePointsCounters(document.documentElement ? document.documentElement.innerHTML : '');
+                if (rsc0.desktop != null && rsc0.desktopMax != null) { out.desktop = rsc0.desktop; out.desktopMax = rsc0.desktopMax; rscKeys.desktop = true; rscKeys.desktopMax = true; }
+                if (rsc0.mobile != null && rsc0.mobileMax != null) { out.mobile = rsc0.mobile; out.mobileMax = rsc0.mobileMax; rscKeys.mobile = true; rscKeys.mobileMax = true; }
+                if (rsc0.points != null) { out.points = rsc0.points; rscKeys.points = true; }
+                if (rsc0.today != null) { out.today = rsc0.today; rscKeys.today = true; }
+                if (rsc0.pointsPerSearch != null) { out.pointsPerSearch = rsc0.pointsPerSearch; rscKeys.pointsPerSearch = true; }
+            } catch (e) { /* page mid-render */ }
             // search progress: 10/200, desktop and mobile
-            const ctr = readSearchCounter();
-            if (ctr) { out.desktop = ctr.done; out.desktopMax = ctr.max; }
+            if (out.desktop == null) {
+                const ctr = readSearchCounter();
+                if (ctr) { out.desktop = ctr.done; out.desktopMax = ctr.max; }
+            }
             const txt = (document.body && document.body.innerText) ? document.body.innerText : '';
             const mob = txt.match(/\bmobile(?:\s+search)?\b[^\d]{0,20}(\d{1,3})\D{1,10}(\d{1,4})/i);
             if (mob) { out.mobile = parseInt(mob[1], 10); out.mobileMax = parseInt(mob[2], 10); }
@@ -7180,11 +7648,11 @@
             try {
                 const html = document.documentElement ? document.documentElement.innerHTML : '';
                 const rsc = parsePointsCounters(html);
-                if (out.desktop == null && rsc.desktop != null && rsc.desktopMax != null) { out.desktop = rsc.desktop; out.desktopMax = rsc.desktopMax; }
-                if (out.mobile == null && rsc.mobile != null && rsc.mobileMax != null) { out.mobile = rsc.mobile; out.mobileMax = rsc.mobileMax; }
-                if (out.points == null && rsc.points != null) out.points = rsc.points;
-                if (out.searches == null && rsc.searches != null) { out.searches = rsc.searches; out.searchesMax = rsc.searchesMax; }
-                if (rsc.pointsPerSearch != null) out.pointsPerSearch = rsc.pointsPerSearch;
+                if (out.desktop == null && rsc.desktop != null && rsc.desktopMax != null) { out.desktop = rsc.desktop; out.desktopMax = rsc.desktopMax; rscKeys.desktop = true; rscKeys.desktopMax = true; }
+                if (out.mobile == null && rsc.mobile != null && rsc.mobileMax != null) { out.mobile = rsc.mobile; out.mobileMax = rsc.mobileMax; rscKeys.mobile = true; rscKeys.mobileMax = true; }
+                if (out.points == null && rsc.points != null) { out.points = rsc.points; rscKeys.points = true; }
+                if (out.searches == null && rsc.searches != null) { out.searches = rsc.searches; out.searchesMax = rsc.searchesMax; rscKeys.searches = true; rscKeys.searchesMax = true; }
+                if (rsc.pointsPerSearch != null) { out.pointsPerSearch = rsc.pointsPerSearch; rscKeys.pointsPerSearch = true; }
                 const streaks = parseStreaksRsc(html);
                 if (streaks.length) out.streaks = streaks;
             } catch (e) { /* page mid-render */ }
@@ -7197,6 +7665,7 @@
             if (cardClaim != null) out.claimable = cardClaim;
             if (out.explore === true || out.levelUp === true) { /* pending activities detected */ }
         } catch (e) { /* page mid-render */ }
+        if (Object.keys(rscKeys).length) out.rscKeys = rscKeys;
         return out;
     }
 
@@ -7204,6 +7673,9 @@
     // 15 s, so a cached API answer can never overwrite the live numbers on screen.
     let pageStats = null;
     let pageStatsAt = 0;
+    // 2.58.0: when a live read (flyout, API) last set each key. The RSC copy in
+    // the HTML is from page load, so it never wins over a live read.
+    const liveAt = {};
     function mergeStats(src, from) {
         if (!src) return;
         let changed = false;
@@ -7213,13 +7685,26 @@
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
         if (skipDs) { src.dailySetDone = null; src.dailySetMax = null; src.dailySet = null; }
+        const rsc = from === 'page' && src.rscKeys ? src.rscKeys : null;
+        let liveCredit = false;
         for (const k of keys) {
             if (src[k] == null) continue;
             if (k === 'goals' && Array.isArray(src[k]) && !src[k].length) continue;
+            // 2.58.0: an empty list (activities: [], goals: []) is not a live
+            // value: it must never mark the stats fresh or hide a real read.
+            if (Array.isArray(src[k]) && !src[k].length) continue;
             fresh = true;
-            if (from !== 'page' && src[k] !== stats[k] && pageStats && pageStats[k] != null && Date.now() - pageStatsAt < 15000 && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
+            if (from !== 'page' && src[k] !== stats[k] && pageStats && pageStats[k] != null && Date.now() - pageStatsAt < 15000 && !(pageStats.rscKeys && pageStats.rscKeys[k]) && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
+            // 2.58.0: the RSC copy is from page load. A live read wins over it.
+            if (rsc && rsc[k] && liveAt[k] && src[k] !== stats[k] && !((k === 'claimable' || k === 'points') && Date.now() - claimClickedAt < 30000)) continue;
+            const live = from !== 'page' || !(rsc && rsc[k]);
+            if (live) liveAt[k] = Date.now();
+            if (live && (k === 'points' || k === 'today' || k === 'desktop')) liveCredit = true;
             if (src[k] !== stats[k]) { stats[k] = src[k]; changed = true; }
         }
+        // 2.58.0: the last time the counters came from a live read, not from
+        // the RSC copy in the HTML. The no-credit check waits for this.
+        if (liveCredit) stats.liveAt = Date.now();
         if (stats.points != null) stats.signedIn = true;
         if (src.dailySetMax != null && Number(src.dailySetMax) >= 2) stats.dailySetLocal = false;
         // 2.54.0: a read with live values is fresh even when nothing changed.
@@ -7362,7 +7847,9 @@
     function flyoutHostOk() {
         try {
             const h = String(location.hostname || '');
-            return /(^|\.)bing\.com$/i.test(h) && !/^rewards\./i.test(h);
+            // 2.58.0: the flyout endpoint answers on rewards.bing.com too
+            // (same origin), and the old API is 401: it is the live source.
+            return /(^|\.)bing\.com$/i.test(h);
         } catch (e) { return false; }
     }
     function flyoutTodaySlash(now) {
@@ -7534,8 +8021,14 @@
         }
         const lvl = flyoutLevel(promos);
         if (lvl) Object.keys(lvl).forEach(function (k) { out[k] = lvl[k]; });
-        // 2.57.0: a doubled search promo raises the points each search pays.
-        if (search && search.multiplier > 1 && out.pointsPerSearch) out.pointsPerSearch = Math.round(out.pointsPerSearch * search.multiplier);
+        // 2.58.0: SearchMultiplier doubles the daily search CAP (max 200 vs
+        // originalmax 100), not the points each search pays: the live promo
+        // says "5 points per search" and each search adds 5 points.
+        if (lvl && lvl.claimable == null) {
+            const li = promos.find(function (x) { return x && x.name === 'level_info'; });
+            const raw = li && li.attributes ? String(li.attributes.claimable_points_breakdown || '') : '';
+            if (/no points claim/i.test(raw)) out.claimable = 0;
+        }
         const stamps = flyoutStamps(promos);
         if (stamps) out.stamps = stamps;
         const prot = flyoutProtection(promos);
@@ -7579,6 +8072,9 @@
                     mergeStats(out, 'flyout');
                     recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                     maybeClaim();
+                    // 2.58.0: the flyout numbers decide the Daily set right
+                    // away: no worker tab when the set is done.
+                    try { if (typeof maybeDailySet === 'function') maybeDailySet(); } catch (e) { /* optional */ }
                     render();
                     fetchSiteGoal(false);
                 }
@@ -7795,6 +8291,15 @@
         const plan = planActions(stats);
         if (refs.planLine) {
             refs.planLine.textContent = signedOut ? 'Sign in to see today’s plan.' : (plan ? plan.text : '');
+        }
+        // 2.58.0: the Goals button shows or hides the full goal list.
+        if (refs.goalsBtn) {
+            const shown = state.showGoals !== false;
+            const n = signedOut ? 0 : goalsForDisplay(stats).length;
+            refs.goalsBtn.hidden = !n;
+            refs.goalsBtn.textContent = shown ? 'hide goals' : 'show goals (' + n + ')';
+            refs.goalsBtn.setAttribute('aria-pressed', shown ? 'true' : 'false');
+            refs.goalsBtn.setAttribute('aria-label', shown ? 'Hide all the goals' : 'Show all the goals (' + n + ')');
         }
         // 2.49.0: streak pill and points left today, from live numbers only.
         if (refs.streakLine) {
@@ -8021,6 +8526,8 @@
             reached = goalMath(stats.points, goalPointsLive(goal), paceOf(readPtsHistory(), stats.today, todayKey()));
         }
         refs.goalBox.classList.toggle('reached', !!(reached && reached.reached));
+        // 2.58.0: Simple hides the goal box until a goal is set.
+        if (refs.card) refs.card.classList.toggle('has-goal', !!goal);
         refs.goalName.textContent = goal ? goal.title : 'no goal set';
         refs.goalBtnEdit.textContent = goal ? 'change goal' : 'set goal';
         if (reached) {
@@ -8333,8 +8840,14 @@
         // ---- today: flat ledger rows ----------------------------------------
         '.today{margin:8px 14px 0;padding:6px 0 0;border-top:1px solid var(--line-soft);background:none;border-radius:0;box-shadow:none}',
         '.today-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}',
+        '.today-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}',
         '.today-title{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--brass)}',
         '.today-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brass)}',
+        // 2.58.0: the Goals button shows or hides the full goal list.
+        '.goalsbtn{flex:0 0 auto;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);border-radius:9px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;transition:border-color .15s ease,color .15s ease,background .15s ease,transform .15s ease}',
+        '.goalsbtn:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}',
+        '.goalsbtn:active{transform:scale(.96)}',
+        '.goalsbtn[aria-pressed="true"]{border-color:color-mix(in srgb,var(--brass) 45%,var(--line));color:var(--brass)}',
         '.plan-line{font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.4}',
         '.today-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
         '.today-meta[hidden]{display:none}',
@@ -8495,6 +9008,12 @@
         '.card[data-ui="simple"] .lastrun{margin-top:3px;font-size:11px;line-height:1.3}',
         '.card[data-ui="simple"] .daily-items{margin-top:4px}',
         '.card[data-ui="simple"] .goals-list{margin-top:2px}',
+        // 2.58.0: goals are optional. The Goals button shows or hides the full
+        // list in both modes. Simple hides the goal box until a goal is set.
+        '.card:not(.show-goals) .goals-list{display:none}',
+        '.card.show-goals .goals-list{display:flex}',
+        '.card.show-goals[data-ui="simple"] .goals-list{display:flex}',
+        '.card[data-ui="simple"]:not(.has-goal) .goal{display:none}',
         '.card[data-ui="advanced"] .statsline,.card[data-ui="advanced"] .ptsline,.card[data-ui="advanced"] .weekstrip,.card[data-ui="advanced"] .weeknote,.card[data-ui="advanced"] .dailyline,',
         '.card[data-ui="advanced"] .modes,.card[data-ui="advanced"] .phases,.card[data-ui="advanced"] .grid,.card[data-ui="advanced"] .autoday,.card[data-ui="advanced"] .debugline{animation:ra-reveal .16s ease both}',
         '.card[data-ui="advanced"] .streakrow{animation:ra-reveal .16s ease both}',
@@ -9110,6 +9629,8 @@
             goalRail, goalChart, goalText, goalWorth, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm);
 
         const todayTitle = el('span', { class: 'today-title', text: 'Today' });
+        // 2.58.0: the Goals button shows or hides the full goal list.
+        const goalsBtn = el('button', { class: 'goalsbtn', type: 'button', 'aria-pressed': 'true', title: 'Show or hide all the goals', text: 'hide goals' });
         const planLine = el('span', { class: 'plan-line', text: '' });
         const streakLine = el('span', { class: 'streakline', hidden: true, text: '' });
         const todayPts = el('span', { class: 'todaypts', hidden: true, text: '' });
@@ -9121,7 +9642,7 @@
         const goalItems = el('div', { class: 'goals-list', role: 'list', 'aria-label': 'Rewards goals' });
         const goalNews = el('div', { class: 'goal-news', role: 'status', hidden: true, text: '' });
         const todayBox = el('section', { class: 'today', 'aria-label': 'Today' },
-            el('div', { class: 'today-head' }, todayTitle, planLine), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews);
+            el('div', { class: 'today-head' }, el('div', { class: 'today-top' }, todayTitle, goalsBtn), planLine), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekHead = el('div', { class: 'section-label', text: 'Last 7 days' });
@@ -9168,7 +9689,7 @@
         wrap.appendChild(ball);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -9177,6 +9698,12 @@
             const mode = btn.getAttribute('data-mode');
             if (!['desktop', 'mobile', 'both'].includes(mode)) return;
             state.mode = mode;
+            save();
+            render();
+        });
+        // 2.58.0: the Goals button shows or hides the full goal list.
+        goalsBtn.addEventListener('click', function () {
+            state.showGoals = state.showGoals === false;
             save();
             render();
         });
@@ -9498,7 +10025,9 @@
         }
         if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
         if (state.paused) return 'Paused: verification page detected. Auto retries by itself.';
-        if (state.workTab && state.dailySet && state.dailySet.date === dailyDayKey() && !state.dailySet.finished) {
+        // 2.58.0: only a daily-set worker shows the Daily set line. The HTTP
+        // search runner also sets workTab, and it is not a Daily set worker.
+        if (state.workTab && state.dailyOnly && state.dailySet && state.dailySet.date === dailyDayKey() && !state.dailySet.finished) {
             const ds = state.dailySet;
             const dn = Array.isArray(ds.done) ? ds.done.length : 0;
             if (ds.current) return 'Daily set: ' + ds.current.title + ' (' + dn + ' done)…';
@@ -9534,6 +10063,8 @@
         // 2.9.0: Simple (default) or Advanced, remembered.
         refs.card.setAttribute('data-ui', uiMode);
         refs.card.setAttribute('data-running', state.running ? 'true' : 'false');
+        // 2.58.0: goals are optional. The Goals button toggles the full list.
+        refs.card.classList.toggle('show-goals', state.showGoals !== false);
         if (refs.uiBtn) {
             refs.uiBtn.textContent = uiMode === 'simple' ? 'advanced' : 'simple';
             refs.uiBtn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
@@ -9636,7 +10167,7 @@
         // status
         let over = '';
         const needNow = searchesLeft(stats);
-        if (needNow != null && total > needNow + 1) over = 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
+        if (needNow != null && total - done > needNow + 1) over = 'More searches than you need today (' + needNow + ' left). Extra searches may not count.';
         const statusEl = refs.status;
         statusEl.textContent = '';
         statusEl.appendChild(document.createTextNode(statusText()));
@@ -9712,6 +10243,7 @@
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
         resumeFrameRun();
+        resumeHttpRun();
         applyPos();
         render();
         startRgbLoop();

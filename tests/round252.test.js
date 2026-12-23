@@ -241,11 +241,11 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
 
   const runs = [];
   const state = { running: true, workTab: false, progress: { desktop: 0, mobile: 0 }, runStartedAt: 1000, runStartPoints: 9000, runStartDesktop: 20, runStartToday: 60, stagnant: 0, failStreak: 0, creditCheck: null };
-  const stats = { points: 9000, desktop: 20, today: 60, at: 20000 };
+  const stats = { points: 9000, desktop: 20, today: 60, at: 20000, liveAt: 20000 };
   let closed = 0;
   let saved = 0;
   let refreshed = 0;
-  const fn = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats',
+  const fn = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS',
     extractFn('creditMoved') + '\n' + extractFn('creditPending') + '\n' + extractFn('checkCreditFresh') + '\n' + extractFn('stopNoCredit') + '\nreturn { creditPending: creditPending, checkCreditFresh: checkCreditFresh, stopNoCredit: stopNoCredit };'
   )(state, stats, 3, 30 * 60000, () => 20, () => {}, () => { saved += 1; }, () => {}, () => {}, (d, p, ex) => runs.push({ d: d, p: p, ex: ex }), () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => { closed += 1; }, () => {}, () => { refreshed += 1; });
 
@@ -266,10 +266,10 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
   assert.ok(saved >= 1);
 
   const state2 = { running: true, workTab: false, progress: { desktop: 0, mobile: 0 }, runStartedAt: 1000, runStartPoints: 9000, runStartDesktop: 20, runStartToday: 60, stagnant: 2, failStreak: 0, creditCheck: null };
-  const stats2 = { points: 9005, desktop: 25, today: 65, at: 20000 };
-  const fn2 = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats',
+  const stats2 = { points: 9005, desktop: 25, today: 65, at: 20000, liveAt: 20000 };
+  const fn2 = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS',
     extractFn('creditMoved') + '\n' + extractFn('creditPending') + '\n' + extractFn('checkCreditFresh') + '\n' + extractFn('stopNoCredit') + '\nreturn { creditPending: creditPending };'
-  )(state2, stats2, 3, 30 * 60000, () => 20, () => {}, () => {}, () => {}, () => {}, () => {}, () => 2, () => 5, () => ({ earned: 5, ms: 1000, at: 30000 }), () => {}, () => {}, () => {});
+  )(state2, stats2, 3, 30 * 60000, () => 20, () => {}, () => {}, () => {}, () => {}, () => {}, () => 2, () => 5, () => ({ earned: 5, ms: 1000, at: 30000 }), () => {}, () => {}, () => {}, 2500);
   fn2.creditPending({ phase: 'desktop', credited: false, at: 19000 }, 'results');
   assert.equal(state2.running, true, 'points moved: the run keeps going');
   assert.equal(state2.stagnant, 0, 'the stagnant count resets');
@@ -279,16 +279,17 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
   // 2.54.0: a snapshot older than the pending search never counts. The check
   // waits for the next fresh read (checkCreditFresh) and then counts it.
   const state3 = { running: true, workTab: false, progress: { desktop: 0, mobile: 0 }, runStartedAt: 1000, runStartPoints: 9000, runStartDesktop: 20, runStartToday: 60, stagnant: 2, failStreak: 0, creditCheck: null };
-  const stats3 = { points: 9000, desktop: 20, today: 60, at: 5000 };
-  const fn3 = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats',
+  const stats3 = { points: 9000, desktop: 20, today: 60, at: 5000, liveAt: 5000 };
+  const fn3 = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS',
     extractFn('creditMoved') + '\n' + extractFn('creditPending') + '\n' + extractFn('checkCreditFresh') + '\n' + extractFn('stopNoCredit') + '\nreturn { creditPending: creditPending, checkCreditFresh: checkCreditFresh };'
-  )(state3, stats3, 3, 30 * 60000, () => 20, () => {}, () => {}, () => {}, () => {}, () => {}, () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => {}, () => {}, () => { refreshed += 1; });
+  )(state3, stats3, 3, 30 * 60000, () => 20, () => {}, () => {}, () => {}, () => {}, () => {}, () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => {}, () => {}, () => { refreshed += 1; }, 2500);
   fn3.creditPending({ phase: 'desktop', credited: false, at: 6000 }, 'results');
   assert.equal(state3.stagnant, 2, 'stale numbers (older than the pending search) do not count');
   assert.equal(state3.running, true);
   assert.ok(state3.creditCheck && state3.creditCheck.at === 6000, 'the check waits for a fresh read');
   assert.equal(refreshed, 1, 'a fresh stats read is requested');
   stats3.at = 21000;
+  stats3.liveAt = 21000;
   fn3.checkCreditFresh();
   assert.equal(state3.running, false, 'the fresh read with no move counts: third one stops the run');
   assert.ok(state3.lastNoCreditAt > 0, 'the no-credit stop ran');
@@ -380,7 +381,7 @@ test('2.52.0: statsFromFlight carries streaks, Explore offers, the activation of
 
 test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean', () => {
   assert.match(source, /const streakRow = el\('div', \{ class: 'streakrow', hidden: true, role: 'list', 'aria-label': 'Rewards streaks' \}\);/);
-  assert.match(source, /el\('div', \{ class: 'today-head' \}, todayTitle, planLine\), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews\);/);
+  assert.match(source, /el\('div', \{ class: 'today-head' \}, el\('div', \{ class: 'today-top' \}, todayTitle, goalsBtn\), planLine\), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews\);/);
   assert.match(source, /lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems/);
   assert.match(source, /if \(refs\.streakRow\) \{/);
   assert.match(source, /const sum = signedOut \? null : streakSummary\(stats\.streaks, stats\.checkIn\);/);
@@ -398,8 +399,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+2\.57\.0/);
-  assert.match(source, /const VERSION = '2\.57\.0';/);
+  assert.match(source, /@version\s+2\.58\.0/);
+  assert.match(source, /const VERSION = '2\.58\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });
