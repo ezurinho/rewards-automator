@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.56.0
+// @version      2.57.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -36,7 +36,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.56.0';
+    const VERSION = '2.57.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2059,6 +2059,7 @@
         // claimable points never leak into the new Bing day.
         try {
             stats.dailySetDone = 0; stats.dailySetMax = null; stats.dailySetLocal = false;
+            stats.dailySetPointsLeft = null; stats.dailySetCards = null;
             stats.today = 0;
             stats.bonusOffers = null; stats.bonusDone = null; stats.bonusMax = null; stats.bonusOpen = null;
             stats.punchCards = null; stats.punchDone = null; stats.punchMax = null; stats.punchOpen = null;
@@ -4697,7 +4698,7 @@
     // number has several fallbacks: by label text (works in every language),
     // by the 2025-2026 selectors, then the dashboard API as a last resort.
     const REWARDS_API = 'https://rewards.bing.com/api/getuserinfo?type=1&X-Requested-With=XMLHttpRequest';
-    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, at: 0, source: '' };
+    let stats = { points: null, today: null, lifetime: null, desktop: null, desktopMax: null, desktopPoints: null, desktopPointsMax: null, mobile: null, mobileMax: null, offers: null, streak: null, claimable: null, month: null, year: null, dailySetDone: null, dailySetMax: null, dailySetPointsLeft: null, dailySetCards: null, bonusOffers: null, bonusDone: null, bonusMax: null, bonusOpen: null, punchCards: null, punchDone: null, punchMax: null, punchOpen: null, activities: [], goals: [], pointsPerSearch: null, streaks: null, exploreOffers: null, visualActivation: null, tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null, at: 0, source: '' };
     let statsBusy = false;
     let statsFetchedAt = 0;
     let flightBusy = false;
@@ -4755,7 +4756,7 @@
         const title = String(g.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         const cost = Number(g.points);
         if (!title && !(cost > 0)) return null;
-        return { kind: g.kind === 'custom' ? 'custom' : 'reward', id: g.id == null ? '' : String(g.id).slice(0, 120), title: title || 'reward', points: cost > 0 ? Math.round(cost) : null };
+        return { kind: g.kind === 'custom' ? 'custom' : 'reward', id: g.id == null ? '' : String(g.id).slice(0, 120), title: title || 'reward', points: cost > 0 ? Math.round(cost) : null, site: g.site === true, auto: g.auto === true };
     }
     function writeGoal(goal) {
         if (!goal) { try { GM_setValue(GOAL_KEY, ''); } catch (e) { /* storage blocked */ } return; }
@@ -4806,13 +4807,23 @@
         const seen = {};
         for (let i = 0; i < items.length && out.length < 80; i += 1) {
             const it = items[i] || {};
-            const title = String(it.title || it.name || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+            // 2.57.0: the flyout catalog items carry the name in attributes.title
+            // and the SKU in name; the dashboard items carry title and offerId.
+            const attrs = it.attributes && typeof it.attributes === 'object' ? it.attributes : {};
+            const title = String(attrs.title || attrs.english_title || it.title || it.name || '').replace(/\s+/g, ' ').trim().slice(0, 70);
             const price = Number(it.price != null ? it.price : it.originalPrice);
             if (!title || !(price > 0) || it.disabled === true) continue;
-            const id = String(it.offerId || it.productId || it.sku || it.catalogItemId || title).slice(0, 120);
+            const flag = function (v) { return v === true || String(v).toLowerCase() === 'true'; };
+            if (flag(it.isWinnerItem) || flag(it.isHidden)) continue;
+            if (attrs.category && String(attrs.category).toLowerCase() !== 'shop') continue;
+            if (/\{0\}/.test(title)) continue;
+            const id = String(it.offerId || it.productId || it.sku || it.catalogItemId || it.name || title).slice(0, 120);
             if (seen[id]) continue;
             seen[id] = 1;
-            out.push({ id: id, title: title, points: Math.round(price) });
+            const item = { id: id, title: title, points: Math.round(price) };
+            const ratio = Number(attrs.variableItemPointsToCurrencyConversionRatio);
+            if (ratio > 0) item.ratio = ratio;
+            out.push(item);
         }
         out.sort(function (a, b) { return a.points - b.points || a.title.localeCompare(b.title); });
         return out;
@@ -5070,6 +5081,7 @@
                 recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                 maybeClaim();
                 render();
+                fetchSiteGoal(false);
             }
         };
         try {
@@ -5303,6 +5315,16 @@
             const it = list[i];
             if (!it || !it.title || !(Number(it.points) > 0)) continue;
             const t = String(it.title);
+            // 2.57.0: the flyout catalog carries the exact points-per-currency
+            // ratio on the variable amount items (Xbox and Microsoft Store
+            // gift cards), so the worth line works in every market.
+            const ratio = Number(it.ratio);
+            if (ratio > 0) {
+                const cm = t.match(/([A-Z]{3}|[^\s\d.,{}]{1,3})\s*\d/) || t.match(/\d\s*([A-Z]{3}|[^\s\d.,{}]{1,3})/);
+                const sym = cm && cm[1] ? cm[1] : '$';
+                if (!best || ratio < best.perDollar) best = { perDollar: ratio, dollars: 0, points: Number(it.points), title: t, symbol: sym };
+                continue;
+            }
             const m = t.match(/(\$|£|€)\s*([0-9]+(?:\.[0-9]{1,2})?)/) || t.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(usd|dollars?|gbp|eur)\b/i);
             if (!m) continue;
             let symbol = '$';
@@ -5325,7 +5347,8 @@
         if (points == null || !rate || !(rate.perDollar > 0)) return '';
         const v = Number(points) / rate.perDollar;
         if (!Number.isFinite(v) || v < 0) return '';
-        return '\u2248 ' + (rate.symbol || '$') + v.toFixed(2);
+        const sym = rate.symbol || '$';
+        return '\u2248 ' + sym + (/[A-Za-z]$/.test(sym) ? ' ' : '') + v.toFixed(2);
     }
     function goalPointsLive(goal) {
         if (!goal) return null;
@@ -5347,9 +5370,111 @@
         }
         if (!pick) pick = catalog[catalog.length - 1];
         if (!pick) return false;
-        goalState = { kind: 'reward', id: pick.id, title: pick.title, points: pick.points };
+        goalState = { kind: 'reward', id: pick.id, title: pick.title, points: pick.points, auto: true };
         writeGoal(goalState);
         return true;
+    }
+    // ---- 2.57.0: the goal the user set on the Rewards site ------------------
+    // The flyout does not carry the site goal (catalogGoal is a placeholder),
+    // but the redeem page HTML does: the RedeemGoalCard RSC payload has the
+    // SKU link, the reward name, the balance and the price. Pure so tests feed
+    // a fixture. Returns { state: 'unknown' } when the card is missing or the
+    // page is signed out, { state: 'none' } when no goal is set, or
+    // { state: 'goal', sku, title, price, value }.
+    function parseSiteGoal(html) {
+        const text = String(html || '')
+            .replace(/\\u([0-9a-fA-F]{4})/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); })
+            .replace(/\\"/g, '"');
+        const at = text.indexOf('"name":"RedeemGoalCard"');
+        if (at < 0) return { state: 'unknown' };
+        if (!/"isSignedIn":true/.test(text.slice(at, at + 300))) return { state: 'unknown' };
+        const hrefs = text.slice(Math.max(0, at - 400), at).match(/"href":"[^"]*"/g) || [];
+        const href = hrefs.length ? hrefs[hrefs.length - 1].slice(8, -1) : '';
+        const sku = /^\/redeem\/sku\/([A-Za-z0-9_-]+)/.exec(href);
+        if (!sku) return { state: 'none' };
+        let tail = text.slice(at + 20, at + 6000);
+        const next = tail.indexOf('"instrument":{');
+        if (next > 0) tail = tail.slice(0, next);
+        const int = function (re) { const m = re.exec(tail); return m ? Number(m[1]) : 0; };
+        const alt = /"alt":"([^"]{1,200})"/.exec(tail);
+        return { state: 'goal', sku: sku[1], title: alt ? alt[1] : '', price: int(/"maxValue":(\d+)/), value: int(/"value":(\d+)/) };
+    }
+    // Apply a parsed site goal. A goal the user picked by hand (or a custom
+    // goal) always wins; the site goal fills an empty goal, replaces the
+    // auto-picked one and follows a change made on the Rewards site.
+    function applySiteGoal(g) {
+        if (!g || g.state === 'unknown') return false;
+        if (g.state === 'goal') {
+            if (!(g.price > 0)) return false;
+            const title = String(g.title || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'reward';
+            const sku = String(g.sku || '').slice(0, 120);
+            const price = Math.round(g.price);
+            if (!goalState || goalState.site || goalState.auto) {
+                if (!goalState || !goalState.site || String(goalState.id) !== sku || Number(goalState.points) !== price || goalState.title !== title) {
+                    goalState = { kind: 'reward', id: sku, title: title, points: price, site: true };
+                    writeGoal(goalState);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (g.state === 'none' && goalState && goalState.site) {
+            goalState = null;
+            writeGoal(null);
+            autoPickGoal();
+            return true;
+        }
+        return false;
+    }
+    const SITE_GOAL_URL = 'https://rewards.bing.com/redeem';
+    const SITE_GOAL_TTL_MS = 30 * 60 * 1000;
+    let siteGoalBusy = false;
+    let siteGoalTriedAt = 0;
+    function siteGoalPageHtml() {
+        try {
+            if (!onRewardsHost() || !/^\/redeem/i.test(String(location.pathname || ''))) return null;
+            const html = document.documentElement ? document.documentElement.innerHTML : '';
+            return html && html.indexOf('RedeemGoalCard') >= 0 ? html : null;
+        } catch (e) { return null; }
+    }
+    function fetchSiteGoal(force) {
+        const now = Date.now();
+        if (siteGoalBusy || (!force && now - siteGoalTriedAt < SITE_GOAL_TTL_MS)) return;
+        if (stats.points == null || stats.signedIn === false) return;
+        if (!onRewardsHost() && !isBingHost()) return;
+        siteGoalBusy = true;
+        siteGoalTriedAt = now;
+        const done = function (html) {
+            siteGoalBusy = false;
+            if (!html) return;
+            try {
+                const g = parseSiteGoal(html);
+                if (g.state === 'unknown') return;
+                if (g.state === 'goal') {
+                    const bal = Number(stats.points);
+                    const same = g.value >= g.price ? bal >= g.price - 30 : Math.abs(g.value - bal) <= 30;
+                    if (!same || !(g.price > 0)) return;
+                }
+                if (applySiteGoal(g)) render();
+            } catch (e) { /* unexpected shape */ }
+        };
+        const pageHtml = siteGoalPageHtml();
+        if (pageHtml) { done(pageHtml); return; }
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: SITE_GOAL_URL, timeout: 12000,
+                    onload: function (res) { done(res && res.status >= 200 && res.status < 300 ? String(res.responseText || '') : null); },
+                    onerror: function () { done(null); },
+                    ontimeout: function () { done(null); }
+                });
+            } else if (typeof fetch === 'function' && onRewardsHost()) {
+                fetch(SITE_GOAL_URL, { credentials: 'include', cache: 'no-store' })
+                    .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
+                    .then(function (t) { done(t); })
+                    .catch(function () { done(null); });
+            } else { siteGoalBusy = false; }
+        } catch (e) { siteGoalBusy = false; }
     }
     function hasSignInPrompt() {
         try {
@@ -6630,6 +6755,9 @@
             const days = Number(s.streakProtection.days) || 0;
             const streak = Number(s.streakProtection.streak) || 0;
             out.push({ key: 'protection', done: false, text: 'protection ' + days + (days === 1 ? ' day' : ' days'), title: 'Streak protection: ' + days + (days === 1 ? ' day' : ' days') + ' left this year' + (streak > 0 ? ' \u00b7 streak ' + streak + ' days' : '') });
+        } else if (s.streakProtection && s.streakProtection.on === false) {
+            // 2.57.0: the toggle is off, so a missed day would break the streak.
+            out.push({ key: 'protection', done: false, warn: true, text: 'protection off', title: 'Streak protection is off. Turn it on in the Rewards app to keep your streak.' });
         }
         return out;
     }
@@ -6672,6 +6800,12 @@
             known = true;
             const c = Number(s.claimable);
             if (Number.isFinite(c) && c > 0) total += c;
+        }
+        // 2.57.0: the Daily set cards still open today, from the flyout.
+        if (s.dailySetPointsLeft != null) {
+            known = true;
+            const d = Number(s.dailySetPointsLeft);
+            if (Number.isFinite(d) && d > 0) total += d;
         }
         return known ? Math.round(total) : null;
     }
@@ -7074,7 +7208,7 @@
         if (!src) return;
         let changed = false;
         let fresh = false;
-        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
+        const keys = ['points', 'today', 'lifetime', 'desktop', 'desktopMax', 'desktopPoints', 'desktopPointsMax', 'mobile', 'mobileMax', 'offers', 'streak', 'claimable', 'month', 'year', 'searches', 'searchesMax', 'pointsPerSearch', 'dailySet', 'dailySetMax', 'dailySetDone', 'dailySetPointsLeft', 'dailySetCards', 'bonusOffers', 'bonusDone', 'bonusMax', 'bonusOpen', 'punchCards', 'punchDone', 'punchMax', 'punchOpen', 'activities', 'explore', 'levelUp', 'goals', 'streaks', 'exploreOffers', 'visualActivation', 'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'];
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -7194,6 +7328,7 @@
                 try { verifyLastClaim(); } catch (e) { /* optional */ }
                 maybeClaim();
                 render();
+                fetchSiteGoal(false);
                 if (out.points == null) fetchFlightStats();
             } catch (e) { /* unexpected shape */ }
         };
@@ -7254,7 +7389,12 @@
         const progress = flyoutNum(a.progress);
         const max = flyoutNum(a.max) || flyoutNum(a.originalmax);
         if (!(max > 0)) return null;
-        return { progress: progress, max: max, complete: flyoutTrue(a.complete) || progress >= max };
+        const out = { progress: progress, max: max, complete: flyoutTrue(a.complete) || progress >= max };
+        // 2.57.0: a limited-time promo can double the points per search
+        // (SearchMultiplier "2"); the plan must use the boosted value.
+        const mult = flyoutNum(a.SearchMultiplier || a.searchMultiplier);
+        if (mult > 1) out.multiplier = mult;
+        return out;
     }
     function flyoutDailySet(promos, todaySlash) {
         const list = Array.isArray(promos) ? promos : [];
@@ -7268,7 +7408,18 @@
         }
         if (!items.length) return null;
         const done = items.filter(function (p) { return flyoutTrue(p.attributes.complete); }).length;
-        return { done: done, max: items.length };
+        // 2.57.0: the points still open today and the card list, so the panel
+        // can show the Daily set chips on Bing pages and count the points left.
+        let pointsLeft = 0;
+        const cards = [];
+        items.forEach(function (p, i) {
+            const a = p.attributes || {};
+            const isDone = flyoutTrue(a.complete);
+            if (!isDone) pointsLeft += flyoutNum(a.max);
+            const title = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            if (title) cards.push({ id: 'flyout-' + i, title: title, points: flyoutNum(a.max), done: isDone });
+        });
+        return { done: done, max: items.length, pointsLeft: pointsLeft, cards: cards };
     }
     function flyoutLevel(promos) {
         const list = Array.isArray(promos) ? promos : [];
@@ -7307,10 +7458,15 @@
     function flyoutProtection(promos) {
         const list = Array.isArray(promos) ? promos : [];
         const p = list.find(function (x) { return x && x.attributes && x.attributes.type === 'StreakProtection'; });
-        if (!p || !flyoutTrue(p.attributes.streakProtectionStatus)) return null;
+        if (!p) return null;
+        const streak = flyoutNum(p.attributes.streakCount);
+        const todayDone = flyoutTrue(p.attributes.isTodayStreakComplete);
+        // 2.57.0: the promo also says when the protection toggle is off, so the
+        // panel can warn about it instead of hiding the card.
+        if (!flyoutTrue(p.attributes.streakProtectionStatus)) return { days: 0, streak: streak, todayDone: todayDone, on: false };
         const days = flyoutNum(p.attributes.remainingDays);
         if (!(days > 0)) return null;
-        return { days: days, streak: flyoutNum(p.attributes.streakCount), todayDone: flyoutTrue(p.attributes.isTodayStreakComplete) };
+        return { days: days, streak: streak, todayDone: todayDone };
     }
     function flyoutStreakBonus(promos) {
         const list = Array.isArray(promos) ? promos : [];
@@ -7347,8 +7503,16 @@
                 total: flyoutNum(a['partner_' + k + '_totalSteps']),
                 prize: pts.length ? flyoutNum(pts[pts.length - 1]) : 0,
                 enabled: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false',
+                priority: flyoutNum(a['partner_' + k + '_cardPriority']),
                 url: String(a['partner_' + k + '_destinationUrl'] || '')
             };
+        });
+        // 2.57.0: enabled ladders first, then the ones done on Bing itself
+        // (search, daily set, app, Edge), then the rest in Bing's order.
+        const order = ['bing', 'dset', 'sapphire', 'edge'];
+        const rank = function (k) { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+        partners.sort(function (x, y) {
+            return (Number(y.enabled) - Number(x.enabled)) || (rank(x.key) - rank(y.key)) || (x.priority - y.priority);
         });
         return partners.length ? partners : null;
     }
@@ -7362,13 +7526,24 @@
         const search = flyoutSearchProgress(promos);
         if (search) { out.desktop = search.progress; out.desktopMax = search.max; }
         const ds = flyoutDailySet(promos, todaySlash);
-        if (ds) { out.dailySetDone = ds.done; out.dailySetMax = ds.max; }
+        if (ds) {
+            out.dailySetDone = ds.done;
+            out.dailySetMax = ds.max;
+            if (ds.pointsLeft != null) out.dailySetPointsLeft = ds.pointsLeft;
+            if (ds.cards && ds.cards.length) out.dailySetCards = ds.cards;
+        }
         const lvl = flyoutLevel(promos);
         if (lvl) Object.keys(lvl).forEach(function (k) { out[k] = lvl[k]; });
+        // 2.57.0: a doubled search promo raises the points each search pays.
+        if (search && search.multiplier > 1 && out.pointsPerSearch) out.pointsPerSearch = Math.round(out.pointsPerSearch * search.multiplier);
         const stamps = flyoutStamps(promos);
         if (stamps) out.stamps = stamps;
         const prot = flyoutProtection(promos);
-        if (prot) out.streakProtection = prot;
+        if (prot) {
+            out.streakProtection = prot;
+            // 2.57.0: the protection card carries the real streak in days.
+            if (prot.streak > 0) out.streak = prot.streak;
+        }
         const bonus = flyoutStreakBonus(promos);
         if (bonus) out.streakBonus = bonus;
         const checkIn = flyoutCheckIn(promos, data.localizedStrings);
@@ -7405,6 +7580,7 @@
                     recordPointsSnapshot(stats.points, stats.lifetime, stats.today);
                     maybeClaim();
                     render();
+                    fetchSiteGoal(false);
                 }
             } catch (e) { /* unexpected shape */ }
         };
@@ -7623,7 +7799,7 @@
         // 2.49.0: streak pill and points left today, from live numbers only.
         if (refs.streakLine) {
             const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
-            const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone;
+            const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
             const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
             refs.streakLine.hidden = !info;
             if (info) {
@@ -7639,7 +7815,7 @@
             refs.todayPts.hidden = left == null || left <= 0;
             if (left != null && left > 0) {
                 refs.todayPts.textContent = '~' + fmtPts(left) + ' pts left today';
-                refs.todayPts.title = 'Search points left, open More activities and ready-to-claim points from your live numbers';
+                refs.todayPts.title = 'Search points left, Daily set cards left, open More activities and ready-to-claim points from your live numbers';
             }
         }
         if (refs.todayMeta) refs.todayMeta.hidden = !!(refs.streakLine && refs.streakLine.hidden) && !!(refs.todayPts && refs.todayPts.hidden);
@@ -7671,7 +7847,7 @@
                 });
             }
             extra.forEach(function (x) {
-                const chip = el('span', { class: 'st' + (x.done ? ' done' : ''), role: 'listitem', title: x.title },
+                const chip = el('span', { class: 'st' + (x.done ? ' done' : '') + (x.warn ? ' warn' : ''), role: 'listitem', title: x.title },
                     el('b', { text: (x.done ? '\u2713' : '\u2731') + ' ' }),
                     el('span', { text: x.text })
                 );
@@ -7681,10 +7857,15 @@
         const dayKey = dailyDayKey();
         if (refs.dailyItems) {
             const ds = state.dailySet && state.dailySet.date === dayKey ? state.dailySet : null;
-            const doneIds = ds && Array.isArray(ds.done) ? ds.done.slice() : [];
+            let doneIds = ds && Array.isArray(ds.done) ? ds.done.slice() : [];
             let cards = [];
             try { if (typeof document !== 'undefined' && document.querySelectorAll && (onRewardsHost() || /(^|\.)bing\.com$/i.test(location.hostname))) cards = dailySetCollect(document); } catch (e) { cards = []; }
             if (!cards.length && typeof rscDailyCards === 'function') { try { cards = rscDailyCards(document); } catch (e) { cards = []; } }
+            // 2.57.0: on Bing pages the flyout Daily set cards fill the chips.
+            if (!cards.length && Array.isArray(stats.dailySetCards) && stats.dailySetCards.length) {
+                cards = stats.dailySetCards;
+                doneIds = cards.filter(function (c) { return c && c.done; }).map(function (c) { return c.id; });
+            }
             const items = dailySetItems(cards, doneIds);
             refs.dailyItems.hidden = !items.length || signedOut;
             refs.dailyItems.textContent = '';
@@ -8171,6 +8352,9 @@
         '.st b{font-weight:800;color:var(--dim)}',
         '.st.done{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));color:var(--ink)}',
         '.st.done b{color:var(--ok)}',
+        // 2.57.0: streak protection off warning chip (Advanced only).
+        '.st.warn{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));color:var(--warn)}',
+        '.st.warn b{color:var(--warn)}',
         '.daily-items{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
         '.daily-items[hidden]{display:none}',
         '.di{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:99px;padding:4px 9px;font-size:11px;font-weight:700;color:var(--dim);background:var(--panel);transition:transform .16s ease,border-color .16s ease,color .16s ease,background .16s ease}',
