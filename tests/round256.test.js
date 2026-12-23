@@ -41,6 +41,8 @@ const flyoutCode = [
   extractFn('flyoutProtection'),
   extractFn('flyoutStreakBonus'),
   extractFn('flyoutStarBonus'),
+  extractFn('flyoutMoreOffers'),
+  extractFn('flyoutLevelTasks'),
   extractFn('flyoutExploreReport'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
@@ -226,6 +228,8 @@ test('2.56.0: fetchFlyoutStats merges the flyout data, notes the catalog and thr
     extractFn('tierOf'),
     extractFn('catalogItemsFrom'),
     extractFn('flyoutHostOk'),
+    "const DAILY_RESET_TZ = 'America/Los_Angeles';",
+    extractFn('dailyDayKey'),
     extractFn('flyoutTodaySlash'),
     extractFn('flyoutNum'),
     extractFn('flyoutTrue'),
@@ -238,6 +242,8 @@ test('2.56.0: fetchFlyoutStats merges the flyout data, notes the catalog and thr
     extractFn('flyoutProtection'),
     extractFn('flyoutStreakBonus'),
   extractFn('flyoutStarBonus'),
+  extractFn('flyoutMoreOffers'),
+  extractFn('flyoutLevelTasks'),
   extractFn('flyoutExploreReport'),
     extractFn('flyoutCheckIn'),
     extractFn('flyoutStatsFrom'),
@@ -356,6 +362,6 @@ test('2.56.0: wiring: flyout on Bing pages, extra chips, level debug, rollover c
   assert.match(source, /el\('b', \{ text: \(x\.done \? '\\u2713' : '\\u2731'\) \+ ' ' \}\),/);
   assert.match(source, /if \(stats\.levelProgress\) bits\.push\('level ' \+ fmtPts\(stats\.levelProgress\.progress\) \+ '\/' \+ fmtPts\(stats\.levelProgress\.max\)\);/);
   assert.match(extractFn('rolloverDailySet'), /stats\.checkIn = null;/);
-  assert.match(source, /'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress'\]/);
+  assert.match(source, /'tier', 'tierLevel', 'stamps', 'streakProtection', 'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks'\]/);
   assert.match(source, /tier: null, tierLevel: null, stamps: null, streakProtection: null, streakBonus: null, checkIn: null, levelProgress: null, signedIn: null/);
 });

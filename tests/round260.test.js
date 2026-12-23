@@ -40,6 +40,8 @@ const flyoutCode = [
   extractFn('flyoutProtection'),
   extractFn('flyoutStreakBonus'),
   extractFn('flyoutStarBonus'),
+  extractFn('flyoutMoreOffers'),
+  extractFn('flyoutLevelTasks'),
   extractFn('flyoutExploreReport'),
   extractFn('flyoutCheckIn'),
   extractFn('catalogItemsFrom'),
@@ -293,10 +295,10 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
 });
 
 test('2.60.0: version pins', () => {
-  assert.match(source, /@version\s+2\.61\.0/);
-  assert.match(source, /const VERSION = '2\.61\.0';/);
+  assert.match(source, /@version\s+2\.62\.0/);
+  assert.match(source, /const VERSION = '2\.62\.0';/);
   assert.match(source, /function flyoutStarBonus\(promos\)/);
   assert.match(source, /if \(star\) out\.starBonus = star;/);
   assert.match(source, /'exploreCards', 'starBonus', 'streaks'/);
-  assert.match(source, /signedIn: null, starBonus: null, liveAt: 0/);
+  assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, liveAt: 0/);
 });
