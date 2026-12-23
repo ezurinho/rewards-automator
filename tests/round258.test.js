@@ -675,7 +675,7 @@ test('2.58.0: goals are optional: the Goals button hides and shows the list', ()
 });
 
 test('2.58.0: version pins and the Bing connect grant', () => {
-  assert.match(source, /@version\s+2\.70\.0/);
-  assert.match(source, /const VERSION = '2\.70\.0';/);
+  assert.match(source, /@version\s+2\.71\.0/);
+  assert.match(source, /const VERSION = '2\.71\.0';/);
   assert.match(source, /@connect\s+www\.bing\.com/);
 });

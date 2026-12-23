@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.70.0
+// @version      2.71.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.70.0';
+    const VERSION = '2.71.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1482,6 +1482,12 @@
                 // bonus, star bonus, level tasks, keep earning cards) are not
                 // work a run can finish today.
                 if (g.group === 'Streaks' || g.group === 'Level up' || g.group === 'Keep earning') return false;
+                // 2.71.0: the Quests group holds multi-day quests (free
+                // trials, app steps, "search on 5 of 7 days") and the monthly
+                // punch cards. None of them is work a run can finish today,
+                // and while they counted the /earn page never said "done for
+                // today" (the status line listed every quest as still to do).
+                if (g.group === 'Quests') return false;
                 return true;
             });
         } catch (e) { goals = []; }
@@ -3156,7 +3162,11 @@
         // rental cars, cruises, internet, cell phone plans).
         { key: 'beauty', words: ['beauty', 'haircare', 'hair care', 'fragrance', 'perfume', 'makeup', 'skin care', 'skincare'], query: function () { return 'best beauty products'; } },
         { key: 'concert', words: ['concert', 'concerts', 'tickets for concerts', 'live music'], query: function () { return 'concert tickets near me'; } },
-        { key: 'flight', words: ['affordable flight', 'flights to', 'take off soon', 'flight', 'getaway', 'vacation', 'travel', 'trip'], query: function () { return 'cheap flights to new york'; } },
+        // 2.71.0: the community term for "Take off soon" is "Affordable
+        // flights to [city]". The term still carries "flights to new york"
+        // for "Plan a quick getaway". "cheap flights to new york" is the
+        // second term (EXPLORE_ALTS).
+        { key: 'flight', words: ['affordable flight', 'flights to', 'take off soon', 'flight', 'getaway', 'vacation', 'travel', 'trip'], query: function () { return 'affordable flights to new york'; } },
         { key: 'weather', words: ['weather', 'temperature', 'climate', 'forecast'], query: function () { return 'weather in new york'; } },
         { key: 'book', words: ['book', 'read', 'reading', 'reviews'], query: function () { return 'book stores near me'; } },
         { key: 'craft', words: ['creative', 'diy', 'craft', 'supplies', 'kits'], query: function () { return 'fun art supplies'; } },
@@ -3236,7 +3246,8 @@
     const EXPLORE_ALTS = {
         rental: 'rent a car',
         lyrics: 'Bing Lyrics Shape of You',
-        show: 'concert tickets near me'
+        show: 'concert tickets near me',
+        flight: 'cheap flights to new york'
     };
     function exploreAltFor(key) {
         const k = String(key || '');
@@ -7669,10 +7680,16 @@
         }
         // 2.68.0: the level-up activities done this month, the same count the
         // /earn header shows ("Level up activities 6/2").
+        // 2.71.0: it joins the other Level up goals instead of the end of the
+        // list, so the panel shows one Level up group (no second header after
+        // Keep earning).
         if (mb && mb.actions && Number(mb.actions.need) > 0 && !has('level-actions') && !hasTitle('Level up activities')) {
             const ad = Number(mb.actions.done) || 0;
             const an = Number(mb.actions.need) || 0;
-            list.push({ id: 'level-actions', title: 'Level up activities', points: null, progress: { done: ad, max: an }, status: ad >= an ? 'done' : 'pending', group: 'Level up' });
+            const actGoal = { id: 'level-actions', title: 'Level up activities', points: null, progress: { done: ad, max: an }, status: ad >= an ? 'done' : 'pending', group: 'Level up' };
+            let at = -1;
+            for (let i = list.length - 1; i >= 0; i -= 1) { if (list[i].group === 'Level up') { at = i; break; } }
+            if (at >= 0) list.splice(at + 1, 0, actGoal); else list.push(actGoal);
         }
         return list;
     }
