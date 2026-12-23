@@ -114,6 +114,7 @@ function harness() {
     render: () => {},
     randInt: () => 1500,
     todayKey: () => '2026-12-20',
+    dailyDayKey: () => '2026-12-20',
     onRewardsHost: () => world.host === 'rewards.bing.com',
     onDashboardPage: () => world.host === 'rewards.bing.com' && world.page === 'dashboard',
     rewardsBase: () => 'https://rewards.bing.com',
@@ -197,8 +198,8 @@ test('2.31.0: Default search 93% pending parses its percent and gets one bounded
   assert.deepEqual(g.progress, { done: 93, max: 100 });
   assert.equal(g.status, 'pending');
   assert.equal(fns.goalFromCardText('Default search 100% pending').status, 'done');
-  const auto = new Function('todayKey', 'dailyDoneToday',
-    extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => new Date().toISOString().slice(0, 10), () => false);
+  const auto = new Function('todayKey', 'dailyDayKey', 'dailyDoneToday',
+    extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => new Date().toISOString().slice(0, 10), () => new Date().toISOString().slice(0, 10), () => false);
   const today = new Date().toISOString().slice(0, 10);
   const st = { autoDaily: true, workTab: false, running: false, paused: '', goalSearchDay: '' };
   const live = { at: 1000, left: 0, desktopLeft: 0, mobileLeft: 0, dailyLeft: 0, claimable: 0, goalSearches: 15 };
@@ -211,7 +212,7 @@ test('2.31.0: Default search 93% pending parses its percent and gets one bounded
   const liveSrc = extractFn('livePlanFromStats');
   assert.match(liveSrc, /const needOf = function \(g, fallback\) \{/);
   assert.match(liveSrc, /goalSearches = Math\.max\(needOf\(def, 15\), needOf\(exp, 10\)\);/);
-  assert.match(source, /if \(plan\.goal\) state\.goalSearchDay = todayKey\(\);/);
+  assert.match(source, /if \(plan\.goal\) state\.goalSearchDay = dailyDayKey\(\);/);
   assert.match(source, /goalSearchDay: '',     \/\/ 2\.30\.0/);
 });
 

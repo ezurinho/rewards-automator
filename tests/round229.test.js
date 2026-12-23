@@ -24,8 +24,8 @@ const extractFn = (name) => {
 };
 
 test('2.31.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+2.53.0/);
-  assert.match(source, /const VERSION = '2.53.0';/);
+  assert.match(source, /@version\s+2.54.0/);
+  assert.match(source, /const VERSION = '2.54.0';/);
 });
 
 test('2.31.0: totalsFromStats and totalsLine read live numbers only', () => {
@@ -91,16 +91,23 @@ test('2.31.0: claimBalanceCheck verifies a claim only on a real positive balance
   assert.equal(ok.delta, 30);
   assert.equal(ok.exact, true);
   assert.match(ok.text, /balance \+30 · matches 30 pending/);
-  // delta bigger than the pending amount: still a real credit, not exact
+  // 2.54.0: a bigger delta that does not match the pending points is not proof
   const partial = fns(9000, 9050, 30);
-  assert.equal(partial.verified, true);
+  assert.equal(partial.ok, true);
+  assert.equal(partial.verified, false);
   assert.equal(partial.exact, false);
-  assert.match(partial.text, /30 was pending/);
-  // pending unknown: any positive delta verifies
+  assert.match(partial.text, /30 was pending, does not match/);
+  // unless the claimable counter went down at the same time
+  const covered = fns(9000, 9050, 30, true);
+  assert.equal(covered.verified, true);
+  assert.equal(covered.exact, false);
+  assert.match(covered.text, /covers 30 pending/);
+  // pending unknown: a rise is not verified
   const unknown = fns(9000, 9010, null);
-  assert.equal(unknown.verified, true);
+  assert.equal(unknown.ok, true);
+  assert.equal(unknown.verified, false);
   assert.equal(unknown.exact, false);
-  assert.equal(unknown.text, 'balance +10');
+  assert.equal(unknown.text, 'balance +10 · pending unknown');
   // unchanged balance is not verified
   const same = fns(9000, 9000, 30);
   assert.equal(same.verified, false);
@@ -142,8 +149,8 @@ test('2.31.0: new goals and Daily set cards are watched and shown in the panel',
 });
 
 test('2.31.0: claims store verified/delta and the panel marks verified claims', () => {
-  assert.match(source, /const chk = claimBalanceCheck\(rec\.before, after, rec\.points\);/);
-  assert.match(source, /const grew = chk\.verified;[\s\S]{0,260}const ok = grew \|\| zero \|\| clicked > 0;/);
+  assert.match(source, /const chk = claimBalanceCheck\(rec\.before, after, rec\.points, zero\);/);
+  assert.match(source, /const grew = chk\.verified;[\s\S]{0,500}const ok = grew \|\| zero;\s*const sent = clicked > 0 && !ok;/);
   assert.match(source, /l2\[i\]\.verified = chk\.verified === true;/);
   assert.match(source, /l2\[i\]\.delta = chk\.delta;/);
   assert.match(source, /if \(chk\.verified\) l2\[i\]\.check = chk\.text;/);

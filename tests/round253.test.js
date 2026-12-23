@@ -100,7 +100,7 @@ test('2.53.0: statusText shows the real points left while idle and while running
 });
 
 test('2.53.0: auto plans every missing search (65 of 200 -> 27 searches), not a flat 20', () => {
-  const auto = new Function('todayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => '2026-12-22', () => false);
+  const auto = new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => '2026-12-22', () => '2026-12-22', () => false);
   const now = 1000000;
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
   assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, st), { searches: 27, desktop: 27, mobile: 0 }, '65 of 200 pts: 27 searches, not 20');
@@ -149,7 +149,7 @@ test('2.53.0: Simple mode hides the extras, Advanced keeps everything', () => {
 });
 
 test('2.53.0: version pins', () => {
-  assert.match(source, /@version\s+2\.53\.0/);
-  assert.match(source, /const VERSION = '2\.53\.0';/);
+  assert.match(source, /@version\s+2\.54\.0/);
+  assert.match(source, /const VERSION = '2\.54\.0';/);
   assert.match(source, /const AUTO_FALLBACK_SEARCHES = 40;/);
 });
