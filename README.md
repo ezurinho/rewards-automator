@@ -86,6 +86,14 @@ Everything comes live from the signed-in account; no number is hardcoded or a sa
 - **Signed out.** When the API says the user is not a Rewards user or the page shows a sign-in prompt with no points, the goal box says `Sign in to Microsoft Rewards to see your points and goal.` and shows no numbers.
 - **Everywhere.** The same goal state shows in the dashboard card (Simple and Advanced), in the Advanced `ptsline` (`today · month · year tracked · lifetime`), and in the floating ball (`goal 62.3%` or `goal reached`). Refreshes every 5 s while visible, on visibility change, and right after a search is credited.
 
+## What 2.55.0 changes
+
+- **Rewards tier in the panel.** The 2026 program has three levels: Member, Silver and Gold. `tierOf` and `parseLevelInfo` read `levelInfo.activeLevel` (or `userStatus.level`) from the payload and the API, and `parseRewardsText` reads `Silver benefits through ...` from the page text. Advanced shows `tier Silver` in the live line and the debug line. Simple stays clean.
+- **Level-locked cards are skipped.** A card locked by level (`locked_levelN` in the id, `exclusiveLockedFeatureStatus: locked`, `unlockCriteria: newLevel...` or `promotionType: contentaccess`) is never work: More activities, punch cards, Explore on Bing and the Visual Search activation skip it, and the punch card count no longer counts locked cards. A goal card that says `Locked` or `Unlock at Silver` shows as locked and is not counted as work left.
+- **Visual Search fallback through kblob.** When the camera page has no sample image link, the worker posts the same kblob form the camera page sends (`/images/kblob?iss=sbi&form=SBIHMP&sbisrc=UrlPaste&vsimg=...`) and opens the visual search URL with its `bcid`. If Bing does not answer with a `bcid`, the old sample template is used.
+- **Stamp hint on the streak chips.** The streak chip title says `stamp in N days` (or `stamp earned`) next to the day count.
+- **Tests:** 333 checks (10 new in `tests/round255.test.js`). Offline only. Research: `docs/research/round-2.55.0.md`.
+
 ## What 2.54.0 changes
 
 - **No-credit stop works for real.** Every live stats read now moves `stats.at`, even when the numbers are the same. The no-credit check waits for a read newer than the pending search, so a stale read never counts as "no move". Three credited searches in a row with fresh numbers and no move stop the run and auto tries again after 30 minutes.
