@@ -312,6 +312,8 @@ async function metrics(page) {
       goalGroups: Array.from(sh.querySelectorAll('.goals-list .ggroup')).map((n) => n.textContent),
       todayPts: sh.querySelector('.todaypts') && sh.querySelector('.todaypts').textContent,
       weekNote: sh.querySelector('.weeknote') && sh.querySelector('.weeknote').textContent,
+      weekTitles: sh ? Array.from(sh.querySelectorAll('.weekstrip .wk')).map((n) => n.title) : [],
+      gopen: sh ? Array.from(sh.querySelectorAll('.goals-list .gopen')).map((n) => ({ href: n.getAttribute('href'), text: n.textContent })) : [],
       goalShown: shown(goal),
       goalInside: !!g && g.left >= 0 && g.right <= vw + 1,
       goalName: sh.querySelector('.goal-name-text') && sh.querySelector('.goal-name-text').textContent,
@@ -866,7 +868,7 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(300);
   const m = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-earn-waiting-advanced-1440x900.png') });
-  result.earnWait = { goals: m.goals, groups: m.goalGroups, next: hhmm(until), nextStep: 'Search on Bing on 5 of 7 days', inside: m.inside, overflow: m.overflow };
+  result.earnWait = { goals: m.goals, groups: m.goalGroups, next: hhmm(until), nextStep: 'Search on Bing on 5 of 7 days', links: m.gopen, inside: m.inside, overflow: m.overflow };
   await ctx.close();
 }
 
@@ -1180,6 +1182,41 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9k) 2.79.0: the "+N earlier today" row is a button that opens the whole log
+// (up to 40 rows) and "show less" goes back to the newest 8 rows.
+{
+  const pac = (() => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); })();
+  const now = Date.now();
+  const items = [];
+  for (let i = 0; i < 10; i += 1) items.push({ at: now - (60 - i * 5) * 60000, text: 'Action ' + i, pts: i === 9 ? 25 : 10 });
+  const extra = { ra_actlog_v1: JSON.stringify({ day: pac, items: items }), ra_claims_v1: JSON.stringify([{ at: now - 86400000, points: 50, before: 11403, after: 11453, ok: true, verified: true }]) };
+  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
+  await page.waitForTimeout(300);
+  const read = () => page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const al = sh.querySelector('.actlog');
+    const rows = al ? Array.from(al.querySelectorAll('.actrow')).map((r) => r.textContent) : [];
+    const more = al ? al.querySelector('.actrow.more') : null;
+    const gc = sh.querySelector('.goal-claim');
+    return { rows: rows, moreTag: more ? more.tagName : '', moreText: more ? more.textContent : '', moreExpanded: more ? more.getAttribute('aria-expanded') : '', goalClaim: gc ? gc.textContent : '', goalClaimHidden: !gc || gc.hidden || gc.getClientRects().length === 0 };
+  });
+  const collapsed = await read();
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const m = sh.querySelector('.actlog .actrow.more'); if (m) m.click(); });
+  await page.waitForTimeout(200);
+  const expanded = await read();
+  await page.screenshot({ path: path.join(outDir, 'panel-actlog-expand-advanced-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const m = sh.querySelector('.actlog .actrow.more'); if (m) m.click(); });
+  await page.waitForTimeout(200);
+  const back = await read();
+  const m = await metrics(page);
+  result.actLogExpand = { collapsed: collapsed, expanded: expanded, back: back, inside: m.inside, overflow: m.overflow };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1200,7 +1237,8 @@ const ok = result.errors.length === 0
       && v.advanced.modesShown && v.advanced.phasesShown && v.advanced.rgbShown && v.advanced.goalsShown && v.advanced.lastRunShown && v.advanced.todayMetaShown && v.advanced.goalWorthShown && v.advanced.labelsShown.includes('Last 7 days') && v.advanced.labelsShown.includes('Settings')
       && v.advanced.todayShown && v.advanced.dailyItemsShown && v.advanced.resetShown && v.advanced.changelogShown && v.advanced.goalSubShown && v.advanced.goalEditShown && v.advanced.goalLabelShown && v.advanced.pillShown && v.advanced.pctShown && v.advanced.planShown && v.advanced.goalsBtnShown
       && v.advanced.heroLabel === 'Points today' && v.advanced.meterNum === '10' && v.advanced.meterOf === 'of 200 pts' && v.advanced.meterPct === '5%'
-      && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown)
+      && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown
+      && v.advanced.weekTitles.length === 7 && v.advanced.weekTitles.every((t) => /\+120 pts$/.test(t)))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -1271,6 +1309,7 @@ const ok = result.errors.length === 0
   && result.earnWait.groups.join('|') === 'Quests'
   && result.earnWait.goals.some((g) => /Discord Nitro/.test(g) && /2\/4/.test(g) && new RegExp('waiting · next look ' + result.earnWait.next).test(g) && new RegExp('next: ' + result.earnWait.nextStep).test(g))
   && result.earnWait.goals.some((g) => /December trends to explore/.test(g) && /1\/5/.test(g) && /pending/.test(g) && !/waiting/.test(g) && !/next:/.test(g))
+  && result.earnWait.links.length === 2 && result.earnWait.links.some((l) => l.href === 'https://rewards.bing.com/earn/quest/WW_pcparent_DiscordNitro3M_punchcard' && l.text === 'open') && result.earnWait.links.some((l) => l.href === 'https://rewards.bing.com/earn/quest/ENWW_pcparent_FY27_BingMonthlyPC_Dec_punchcard' && l.text === 'open')
   && result.earnWait.inside && result.earnWait.overflow <= 1
   && /135 pts left · 27 searches · 2 daily set cards · 4 keep earning cards · claim 10 pts/.test(result.flyoutMore.plan || '')
   && result.flyoutMore.todayPts === '~220 pts left today'
@@ -1332,6 +1371,11 @@ const ok = result.errors.length === 0
   && result.actLog.goals.some((g) => /Take off soon/.test(g) && /10 pts/.test(g) && /unlocks tomorrow/.test(g) && !/locked/.test(g))
   && result.actLog.goals.some((g) => /Park with ease/.test(g) && /unlocks tomorrow/.test(g))
   && result.actLog.inside && result.actLog.overflow <= 1
+  && result.actLogExpand.collapsed.rows.length === 9 && /Action 9\+25$/.test(result.actLogExpand.collapsed.rows[0]) && /Action 2\+10$/.test(result.actLogExpand.collapsed.rows[7]) && result.actLogExpand.collapsed.moreTag === 'BUTTON' && result.actLogExpand.collapsed.moreText === '+2 earlier today' && result.actLogExpand.collapsed.moreExpanded === 'false'
+  && result.actLogExpand.expanded.rows.length === 11 && /Action 9\+25$/.test(result.actLogExpand.expanded.rows[0]) && /Action 0\+10$/.test(result.actLogExpand.expanded.rows[9]) && result.actLogExpand.expanded.moreText === 'show less' && result.actLogExpand.expanded.moreExpanded === 'true'
+  && result.actLogExpand.back.rows.length === 9 && result.actLogExpand.back.moreText === '+2 earlier today' && result.actLogExpand.back.moreExpanded === 'false'
+  && /^claimed \+50 on \d\d-\d\d at \d\d:\d\d · balance 11,403 → 11,453 \(verified \+50\)$/.test(result.actLogExpand.collapsed.goalClaim) && result.actLogExpand.collapsed.goalClaimHidden === false
+  && result.actLogExpand.inside && result.actLogExpand.overflow <= 1
   && result.weekRedeem.simple.ui === 'simple' && result.weekRedeem.simple.redeemShown === true && result.weekRedeem.simple.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.simple.redeemText === 'open redeem page' && result.weekRedeem.simple.redeemTarget === '_blank' && result.weekRedeem.simple.runNowShown === false && result.weekRedeem.simple.weekPtsShown === false && result.weekRedeem.simple.goalText === 'goal reached · 9,346 pts'
   && result.weekRedeem.adv.ui === 'advanced' && result.weekRedeem.adv.redeemShown === true && result.weekRedeem.adv.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.adv.runNowShown === true && result.weekRedeem.adv.runNowText === 'run daily tasks now' && result.weekRedeem.adv.runNowBeforeAuto === true
   && result.weekRedeem.adv.weekPtsShown === true && result.weekRedeem.adv.weekPts === '+840 pts this week' && /best streak 3 days\+840 pts this week$/.test(result.weekRedeem.adv.weekNote) && /^Last 7 days: 4 active, streak 3, \+840 pts$/.test(result.weekRedeem.adv.weekTitle)

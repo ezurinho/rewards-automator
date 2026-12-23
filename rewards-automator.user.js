@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.78.0
+// @version      2.79.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.78.0';
+    const VERSION = '2.79.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -548,6 +548,17 @@
     function formatTime(ts) {
         const d = new Date(ts);
         return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+    // 2.79.0: a claim from an earlier day shows its date too, so "claimed +50
+    // at 23:58" from yesterday is not read as today's claim.
+    function claimWhen(ts, today) {
+        const d = new Date(ts);
+        if (isNaN(d.getTime())) return '';
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const key = d.getFullYear() + '-' + m + '-' + day;
+        if (!today || key === today) return 'at ' + formatTime(ts);
+        return 'on ' + m + '-' + day + ' at ' + formatTime(ts);
     }
     // 2.43.0: silent by default. Notifications are opt-in (state.notify).
     // They never play a sound. The normal mode is invisible.
@@ -4703,6 +4714,7 @@
             discoveryTriedAt = 0;
             appQuestNextAt = 0;
             writeAppQuestWait(0);
+            claimTriedAt = 0;
             try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
@@ -10329,11 +10341,13 @@
     function paintWeek() {
         if (!refs.week) return;
         const strip = weekStrip(readRuns(), todayKey());
+        const hist = readPtsHistory();
         const node = refs.week;
         node.textContent = '';
         strip.forEach(function (day) {
-            const chip = el('span', { class: 'wk' + (day.today ? ' today' : '') + (day.done > 0 ? ' hit' : '') + (day.done > 0 && day.done >= day.planned ? ' full' : ''), title: day.key + ': ' + (day.done > 0 ? day.done + '/' + (day.planned || day.done) + ' searches' : 'no run') + (day.today ? ' (today)' : '') }, el('b', { text: day.label.slice(0, 1) }), el('i', { text: day.done > 0 ? String(day.done) : '·' }));
-            chip.setAttribute('aria-label', day.label + ' ' + day.key + ': ' + (day.done > 0 ? day.done + ' searches' : 'no run'));
+            const dayPts = hist[day.key] && Number(hist[day.key].today) > 0 ? Number(hist[day.key].today) : 0;
+            const chip = el('span', { class: 'wk' + (day.today ? ' today' : '') + (day.done > 0 ? ' hit' : '') + (day.done > 0 && day.done >= day.planned ? ' full' : ''), title: day.key + ': ' + (day.done > 0 ? day.done + '/' + (day.planned || day.done) + ' searches' : 'no run') + (day.today ? ' (today)' : '') + (dayPts > 0 ? ' · +' + fmtPts(dayPts) + ' pts' : '') }, el('b', { text: day.label.slice(0, 1) }), el('i', { text: day.done > 0 ? String(day.done) : '·' }));
+            chip.setAttribute('aria-label', day.label + ' ' + day.key + ': ' + (day.done > 0 ? day.done + ' searches' : 'no run') + (dayPts > 0 ? ', +' + fmtPts(dayPts) + ' pts' : ''));
             node.appendChild(chip);
         });
         const streak = streakOf(strip);
@@ -10415,7 +10429,12 @@
         const log = readActLog();
         const sum = actLogSummary(log);
         if (refs.actLog) {
-            const sig = JSON.stringify(log.items.slice(-8)) + '|' + sum.count + '|' + sum.pts;
+            // 2.79.0: the "+N earlier today" row is a button that shows the
+            // whole day (up to 40 rows) and back. The open state lives on the
+            // node so the small test harness needs no extra global.
+            const openAll = refs.actLog._open === true;
+            if (!sum.count) refs.actLog._open = false;
+            const sig = JSON.stringify(log.items.slice(-8)) + '|' + sum.count + '|' + sum.pts + '|' + (openAll ? 'all' : '8');
             refs.actLog.hidden = !sum.count;
             if (sig !== todayActSig) {
                 todayActSig = sig;
@@ -10425,7 +10444,7 @@
                         el('span', { text: "Today's log" }),
                         el('span', { class: 'actlog-sum', text: sum.count + (sum.count === 1 ? ' action' : ' actions') + (sum.pts > 0 ? ' · +' + fmtPts(sum.pts) + ' pts' : '') })
                     ));
-                    const items = log.items.slice(-8).reverse();
+                    const items = (openAll ? log.items : log.items.slice(-8)).reverse();
                     items.forEach(function (it) {
                         refs.actLog.appendChild(el('div', { class: 'actrow', role: 'listitem' },
                             el('span', { class: 'actt', text: formatTime(it.at) }),
@@ -10433,10 +10452,18 @@
                             it.pts > 0 ? el('span', { class: 'actp', text: '+' + fmtPts(it.pts) }) : null
                         ));
                     });
-                    if (sum.count > items.length) {
-                        refs.actLog.appendChild(el('div', { class: 'actrow more', role: 'listitem' },
-                            el('span', { class: 'actx', text: '+' + (sum.count - items.length) + ' earlier today' })
-                        ));
+                    if (sum.count > 8) {
+                        const more = el('button', { class: 'actrow more', type: 'button', 'aria-expanded': openAll ? 'true' : 'false' },
+                            el('span', { class: 'actx', text: openAll ? 'show less' : '+' + (sum.count - 8) + ' earlier today' })
+                        );
+                        if (typeof more.addEventListener === 'function') {
+                            more.addEventListener('click', function () {
+                                refs.actLog._open = refs.actLog._open !== true;
+                                todayActSig = '';
+                                paintActLog();
+                            });
+                        }
+                        refs.actLog.appendChild(more);
                     }
                 }
             }
@@ -10581,6 +10608,7 @@
                     const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (g.nextStep ? ' has-next' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
                         el('span', { class: 'gt', text: g.title }),
                         el('span', { class: 'gm', text: meta.join(' · ') || '—' }),
+                        g.offerId && g.status !== 'done' ? el('a', { class: 'gopen', href: rewardsBase() + '/earn/quest/' + encodeURIComponent(g.offerId), target: '_blank', rel: 'noreferrer noopener', text: 'open', title: 'Open the quest page to do the steps by hand' }) : null,
                         g.nextStep ? el('span', { class: 'gnext', text: 'next: ' + g.nextStep }) : null,
                         pct != null ? el('span', { class: 'gbar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })) : null
                     );
@@ -10759,6 +10787,8 @@
             const pts = last.ok === false ? (last.sent ? 'claim sent' : 'claim not confirmed') : (last.points != null ? 'claimed +' + fmtPts(last.points) : 'claim sent');
             const bal = last.before != null && last.after != null && (last.after !== last.before || last.verified) ? ' · balance ' + fmtPts(last.before) + ' → ' + fmtPts(last.after) + (last.verified ? ' (verified +' + fmtPts(last.after - last.before) + ')' : '') : (last.before != null ? ' · balance ' + fmtPts(last.before) : '');
             claimTxt = pts + ' at ' + formatTime(last.at) + bal;
+            const when = claimWhen(last.at, todayKey());
+            if (when.indexOf('on ') === 0) claimTxt = pts + ' ' + when + bal;
         } else if (knownZero) {
             claimTxt = 'nothing to claim';
         } else if (stats.claimable != null && stats.claimable > 0) {
@@ -11082,6 +11112,9 @@
         '.gitem.has-bar{flex-wrap:wrap;row-gap:5px}',
         '.gitem.has-next{flex-wrap:wrap;row-gap:2px}',
         '.gitem .gnext{flex:1 1 100%;padding-left:15px;font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        // 2.79.0: small "open" link on quest rows that opens the quest page.
+        '.gitem .gopen{flex:0 0 auto;font-size:10.5px;font-weight:800;color:var(--brass);text-decoration:none;border:1px solid color-mix(in srgb,var(--brass) 36%,transparent);border-radius:99px;padding:1px 7px;line-height:1.5}',
+        '.gitem .gopen:hover,.gitem .gopen:focus-visible{background:color-mix(in srgb,var(--brass) 14%,transparent)}',
         '.gitem .gbar{flex:1 1 100%;display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}',
         '.gitem .gbar i{display:block;height:100%;background:var(--brass);transition:width .18s ease}',
         '.gitem[data-status="done"] .gbar i{background:var(--ok)}',
@@ -11096,6 +11129,8 @@
         '.actrow .actx{flex:1;min-width:0;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.actrow .actp{flex:0 0 auto;font:800 11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ok)}',
         '.actrow.more .actx{color:var(--dim);font-weight:600}',
+        '.actrow.more{cursor:pointer;width:100%;text-align:left;font-family:inherit}',
+        '.actrow.more:hover .actx,.actrow.more:focus-visible .actx{color:var(--brass)}',
         '.lastact{margin:4px 14px 0;font-size:11px;font-weight:600;color:var(--dim);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.lastact[hidden]{display:none}',
         '.card[data-ui="advanced"] .lastact{display:none}',
