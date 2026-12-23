@@ -343,6 +343,6 @@ test('2.49.0: panel wiring, CSS and version pins', () => {
   assert.match(source, /\.streakline\[hidden\],\.todaypts\[hidden\]\{display:none\}/);
   assert.match(source, /function pickQueryNow\(\) \{[\s\S]{0,400}let query = takeSuggestion\(\);[\s\S]{0,200}prefetchSuggestions\(query\);/);
   assert.match(source, /suggestQueue: \[\],\s*\/\/ 2\.49\.0/);
-  assert.match(source, /@version\s+2\.79\.0/);
-  assert.match(source, /const VERSION = '2\.79\.0';/);
+  assert.match(source, /@version\s+2\.80\.0/);
+  assert.match(source, /const VERSION = '2\.80\.0';/);
 });

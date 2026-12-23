@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.79.0
+// @version      2.80.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.79.0';
+    const VERSION = '2.80.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -176,6 +176,7 @@
         lastNoCreditAt: 0,   // 2.52.0: last time the run stopped because searches did not count
         tabTitle: false,     // 2.17.0: append the searches-left count to the browser tab title
         showGoals: true,     // 2.58.0: show every goal in the panel (the Goals button hides them)
+        hideDone: false,     // 2.80.0: hide the goals that are already done (the Done button)
         runner: '',          // 2.58.0: how the run searches: 'http' (invisible), 'frame' or 'tab'
         recovered: 0,        // successful retries in this run (diagnostics only)
         failStreak: 0,       // consecutive failed steps (diagnostics only)
@@ -255,6 +256,7 @@
         out.suggestQueue = Array.isArray(out.suggestQueue) ? out.suggestQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-SUGGEST_QUEUE_MAX) : [];
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
+        out.hideDone = s && typeof s === 'object' ? s.hideDone === true : false;
         out.runner = s && typeof s === 'object' && (s.runner === 'http' || s.runner === 'frame' || s.runner === 'tab') ? s.runner : '';
         out.autoPaused = s && typeof s === 'object' ? s.autoPaused === true : false;
         out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
@@ -6154,7 +6156,14 @@
     try {
         goalState = readGoal();
         const cached = readJsonKey(CATALOG_KEY, null);
-        if (cached && Array.isArray(cached.items)) { catalog = cached.items; catalogAt = Number(cached.at) || 0; }
+        if (cached && Array.isArray(cached.items)) {
+            catalog = cached.items;
+            catalogAt = Number(cached.at) || 0;
+            // 2.80.0: the catalog source decides which list wins (the flyout and
+            // API lists carry dollar titles and ratios; the redeem page cards
+            // do not). Old caches without a source are told apart by the titles.
+            catalog.source = cached.source || (catalogDollarRate(cached.items) ? 'flyout' : 'redeem');
+        }
     } catch (e) { /* storage blocked */ }
 
     function readJsonKey(key, fallback) {
@@ -6491,7 +6500,8 @@
                 noteCatalog(items);
                 catalog = items;
                 catalogAt = Date.now();
-                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                catalog.source = 'flight';
+                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items, source: 'flight' });
                 autoPickGoal();
             }
             if (out.points != null || out.lifetime != null || out.claimable != null || out.month != null || out.year != null || out.streak != null || out.today != null || out.desktop != null || out.searches != null || out.bonusOffers != null || out.punchCards != null || out.streaks != null || out.exploreOffers != null || out.visualActivation != null || out.tier != null) {
@@ -6533,10 +6543,14 @@
             } catch (e) { items = []; }
             if (!items.length) items = catalogFromFlight(html);
             if (items.length) {
+                // 2.80.0: the redeem page cards carry no dollar titles; never
+                // replace the rich flyout/API catalog with them.
+                if (catalog.source && catalog.source !== 'redeem') return;
                 noteCatalog(items);
                 catalog = items;
                 catalogAt = Date.now();
-                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                catalog.source = 'redeem';
+                writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items, source: 'redeem' });
                 autoPickGoal();
                 render();
             }
@@ -6620,6 +6634,24 @@
         }
         return { month: mSeen ? month : null, year: ySeen ? year : null, since: keys.length ? keys[0] : '' };
     }
+    // 2.80.0: the points earned on one recorded day: the day's own figure when
+    // it is above zero, else the lifetime (or balance) gain over the previous
+    // recorded day. Same rule as periodTotals and weekPts, so the week strip
+    // chip and the week total always agree.
+    function dayEarned(history, key) {
+        const h = history && typeof history === 'object' ? history : {};
+        const keys = Object.keys(h).sort();
+        const i = keys.indexOf(String(key));
+        if (i < 0) return 0;
+        const row = h[keys[i]] || {};
+        let earned = row.today != null ? Number(row.today) : null;
+        if (!(earned > 0) && i > 0) {
+            const prev = h[keys[i - 1]] || {};
+            if (row.lifetime != null && prev.lifetime != null) earned = Math.max(0, Number(row.lifetime) - Number(prev.lifetime));
+            else if (row.points != null && prev.points != null) earned = Math.max(0, Number(row.points) - Number(prev.points));
+        }
+        return earned != null && earned > 0 ? earned : 0;
+    }
     // 2.78.0: points earned on the last seven local days (today and the six
     // before), from the recorded snapshots. Same earned rule as periodTotals:
     // the day's own figure when it is above zero, else the lifetime (or
@@ -6639,15 +6671,7 @@
         for (let i = 0; i < keys.length; i += 1) {
             const k = keys[i];
             if (k < fromKey || k > dayKey) continue;
-            const row = h[k] || {};
-            let earned = row.today != null ? Number(row.today) : null;
-            if (!(earned > 0) && i > 0) {
-                const prev = h[keys[i - 1]] || {};
-                if (row.lifetime != null && prev.lifetime != null) earned = Math.max(0, Number(row.lifetime) - Number(prev.lifetime));
-                else if (row.points != null && prev.points != null) earned = Math.max(0, Number(row.points) - Number(prev.points));
-            }
-            earned = earned != null && earned > 0 ? earned : 0;
-            pts += earned;
+            pts += dayEarned(h, k);
             seen += 1;
         }
         return seen ? pts : null;
@@ -8726,7 +8750,7 @@
         if (!st) return null;
         const saved = loadState();
         st.mode = saved.mode; st.desktopCount = saved.desktopCount; st.mobileCount = saved.mobileCount;
-        st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle; st.showGoals = saved.showGoals !== false;
+        st.minMs = saved.minMs; st.maxMs = saved.maxMs; st.autoDaily = saved.autoDaily; st.tabTitle = saved.tabTitle; st.showGoals = saved.showGoals !== false; st.hideDone = saved.hideDone === true;
         st.notify = saved.notify === true; st.panelOpen = saved.panelOpen === true ? true : (saved.panelOpen === false ? false : null);
         return st;
     }
@@ -9251,7 +9275,8 @@
                     noteCatalog(items);
                     catalog = items;
                     catalogAt = Date.now();
-                    writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                    catalog.source = 'api';
+                    writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items, source: 'api' });
                     autoPickGoal();
                 }
                 mergeStats(out, 'api');
@@ -9791,11 +9816,14 @@
                 if (out.catalogItems) {
                     const items = out.catalogItems;
                     delete out.catalogItems;
-                    if (items.length && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) {
+                    // 2.80.0: the flyout list is the rich one (dollar titles and
+                    // ratios); it replaces a redeem page list right away.
+                    if (items.length && (!catalog.length || catalog.source !== 'flyout' || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) {
                         noteCatalog(items);
                         catalog = items;
                         catalogAt = Date.now();
-                        writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items });
+                        catalog.source = 'flyout';
+                        writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items, source: 'flyout' });
                         autoPickGoal();
                     }
                 }
@@ -10345,7 +10373,7 @@
         const node = refs.week;
         node.textContent = '';
         strip.forEach(function (day) {
-            const dayPts = hist[day.key] && Number(hist[day.key].today) > 0 ? Number(hist[day.key].today) : 0;
+            const dayPts = dayEarned(hist, day.key);
             const chip = el('span', { class: 'wk' + (day.today ? ' today' : '') + (day.done > 0 ? ' hit' : '') + (day.done > 0 && day.done >= day.planned ? ' full' : ''), title: day.key + ': ' + (day.done > 0 ? day.done + '/' + (day.planned || day.done) + ' searches' : 'no run') + (day.today ? ' (today)' : '') + (dayPts > 0 ? ' · +' + fmtPts(dayPts) + ' pts' : '') }, el('b', { text: day.label.slice(0, 1) }), el('i', { text: day.done > 0 ? String(day.done) : '·' }));
             chip.setAttribute('aria-label', day.label + ' ' + day.key + ': ' + (day.done > 0 ? day.done + ' searches' : 'no run') + (dayPts > 0 ? ', +' + fmtPts(dayPts) + ' pts' : ''));
             node.appendChild(chip);
@@ -10493,6 +10521,16 @@
             refs.goalsBtn.setAttribute('aria-pressed', shown ? 'true' : 'false');
             refs.goalsBtn.setAttribute('aria-label', shown ? 'Hide all the goals' : 'Show all the goals (' + n + ')');
         }
+        // 2.80.0: the Done button hides the goals that are already done.
+        if (refs.doneBtn) {
+            const all = signedOut ? [] : goalsForDisplay(stats);
+            const doneN = all.filter(function (g) { return g.status === 'done'; }).length;
+            const hideDone = state.hideDone === true;
+            refs.doneBtn.hidden = !doneN;
+            refs.doneBtn.textContent = (hideDone ? 'show done' : 'hide done') + ' (' + doneN + ')';
+            refs.doneBtn.setAttribute('aria-pressed', hideDone ? 'true' : 'false');
+            refs.doneBtn.setAttribute('aria-label', hideDone ? 'Show the done goals' : 'Hide the done goals');
+        }
         // 2.49.0: streak pill and points left today, from live numbers only.
         if (refs.streakLine) {
             const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
@@ -10578,15 +10616,17 @@
             try { stats.punchWait = punchWaitNow(); } catch (e) { /* optional */ }
             try { stats.questSteps = questStepsNow(); } catch (e) { /* optional */ }
             const goals = signedOut ? [] : goalsForDisplay(stats);
-            const sig = JSON.stringify(goals);
-            refs.goalItems.hidden = !goals.length;
+            const hideDone = state.hideDone === true;
+            const shownGoals = hideDone ? goals.filter(function (g) { return g.status !== 'done'; }) : goals;
+            const sig = JSON.stringify(shownGoals) + '|' + (hideDone ? 'h' : 'a');
+            refs.goalItems.hidden = !shownGoals.length;
             if (sig !== todayGoalsSig) {
                 todayGoalsSig = sig;
                 refs.goalItems.textContent = '';
                 const freshIds = {};
                 (Array.isArray(state.goalNews) ? state.goalNews : []).forEach(function (n) { if (n && n.day === todayKey() && n.id) freshIds[n.id] = true; });
                 let lastGroup = '';
-                goals.forEach(function (g) {
+                shownGoals.forEach(function (g) {
                     // 2.59.0: a small group label when the goal group changes
                     // (Streaks, Explore on Bing, Quests, Keep earning).
                     if (g.group && g.group !== lastGroup) {
@@ -11059,7 +11099,8 @@
         // ---- today: flat ledger rows ----------------------------------------
         '.today{margin:8px 14px 0;padding:6px 0 0;border-top:1px solid var(--line-soft);background:none;border-radius:0;box-shadow:none}',
         '.today-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}',
-        '.today-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}',
+        '.today-top{display:flex;align-items:center;justify-content:flex-start;gap:6px;width:100%}',
+        '.today-top .goalsbtn{margin-left:auto}',
         '.today-title{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--brass)}',
         '.today-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brass)}',
         // 2.58.0: the Goals button shows or hides the full goal list.
@@ -11882,6 +11923,8 @@
         const todayTitle = el('span', { class: 'today-title', text: 'Today' });
         // 2.58.0: the Goals button shows or hides the full goal list.
         const goalsBtn = el('button', { class: 'goalsbtn', type: 'button', 'aria-pressed': 'true', title: 'Show or hide all the goals', text: 'hide goals' });
+        // 2.80.0: the Done button hides the goals that are already done.
+        const doneBtn = el('button', { class: 'goalsbtn donebtn', type: 'button', 'aria-pressed': 'false', title: 'Show or hide the goals that are already done', text: 'hide done' });
         const planLine = el('span', { class: 'plan-line', text: '' });
         const streakLine = el('span', { class: 'streakline', hidden: true, text: '' });
         const todayPts = el('span', { class: 'todaypts', hidden: true, text: '' });
@@ -11898,6 +11941,7 @@
         const todayBox = el('section', { class: 'today', 'aria-label': 'Today' },
             el('div', { class: 'today-head' }, el('div', { class: 'today-top' }, todayTitle, goalsBtn), planLine), todayMeta, lastRun, streakRow, dailyItems, goalItems, goalNews);
         todayBox.insertBefore(actLog, goalItems);
+        goalsBtn.parentNode.insertBefore(doneBtn, goalsBtn.nextSibling);
 
         const statsLineNode = el('div', { class: 'statsline', hidden: true, role: 'status' });
         const weekHead = el('div', { class: 'section-label', text: 'Last 7 days' });
@@ -11955,6 +11999,7 @@
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
         refs.runNow = runNow;
+        refs.doneBtn = doneBtn;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -11969,6 +12014,12 @@
         // 2.58.0: the Goals button shows or hides the full goal list.
         goalsBtn.addEventListener('click', function () {
             state.showGoals = state.showGoals === false;
+            save();
+            render();
+        });
+        // 2.80.0: the Done button hides the goals that are already done.
+        doneBtn.addEventListener('click', function () {
+            state.hideDone = state.hideDone !== true;
             save();
             render();
         });
@@ -12226,6 +12277,12 @@
         else if (ds && ds.giveUpAt && Date.now() < ds.giveUpAt) { stateName = 'pending'; text = 'daily set · ' + done + ' verified · retry at ' + formatTime(ds.giveUpAt); }
         else if (ds && state.workTab && state.dailyOnly) { stateName = 'active'; text = 'daily set · ' + done + ' verified · working'; }
         else if (ds && ds.startedAt) { stateName = 'active'; text = 'daily set · ' + done + ' verified · opening the hidden tab'; }
+        // 2.80.0: the live numbers say the Daily set is already done (done by
+        // hand or auto is off): say done, not "not run yet".
+        else if (stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetMax) >= 2 && Number(stats.dailySetDone) >= Number(stats.dailySetMax)) {
+            stateName = 'done';
+            text = 'daily set · done · ' + Number(stats.dailySetDone) + '/' + Number(stats.dailySetMax) + ' today';
+        }
         refs.dailyLine.setAttribute('data-daily', stateName);
         refs.dailyLine.textContent = text;
     }
