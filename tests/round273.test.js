@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.86.0 checks (no browser, no network):
+// 2.87.0 checks (no browser, no network):
 // 1) goalsForDisplay keeps one group order on every page: the flyout on Bing
 //    pages pushed Explore on Bing, Keep earning, Streaks and Level up in a
 //    different order than /earn. The list now always reads Daily set,
@@ -73,7 +73,7 @@ const groupSeq = (list) => {
   return out;
 };
 
-test('2.86.0: goalsForDisplay keeps one group order on the Bing pages too', () => {
+test('2.87.0: goalsForDisplay keeps one group order on the Bing pages too', () => {
   const goalsForDisplay = goalsFn();
   const list = goalsForDisplay(flyoutOnly());
   assert.deepEqual(groupSeq(list), ['', 'Streaks', 'Explore on Bing', 'Level up', 'Keep earning'], 'Daily set, Streaks, Explore on Bing, Level up, Keep earning: the same order as /earn');
@@ -95,7 +95,7 @@ test('2.86.0: goalsForDisplay keeps one group order on the Bing pages too', () =
   assert.deepEqual(keep.map((g) => g.title), ['The roots of hip hop', 'Complete this puzzle']);
 });
 
-test('2.86.0: the /earn order, the synthetic rows and unknown groups', () => {
+test('2.87.0: the /earn order, the synthetic rows and unknown groups', () => {
   const goalsForDisplay = goalsFn();
   const page = {
     goals: [
@@ -120,7 +120,7 @@ test('2.86.0: the /earn order, the synthetic rows and unknown groups', () => {
   assert.deepEqual(synthetic.slice(3).map((g) => g.group).filter((v, i, a) => i === 0 || a[i - 1] !== v), ['Streaks', 'Explore on Bing', 'Level up', 'Keep earning']);
 });
 
-test('2.86.0: streakSummary skips the off check-in partners', () => {
+test('2.87.0: streakSummary skips the off check-in partners', () => {
   const code = [
     'const fmtPts = (n) => String(Math.round(n)).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");',
     extractFn('streakLabel'),
@@ -143,9 +143,9 @@ test('2.86.0: streakSummary skips the off check-in partners', () => {
   assert.equal(rsc.items.length, 1, 'the RSC streaks still win and still skip the off ones');
 });
 
-test('2.86.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.86\.0/);
-  assert.match(source, /const VERSION = '2\.86\.0';/);
+test('2.87.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.87\.0/);
+  assert.match(source, /const VERSION = '2\.87\.0';/);
   assert.match(source, /const groupOrder = \['', 'Streaks', 'Explore on Bing', 'Level up', 'Quests', 'Keep earning', 'Microsoft'\];/);
   assert.match(source, /const groupRank = function \(g\) \{ const at = groupOrder\.indexOf\(String\(\(g && g\.group\) \|\| ''\)\); return at < 0 \? groupOrder\.length : at; \};/);
   assert.match(source, /list\.sort\(function \(a, b\) \{ return groupRank\(a\) - groupRank\(b\); \}\);/);
