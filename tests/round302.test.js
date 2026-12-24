@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.2 checks (no browser, no network):
+// 3.0.3 checks (no browser, no network):
 // 1) streakCalendar: the current month as a grid of weeks, streak days,
 //    points days, today, future days and the done count;
 // 2) streakLineInfo: the Simple streak line text and tone;
@@ -45,7 +45,7 @@ const hist = (days, pts) => {
   return h;
 };
 
-test('3.0.2: streakCalendar builds the month grid with points days and today', () => {
+test('3.0.3: streakCalendar builds the month grid with points days and today', () => {
   const h = hist([day(10), day(11), day(12), day(13), day(14), day(15), day(16), day(17), day(18), day(19), day(20), day(21), day(22), day(23), day(24)]);
   const cal = fns.streakCalendar(h, day(24), 0, false);
   assert.equal(cal.title, 'December 2026');
@@ -73,7 +73,7 @@ test('3.0.2: streakCalendar builds the month grid with points days and today', (
   assert.equal(cal.cells[24].title, 'Dec 25: later this month');
 });
 
-test('3.0.2: streakCalendar marks the live streak days and the today ring', () => {
+test('3.0.3: streakCalendar marks the live streak days and the today ring', () => {
   const h = hist([day(10), day(11), day(12), day(13), day(14), day(15), day(16), day(17), day(18), day(19), day(20), day(21), day(22), day(23), day(24)]);
   const notDone = fns.streakCalendar(h, day(24), 105, false);
   assert.equal(notDone.cells.filter((c) => c.cls === 'on').length, 23, 'the streak ends yesterday when today is not done');
@@ -103,7 +103,7 @@ test('3.0.2: streakCalendar marks the live streak days and the today ring', () =
   assert.equal(oneNotDone.cells[23].cls, 'off');
 });
 
-test('3.0.2: streakCalendar handles month edges, recorded zero days and bad input', () => {
+test('3.0.3: streakCalendar handles month edges, recorded zero days and bad input', () => {
   const nov = fns.streakCalendar({}, '2026-11-15', 0, false);
   assert.equal(nov.title, 'November 2026');
   assert.equal(nov.cells.length, 30);
@@ -129,7 +129,7 @@ test('3.0.2: streakCalendar handles month edges, recorded zero days and bad inpu
   assert.equal(fns.streakCalendar(null, day(24), 'junk', false).streakDays, 0);
 });
 
-test('3.0.2: streakLineInfo builds the Simple streak line', () => {
+test('3.0.3: streakLineInfo builds the Simple streak line', () => {
   const h = hist([day(10), day(11), day(12), day(13), day(14), day(15), day(16), day(17), day(18), day(19), day(20), day(21), day(22), day(23), day(24)]);
   const kept = fns.streakLineInfo(h, day(24), 111, true, false);
   assert.equal(kept.main, 'streak 111 days');
@@ -157,7 +157,7 @@ test('3.0.2: streakLineInfo builds the Simple streak line', () => {
   assert.equal(fns.streakLineInfo(h, 'bad', 5, true, false), null);
 });
 
-test('3.0.2: the streak calendar and the line are wired in the panel', () => {
+test('3.0.3: the streak calendar and the line are wired in the panel', () => {
   assert.match(source, /const streakBar = el\('div', \{ class: 'streakbar', hidden: true, text: '' \}\);/);
   assert.match(source, /const streakCalHead = el\('div', \{ class: 'section-label streakcal-head', text: 'Streak calendar' \}\);/);
   assert.match(source, /const streakCal = el\('section', \{ class: 'streakcal', hidden: true, 'aria-label': 'Streak calendar' \}\);/);
@@ -178,18 +178,18 @@ test('3.0.2: the streak calendar and the line are wired in the panel', () => {
   assert.match(source, /el\('span', \{ class: 'sc-lg on' \}, el\('i', \{ 'aria-hidden': 'true' \}\), el\('span', \{ text: 'streak day' \}\)\),/);
   assert.match(source, /el\('span', \{ class: 'sc-lg hit' \}, el\('i', \{ 'aria-hidden': 'true' \}\), el\('span', \{ text: 'points day' \}\)\),/);
   assert.match(source, /el\('span', \{ class: 'sc-lg today' \}, el\('i', \{ 'aria-hidden': 'true' \}\), el\('span', \{ text: 'today' \}\)\)/);
-  assert.match(source, /const show = !!\(cal && \(cal\.streakDays > 0 \|\| cal\.doneCount > 0\)\);/);
+  assert.match(source, /const show = !!\(cal && \(cal\.streakDays > 0 \|\| cal\.doneCount > 0 \|\| cal\.hasData\)\);/);
   assert.match(source, /if \(refs\.streakCalHead\) refs\.streakCalHead\.hidden = !show;/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.2', text: 'streak calendar' \},\s*\{ v: '3\.0\.1', text: 'light and dark theme' \},\s*\{ v: '3\.0\.0', text: 'fresh new look' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.3', text: 'month arrows, all browsers' \},\s*\{ v: '3\.0\.2', text: 'streak calendar' \},\s*\{ v: '3\.0\.1', text: 'light and dark theme' \}\s*\];/);
 });
 
-test('3.0.2: the Simple pill drops the streak text and the pills share one row', () => {
+test('3.0.3: the Simple pill drops the streak text and the pills share one row', () => {
   assert.match(source, /const simpleStat = el\('div', \{ class: 'simplestat', hidden: true, text: '', title: "Today's points from your Rewards account" \}\);/);
   assert.match(source, /if \(refs\.simpleStat\) \{\s*const bits = \[\];\s*if \(stats\.today != null\) bits\.push\(fmtPts\(stats\.today\) \+ ' pts earned today'\);\s*const showStat = bits\.length > 0 && !\(info && info\.atRisk\);\s*refs\.simpleStat\.hidden = !showStat;\s*if \(showStat\) refs\.simpleStat\.textContent = bits\.join\(' · '\);\s*\}/);
   assert.doesNotMatch(source, /if \(info && !info\.atRisk\) bits\.push\(info\.text\);/);
 });
 
-test('3.0.2: the streak calendar and line styles are in the stylesheet', () => {
+test('3.0.3: the streak calendar and line styles are in the stylesheet', () => {
   assert.match(css, /'\.streakbar\{display:flex;align-items:center;gap:5px;margin:6px 14px 0;padding:4px 10px;border-radius:12px;border:1px solid color-mix\(in srgb,var\(--brass\) 30%,var\(--line\)\);background:color-mix\(in srgb,var\(--brass\) 7%,var\(--panel\)\);font-size:11px;font-weight:700;color:var\(--dim\);line-height:1\.35;text-wrap:pretty\}'/);
   assert.match(css, /'\.streakbar\[hidden\]\{display:none\}'/);
   assert.match(css, /'\.card\[data-ui="advanced"\] \.streakbar\{display:none\}'/);
@@ -225,21 +225,21 @@ test('3.0.2: the streak calendar and line styles are in the stylesheet', () => {
   assert.match(css, /'\.sc-lg\.hit i\{background:color-mix\(in srgb,var\(--brass\) 22%,transparent\);box-shadow:inset 0 0 0 1px color-mix\(in srgb,var\(--brass\) 45%,transparent\)\}'/);
   assert.match(css, /'\.sc-lg\.today i\{box-shadow:inset 0 0 0 1\.5px var\(--brass\)\}'/);
   const start = css.indexOf('// ---- 3.0.2 streak calendar and streak line');
-  assert.ok(start > 0, 'the 3.0.2 block is in the stylesheet');
+  assert.ok(start > 0, 'the 3.0.3 block is in the stylesheet');
   const block = css.slice(start);
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), 'the 3.0.2 block uses theme tokens only, so both themes work');
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), 'the 3.0.3 block uses theme tokens only, so both themes work');
   const light = css.indexOf("'.wrap[data-theme=\"light\"]{--bg:#f4eee2;");
-  assert.ok(light > 0 && start > light, 'the 3.0.2 block comes after the light theme block');
+  assert.ok(light > 0 && start > light, 'the 3.0.3 block comes after the light theme block');
 });
 
-test('3.0.2: the research doc covers the streak calendar and the line', () => {
+test('3.0.3: the research doc covers the streak calendar and the line', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.0.2.md'), 'utf8');
   for (const word of ['streak calendar', 'streak line', 'mini month', 'completed', 'streak day', 'points day', 'today', 'legend', '3.0.2']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.2: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.2/);
-  assert.match(source, /const VERSION = '3\.0\.2';/);
+test('3.0.3: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.3/);
+  assert.match(source, /const VERSION = '3\.0\.3';/);
 });

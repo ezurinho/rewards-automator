@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.2 checks (no browser, no network):
+// 3.0.3 checks (no browser, no network):
 // 1) punchWaitNow includes the saved app quest wait (with its quest id), and
 //    the earlier of the two waits wins;
 // 2) the app quest wait keeps its quest id across a rewrite and another day
@@ -42,7 +42,7 @@ const makeClock = (start) => {
   return { Date: FakeDate, set: (t) => { now = t; }, add: (ms) => { now += ms; } };
 };
 
-test('3.0.2: punchWaitNow includes the app quest wait and the earlier wait wins', () => {
+test('3.0.3: punchWaitNow includes the app quest wait and the earlier wait wins', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const now = clock.Date.now();
@@ -71,7 +71,7 @@ test('3.0.2: punchWaitNow includes the app quest wait and the earlier wait wins'
   assert.equal(fns.punchWaitNow().weekly, now + 30 * 60000, 'an app wait from another day is ignored');
 });
 
-test('3.0.2: the app quest wait keeps its quest id and another day is ignored', () => {
+test('3.0.3: the app quest wait keeps its quest id and another day is ignored', () => {
   const store = {};
   const code = [
     'const APP_QUEST_WAIT_KEY = "ra_appquest_wait_v1";',
@@ -100,7 +100,7 @@ test('3.0.2: the app quest wait keeps its quest id and another day is ignored', 
   assert.equal(fns.readAppQuestWaitId(), '', 'another day: no quest id');
 });
 
-test('3.0.2: questStepsFromOffers and questStepsNow keep the steps and pick the next one', () => {
+test('3.0.3: questStepsFromOffers and questStepsNow keep the steps and pick the next one', () => {
   const code = [
     'const QUEST_STEPS_KEY = "ra_quest_steps_v1";',
     'const GM_getValue = deps.get;',
@@ -143,7 +143,7 @@ test('3.0.2: questStepsFromOffers and questStepsNow keep the steps and pick the 
   assert.deepEqual(fns.questStepsNow(), {}, 'steps from another Bing day are ignored');
 });
 
-test('3.0.2: goalsForDisplay attaches the next step to the quest goal', () => {
+test('3.0.3: goalsForDisplay attaches the next step to the quest goal', () => {
   const code = [
     'const POINTS_PER_SEARCH = 5;',
     extractFn('fmtPts'),
@@ -176,7 +176,7 @@ test('3.0.2: goalsForDisplay attaches the next step to the quest goal', () => {
   assert.equal(none.find((g) => /Discord Nitro/.test(g.title)).nextStep, undefined, 'no steps map: no next step');
 });
 
-test('3.0.2: flyoutProtection keeps the promo hash only when the account can turn protection on', () => {
+test('3.0.3: flyoutProtection keeps the promo hash only when the account can turn protection on', () => {
   const code = [
     extractFn('flyoutNum'),
     extractFn('flyoutTrue'),
@@ -206,7 +206,7 @@ test('3.0.2: flyoutProtection keeps the promo hash only when the account can tur
   assert.deepEqual(on, { days: 14, streak: 105, todayDone: false }, 'the on state is unchanged');
 });
 
-test('3.0.2: maybeEnableStreakProtection reports the promo once per Bing day when eligible', async () => {
+test('3.0.3: maybeEnableStreakProtection reports the promo once per Bing day when eligible', async () => {
   const code = [
     'const PROTECT_TRIED_KEY = "ra_protect_tried_v1";',
     'let protectBusy = false;',
@@ -254,7 +254,7 @@ test('3.0.2: maybeEnableStreakProtection reports the promo once per Bing day whe
   assert.deepEqual(fail.deps.flashes, []);
 });
 
-test('3.0.2: exploreBgSearch sends the search page report rounds in the background', async () => {
+test('3.0.3: exploreBgSearch sends the search page report rounds in the background', async () => {
   const code = [
     extractFn('exploreSearchUrl'),
     extractFn('explorePageInfo'),
@@ -294,7 +294,7 @@ test('3.0.2: exploreBgSearch sends the search page report rounds in the backgrou
   assert.deepEqual(await noIg.exploreBgSearch('x'), { ok: false, ig: '' }, 'no IG in the page: no report');
 });
 
-test('3.0.2: exploreFlyoutState finds the card and the points', () => {
+test('3.0.3: exploreFlyoutState finds the card and the points', () => {
   const code = [
     extractFn('flyoutNum'),
     extractFn('flyoutTrue'),
@@ -350,7 +350,7 @@ const quietHarness = (deps) => {
   return new Function(...params, code)(...args);
 };
 
-test('3.0.2: maybeExploreQuiet does the Explore card with background calls and no tab', async () => {
+test('3.0.3: maybeExploreQuiet does the Explore card with background calls and no tab', async () => {
   const store = {};
   const calls = [];
   let flyoutReads = 0;
@@ -403,7 +403,7 @@ test('3.0.2: maybeExploreQuiet does the Explore card with background calls and n
   assert.equal(deps.state.dailyOnly, false);
 });
 
-test('3.0.2: maybeExploreQuiet opens the search page once when the background calls do not credit', async () => {
+test('3.0.3: maybeExploreQuiet opens the search page once when the background calls do not credit', async () => {
   const store = {};
   const calls = [];
   const html1 = '<script>window._G={IG:"AAAA1111BBBB2222"};window.data_iid = "SERP.5064";window["rw_mqs_cg"] = "news,beautyproducts";</script>';
@@ -443,7 +443,7 @@ test('3.0.2: maybeExploreQuiet opens the search page once when the background ca
   assert.deepEqual(ex.tried, []);
 });
 
-test('3.0.2: tickExplore page stage waits, checks the flyout JSON and closes the worker', async () => {
+test('3.0.3: tickExplore page stage waits, checks the flyout JSON and closes the worker', async () => {
   const store = {};
   const loc = { href: 'https://www.bing.com/search?q=best%20beauty%20products&form=QBLH&ra=work', pathname: '/search', assign: (u) => { loc.last = u; } };
   const state = { workTab: true, running: false };
@@ -530,7 +530,7 @@ test('3.0.2: tickExplore page stage waits, checks the flyout JSON and closes the
   assert.equal(shut, 1, 'the worker tab closes itself');
 });
 
-test('3.0.2: maybeExploreCards uses the quiet path before the old worker', () => {
+test('3.0.3: maybeExploreCards uses the quiet path before the old worker', () => {
   const code = [
     'const state = { autoDaily: true, autoPaused: false, running: false, workTab: false, paused: "", dailyOnly: false, dailyOnlyAt: 0, workTabPing: 0 };',
     'const t = deps.todo;',
@@ -560,9 +560,9 @@ test('3.0.2: maybeExploreCards uses the quiet path before the old worker', () =>
   assert.equal(deps.opened, 1);
 });
 
-test('3.0.2: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.2/);
-  assert.match(source, /const VERSION = '3\.0\.2';/);
+test('3.0.3: version pins and wiring', () => {
+  assert.match(source, /@version\s+3\.0\.3/);
+  assert.match(source, /const VERSION = '3\.0\.3';/);
   assert.match(source, /const QUEST_STEPS_KEY = 'ra_quest_steps_v1';/);
   assert.match(source, /function readAppQuestWaitId\(day\)/);
   assert.match(source, /function writeAppQuestWaitId\(id, day\)/);

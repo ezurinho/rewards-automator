@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+3.0.2/);
-  assert.match(source, /const VERSION = '3.0.2';/);
+  assert.match(source, /@version\s+3.0.3/);
+  assert.match(source, /const VERSION = '3.0.3';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -579,7 +579,7 @@ test('2.25.0: zero visible windows — background tab only, no popup, no focus c
   // GM_openInTab with active:false and loadInBackground opens a hidden tab in
   // the background; the script never calls window.focus() on the dashboard and
   // 2.43.0 removed the off-screen window.open popup fallback completely.
-  assert.match(source, /if \(!opened && typeof GM_openInTab === 'function'\) \{\s*try \{\s*workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\);/);
+  assert.match(source, /if \(typeof GM_openInTab === 'function'\) \{\s*try \{\s*workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\) \|\| null;\s*opened = true;/);
   assert.doesNotMatch(source, /window\.open\(/);
   assert.doesNotMatch(source, /handle\.blur\(\)/);
   assert.doesNotMatch(source, /try \{ window\.focus\(\); \} catch/);

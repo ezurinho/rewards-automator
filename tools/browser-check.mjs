@@ -8,6 +8,9 @@
 //    and the goal text moves to the new balance.
 //
 // Run: node tools/browser-check.mjs
+// 3.0.3: BROWSER=brave runs the installed Brave (Chromium engine) and
+// BROWSER=firefox runs Playwright Firefox (Gecko engine), so the same check
+// covers Chrome, Edge, Brave, Opera (Chromium) and Firefox.
 // Needs Playwright (PLAYWRIGHT_PATH or the playwright package) and Chromium
 // (CHROME_PATH or the browser Playwright installed).
 
@@ -19,8 +22,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const { chromium, firefox } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const chrome = process.env.CHROME_PATH || undefined;
+const BROWSER = String(process.env.BROWSER || 'chrome').toLowerCase();
+const BRAVE_PATH = process.env.BRAVE_PATH || 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe';
 
 const STALE_ID = 'a'.repeat(40);
 const FRESH_ID = 'b'.repeat(40);
@@ -243,8 +248,10 @@ async function runCase(browser, name, opts) {
   return { ok: ok, claim: claim, errors: state.errors };
 }
 
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
-const result = { daily: null, claim: null };
+const browser = BROWSER === 'firefox'
+  ? await firefox.launch({ headless: true })
+  : await chromium.launch({ headless: true, executablePath: BROWSER === 'brave' ? BRAVE_PATH : chrome, args: ['--disable-gpu'] });
+const result = { browser: BROWSER, daily: null, claim: null };
 try {
   result.daily = await runCase(browser, 'daily', { stale: STALE_ID, points: 9346, claimable: 0 });
   result.claim = await runCase(browser, 'claim', { claim: true, goal: GOAL, points: 9346, claimable: 423, claimPoints: 423 });
