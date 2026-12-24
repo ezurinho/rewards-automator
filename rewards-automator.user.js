@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.99.0
+// @version      3.0.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.99.0';
+    const VERSION = '3.0.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -155,6 +155,12 @@
     const GOALS_SEEN_KEY = 'ra_goals_seen_v1'; // 2.29.0: { items: { id: { title, firstSeen, lastSeen } } } goals and Daily set cards already seen
     const ACTLOG_KEY = 'ra_actlog_v1';   // 2.77.0: { day, items: [{ at, text, pts }] } what the script did today
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
+    const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
+    const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.0', text: 'fresh new look' },
+        { v: '2.99.0', text: 'weekly report card' },
+        { v: '2.98.0', text: 'copy report button' }
+    ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
     const CLAIM_CTA = /^(claim|reclamar|réclamer|canjear|cobrar|obtener|claim points|reclamar puntos|canjear puntos|einlösen|resgatar|claim now|reclamar ahora|claim all)\b/i;
@@ -12305,6 +12311,22 @@
         }
         if (refs.rcSay) refs.rcSay.textContent = flashOn ? (rcCopyFlashText === 'copied' ? 'Report copied' : 'Copy failed') : '';
     }
+    // 3.0.0: the what's new note. It shows once per version, with the last
+    // rounds in plain words, and stays hidden after the user clicks "got it".
+    function whatsNewText() {
+        return 'New in ' + VERSION + ': ' + WHATS_NEW.map(function (it) { return it.text; }).join(' · ');
+    }
+    function whatsNewDismissed() {
+        return String(readJsonKey(WHATS_NEW_KEY, '') || '') === VERSION;
+    }
+    function dismissWhatsNew() {
+        writeJsonKey(WHATS_NEW_KEY, VERSION);
+        paintWhatsNew();
+    }
+    function paintWhatsNew() {
+        if (!refs.whatsNew) return;
+        refs.whatsNew.hidden = whatsNewDismissed();
+    }
     function paintGoalSelect() {
         if (!refs.goalSelect) return;
         const sig = catalog.map(function (it) { return it.id + ':' + it.points; }).join('|') + '#' + (goalState ? goalState.kind + ':' + goalState.id : '');
@@ -12342,7 +12364,8 @@
         user: 'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0-2a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0 3c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5zm0 2c3.4 0 6 1.5 6 3H6c0-1.5 2.6-3 6-3z',
         code: 'M8.5 7L3.5 12l5 5 1.4-1.4L6.3 12l3.6-3.6L8.5 7zm7 0l-1.4 1.4 3.6 3.6-3.6 3.6L15.5 17l5-5-5-5z',
         globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.5 0 3.6 2.7 3.9 7H8.1C8.4 6.7 10.5 4 12 4zm-3.9 9h7.8c-.3 4.3-2.4 7-3.9 7s-3.6-2.7-3.9-7zM4.1 11h2c.2-2.2.8-4.2 1.7-5.6A8 8 0 0 0 4.1 11zm2 2h-2a8 8 0 0 0 3.7 5.6A12.7 12.7 0 0 1 6.1 13zm11.8 0a12.7 12.7 0 0 1-1.7 5.6A8 8 0 0 0 19.9 13h-2zm1.9-2h-2c-.2-2.2-.8-4.2-1.7-5.6A8 8 0 0 0 19.9 11z',
-        bird: 'M21 6.5c-.7.3-1.4.5-2.2.6.8-.5 1.4-1.2 1.7-2.1-.8.5-1.6.8-2.5 1a3.6 3.6 0 0 0-6.2 3.3A10.2 10.2 0 0 1 4.4 5.3a3.6 3.6 0 0 0 1.1 4.8c-.6 0-1.1-.2-1.6-.4 0 1.7 1.2 3.2 2.9 3.5-.5.2-1 .2-1.6.1.5 1.4 1.8 2.5 3.4 2.5A7.3 7.3 0 0 1 3 17.4 10.3 10.3 0 0 0 8.6 19c6.7 0 10.4-5.6 10.2-10.6.7-.5 1.3-1.1 1.8-1.9z'
+        bird: 'M21 6.5c-.7.3-1.4.5-2.2.6.8-.5 1.4-1.2 1.7-2.1-.8.5-1.6.8-2.5 1a3.6 3.6 0 0 0-6.2 3.3A10.2 10.2 0 0 1 4.4 5.3a3.6 3.6 0 0 0 1.1 4.8c-.6 0-1.1-.2-1.6-.4 0 1.7 1.2 3.2 2.9 3.5-.5.2-1 .2-1.6.1.5 1.4 1.8 2.5 3.4 2.5A7.3 7.3 0 0 1 3 17.4 10.3 10.3 0 0 0 8.6 19c6.7 0 10.4-5.6 10.2-10.6.7-.5 1.3-1.1 1.8-1.9z',
+        spark: 'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2zm0 4.6L10.9 10 7.6 12l3.3 2L12 17.4 13.1 14l3.3-2-3.3-2L12 6.6z'
     };
 
     function icon(name, size) {
@@ -12391,7 +12414,7 @@
     // brass accent and a slim progress rail. Flat surfaces, no glass.
     const CSS = [
         ':host{all:initial}',
-        '*{box-sizing:border-box;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}',
+        '*{box-sizing:border-box;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}',
         // 2.50.0: the theme tokens live on .wrap, the one root for the card and
         // the floating chip. Before, .ball had no colors and rendered white.
         '.wrap{--bg:#0f1218;--panel:#181d27;--panel2:#1f2634;--line:#2b3445;--line-soft:rgba(255,255,255,.07);--ink:#f5f1e8;--dim:#9aa4b4;--brass:#e9b04a;--brass-ink:#1a1305;--ok:#67d391;--warn:#f0c55a;--bad:#ef7b6b;position:fixed;z-index:2147483647;pointer-events:none;top:0;left:0;width:100vw;height:100vh;font-variant-numeric:tabular-nums}',
@@ -12982,7 +13005,129 @@
         '.rc-list{display:flex;flex-wrap:wrap;gap:4px}',
         '.rc-item{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:99px;border:1px solid color-mix(in srgb,var(--ok) 28%,var(--line));background:color-mix(in srgb,var(--ok) 7%,transparent);font-size:11px;font-weight:700;color:var(--ink);line-height:1.35}',
         '.rc-item::before{content:"\\2713";font-weight:800;font-size:10px;color:var(--ok);line-height:1}',
-        '.rc-pts{font:800 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);letter-spacing:.01em;font-variant-numeric:tabular-nums}'
+        '.rc-pts{font:800 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);letter-spacing:.01em;font-variant-numeric:tabular-nums}',
+        // ---- 3.0.0 Aurora refresh ---------------------------------------------
+        // A full look pass: a new type scale, softer surfaces with a gradient
+        // edge, a warm glow behind the header mark, and short calm motion.
+        // These rules override the older blocks above. Simple stays compact
+        // enough for a 1440x900 screen with the what's new note.
+        '.wrap{--r-card:24px;--r-box:16px;--r-chip:12px;--edge:rgba(255,255,255,.09);--mono:ui-monospace,"Cascadia Mono","Cascadia Code","SF Mono",Consolas,monospace}',
+        '.meter-num,.meter-pct,.phase b,.livedata,.breakdown,.actlog-sum,.actrow .actt,.actrow .actp,.actrow .actr,.statsline,.ptsline,.dailyline,.resetline,.field input,.debugline,.ver,.ball .badge,.ball .gball,.tp-sum,.guard-time,.tp-pts,.rc-badge,.rc-val,.rc-pts,.autopill{font-family:var(--mono)}',
+        '.card{width:400px;border-radius:24px;padding:0 0 14px;border:1px solid transparent;background:radial-gradient(120% 80% at 100% 0%,color-mix(in srgb,var(--brass) 13%,transparent) 0%,transparent 56%),radial-gradient(90% 60% at 0% 100%,color-mix(in srgb,#5aa9f7 9%,transparent) 0%,transparent 62%),linear-gradient(180deg,#161c2b 0%,#10141d 48%,#0c0f16 100%) padding-box,linear-gradient(160deg,color-mix(in srgb,var(--brass) 52%,#2b3445) 0%,#2b3445 34%,color-mix(in srgb,#5aa9f7 26%,#2b3445) 68%,color-mix(in srgb,var(--ok) 26%,#2b3445) 100%) border-box;box-shadow:0 30px 80px rgba(0,0,0,.62),0 6px 18px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.08);animation:ra-card-in .32s cubic-bezier(.22,1,.36,1) both}',
+        '@keyframes ra-card-in{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}',
+        '@keyframes ra-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
+        '.head{padding:11px 12px 10px 14px;gap:9px;border-bottom:1px solid var(--edge);background:linear-gradient(180deg,rgba(255,255,255,.05),transparent)}',
+        '.mark{width:40px;height:40px;border-radius:13px;background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 80%,#fff) 0%,var(--brass) 52%,color-mix(in srgb,var(--brass) 76%,#6b3f00) 100%);box-shadow:0 8px 20px color-mix(in srgb,var(--brass) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.2);position:relative;overflow:hidden}',
+        '.mark::after{content:"";position:absolute;inset:-40% -70%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.45) 50%,transparent 60%);transform:translateX(-130%);animation:ra-mark-sheen 7s ease-in-out infinite}',
+        '@keyframes ra-mark-sheen{0%,70%{transform:translateX(-130%)}86%,100%{transform:translateX(130%)}}',
+        '.title{font-size:16px;font-weight:800;letter-spacing:-.3px;line-height:1.15}',
+        '.subtitle{font-size:11.5px;font-weight:600;letter-spacing:.1px}',
+        '.minbtn,.uimode,.rgbbtn{height:30px;border-radius:11px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 55%,transparent)}',
+        '@media (hover:hover){.minbtn:hover,.uimode:hover,.rgbbtn:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--brass) 60%,var(--line));transform:translateY(-1px)}}',
+        '.meter{padding:10px 14px 0}',
+        '.hero{padding:10px;gap:13px;border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--brass) 14%,var(--panel2)) 0%,var(--panel) 48%,color-mix(in srgb,var(--bg) 86%,#000) 100%);border:1px solid color-mix(in srgb,var(--brass) 28%,var(--line));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 14px 30px rgba(0,0,0,.28)}',
+        '.ringwrap,.ring{width:84px;height:84px}',
+        '.ring-track{stroke:#0a0d13;stroke-width:7}',
+        '.ring-fill{stroke-width:7;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--brass) 45%,transparent))}',
+        '.meter-num{font-size:28px;letter-spacing:-1.2px}',
+        '.meter-of{font-size:11px;letter-spacing:.3px}',
+        '.hero-label{font-size:13px;font-weight:800;letter-spacing:-.1px}',
+        '.meter-pct{padding:4px 9px;border-radius:99px}',
+        '.rail{height:9px;background:#0a0d13;border-color:var(--edge)}',
+        '.fill{background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 68%,#000) 0%,var(--brass) 55%,color-mix(in srgb,var(--brass) 80%,#fff) 100%)}',
+        '.phase{padding:5px 9px;border-radius:10px;border-color:var(--edge);background:color-mix(in srgb,var(--bg) 55%,transparent)}',
+        '.modes{margin:8px 14px 0;padding:3px;border-radius:15px;border-color:var(--edge);background:color-mix(in srgb,var(--bg) 72%,transparent)}',
+        '.mode{padding:8px 6px;border-radius:11px;font-size:12px;font-weight:700}',
+        '.mode.active{background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 20%,var(--panel2)) 0%,color-mix(in srgb,var(--brass) 12%,var(--panel)) 100%);border-color:color-mix(in srgb,var(--brass) 60%,var(--line));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 12px rgba(0,0,0,.3)}',
+        '.cta{margin:9px 14px 0;border-radius:15px;padding:10px 14px;font-size:15px;letter-spacing:-.1px;background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 86%,#fff) 0%,var(--brass) 58%,color-mix(in srgb,var(--brass) 86%,#7a4a00) 100%);box-shadow:0 12px 28px color-mix(in srgb,var(--brass) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(0,0,0,.2);transition:transform .16s cubic-bezier(.22,1,.36,1),filter .16s ease,box-shadow .16s ease}',
+        '@media (hover:hover){.cta:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 16px 34px color-mix(in srgb,var(--brass) 32%,transparent),inset 0 1px 0 rgba(255,255,255,.45)}}',
+        '.cta:active{transform:translateY(0) scale(.985)}',
+        '.cta.stop{background:linear-gradient(180deg,#c0503f 0%,#9c372d 100%);color:#fff4ee;box-shadow:0 12px 28px rgba(166,61,50,.3),inset 0 1px 0 rgba(255,255,255,.2)}',
+        '.cta.resume{background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 86%,#fff) 0%,var(--brass) 58%,color-mix(in srgb,var(--brass) 86%,#7a4a00) 100%);color:var(--brass-ink)}',
+        '.status{margin:7px 14px 0;padding:7px 12px 7px 30px;border-radius:13px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 42%,transparent);font-size:12.5px;line-height:1.45}',
+        '.status::before{left:12px;top:12px}',
+        '.goal{margin:10px 14px 0;padding:10px 12px;border-radius:18px;border-color:var(--edge);background:linear-gradient(180deg,color-mix(in srgb,var(--panel2) 94%,#fff 3%) 0%,var(--panel) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 20px rgba(0,0,0,.16)}',
+        '.goal-rail{height:9px;background:#0a0d13;border-color:var(--edge)}',
+        '.goal-fill{background:linear-gradient(90deg,color-mix(in srgb,var(--brass) 70%,#000) 0%,var(--brass) 100%)}',
+        '.goal-main{font-size:17px;letter-spacing:-.3px}',
+        '.goal-name-text{font-size:13.5px}',
+        '.goal-head>svg{width:26px;height:26px;padding:6px;border-radius:9px}',
+        '.today{margin:10px 14px 0;padding:8px 0 0;border-top-color:var(--edge)}',
+        '.today-title{font-size:12px;letter-spacing:.02em}',
+        '.gitem{padding:5px 2px}',
+        '.gitem.fresh{border-radius:10px}',
+        '.reportcard{padding:11px 12px;border-radius:16px;gap:9px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}',
+        '.rc-stat{padding:7px 9px;border-radius:11px;border-color:var(--edge);background:color-mix(in srgb,var(--bg) 42%,transparent)}',
+        '.rc-val{font-size:16px}',
+        '.rc-label{font-size:9.5px;letter-spacing:.06em}',
+        '.rc-item{padding:4px 9px;border-radius:99px}',
+        '.weekcard{padding:9px 12px;border-radius:16px}',
+        '.weekcard .rc-stat{padding:5px 9px}',
+        '.weekcard .rc-val{font-size:14px}',
+        '.weekcard .rc-label{font-size:9px}',
+        '.todayplan{padding:10px 11px;border-radius:16px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 48%,transparent)}',
+        '.tp-item{padding:4px 9px;border-color:var(--edge);background:color-mix(in srgb,var(--bg) 45%,transparent)}',
+        '.tp-title{letter-spacing:.1em}',
+        '.card[data-ui="simple"] .weekline{padding:9px 11px;border-radius:16px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 48%,transparent)}',
+        '.csvexport{border-radius:10px;border-color:var(--edge)}',
+        '.statsline{border-radius:14px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 55%,transparent)}',
+        '.section-label{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}',
+        '.weekstrip{border-radius:16px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 48%,transparent)}',
+        '.weekstrip .wk{border-radius:10px}',
+        '.history,.valuebox{border-radius:16px;border-color:var(--edge);background:color-mix(in srgb,var(--panel2) 48%,transparent)}',
+        '.field input{border-radius:11px;border-color:var(--edge);background:#0a0d13}',
+        '.autoday{border-radius:13px;border-color:var(--edge)}',
+        '.changelog{border-radius:16px}',
+        '.foot{margin:8px 14px 0;padding-top:7px;border-top-color:var(--edge)}',
+        '.upd{border-radius:11px;border-color:var(--edge)}',
+        '.ball{height:48px;padding:0 15px 0 9px;border-color:color-mix(in srgb,var(--brass) 60%,var(--line));background:linear-gradient(180deg,#202839 0%,#12161f 100%);box-shadow:0 16px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.09),0 0 0 1px rgba(0,0,0,.3);transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .18s ease,box-shadow .18s ease}',
+        '@media (hover:hover){.ball:hover{transform:translateY(-1px);border-color:var(--brass);box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 0 4px color-mix(in srgb,var(--brass) 14%,transparent)}}',
+        '.ballmark{width:30px;height:30px;background:color-mix(in srgb,var(--brass) 20%,transparent);color:var(--brass)}',
+        '.whatsnew{display:flex;align-items:flex-start;gap:7px;margin:8px 14px 0;padding:7px 9px 7px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 34%,var(--line));background:linear-gradient(140deg,color-mix(in srgb,var(--brass) 12%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 60%,transparent) 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);animation:ra-rise .3s cubic-bezier(.22,1,.36,1) both}',
+        '.whatsnew[hidden]{display:none}',
+        '.wn-spark{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:7px;background:color-mix(in srgb,var(--brass) 18%,transparent);color:var(--brass);margin-top:1px}',
+        '.wn-text{flex:1;min-width:0;font-size:11px;font-weight:600;line-height:1.4;color:var(--dim);text-wrap:pretty}',
+        '.wn-text b{color:var(--ink);font-weight:800}',
+        '.wn-close{flex:0 0 auto;border:1px solid color-mix(in srgb,var(--brass) 40%,var(--line));background:color-mix(in srgb,var(--brass) 12%,transparent);color:var(--brass);border-radius:9px;padding:3px 8px;font-size:10.5px;font-weight:800;cursor:pointer;white-space:nowrap;transition:transform .14s ease,background .14s ease,border-color .14s ease}',
+        '@media (hover:hover){.wn-close:hover{background:color-mix(in srgb,var(--brass) 20%,transparent);border-color:var(--brass);transform:translateY(-1px)}}',
+        '.wn-close:active{transform:scale(.96)}',
+        '.goal,.todayplan,.reportcard,.weekcard,.history,.valuebox,.whatsnew{animation:ra-rise .3s cubic-bezier(.22,1,.36,1) both}',
+        // Simple stays inside a 1440x900 screen with the what's new note.
+        '.card[data-ui="simple"] .head{padding:8px 10px 7px 12px;gap:8px}',
+        '.card[data-ui="simple"] .mark{width:36px;height:36px;border-radius:12px}',
+        '.card[data-ui="simple"] .meter{padding:7px 14px 0}',
+        '.card[data-ui="simple"] .hero{padding:6px;gap:11px;border-radius:18px}',
+        '.card[data-ui="simple"] .ringwrap,.card[data-ui="simple"] .ring{width:78px;height:78px}',
+        '.card[data-ui="simple"] .meter-num{font-size:25px}',
+        '.card[data-ui="simple"] .cta{margin-top:5px;padding:7px 14px;border-radius:13px;font-size:14px}',
+        '.card[data-ui="simple"] .status{margin-top:4px;padding:4px 11px 4px 29px;border-radius:12px}',
+        '.card[data-ui="simple"] .status::before{left:11px;top:9px}',
+        '.card[data-ui="simple"] .simplestat,.card[data-ui="simple"] .leftstat{margin-top:4px;padding:3px 10px}',
+        '.card[data-ui="simple"] .weekline{margin-top:6px;padding:7px 10px;gap:3px;border-radius:14px}',
+        '.card[data-ui="simple"] .weekline .csvexport{margin-top:4px;padding:2px 8px}',
+        '.card[data-ui="simple"] .valueline{margin-top:3px}',
+        '.card[data-ui="simple"] .lastact{margin-top:2px}',
+        '.card[data-ui="simple"] .goal{margin-top:4px}',
+        '.card[data-ui="simple"] .goal-rail{margin:4px 0 3px}',
+        '.card[data-ui="simple"] .goal-main{font-size:15px}',
+        '.card[data-ui="simple"] .goal-forecast{margin-top:2px}',
+        '.card[data-ui="simple"] .todayplan{margin-top:6px;padding:7px 10px;gap:5px;border-radius:14px}',
+        '.card[data-ui="simple"] .tp-item{padding:2px 8px}',
+        '.card[data-ui="simple"] .tp-goal{padding-top:4px}',
+        '.card[data-ui="simple"] .reportcard{margin-top:6px;padding:8px 11px;gap:6px;border-radius:14px}',
+        '.card[data-ui="simple"] .rc-stat{padding:5px 8px}',
+        '.card[data-ui="simple"] .rc-val{font-size:15px}',
+        '.card[data-ui="simple"] .rc-item{padding:2px 8px}',
+        '.card[data-ui="simple"] .weekcard{margin-top:5px;padding:6px 11px;border-radius:14px}',
+        '.card[data-ui="simple"] .weekcard .rc-stat{padding:3px 8px}',
+        '.card[data-ui="simple"] .weekcard .rc-val{font-size:13px}',
+        '.card[data-ui="simple"] .foot{margin-top:4px;padding-top:4px}',
+        '.card[data-ui="simple"] .whatsnew{margin-top:6px;padding:6px 8px 6px 9px;border-radius:13px}',
+        '.card[data-ui="simple"] .wn-spark{width:18px;height:18px}',
+        '.card[data-ui="simple"] .wn-text{font-size:10.5px;line-height:1.35}',
+        '.card[data-ui="simple"] .wn-close{padding:2px 7px;font-size:10px}',
+        '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:20px}.ball{right:8px;top:8px}}',
+        '@media (max-width:460px){.title{font-size:15px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -13472,6 +13617,14 @@
             el('span', { class: 'signintext', text: 'Bing search is signed out. Searches will not count.' }),
             el('button', { class: 'signinbtn', type: 'button', text: 'Sign in' })
         );
+        // 3.0.0: the what's new note: the last rounds in plain words, shown
+        // once per version until the user clicks "got it".
+        const wnText = el('span', { class: 'wn-text' }, el('b', { text: 'New in ' + VERSION }), el('span', { text: ': ' + WHATS_NEW.map(function (it) { return it.text; }).join(' · ') }));
+        const wnClose = el('button', { class: 'wn-close', type: 'button', title: 'Hide this note', 'aria-label': 'Hide what\'s new', text: 'got it', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dismissWhatsNew(); } } });
+        const whatsNew = el('section', { class: 'whatsnew', hidden: true, 'aria-label': 'What\'s new' },
+            el('span', { class: 'wn-spark', 'aria-hidden': 'true' }, icon('spark', 12)),
+            wnText,
+            wnClose);
 
         function modeBtn(mode, label, ico) {
             return el('button', { class: 'mode ' + mode, type: 'button', 'data-mode': mode },
@@ -13697,6 +13850,7 @@
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
             head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
+        card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
         card.insertBefore(riskLine, lastAct);
         card.insertBefore(simpleStat, lastAct);
@@ -13764,6 +13918,9 @@
         refs.wrDone = wrDone;
         refs.wrSavedStat = wrSavedStat;
         refs.wrSaved = wrSaved;
+        refs.whatsNew = whatsNew;
+        refs.wnText = wnText;
+        refs.wnClose = wnClose;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -14256,6 +14413,7 @@
         paintToday();
         paintGoal();
         paintUpdate();
+        paintWhatsNew();
         paintStats();
         paintWeek();
         paintHistory();

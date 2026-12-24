@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.99.0 checks (no browser, no network):
+// 3.0.0 checks (no browser, no network):
 // 1) goalForecast gives the date the goal is reached at today's pace and the
 //    days left, with the year only when it changes;
 // 2) it stays hidden when the goal is reached, the coupon covers it, or there
@@ -30,7 +30,7 @@ const forecastFns = () => new Function(
   'return { fmtPts, goalMath, goalForecast };'
 )();
 
-test('2.99.0: goalForecast gives the date and the days left', () => {
+test('3.0.0: goalForecast gives the date and the days left', () => {
   const fns = forecastFns();
   const g = fns.goalMath(9346, 15000, 120);
   assert.equal(g.days, 48);
@@ -61,7 +61,7 @@ test('2.99.0: goalForecast gives the date and the days left', () => {
   assert.equal(leap.label, 'Feb 29');
 });
 
-test('2.99.0: goalForecast stays hidden when there is nothing to forecast', () => {
+test('3.0.0: goalForecast stays hidden when there is nothing to forecast', () => {
   const fns = forecastFns();
   assert.equal(fns.goalForecast(null, TODAY), null);
   assert.equal(fns.goalForecast(fns.goalMath(15000, 15000, 120), TODAY), null);
@@ -79,7 +79,7 @@ test('2.99.0: goalForecast stays hidden when there is nothing to forecast', () =
   assert.equal(fallback.text, 'at this pace: 15,000 pts on Feb 10, 2027 · 48 days to go');
 });
 
-test('2.99.0: the forecast is wired in the goal box and the chip title', () => {
+test('3.0.0: the forecast is wired in the goal box and the chip title', () => {
   assert.match(source, /function goalForecast\(g, today\) \{/);
   assert.match(source, /const goalForecast = el\('div', \{ class: 'goal-forecast', hidden: true, text: '' \}\);/);
   assert.match(source, /goalBox\.insertBefore\(goalForecast, goalCoupon\);/);
@@ -94,7 +94,7 @@ test('2.99.0: the forecast is wired in the goal box and the chip title', () => {
   assert.match(source, /\(fcBall \? ' · on ' \+ fcBall\.label : ''\)/);
 });
 
-test('2.99.0: the forecast has its styles', () => {
+test('3.0.0: the forecast has its styles', () => {
   assert.match(source, /'\.goal-forecast\{margin-top:5px;font-size:11px;font-weight:700;color:var\(--dim\);line-height:1\.35;text-wrap:pretty;overflow-wrap:anywhere\}'/);
   assert.match(source, /'\.goal-forecast\[hidden\]\{display:none\}'/);
   assert.match(source, /'\.goal-forecast \.gf-date\{font-weight:800;color:var\(--brass\);font-variant-numeric:tabular-nums\}'/);
@@ -102,14 +102,14 @@ test('2.99.0: the forecast has its styles', () => {
   assert.match(source, /'\.card\[data-ui="simple"\] \.goal-forecast\{margin-top:3px;font-size:10\.5px;line-height:1\.3\}'/);
 });
 
-test('2.99.0: the research doc covers the forecast', () => {
+test('3.0.0: the research doc covers the forecast', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.95.0.md'), 'utf8');
   for (const word of ['goalForecast', 'at this pace', 'Feb 10, 2027', 'paceOf', '2.95.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('2.99.0: version pins', () => {
-  assert.match(source, /@version\s+2\.99\.0/);
-  assert.match(source, /const VERSION = '2\.99\.0';/);
+test('3.0.0: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.0/);
+  assert.match(source, /const VERSION = '3\.0\.0';/);
 });

@@ -496,6 +496,10 @@ async function metrics(page) {
       weekSavedShown: shown(sh.querySelector('.weekcard .rc-stat:nth-child(3)')),
       weekSaved: sh.querySelector('.weekcard .rc-val.saved') && sh.querySelector('.weekcard .rc-val.saved').textContent,
       weekTitle: sh.querySelector('.weekcard') && sh.querySelector('.weekcard').title,
+      whatsNewShown: shown(sh.querySelector('.whatsnew')),
+      whatsNewTitle: sh.querySelector('.whatsnew .wn-text b') && sh.querySelector('.whatsnew .wn-text b').textContent,
+      whatsNewText: sh.querySelector('.whatsnew .wn-text') && sh.querySelector('.whatsnew .wn-text').textContent,
+      whatsNewClose: sh.querySelector('.whatsnew .wn-close') && sh.querySelector('.whatsnew .wn-close').textContent,
       historyShown: shown(sh.querySelector('.history')),
       historyBars: sh.querySelectorAll('.history .hbar').length,
       historyHits: sh.querySelectorAll('.history .hbar.hit').length,
@@ -2139,6 +2143,28 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9za) 3.0.0: the what's new note: shown once, "got it" hides it and stores
+// the version, and a later visit with the stored version keeps it hidden.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  const first = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-whatsnew-1440x900.png') });
+  await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.whatsnew .wn-close'); if (b) b.click(); });
+  await page.waitForTimeout(250);
+  const after = await metrics(page);
+  const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
+  await ctx.close();
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.0') }, wait: 1600 });
+  const second = await metrics(again.page);
+  result.whatsNew = {
+    first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
+    after: { shown: after.whatsNewShown },
+    stored: stored,
+    second: { shown: second.whatsNewShown }
+  };
+  await again.ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2169,6 +2195,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.0' && v.simple.whatsNewText === 'New in 3.0.0: fresh new look · weekly report card · copy report button' && v.simple.whatsNewClose === 'got it'
       && v.simple.guardShown === false
       && v.simple.goalForecastShown === true && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(v.simple.goalForecast || '') && /^15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.goalForecastDate || '') && v.simple.goalForecastDays === ' · 48 days to go' && /^At 120 pts a day, the goal is reached on .+ \(48 days from today\)$/.test(v.simple.goalForecastTitle || '') && /· on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.ballTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
@@ -2188,6 +2215,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.0' && v.advanced.whatsNewText === 'New in 3.0.0: fresh new look · weekly report card · copy report button' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
@@ -2474,7 +2502,9 @@ const ok = result.errors.length === 0
   && result.report.copyClip.replace(/\r\n/g, '\n') === "Today's report · " + result.report.reportBadge + '\n' + result.report.reportTitle + '\n\n' + result.report.reportItems.join('\n')
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
-  && result.report.inside && result.report.overflow <= 1;
+  && result.report.inside && result.report.overflow <= 1
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.0' && result.whatsNew.first.text === 'New in 3.0.0: fresh new look · weekly report card · copy report button' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.0' && result.whatsNew.second.shown === false;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
