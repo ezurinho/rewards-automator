@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.98.0 checks (no browser, no network):
+// 2.99.0 checks (no browser, no network):
 // 1) claimWhen adds the date to a claim from an earlier day and keeps
 //    "at HH:MM" for today;
 // 2) paintActLog: the "+N earlier today" row is a button that shows the whole
@@ -8,7 +8,7 @@
 // 3) the week strip chip title and label show the points earned that day;
 // 4) a quest row in the goals list has an "open" link to its quest page;
 // 5) "run daily tasks now" also clears the claim cooldown;
-// 6) the version pins are 2.98.0.
+// 6) the version pins are 2.99.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -52,7 +52,7 @@ const makeDoc = () => ({
   createTextNode: (t) => ({ text: t })
 });
 
-test('2.98.0: claimWhen adds the date to a claim from an earlier day', () => {
+test('2.99.0: claimWhen adds the date to a claim from an earlier day', () => {
   const fns = new Function(extractFn('formatTime') + '\n' + extractFn('claimWhen') + '\nreturn { claimWhen: claimWhen };')();
   const day = new Date(2026, 11, 23, 15, 30, 0);
   const today = '2026-12-23';
@@ -70,7 +70,7 @@ test('2.98.0: claimWhen adds the date to a claim from an earlier day', () => {
   assert.match(source, /if \(when\.indexOf\('on '\) === 0\) claimTxt = pts \+ ' ' \+ when \+ bal;/);
 });
 
-test('2.98.0: the earlier-today row opens the whole log and goes back', () => {
+test('2.99.0: the earlier-today row opens the whole log and goes back', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -144,7 +144,7 @@ test('2.98.0: the earlier-today row opens the whole log and goes back', () => {
   assert.equal(deps.refs.actLog._open, false, 'the open state resets on an empty log');
 });
 
-test('2.98.0: the week strip chip title shows the points earned that day', () => {
+test('2.99.0: the week strip chip title shows the points earned that day', () => {
   const code = [
     'const refs = deps.refs;',
     'const readRuns = () => deps.runs;',
@@ -183,7 +183,7 @@ test('2.98.0: the week strip chip title shows the points earned that day', () =>
   assert.match(source, /\(dayPts > 0 \? ' · \+' \+ fmtPts\(dayPts\) \+ ' pts' : ''\)/);
 });
 
-test('2.98.0: quest rows in the goals list have an open link to the quest page', () => {
+test('2.99.0: quest rows in the goals list have an open link to the quest page', () => {
   assert.match(source, /g\.offerId && g\.status !== 'done' \? el\('a', \{ class: 'gopen', href: rewardsBase\(\) \+ '\/earn\/quest\/' \+ encodeURIComponent\(g\.offerId\), target: '_blank', rel: 'noreferrer noopener', text: 'open', title: 'Open the quest page to do the steps by hand' \}\) : null,/);
   assert.match(source, /\.gitem \.gopen\{[^}]*color:var\(--brass\)[^}]*text-decoration:none/);
   assert.match(source, /\.gitem \.gopen:hover,\.gitem \.gopen:focus-visible\{/);
@@ -199,14 +199,14 @@ test('2.98.0: quest rows in the goals list have an open link to the quest page',
   assert.match(source, /title: 'Open the quest page to do the steps by hand'/);
 });
 
-test('2.98.0: run daily tasks now also clears the claim cooldown', () => {
+test('2.99.0: run daily tasks now also clears the claim cooldown', () => {
   const fn = extractFn('runDailyNow');
   assert.ok(fn.includes('\n            claimTriedAt = 0;'), 'claimTriedAt resets in runDailyNow');
   assert.ok(fn.indexOf('writeAppQuestWait(0);') < fn.indexOf('claimTriedAt = 0;'), 'the reset comes with the other cooldown resets');
   assert.ok(fn.indexOf('claimTriedAt = 0;') < fn.indexOf('maybeClaim()'), 'the reset comes before the claim check');
 });
 
-test('2.98.0: version pins', () => {
-  assert.match(source, /@version\s+2\.98\.0/);
-  assert.match(source, /const VERSION = '2\.98\.0';/);
+test('2.99.0: version pins', () => {
+  assert.match(source, /@version\s+2\.99\.0/);
+  assert.match(source, /const VERSION = '2\.99\.0';/);
 });

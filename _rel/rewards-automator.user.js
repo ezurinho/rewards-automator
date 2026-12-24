@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.98.0
+// @version      2.99.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.98.0';
+    const VERSION = '2.99.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -154,6 +154,7 @@
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
     const GOALS_SEEN_KEY = 'ra_goals_seen_v1'; // 2.29.0: { items: { id: { title, firstSeen, lastSeen } } } goals and Daily set cards already seen
     const ACTLOG_KEY = 'ra_actlog_v1';   // 2.77.0: { day, items: [{ at, text, pts }] } what the script did today
+    const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
     const CLAIM_CTA = /^(claim|reclamar|réclamer|canjear|cobrar|obtener|claim points|reclamar puntos|canjear puntos|einlösen|resgatar|claim now|reclamar ahora|claim all)\b/i;
@@ -9055,6 +9056,25 @@
         const r = m % 60;
         return '~' + h + ' h' + (r ? ' ' + r + ' min' : '');
     }
+    // 2.99.0: the plain words for a task count, shared by the report card of
+    // the day and the weekly report card.
+    function actLabel(key, n) {
+        const k = String(key || 'other');
+        const c = Math.max(0, Number(n) || 0);
+        if (k === 'searches') return c + (c === 1 ? ' search' : ' searches');
+        if (k === 'dailySet') return c + (c === 1 ? ' daily set card' : ' daily set cards');
+        if (k === 'explore') return c + (c === 1 ? ' explore card' : ' explore cards');
+        if (k === 'keep') return c + (c === 1 ? ' keep earning card' : ' keep earning cards');
+        if (k === 'bonus') return c + (c === 1 ? ' more activity' : ' more activities');
+        if (k === 'punch') return c + (c === 1 ? ' punch card' : ' punch cards');
+        if (k === 'claim') return c === 1 ? 'claim' : c + ' claims';
+        if (k === 'read') return c === 1 ? 'read to earn' : c + ' read to earn';
+        if (k === 'app') return c === 1 ? 'app check-in' : c + ' app check-ins';
+        if (k === 'appBonus') return c === 1 ? 'app bonus' : c + ' app bonuses';
+        if (k === 'discovery') return c === 1 ? 'discovery' : c + ' discoveries';
+        if (k === 'protection') return c === 1 ? 'streak protection on' : c + ' streak protection';
+        return c === 1 ? 'other task' : c + ' other tasks';
+    }
     function dayReport(st, log, runs, claims, history, today) {
         const s = st || {};
         const out = { ready: false, items: [], actions: 0, pts: null, savedSec: 0, savedText: '', dateLabel: '', text: '' };
@@ -9104,21 +9124,6 @@
                 if (!groups.claim.hasPts && cpts > 0) { groups.claim.pts = cpts; groups.claim.hasPts = true; }
             }
         }
-        const labels = {
-            searches: function (n) { return n + (n === 1 ? ' search' : ' searches'); },
-            dailySet: function (n) { return n + (n === 1 ? ' daily set card' : ' daily set cards'); },
-            explore: function (n) { return n + (n === 1 ? ' explore card' : ' explore cards'); },
-            keep: function (n) { return n + (n === 1 ? ' keep earning card' : ' keep earning cards'); },
-            bonus: function (n) { return n + (n === 1 ? ' more activity' : ' more activities'); },
-            punch: function (n) { return n + (n === 1 ? ' punch card' : ' punch cards'); },
-            claim: function (n) { return n === 1 ? 'claim' : n + ' claims'; },
-            read: function (n) { return n === 1 ? 'read to earn' : n + ' read to earn'; },
-            app: function (n) { return n === 1 ? 'app check-in' : n + ' app check-ins'; },
-            appBonus: function (n) { return n === 1 ? 'app bonus' : n + ' app bonuses'; },
-            discovery: function (n) { return n === 1 ? 'discovery' : n + ' discoveries'; },
-            protection: function (n) { return n === 1 ? 'streak protection on' : n + ' streak protection'; },
-            other: function (n) { return n === 1 ? 'other task' : n + ' other tasks'; }
-        };
         const order = ['searches', 'dailySet', 'explore', 'keep', 'bonus', 'punch', 'claim', 'read', 'app', 'appBonus', 'discovery', 'protection', 'other'];
         let actions = 0;
         let savedSec = 0;
@@ -9126,7 +9131,7 @@
             const g = groups[key];
             if (!g || g.count <= 0) return;
             const pts = g.hasPts && g.pts > 0 ? Math.round(g.pts) : null;
-            out.items.push({ key: key, text: labels[key](g.count), count: g.count, pts: pts, ptsText: pts != null ? '+' + fmtPts(pts) + ' pts' : '' });
+            out.items.push({ key: key, text: actLabel(key, g.count), count: g.count, pts: pts, ptsText: pts != null ? '+' + fmtPts(pts) + ' pts' : '' });
             actions += g.count;
             savedSec += g.count * (SAVED_SEC[key] || 30);
         });
@@ -9162,6 +9167,105 @@
         });
         if (rows.length) { lines.push(''); lines.push.apply(lines, rows); }
         return lines.join('\n');
+    }
+    // 2.99.0: the weekly report card: the last 7 days of tasks and time saved
+    // (from the stored day reports) and the points of the week (from the
+    // points history). Same look as the report card of the day.
+    function readWeekLog() {
+        const raw = readJsonKey(WEEK_KEY, null);
+        if (!raw || typeof raw !== 'object' || !raw.days || typeof raw.days !== 'object') return { days: {} };
+        return { days: raw.days };
+    }
+    function writeWeekLog(wk, today) {
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        const days = {};
+        const src = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
+        if (!isNaN(base.getTime())) {
+            const from = new Date(base.getTime());
+            from.setDate(from.getDate() - 13);
+            const fromKey = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
+            Object.keys(src).forEach(function (k) { if (k >= fromKey && k <= day) days[k] = src[k]; });
+        } else {
+            Object.keys(src).forEach(function (k) { days[k] = src[k]; });
+        }
+        const out = { days: days };
+        writeJsonKey(WEEK_KEY, out);
+        return out;
+    }
+    function noteWeekDay(rep, today) {
+        if (!rep || !rep.ready) return;
+        const day = String(today || todayKey());
+        const entry = {
+            actions: Math.max(0, Number(rep.actions) || 0),
+            savedSec: Math.max(0, Number(rep.savedSec) || 0),
+            items: (Array.isArray(rep.items) ? rep.items : []).map(function (it) { return { key: it.key, count: it.count, pts: it.pts }; })
+        };
+        const wk = readWeekLog();
+        if (wk.days[day] && JSON.stringify(wk.days[day]) === JSON.stringify(entry)) return;
+        wk.days[day] = entry;
+        writeWeekLog(wk, day);
+    }
+    function weekReport(wk, history, today, todayRep) {
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        const out = { ready: false, items: [], actions: 0, pts: null, savedSec: 0, savedText: '', dateLabel: '', days: 0, text: '' };
+        if (isNaN(base.getTime())) return out;
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const keys = [];
+        for (let back = 6; back >= 0; back -= 1) {
+            const d = new Date(base.getTime());
+            d.setDate(d.getDate() - back);
+            keys.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+        }
+        const stored = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
+        const groups = {};
+        let actions = 0;
+        let savedSec = 0;
+        let active = 0;
+        keys.forEach(function (k) {
+            let row = stored[k] || null;
+            if (k === day && todayRep && todayRep.ready) row = { actions: todayRep.actions, savedSec: todayRep.savedSec, items: todayRep.items };
+            if (!row) return;
+            const a = Math.max(0, Number(row.actions) || 0);
+            const s = Math.max(0, Number(row.savedSec) || 0);
+            if (a > 0) active += 1;
+            actions += a;
+            savedSec += s;
+            (Array.isArray(row.items) ? row.items : []).forEach(function (it) {
+                if (!it || !it.key) return;
+                const g = groups[it.key] || (groups[it.key] = { key: it.key, count: 0, pts: 0, hasPts: false });
+                g.count += Math.max(0, Number(it.count) || 0);
+                const p = Number(it.pts);
+                if (Number.isFinite(p) && p > 0) { g.pts += p; g.hasPts = true; }
+            });
+        });
+        const order = ['searches', 'dailySet', 'explore', 'keep', 'bonus', 'punch', 'claim', 'read', 'app', 'appBonus', 'discovery', 'protection', 'other'];
+        const items = [];
+        order.forEach(function (key) {
+            const g = groups[key];
+            if (!g || g.count <= 0) return;
+            const pts = g.hasPts && g.pts > 0 ? Math.round(g.pts) : null;
+            items.push({ key: key, text: actLabel(key, g.count), count: g.count, pts: pts, ptsText: pts != null ? '+' + fmtPts(pts) + ' pts' : '' });
+        });
+        items.sort(function (a, b) { return b.count - a.count || order.indexOf(a.key) - order.indexOf(b.key); });
+        out.items = items;
+        out.actions = actions;
+        out.savedSec = savedSec;
+        out.savedText = savedTimeText(savedSec);
+        out.days = active;
+        const pts = weekPts(history, day);
+        out.pts = pts != null ? Math.round(pts) : null;
+        const first = new Date(base.getTime());
+        first.setDate(first.getDate() - 6);
+        out.dateLabel = months[first.getMonth()] + ' ' + first.getDate() + ' – ' + months[base.getMonth()] + ' ' + base.getDate();
+        out.ready = actions > 0 || out.pts != null;
+        const bits = [];
+        if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
+        if (out.pts != null) bits.push('+' + fmtPts(out.pts) + ' pts this week');
+        if (out.savedText) bits.push(out.savedText + ' saved');
+        out.text = bits.join(' · ');
+        return out;
     }
     // 2.49.0: the 2026 Rewards streak is kept by one search or the Daily set
     // each Bing day. Show the streak and warn when the day is close to its end
@@ -11842,6 +11946,7 @@
             refs.ptsLine.title = totals.since ? 'Month and year add up the days this script recorded since ' + totals.since : '';
             refs.ptsLine.setAttribute('data-signed', stats.signedIn === false ? 'out' : 'in');
         }
+        paintWeekCard();
         paintLive();
         paintReportCard();
     }
@@ -12139,6 +12244,31 @@
         } catch (e) { /* fall through */ }
         flash(false);
         return Promise.resolve(false);
+    }
+    // 2.99.0: the weekly report card: the last 7 days of tasks and time saved
+    // plus the points of the week. Simple only, like the report card of the
+    // day. It also stores today's report so the week adds up day by day.
+    function paintWeekCard() {
+        if (!refs.weekCard) return;
+        const signedOut = stats.signedIn === false;
+        const today = todayKey();
+        const rep = signedOut ? null : dayReport(stats, readActLog(), readRuns(), readClaims(), readPtsHistory(), today);
+        if (rep && rep.ready) noteWeekDay(rep, today);
+        const wk = signedOut ? null : weekReport(readWeekLog(), readPtsHistory(), today, rep);
+        const show = !!wk && wk.ready;
+        refs.weekCard.hidden = !show;
+        if (!show) return;
+        if (wk.pts != null) {
+            refs.wrPtsStat.hidden = false;
+            refs.wrPts.textContent = '+' + fmtPts(wk.pts) + ' pts';
+        } else {
+            refs.wrPtsStat.hidden = true;
+        }
+        refs.wrDoneStat.hidden = wk.actions <= 0;
+        refs.wrSavedStat.hidden = wk.actions <= 0;
+        refs.wrDone.textContent = String(wk.actions);
+        refs.wrSaved.textContent = wk.savedText || '—';
+        refs.weekCard.title = wk.text ? wk.text + (wk.dateLabel ? ' · ' + wk.dateLabel : '') : '';
     }
     // 2.97.0: the Simple report card of the day: what was done today, the
     // points earned and the time saved. Advanced hides it (the Today's log
@@ -12824,6 +12954,24 @@
         '.rc-copy[data-copied="yes"]{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}',
         '.rc-copy[data-copied="no"]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}',
         '.rc-say{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
+
+        // ---- 2.99.0 weekly report card ----------------------------------------
+        // Simple: the weekly report card (points of the week, tasks, time
+        // saved). Same stat boxes as the report card of the day, brass tint,
+        // compact so the Simple card still fits a 1440x900 screen.
+        '.weekcard{margin:6px 14px 0;padding:8px 12px;border-color:color-mix(in srgb,var(--brass) 26%,var(--line));background:linear-gradient(155deg,color-mix(in srgb,var(--brass) 8%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 55%,transparent) 60%)}',
+        '.weekcard .rc-stat{padding:4px 8px}',
+        '.weekcard .rc-val{font-size:13px}',
+        '.weekcard .rc-label{font-size:9px}',
+        '.card[data-ui="simple"] .hero{padding:6px}',
+        '.card[data-ui="simple"] .cta{margin-top:4px;padding:7px 14px}',
+        '.card[data-ui="simple"] .status{margin-top:3px;padding:4px 11px 4px 29px}',
+        '.card[data-ui="simple"] .simplestat,.card[data-ui="simple"] .leftstat{margin-top:4px}',
+        '.card[data-ui="simple"] .valueline{margin-top:4px}',
+        '.card[data-ui="simple"] .lastact{margin-top:3px}',
+        '.card[data-ui="simple"] .goal{margin-top:4px}',
+        '.card[data-ui="simple"] .todayplan{margin-top:6px}',
+        '.card[data-ui="simple"] .foot{margin-top:4px;padding-top:4px}',
         '.rc-stats{display:flex;gap:6px}',
         '.rc-stat{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:10px;border:1px solid var(--line-soft);background:color-mix(in srgb,var(--bg) 35%,transparent)}',
         '.rc-stat[hidden]{display:none}',
@@ -13522,6 +13670,16 @@
                 el('div', { class: 'rc-stat', title: 'Rough estimate: how long each task takes by hand' }, rcSaved, el('span', { class: 'rc-label', text: 'time saved' }))
             ),
             rcList);
+        // 2.99.0: the weekly report card: the last 7 days of tasks and time
+        // saved plus the points of the week. Simple only.
+        const wrPts = el('b', { class: 'rc-val pts', text: '' });
+        const wrPtsStat = el('div', { class: 'rc-stat', hidden: true }, wrPts, el('span', { class: 'rc-label', text: 'this week' }));
+        const wrDone = el('b', { class: 'rc-val done', text: '' });
+        const wrDoneStat = el('div', { class: 'rc-stat' }, wrDone, el('span', { class: 'rc-label', text: 'tasks done' }));
+        const wrSaved = el('b', { class: 'rc-val saved', text: '' });
+        const wrSavedStat = el('div', { class: 'rc-stat', title: 'Rough estimate: how long each task takes by hand' }, wrSaved, el('span', { class: 'rc-label', text: 'time saved' }));
+        const weekCard = el('section', { class: 'reportcard weekcard', hidden: true, 'aria-label': 'Weekly report' },
+            el('div', { class: 'rc-stats' }, wrPtsStat, wrDoneStat, wrSavedStat));
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -13553,6 +13711,7 @@
         card.insertBefore(runNow, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(reportCard, todayBox);
+        card.insertBefore(weekCard, todayBox);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -13598,6 +13757,13 @@
         refs.rcList = rcList;
         refs.rcCopy = rcCopy;
         refs.rcSay = rcSay;
+        refs.weekCard = weekCard;
+        refs.wrPtsStat = wrPtsStat;
+        refs.wrPts = wrPts;
+        refs.wrDoneStat = wrDoneStat;
+        refs.wrDone = wrDone;
+        refs.wrSavedStat = wrSavedStat;
+        refs.wrSaved = wrSaved;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
