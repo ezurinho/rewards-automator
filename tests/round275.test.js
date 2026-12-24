@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.93.0 checks (no browser, no network):
+// 2.94.0 checks (no browser, no network):
 // 1) readEarnGoals keeps the quest id from the card link (/earn/quest/<id>);
 // 2) goalsForDisplay shows a quest as waiting (with the next look time) when
 //    the punch card wait is still in the future, and a waiting quest is not
@@ -137,7 +137,7 @@ const readEarnGoalsFn = () => {
   return new Function(code)();
 };
 
-test('2.93.0: readEarnGoals keeps the quest id from the card link', () => {
+test('2.94.0: readEarnGoals keeps the quest id from the card link', () => {
   const goals = readEarnGoalsFn()(earnDom());
   const nitro = goals.find((g) => /Discord Nitro/.test(g.title));
   assert.ok(nitro, 'the Nitro quest goal is read');
@@ -150,7 +150,7 @@ test('2.93.0: readEarnGoals keeps the quest id from the card link', () => {
   assert.equal(hip.offerId, undefined, 'a Keep earning card has no quest id');
 });
 
-test('2.93.0: goalsForDisplay shows a waiting quest with its next look time', () => {
+test('2.94.0: goalsForDisplay shows a waiting quest with its next look time', () => {
   const code = [
     'const POINTS_PER_SEARCH = 5;',
     extractFn('fmtPts'),
@@ -188,7 +188,7 @@ test('2.93.0: goalsForDisplay shows a waiting quest with its next look time', ()
   assert.equal(noWait.find((g) => /Discord Nitro/.test(g.title)).status, 'pending', 'no wait map: pending again');
 });
 
-test('2.93.0: punchWaitNow keeps only the waits still in the future', () => {
+test('2.94.0: punchWaitNow keeps only the waits still in the future', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   store.ra_punch_wait_v1 = JSON.stringify({ day: '2026-12-23', at: { a: clock.Date.now() + 60000, b: clock.Date.now() - 60000 } });
@@ -288,7 +288,7 @@ const makeAppRun = (replies, store, clock) => {
   return { fns: fns, calls: calls, flashes: flashes };
 };
 
-test('2.93.0: the app quest wait is saved per Bing day and cleared when a step is done', async () => {
+test('2.94.0: the app quest wait is saved per Bing day and cleared when a step is done', async () => {
   const clock = makeClock(1798040000000);
   const store = {};
   let open = false;
@@ -324,7 +324,7 @@ test('2.93.0: the app quest wait is saved per Bing day and cleared when a step i
   assert.ok(JSON.parse(store.ra_appquest_tried_v1).ids.includes('parent:' + PARENT));
 });
 
-test('2.93.0: an app quest wait from another Bing day is ignored', async () => {
+test('2.94.0: an app quest wait from another Bing day is ignored', async () => {
   const clock = makeClock(1798040000000);
   const store = { ra_appquest_wait_v1: JSON.stringify({ day: '2026-12-22', at: clock.Date.now() + 60 * 60000 }) };
   const replies = (method, url) => {
@@ -340,7 +340,7 @@ test('2.93.0: an app quest wait from another Bing day is ignored', async () => {
   assert.equal(wait.at, clock.Date.now() + 15 * 60000, 'the wait is set for today');
 });
 
-test('2.93.0: a quest step title comes from the ariaLabel', () => {
+test('2.94.0: a quest step title comes from the ariaLabel', () => {
   const code = [
     'const PUNCH_MAX_CHILDREN = 4;',
     extractFn('flightText'),
@@ -367,9 +367,9 @@ test('2.93.0: a quest step title comes from the ariaLabel', () => {
   assert.equal(picked[1].title, 'Stay tapped in to Microsoft Rewards');
 });
 
-test('2.93.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.93\.0/);
-  assert.match(source, /const VERSION = '2\.93\.0';/);
+test('2.94.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.94\.0/);
+  assert.match(source, /const VERSION = '2\.94\.0';/);
   assert.match(source, /const APP_QUEST_WAIT_KEY = 'ra_appquest_wait_v1';/);
   assert.match(source, /function readAppQuestWait\(day\)/);
   assert.match(source, /function writeAppQuestWait\(at, day\)/);
