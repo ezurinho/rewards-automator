@@ -38,8 +38,8 @@ function quizFns() {
 }
 
 test('2.31.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+2.84.0/);
-  assert.match(source, /const VERSION = '2.84.0';/);
+  assert.match(source, /@version\s+2.85.0/);
+  assert.match(source, /const VERSION = '2.85.0';/);
 });
 
 test('2.31.0: rankQuizOptions puts the option the results back first', () => {
