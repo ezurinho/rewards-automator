@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.0 checks (no browser, no network):
+// 3.0.1 checks (no browser, no network):
 // 1) reportText turns the report of the day into plain text;
 // 2) copyText uses the clipboard API first and falls back to a hidden textarea;
 // 3) copyReport copies the report text and flashes copied or failed;
@@ -27,7 +27,7 @@ const SAVED_SEC_SRC = source.match(/const SAVED_SEC = \{[^}]*\};/)[0];
 const FMT = 'const fmtPts = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : String(Math.round(Number(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","));';
 const DAY_EARNED = 'const dayEarned = (history, key) => { const h = history || {}; const row = h[key] || {}; return Number(row.today) > 0 ? Number(row.today) : 0; };';
 
-test('3.0.0: reportText turns the report of the day into plain text', () => {
+test('3.0.1: reportText turns the report of the day into plain text', () => {
   const fns = new Function(extractFn('reportText') + '\nreturn { reportText: reportText };')();
   const rep = { dateLabel: 'Dec 24', text: '53 tasks done · +771 pts earned today · ~21 min saved', items: [
     { text: 'claim', pts: 423, ptsText: '+423 pts' },
@@ -41,7 +41,7 @@ test('3.0.0: reportText turns the report of the day into plain text', () => {
   assert.equal(fns.reportText({ dateLabel: 'Dec 24', text: 'x', items: [{ text: '' }, null, { text: 'read to earn', ptsText: '+15 pts' }] }), "Today's report · Dec 24\nx\n\nread to earn +15 pts", 'bad rows are skipped');
 });
 
-test('3.0.0: copyText uses the clipboard API first', async () => {
+test('3.0.1: copyText uses the clipboard API first', async () => {
   let got = null;
   const nav = { clipboard: { writeText: (t) => { got = t; return Promise.resolve(); } } };
   const fns = new Function('navigator', 'document', extractFn('copyFallback') + '\n' + extractFn('copyText') + '\nreturn { copyText: copyText };')(nav, undefined);
@@ -51,7 +51,7 @@ test('3.0.0: copyText uses the clipboard API first', async () => {
   assert.equal(got, '', 'null text copies an empty string');
 });
 
-test('3.0.0: copyText falls back to the hidden textarea', async () => {
+test('3.0.1: copyText falls back to the hidden textarea', async () => {
   const makeDoc = (execOk) => {
     const appended = [];
     const doc = {
@@ -81,7 +81,7 @@ test('3.0.0: copyText falls back to the hidden textarea', async () => {
   assert.equal(await fnsC.copyText('x'), false, 'no document: false');
 });
 
-test('3.0.0: copyReport copies the report text and flashes copied or failed', async () => {
+test('3.0.1: copyReport copies the report text and flashes copied or failed', async () => {
   const code = [
     'const refs = deps.refs;',
     'let stats = deps.stats;',
@@ -153,7 +153,7 @@ test('3.0.0: copyReport copies the report text and flashes copied or failed', as
   assert.equal(deps2.paints.length, 1);
 });
 
-test('3.0.0: paintReportCard sets the copy button label and the live region', () => {
+test('3.0.1: paintReportCard sets the copy button label and the live region', () => {
   const doc = {
     createElement: (tag) => {
       const node = {
@@ -235,7 +235,7 @@ test('3.0.0: paintReportCard sets the copy button label and the live region', ()
   assert.equal(refs.rcSay.textContent, '', 'after the flash: the live region is empty');
 });
 
-test('3.0.0: the copy report button is wired', () => {
+test('3.0.1: the copy report button is wired', () => {
   assert.match(source, /function reportText\(rep\) \{/);
   assert.match(source, /function copyFallback\(text\) \{/);
   assert.match(source, /function copyText\(text\) \{/);
@@ -257,7 +257,7 @@ test('3.0.0: the copy report button is wired', () => {
   assert.match(source, /prev\.focus\(\{ preventScroll: true \}\)/);
 });
 
-test('3.0.0: the copy report button has its styles', () => {
+test('3.0.1: the copy report button has its styles', () => {
   assert.match(source, /'\.rc-head\{display:flex;align-items:center;gap:8px\}'/);
   assert.match(source, /'\.rc-badge\{margin-left:auto;font:700 10\.5px\/1\.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var\(--dim\)\}'/);
   assert.match(source, /'\.rc-copy\{display:inline-flex;align-items:center;padding:2px 7px;border-radius:8px;border:1px solid var\(--line\);background:color-mix\(in srgb,var\(--bg\) 40%,transparent\);color:var\(--dim\);font-size:10px;font-weight:700;cursor:pointer;transition:border-color \.15s ease,color \.15s ease,transform \.15s ease\}'/);
@@ -268,14 +268,14 @@ test('3.0.0: the copy report button has its styles', () => {
   assert.match(source, /'\.rc-say\{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect\(0 0 0 0\);white-space:nowrap\}'/);
 });
 
-test('3.0.0: the research doc covers the copy report button', () => {
+test('3.0.1: the research doc covers the copy report button', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.98.0.md'), 'utf8');
   for (const word of ['copy report', 'clipboard', 'execCommand', 'copied', 'failed', 'plain text', 'live region', '2.98.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.0/);
-  assert.match(source, /const VERSION = '3\.0\.0';/);
+test('3.0.1: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.1/);
+  assert.match(source, /const VERSION = '3\.0\.1';/);
 });

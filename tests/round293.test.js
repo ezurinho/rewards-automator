@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.0 checks (no browser, no network):
+// 3.0.1 checks (no browser, no network):
 // 1) weekSummary gives the points of the week, the best day and the streak;
 // 2) historyCsv writes one row per recorded day, oldest first, with the earned
 //    points and the raw snapshots;
@@ -35,7 +35,7 @@ const historyFns = () => new Function(
   'return { fmtPts, dayEarned, historyDays, historySummary, weekPts, weekSummary, historyCsv, historyCsvName };'
 )();
 
-test('3.0.0: weekSummary gives the points of the week, the best day and the streak', () => {
+test('3.0.1: weekSummary gives the points of the week, the best day and the streak', () => {
   const fns = historyFns();
   const h = {};
   for (let b = 14; b >= 1; b -= 1) h[dayKey(b)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: b === 9 ? 180 : 120 };
@@ -61,7 +61,7 @@ test('3.0.0: weekSummary gives the points of the week, the best day and the stre
   assert.equal(fns.weekSummary(null, TODAY, { days: 0 }), null);
 });
 
-test('3.0.0: historyCsv writes one row per recorded day, oldest first', () => {
+test('3.0.1: historyCsv writes one row per recorded day, oldest first', () => {
   const fns = historyFns();
   const h = {
     '2026-12-22': { points: 9106, lifetime: 49880, today: 120 },
@@ -82,13 +82,13 @@ test('3.0.0: historyCsv writes one row per recorded day, oldest first', () => {
   assert.equal(sparse.split('\r\n')[1], '2026-12-21,0,,,0');
 });
 
-test('3.0.0: historyCsvName gives a dated CSV file name', () => {
+test('3.0.1: historyCsvName gives a dated CSV file name', () => {
   const fns = historyFns();
   assert.equal(fns.historyCsvName('2026-12-24'), 'rewards-history-2026-12-24.csv');
   assert.match(source, /return 'rewards-history-' \+ String\(today \|\| todayKey\(\)\) \+ '\.csv';/);
 });
 
-test('3.0.0: downloadTextFile and exportHistoryCsv download the CSV with a clipboard fallback', () => {
+test('3.0.1: downloadTextFile and exportHistoryCsv download the CSV with a clipboard fallback', () => {
   assert.match(source, /function downloadTextFile\(name, text, mime\) \{/);
   assert.match(source, /const blob = new Blob\(\[text\], \{ type: mime \|\| 'text\/plain;charset=utf-8' \}\);/);
   assert.match(source, /a\.download = name;/);
@@ -105,7 +105,7 @@ test('3.0.0: downloadTextFile and exportHistoryCsv download the CSV with a clipb
   assert.match(source, /on: \{ click: function \(ev\) \{ if \(ev && ev\.preventDefault\) ev\.preventDefault\(\); exportHistoryCsv\(\); \} \}/);
 });
 
-test('3.0.0: paintHistory builds the weekly summary card and the CSV buttons', () => {
+test('3.0.1: paintHistory builds the weekly summary card and the CSV buttons', () => {
   assert.match(source, /const ws = weekSummary\(hist, today, info\);/);
   assert.match(source, /const row = el\('div', \{ class: 'ws-row' \}\);/);
   assert.match(source, /el\('span', \{ class: 'ws-best' \}, el\('b', \{ text: 'best day ' \}\), el\('span', \{ class: 'ws-val', text: fmtPts\(ws\.best\.earned\) \+ ' pts · ' \+ ws\.best\.label \}\)\)/);
@@ -116,7 +116,7 @@ test('3.0.0: paintHistory builds the weekly summary card and the CSV buttons', (
   assert.match(source, /refs\.weekLine\.textContent = 'this week \+' \+ fmtPts\(wk\) \+ ' pts';/);
 });
 
-test('3.0.0: the weekly summary and the CSV button have their styles', () => {
+test('3.0.1: the weekly summary and the CSV button have their styles', () => {
   assert.match(source, /'\.card\[data-ui="simple"\] \.weekline\{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:auto;max-width:none;margin:8px 14px 0;padding:9px 11px;border:1px solid var\(--line\);border-radius:14px;background:color-mix\(in srgb,var\(--panel2\) 55%,transparent\);font-size:11\.5px;font-weight:700;color:var\(--ink\);line-height:1\.35\}'/);
   assert.match(source, /'\.ws-row\{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;font-size:11px;font-weight:700;color:var\(--dim\);line-height:1\.35\}'/);
   assert.match(source, /'\.ws-val\{font-weight:800;color:var\(--ink\);font-variant-numeric:tabular-nums\}'/);
@@ -125,14 +125,14 @@ test('3.0.0: the weekly summary and the CSV button have their styles', () => {
   assert.match(source, /'\.ws-csv\{margin-top:0;padding:2px 8px;font-size:10\.5px\}'/);
 });
 
-test('3.0.0: the research doc covers the new bonuses, the weekly summary and the CSV export', () => {
+test('3.0.1: the research doc covers the new bonuses, the weekly summary and the CSV export', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.93.0.md'), 'utf8');
   for (const word of ['Explore on Outlook', 'December quests', 'Rewards App weekly Exclusive Quest', 'Total Prize Drop', 'New Year wallpaper', 'Microsoft 365', 'Search for Microsoft products', 'redemption cap', 'weekly summary', 'CSV', '2.93.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.0: a new urlreward promo like Explore on Outlook is picked up by flyoutMoreOffers', () => {
+test('3.0.1: a new urlreward promo like Explore on Outlook is picked up by flyoutMoreOffers', () => {
   const code = extractFn('flyoutNum') + '\n' + extractFn('flyoutTrue') + '\n' + extractFn('flyoutMoreOffers') + '\nreturn flyoutMoreOffers;';
   const flyoutMoreOffers = new Function(code)();
   const promos = [
@@ -151,7 +151,7 @@ test('3.0.0: a new urlreward promo like Explore on Outlook is picked up by flyou
   assert.equal(more.some((o) => /HVA/i.test(o.offerId)), false);
 });
 
-test('3.0.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.0/);
-  assert.match(source, /const VERSION = '3\.0\.0';/);
+test('3.0.1: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.1/);
+  assert.match(source, /const VERSION = '3\.0\.1';/);
 });
