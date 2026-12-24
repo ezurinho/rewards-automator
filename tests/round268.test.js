@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.89.1 checks (no browser, no network):
+// 2.90.0 checks (no browser, no network):
 // 1) the Star bonus goal is done when the month's Star bonus is COMPLETE
 //    (level_info state COMPLETE), also on a page goal and on the star chip;
 // 2) the Edge Browsing Streak shows as off on Bing pages too when its toggle
@@ -25,7 +25,7 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('2.89.1: the Star bonus goal is done when the month Star bonus is COMPLETE', () => {
+test('2.90.0: the Star bonus goal is done when the month Star bonus is COMPLETE', () => {
   const goalsForDisplay = new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
   const mb = {
     level: { points: 700, done: true, state: 'COMPLETE' },
@@ -57,7 +57,7 @@ test('2.89.1: the Star bonus goal is done when the month Star bonus is COMPLETE'
   assert.equal(chipOff[0].done, false, 'no monthlyBonuses: the chip stays open');
 });
 
-test('2.89.1: the Edge Browsing Streak is off on Bing pages too when its toggle is deactivated', () => {
+test('2.90.0: the Edge Browsing Streak is off on Bing pages too when its toggle is deactivated', () => {
   const code = [
     'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
     "const DAILY_RESET_TZ = 'America/Los_Angeles';",
@@ -112,7 +112,7 @@ test('2.89.1: the Edge Browsing Streak is off on Bing pages too when its toggle 
   assert.equal(goals.find((g) => g.id === 'streak-bing').status, 'done');
 });
 
-test('2.89.1: the Level up activities goal comes from level_info', () => {
+test('2.90.0: the Level up activities goal comes from level_info', () => {
   const goalsForDisplay = new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
   const list = goalsForDisplay({ monthlyBonuses: { actions: { done: 6, need: 2 } } });
   const goal = list.find((g) => g.id === 'level-actions');
@@ -135,7 +135,7 @@ test('2.89.1: the Level up activities goal comes from level_info', () => {
   assert.equal(page.filter((g) => g.title === 'Level up activities').length, 1, 'a page goal wins');
 });
 
-test('2.89.1: readEarnGoals reads status labels that follow a number with no space', () => {
+test('2.90.0: readEarnGoals reads status labels that follow a number with no space', () => {
   const code = [
     "const EARN_SECTIONS = [{ sel: '#exploreonbing', group: 'Explore on Bing' }];",
     extractFn('earnCardHva'),
@@ -178,9 +178,9 @@ test('2.89.1: readEarnGoals reads status labels that follow a number with no spa
   assert.equal(byTitle['Done card'].status, 'done', '10Done is done');
 });
 
-test('2.89.1: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.89\.1/);
-  assert.match(source, /const VERSION = '2\.89\.1';/);
+test('2.90.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.90\.0/);
+  assert.match(source, /const VERSION = '2\.90\.0';/);
   assert.match(source, /const starDone = !!\(mb && mb\.star && mb\.star\.done === true\);/);
   assert.match(source, /status: \(sd >= sm \|\| starDone\) \? 'done' : 'pending'/);
   assert.match(source, /const starDone = !!\(s\.monthlyBonuses && s\.monthlyBonuses\.star && s\.monthlyBonuses\.star\.done === true\);/);
