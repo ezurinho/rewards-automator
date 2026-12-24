@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.85.0 checks (no browser, no network):
+// 2.86.0 checks (no browser, no network):
 // 1) the dashboard "Your activity" card "Mobile App / Check-in: 1/1" is not
 //    the mobile search counter: parseRewardsText and readRewardsFromPage skip
 //    it, so the dashboard ring reads 200 of 200 pts and Mobile 0/0;
@@ -29,7 +29,7 @@ const extractFn = (name) => {
 
 const goalsFn = () => new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
 
-test('2.85.0: parseRewardsText skips the Mobile App check-in card and keeps the mobile search counter', () => {
+test('2.86.0: parseRewardsText skips the Mobile App check-in card and keeps the mobile search counter', () => {
   const toInt = (t) => { const n = parseInt(String(t == null ? '' : t).replace(/,/g, ''), 10); return Number.isFinite(n) ? n : null; };
   const parseRewardsText = new Function('deps', 'const toInt = deps.toInt;\n' + extractFn('parseRewardsText') + '\nreturn parseRewardsText;')({ toInt });
   const dash = parseRewardsText('Available points\n11,453\nBing search 200/200\nMobile App\nCheck-in: 1/1');
@@ -50,7 +50,7 @@ test('2.85.0: parseRewardsText skips the Mobile App check-in card and keeps the 
   assert.equal(both.mobileMax, 20);
 });
 
-test('2.85.0: readRewardsFromPage skips the Mobile App card text and reads the real mobile counter', () => {
+test('2.86.0: readRewardsFromPage skips the Mobile App card text and reads the real mobile counter', () => {
   const code = [
     'const onRewardsHost = () => true;',
     'const location = { hostname: "rewards.bing.com" };',
@@ -86,7 +86,7 @@ test('2.85.0: readRewardsFromPage skips the Mobile App card text and reads the r
   assert.ok(extractFn('parseRewardsText').includes('if (!/app|check-?in/i.test(mbx[0])) mbm = mbx;'), 'the skip is in parseRewardsText');
 });
 
-test('2.85.0: the flyout Explore cards carry the unlock note from locked_category_criteria', () => {
+test('2.86.0: the flyout Explore cards carry the unlock note from locked_category_criteria', () => {
   const code = [
     extractFn('flyoutNum'),
     extractFn('flyoutTrue'),
@@ -123,7 +123,7 @@ test('2.85.0: the flyout Explore cards carry the unlock note from locked_categor
   assert.equal(report.cards[1].unlockNote, '');
 });
 
-test('2.85.0: goalsForDisplay shows unlocks tomorrow on the locked Explore goals on every page', () => {
+test('2.86.0: goalsForDisplay shows unlocks tomorrow on the locked Explore goals on every page', () => {
   const goalsForDisplay = goalsFn();
   const newGoals = goalsForDisplay({
     goals: [],
@@ -160,7 +160,7 @@ test('2.85.0: goalsForDisplay shows unlocks tomorrow on the locked Explore goals
   assert.equal(fromReport[0].unlockNote, 'unlocks tomorrow', 'the report cards work too');
 });
 
-test('2.85.0: goalsForDisplay marks the Daily Set Streak goal when the cards are done', () => {
+test('2.86.0: goalsForDisplay marks the Daily Set Streak goal when the cards are done', () => {
   const goalsForDisplay = goalsFn();
   const streaks = [
     { partner: 'bing', completedDays: 2, totalDays: 7, currentDay: 2, isCurrentDayCompleted: true, isEnabled: true, dailyPoints: [5, 5, 5, 5, 5, 5, 100] },
@@ -194,7 +194,7 @@ test('2.85.0: goalsForDisplay marks the Daily Set Streak goal when the cards are
   assert.equal(earnPage.find((g) => g.title === 'Daily Set Streak').note, 'cards done', 'the /earn page goal gets the note');
 });
 
-test('2.85.0: streakSummary reads the streak prize from the RSC dailyPoints', () => {
+test('2.86.0: streakSummary reads the streak prize from the RSC dailyPoints', () => {
   const code = [
     extractFn('streakLabel'),
     extractFn('checkInLabel'),
@@ -216,7 +216,7 @@ test('2.85.0: streakSummary reads the streak prize from the RSC dailyPoints', ()
   assert.equal(fallback.items[0].prize, 100, 'the check-in prize stays');
 });
 
-test('2.85.0: the goal row shows the note and the tooltip', () => {
+test('2.86.0: the goal row shows the note and the tooltip', () => {
   const row = source.slice(source.indexOf("const row = el('div', { class: 'gitem'"), source.indexOf('refs.goalItems.appendChild(row);'));
   assert.ok(row.includes("title: g.noteTitle || null"), 'the row has the note tooltip');
   const meta = source.slice(source.indexOf('const meta = [];', source.indexOf('shownGoals.forEach(function (g) {')), source.indexOf('refs.goalItems.appendChild(row);'));
@@ -226,7 +226,7 @@ test('2.85.0: the goal row shows the note and the tooltip', () => {
   assert.equal((source.match(/unlockNote: flyoutTrue\(a\.is_unlocked\) \? '' : exploreUnlockNote\(a\)/g) || []).length, 2, 'offers and report');
 });
 
-test('2.85.0: version pins', () => {
-  assert.match(source, /@version\s+2\.85\.0/);
-  assert.match(source, /const VERSION = '2\.85\.0';/);
+test('2.86.0: version pins', () => {
+  assert.match(source, /@version\s+2\.86\.0/);
+  assert.match(source, /const VERSION = '2\.86\.0';/);
 });
