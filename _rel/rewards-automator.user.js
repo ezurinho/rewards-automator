@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.95.0
+// @version      2.96.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.95.0';
+    const VERSION = '2.96.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -8931,34 +8931,85 @@
         else out.text = 'all done for today';
         return out;
     }
+    // 2.96.0: how many points each task of the today plan still gives today,
+    // from live numbers only. A task with no live points is null.
+    function todayPlanPoints(st) {
+        const s = st || {};
+        const out = { searches: null, dailySet: null, bonus: null, punch: null, explore: null, keep: null, claim: null, read: null };
+        const sum = function (list, keepFn) {
+            let total = 0;
+            let known = false;
+            (Array.isArray(list) ? list : []).forEach(function (o) {
+                if (!o || !keepFn(o)) return;
+                const pts = Number(o.points);
+                if (Number.isFinite(pts) && pts > 0) { total += pts; known = true; }
+            });
+            return known ? Math.round(total) : null;
+        };
+        const sp = searchPointsLeft(s);
+        if (sp != null && Number.isFinite(Number(sp)) && Number(sp) > 0) out.searches = Math.round(Number(sp));
+        if (s.dailySetPointsLeft != null && Number.isFinite(Number(s.dailySetPointsLeft))) {
+            if (Number(s.dailySetPointsLeft) > 0) out.dailySet = Math.round(Number(s.dailySetPointsLeft));
+        } else if (Array.isArray(s.dailySetCards)) {
+            out.dailySet = sum(s.dailySetCards, function (c) { return !c.done; });
+        }
+        out.bonus = sum(s.bonusOffers, function (o) { return !o.complete && (typeof bonusOfferBase !== 'function' || bonusOfferBase(o)); });
+        out.punch = sum(s.punchCards, function (c) { return !c.complete && !c.locked; });
+        out.explore = sum(s.exploreCards, function (c) { return !c.complete && c.unlocked !== false; });
+        out.keep = sum(s.moreOffers, function (o) { return !o.complete; });
+        if (s.claimable != null && Number.isFinite(Number(s.claimable)) && Number(s.claimable) > 0) out.claim = Math.round(Number(s.claimable));
+        if (s.dapi && s.dapi.read && Number(s.dapi.read.max) > 0) {
+            const left = Math.max(0, Number(s.dapi.read.max) - (Number(s.dapi.read.done) || 0));
+            if (Number.isFinite(left) && left > 0) out.read = Math.round(left);
+        }
+        return out;
+    }
+    // 2.96.0: the today plan reads biggest points first. Tasks with no live
+    // points keep their order after the ones with points.
+    function planByPoints(items) {
+        return (Array.isArray(items) ? items : []).map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
+            const pa = a.it && Number(a.it.pts) > 0 ? Number(a.it.pts) : -1;
+            const pb = b.it && Number(b.it.pts) > 0 ? Number(b.it.pts) : -1;
+            return pb - pa || a.i - b.i;
+        }).map(function (x) { return x.it; });
+    }
     // 2.92.0: the Simple today plan: what is left to do today and how much is
     // left for the goal. Built from live numbers only. goalInfo is the goal
     // math from paintGoal (missing, days, pace, percent, reached, coupon,
     // reachedWithCoupon) or null when there is no goal.
+    // 2.96.0: every task shows how many points it gives (+190 pts) and the
+    // list reads biggest points first. Read to earn joins the plan too.
     function todayPlan(st, goalInfo) {
         const s = st || {};
         const out = { items: [], left: 0, goal: null, ready: false, text: '' };
         if (s.signedIn === false) return out;
         out.ready = s.points != null || Number(s.at) > 0;
-        const add = function (key, text) { out.items.push({ key: key, text: text }); };
+        const pts = todayPlanPoints(s);
+        const add = function (key, text, n) {
+            const p = n != null && Number.isFinite(Number(n)) && Number(n) > 0 ? Math.round(Number(n)) : null;
+            out.items.push({ key: key, text: text, pts: p, ptsText: p != null ? '+' + fmtPts(p) + ' pts' : '' });
+        };
         const left = searchesLeft(s);
-        if (left != null && left > 0) add('searches', left + (left === 1 ? ' search' : ' searches'));
+        if (left != null && left > 0) add('searches', left + (left === 1 ? ' search' : ' searches'), pts.searches);
         const dsd = s.dailySetDone != null ? Number(s.dailySetDone) : (s.dailySet != null ? Number(s.dailySet) : null);
         if (s.dailySetMax != null && dsd != null) {
             const n = Math.max(0, Number(s.dailySetMax) - dsd);
-            if (n > 0) add('dailySet', n + ' daily set ' + (n === 1 ? 'card' : 'cards'));
+            if (n > 0) add('dailySet', n + ' daily set ' + (n === 1 ? 'card' : 'cards'), pts.dailySet);
         }
         const bopen = s.bonusOpen != null ? Number(s.bonusOpen) : 0;
-        if (bopen > 0) add('bonus', bopen + ' more ' + (bopen === 1 ? 'activity' : 'activities'));
+        if (bopen > 0) add('bonus', bopen + ' more ' + (bopen === 1 ? 'activity' : 'activities'), pts.bonus);
         const popen = s.punchOpen != null ? Number(s.punchOpen) : 0;
-        if (popen > 0) add('punch', popen + ' punch ' + (popen === 1 ? 'card' : 'cards'));
+        if (popen > 0) add('punch', popen + ' punch ' + (popen === 1 ? 'card' : 'cards'), pts.punch);
         const exOpen = Array.isArray(s.exploreCards) ? s.exploreCards.filter(function (c) { return c && !c.complete && c.unlocked !== false; }).length : 0;
-        if (exOpen > 0) add('explore', exOpen + ' explore ' + (exOpen === 1 ? 'card' : 'cards'));
+        if (exOpen > 0) add('explore', exOpen + ' explore ' + (exOpen === 1 ? 'card' : 'cards'), pts.explore);
         const moreOpen = Array.isArray(s.moreOffers) ? s.moreOffers.filter(function (o) { return o && !o.complete; }).length : 0;
-        if (moreOpen > 0) add('keep', moreOpen + ' keep earning ' + (moreOpen === 1 ? 'card' : 'cards'));
-        if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'claim ' + fmtPts(Number(s.claimable)) + ' pts');
+        if (moreOpen > 0) add('keep', moreOpen + ' keep earning ' + (moreOpen === 1 ? 'card' : 'cards'), pts.keep);
+        if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'claim points', pts.claim);
+        if (pts.read != null) add('read', 'read to earn', pts.read);
         const pend = goalsForDisplay(s).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards' && !g.group; });
-        pend.slice(0, 4).forEach(function (g) { add('goal-' + g.id, g.title); });
+        pend.sort(function (a, b) { return (Number(b.points) > 0 ? Number(b.points) : -1) - (Number(a.points) > 0 ? Number(a.points) : -1); });
+        pend.slice(0, 4).forEach(function (g) { add('goal-' + g.id, g.title, g.points); });
+        out.items = planByPoints(out.items);
         out.left = out.items.length;
         if (goalInfo && goalInfo.name) {
             if (goalInfo.reached) out.goal = { kind: 'reached', text: 'Goal reached', sub: 'you can redeem it now' };
@@ -8966,12 +9017,12 @@
             else {
                 const bits = [];
                 if (goalInfo.days != null) bits.push('~' + goalInfo.days + (goalInfo.days === 1 ? ' day' : ' days') + (goalInfo.pace ? ' at ' + fmtPts(goalInfo.pace) + '/day' : ''));
-                else bits.push(goalInfo.percent + '%');
+                else if (goalInfo.percent != null) bits.push(goalInfo.percent + '%');
                 if (goalInfo.coupon > 0) bits.push(fmtPts(goalInfo.coupon) + ' pts coupon');
                 out.goal = { kind: 'open', text: fmtPts(goalInfo.missing) + ' pts to go', sub: bits.join(' · ') };
             }
         }
-        out.text = out.items.length ? out.items.map(function (it) { return it.text; }).join(' · ') : (out.ready ? 'all done for today' : '');
+        out.text = out.items.length ? out.items.map(function (it) { return it.text + (it.pts != null ? ' ' + it.ptsText : ''); }).join(' · ') : (out.ready ? 'all done for today' : '');
         return out;
     }
     // 2.49.0: the 2026 Rewards streak is kept by one search or the Daily set
@@ -11873,9 +11924,11 @@
             refs.tpList.appendChild(el('div', { class: 'tp-done', role: 'listitem', text: 'all done for today' }));
         } else {
             plan.items.forEach(function (it) {
-                refs.tpList.appendChild(el('span', { class: 'tp-item', role: 'listitem', title: it.text },
+                refs.tpList.appendChild(el('span', { class: 'tp-item', role: 'listitem', title: it.pts != null ? it.text + ' · ' + it.ptsText : it.text, 'data-pts': it.pts != null ? String(it.pts) : null },
                     el('i', { class: 'tp-dot', 'aria-hidden': 'true' }),
-                    el('span', { text: it.text })
+                    el('span', { text: it.text }),
+                    it.pts != null ? ' ' : null,
+                    it.pts != null ? el('b', { class: 'tp-pts', text: it.ptsText }) : null
                 ));
             });
         }
@@ -12514,7 +12567,13 @@
         '.goal-forecast[hidden]{display:none}',
         '.goal-forecast .gf-date{font-weight:800;color:var(--brass);font-variant-numeric:tabular-nums}',
         '.goal-forecast .gf-days{color:var(--dim);font-variant-numeric:tabular-nums}',
-        '.card[data-ui="simple"] .goal-forecast{margin-top:3px;font-size:10.5px;line-height:1.3}'
+        '.card[data-ui="simple"] .goal-forecast{margin-top:3px;font-size:10.5px;line-height:1.3}',
+
+        // ---- 2.96.0 today plan points -----------------------------------------
+        // Every task shows how many points it gives, biggest points first. The
+        // points are brass and the chip border warms up when the points are known.
+        '.tp-pts{font:800 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);letter-spacing:.01em;font-variant-numeric:tabular-nums}',
+        '.tp-item[data-pts]{border-color:color-mix(in srgb,var(--brass) 30%,var(--line))}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------

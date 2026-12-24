@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.95.0 checks (no browser, no network):
+// 2.96.0 checks (no browser, no network):
 // 1) retryWait and retryWaitText grow the wait: 1 min, 2 min, 5 min, 10 min;
 // 2) noteRetry writes a retry note in today's log, drops a repeat within five
 //    minutes and actLogSummary counts actions and retries apart;
@@ -55,7 +55,7 @@ const makeDoc = () => ({
   createTextNode: (t) => ({ text: t })
 });
 
-test('2.95.0: retryWait grows the wait and retryWaitText reads in minutes', () => {
+test('2.96.0: retryWait grows the wait and retryWaitText reads in minutes', () => {
   const code = [
     'const RETRY_WAIT_MS = [60000, 120000, 300000, 600000];',
     extractFn('retryWait'),
@@ -80,7 +80,7 @@ test('2.95.0: retryWait grows the wait and retryWaitText reads in minutes', () =
   assert.equal(fns.retryWaitText(0), '1s', 'never zero');
 });
 
-test('2.95.0: noteRetry writes a retry note, drops repeats and the summary counts retries apart', () => {
+test('2.96.0: noteRetry writes a retry note, drops repeats and the summary counts retries apart', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -135,7 +135,7 @@ test('2.95.0: noteRetry writes a retry note, drops repeats and the summary count
   assert.deepEqual(fns.readActLog().items, [], 'a new Bing day starts an empty log');
 });
 
-test('2.95.0: paintActLog shows retry rows with a tag and a warn last line', () => {
+test('2.96.0: paintActLog shows retry rows with a tag and a warn last line', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -195,7 +195,7 @@ test('2.95.0: paintActLog shows retry rows with a tag and a warn last line', () 
   assert.equal(deps.refs.actLog.hidden, false, 'the log shows the retry note');
 });
 
-test('2.95.0: exploreRetry notes a failed card and exploreTodo brings it back after the wait', () => {
+test('2.96.0: exploreRetry notes a failed card and exploreTodo brings it back after the wait', () => {
   const store = {};
   const notes = [];
   const code = [
@@ -247,11 +247,14 @@ test('2.95.0: exploreRetry notes a failed card and exploreTodo brings it back af
   assert.deepEqual(fns.readExplore().retry, {}, 'a new day clears the retry state');
 });
 
-test('2.95.0: todayPlan lists what is left today and how much is left for the goal', () => {
+test('2.96.0: todayPlan lists what is left today and how much is left for the goal', () => {
   const code = [
     'const fmtPts = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : String(Math.round(Number(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","));',
     'const searchesLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Math.round((Number(st.desktopMax) - Number(st.desktop)) / 5)) : null);',
+    'const searchPointsLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Number(st.desktopMax) - Number(st.desktop)) : null);',
     'const goalsForDisplay = (s) => (Array.isArray(s && s.goals) ? s.goals : []).map((g) => Object.assign({ group: "" }, g));',
+    extractFn('todayPlanPoints'),
+    extractFn('planByPoints'),
     extractFn('todayPlan'),
     'return { todayPlan: todayPlan };'
   ].join('\n');
@@ -267,10 +270,11 @@ test('2.95.0: todayPlan lists what is left today and how much is left for the go
     ]
   };
   const open = fns.todayPlan(st, { name: '1 month Game Pass Ultimate', missing: 5654, days: 48, pace: 120, percent: 62, reached: false, coupon: 0, reachedWithCoupon: false });
-  assert.deepEqual(open.items.map((it) => it.text), ['38 searches', '3 daily set cards', 'claim 423 pts', 'Bing Star', 'Monthly level-up', 'Default search'], 'the open tasks of the day');
+  assert.deepEqual(open.items.map((it) => it.text), ['claim points', '38 searches', '3 daily set cards', 'Bing Star', 'Monthly level-up', 'Default search'], 'the open tasks of the day, biggest points first');
+  assert.deepEqual(open.items.map((it) => it.pts), [423, 190, null, null, null, null], 'the points of each task');
   assert.equal(open.left, 6);
   assert.deepEqual(open.goal, { kind: 'open', text: '5,654 pts to go', sub: '~48 days at 120/day' }, 'the goal line shows the points left and the pace');
-  assert.equal(open.text, '38 searches · 3 daily set cards · claim 423 pts · Bing Star · Monthly level-up · Default search');
+  assert.equal(open.text, 'claim points +423 pts · 38 searches +190 pts · 3 daily set cards · Bing Star · Monthly level-up · Default search');
   const withCoupon = fns.todayPlan(st, { name: 'My goal', missing: 5654, days: 48, pace: 120, percent: 62, reached: false, coupon: 200, reachedWithCoupon: false });
   assert.equal(withCoupon.goal.sub, '~48 days at 120/day · 200 pts coupon', 'an open goal shows the monthly coupon');
   const couponReady = fns.todayPlan(st, { name: 'My goal', missing: 154, days: 2, pace: 120, percent: 98, reached: false, coupon: 200, reachedWithCoupon: true });
@@ -299,7 +303,7 @@ test('2.95.0: todayPlan lists what is left today and how much is left for the go
   assert.equal(reading.ready, false, 'no live numbers yet: not ready');
 });
 
-test('2.95.0: paintTodayPlan fills the Simple today plan and hides it when signed out', () => {
+test('2.96.0: paintTodayPlan fills the Simple today plan and hides it when signed out', () => {
   const doc = makeDoc();
   const refs = {
     todayPlan: doc.createElement('section'),
@@ -317,8 +321,11 @@ test('2.95.0: paintTodayPlan fills the Simple today plan and hides it when signe
     'const goalTitleLive = (g) => g.title;',
     'const fmtPts = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : String(Math.round(Number(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","));',
     'const searchesLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Math.round((Number(st.desktopMax) - Number(st.desktop)) / 5)) : null);',
+    'const searchPointsLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Number(st.desktopMax) - Number(st.desktop)) : null);',
     'const goalsForDisplay = (s) => (Array.isArray(s && s.goals) ? s.goals : []).map((g) => Object.assign({ group: "" }, g));',
     extractFn('el'),
+    extractFn('todayPlanPoints'),
+    extractFn('planByPoints'),
     extractFn('todayPlan'),
     extractFn('paintTodayPlan'),
     'return { paintTodayPlan: paintTodayPlan, setStats: (s) => { stats = s; } };'
@@ -331,13 +338,16 @@ test('2.95.0: paintTodayPlan fills the Simple today plan and hides it when signe
   assert.equal(refs.tpSum.attrs['data-done'], 'false');
   assert.equal(refs.tpList.children.length, 4, 'one chip per open item');
   assert.equal(refs.tpList.children[0].className, 'tp-item');
-  assert.equal(refs.tpList.children[0].children[1].textContent, '38 searches');
+  assert.equal(refs.tpList.children[0].children[1].textContent, 'claim points');
+  assert.equal(refs.tpList.children[0].children[3].textContent, '+423 pts');
+  assert.equal(refs.tpList.children[1].children[1].textContent, '38 searches');
+  assert.equal(refs.tpList.children[1].children[3].textContent, '+190 pts');
   assert.equal(refs.tpList.children[3].children[1].textContent, 'Bing Star');
   assert.equal(refs.tpGoal.hidden, false, 'the goal line shows');
   assert.equal(refs.tpGoal.attrs['data-kind'], 'open');
   assert.equal(refs.tpGoalText.textContent, '5,654 pts to go');
   assert.equal(refs.tpGoalSub.textContent, '~48 days at 120/day');
-  assert.match(refs.todayPlan.title, /^38 searches · 3 daily set cards · claim 423 pts · Bing Star$/);
+  assert.match(refs.todayPlan.title, /^claim points \+423 pts · 38 searches \+190 pts · 3 daily set cards · Bing Star$/);
   fns.paintTodayPlan({ missing: 154, days: 2, pace: 120, percent: 98, reached: false, coupon: 200, reachedWithCoupon: true }, { title: 'My goal' });
   assert.equal(refs.tpGoal.attrs['data-kind'], 'coupon');
   assert.equal(refs.tpGoalText.textContent, '154 pts to go');
@@ -362,7 +372,7 @@ test('2.95.0: paintTodayPlan fills the Simple today plan and hides it when signe
   assert.equal(refs.todayPlan.hidden, true, 'no live numbers yet: the today plan hides');
 });
 
-test('2.95.0: tickDailySet notes a card that did not count, the rest and the retry', () => {
+test('2.96.0: tickDailySet notes a card that did not count, the rest and the retry', () => {
   const src = extractFn('dailySetToday') + '\n' + extractFn('tickDailySet');
   const world = {
     now: 1000,
@@ -465,7 +475,7 @@ test('2.95.0: tickDailySet notes a card that did not count, the rest and the ret
   assert.ok(world.visits.filter((v) => v === 'a-b-or-c').length > 3, 'the card is tried again after the rest');
 });
 
-test('2.95.0: tickExplore notes a failed card and schedules the retry', async () => {
+test('2.96.0: tickExplore notes a failed card and schedules the retry', async () => {
   const store = {};
   const notes = [];
   const loc = { href: 'https://rewards.bing.com/earn', pathname: '/earn', assign: (u) => { loc.last = u; } };
@@ -506,7 +516,7 @@ test('2.95.0: tickExplore notes a failed card and schedules the retry', async ()
   assert.deepEqual(fn.exploreTodo(doc, 100000).todo.map((c) => c.id), ['learn-song-lyrics'], 'after the wait the card is work again');
 });
 
-test('2.95.0: the retry notes and the today plan are wired', () => {
+test('2.96.0: the retry notes and the today plan are wired', () => {
   assert.match(source, /const RETRY_WAIT_MS = \[60000, 120000, 300000, 600000\];/);
   assert.match(source, /function retryWait\(tries\) \{/);
   assert.match(source, /function retryWaitText\(ms\) \{/);
@@ -552,7 +562,7 @@ test('2.95.0: the retry notes and the today plan are wired', () => {
   assert.match(source, /refs\.lastAct\.setAttribute\('data-kind', last\.kind === 'retry' \? 'retry' : ''\);/);
 });
 
-test('2.95.0: the retry notes and the today plan have their styles', () => {
+test('2.96.0: the retry notes and the today plan have their styles', () => {
   assert.match(source, /'\.actrow\.retry \.actx\{color:var\(--warn\)\}'/);
   assert.match(source, /'\.actrow \.actr\{[^']*color:var\(--warn\)/);
   assert.match(source, /'\.lastact\[data-kind="retry"\]\{color:var\(--warn\)\}'/);
@@ -565,14 +575,14 @@ test('2.95.0: the retry notes and the today plan have their styles', () => {
   assert.match(source, /'\.tp-goal\[data-kind="coupon"\] \.tp-goal-text\{color:var\(--brass\)\}'/);
 });
 
-test('2.95.0: the research doc covers the retries and the today plan', () => {
+test('2.96.0: the research doc covers the retries and the today plan', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.92.0.md'), 'utf8');
   for (const word of ['retry', 'backoff', 'Daily set', 'Explore', 'today plan', 'Simple', 'history', '2.92.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('2.95.0: version pins', () => {
-  assert.match(source, /@version\s+2\.95\.0/);
-  assert.match(source, /const VERSION = '2\.95\.0';/);
+test('2.96.0: version pins', () => {
+  assert.match(source, /@version\s+2\.96\.0/);
+  assert.match(source, /const VERSION = '2\.96\.0';/);
 });
