@@ -434,6 +434,24 @@ async function metrics(page) {
       csvSimpleText: sh.querySelector('.weekline .csvexport') && sh.querySelector('.weekline .csvexport').textContent,
       csvAdvShown: shown(sh.querySelector('.history .csvexport')),
       csvAdvText: sh.querySelector('.history .csvexport') && sh.querySelector('.history .csvexport').textContent,
+      guardShown: shown(sh.querySelector('.guardline')),
+      guardLevel: sh.querySelector('.guardline') && sh.querySelector('.guardline').getAttribute('data-level'),
+      guardTitle: sh.querySelector('.guardline .guard-title') && sh.querySelector('.guardline .guard-title').textContent,
+      guardTime: sh.querySelector('.guardline .guard-time') && sh.querySelector('.guardline .guard-time').textContent,
+      guardSub: sh.querySelector('.guardline .guard-sub') && sh.querySelector('.guardline .guard-sub').textContent,
+      guardCards: sh.querySelector('.guardline .guard-cards') && sh.querySelector('.guardline .guard-cards').textContent,
+      guardProt: sh.querySelector('.guardline .guard-prot') && sh.querySelector('.guardline .guard-prot').textContent,
+      guardProtWarn: !!(sh.querySelector('.guardline .guard-prot') && sh.querySelector('.guardline .guard-prot').classList.contains('warn')),
+      guardText: sh.querySelector('.guardline') && sh.querySelector('.guardline').textContent,
+      sparkShown: shown(sh.querySelector('.history .hspark')),
+      sparkLine: sh.querySelector('.history .hspark .hline') && sh.querySelector('.history .hspark .hline').getAttribute('d'),
+      sparkArea: sh.querySelector('.history .hspark .harea') && sh.querySelector('.history .hspark .harea').getAttribute('d'),
+      sparkBase: sh.querySelector('.history .hspark .hbase') && sh.querySelector('.history .hspark .hbase').getAttribute('y1'),
+      sparkDots: sh.querySelectorAll('.history .hdot').length,
+      sparkDotsToday: sh.querySelectorAll('.history .hdot.today').length,
+      sparkDotsBest: sh.querySelectorAll('.history .hdot.best').length,
+      haxis: sh.querySelector('.history .haxis') && sh.querySelector('.history .haxis').textContent,
+      hbarHeights: Array.from(sh.querySelectorAll('.history .hbar i')).map((n) => n.style.height),
       valueLineShown: shown(sh.querySelector('.valueline')),
       valueLine: sh.querySelector('.valueline') && sh.querySelector('.valueline').textContent,
       valueLineTitle: sh.querySelector('.valueline') && sh.querySelector('.valueline').title,
@@ -1968,7 +1986,57 @@ for (const kind of ['same', 'error']) {
     leftStatShown: m.leftStatShown, leftStat: m.leftStat,
     statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
     weekSumStreak: m.weekSumStreak, weekSumRisk: m.weekSumRisk, csvSimpleShown: m.csvSimpleShown,
+    guardShown: m.guardShown, guardLevel: m.guardLevel, guardTitle: m.guardTitle, guardTime: m.guardTime, guardSub: m.guardSub,
+    guardCards: m.guardCards, guardProt: m.guardProt, guardProtWarn: m.guardProtWarn, guardText: m.guardText,
     goalNameTitle: m.goalNameTitle, gtTitles: m.gtTitles, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
+// 9u) 2.94.0: the Daily set guard: the streak is already kept by the searches
+// (200/200) but the Daily set cards are still open and the Bing day ends in
+// 30 minutes. Simple says "daily set not done" with the cards left and the
+// protection days; the risk pill stays hidden.
+{
+  const pacKey = (ms) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)); const g = (t) => (p.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
+  const resetAt = (ms) => { let lo = ms; let hi = ms + 26 * 3600000; const k = pacKey(ms); while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (pacKey(mid) === k) lo = mid; else hi = mid; } return hi; };
+  const clockOffset = resetAt(Date.now()) - 30 * 60000 - Date.now();
+  const fly = FLYOUT();
+  const srch = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'search');
+  srch.attributes.progress = '200'; srch.attributes.max = '200';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakProtectionStatus = 'True';
+  sp.attributes.remainingDays = '14';
+  sp.attributes.streakCount = '105';
+  sp.attributes.isTodayStreakComplete = 'True';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/', flyout: fly, clockOffset, wait: 2600 });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-simple-dset-guard-1440x900.png') });
+  result.dsetGuard = {
+    ui: m.ui, guardShown: m.guardShown, guardLevel: m.guardLevel, guardTitle: m.guardTitle, guardTime: m.guardTime, guardSub: m.guardSub,
+    guardCards: m.guardCards, guardProt: m.guardProt, guardProtWarn: m.guardProtWarn, guardText: m.guardText,
+    riskShown: m.riskLineShown, simpleStatShown: m.simpleStatShown, simpleStat: m.simpleStat,
+    leftStatShown: m.leftStatShown, leftStat: m.leftStat, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
+// 9v) 2.94.0: the history sparkline: Advanced shows the smooth line, the soft
+// area, the dots (today ringed, best day light), the axis row and the 14 day
+// columns with their heights. Screenshot scrolled to the Points history block.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/', wait: 2600 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const h = sh.querySelector('.history'); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-history-advanced-1440x900.png') });
+  result.historySpark = {
+    ui: m.ui, sparkShown: m.sparkShown, sparkLine: m.sparkLine, sparkArea: m.sparkArea, sparkBase: m.sparkBase,
+    sparkDots: m.sparkDots, sparkDotsToday: m.sparkDotsToday, sparkDotsBest: m.sparkDotsBest, haxis: m.haxis,
+    hbarHeights: m.hbarHeights, historyBars: m.historyBars, historyHits: m.historyHits, historyToday: m.historyToday,
+    historySum: m.historySum, historyWeeks: m.historyWeeks, inside: m.inside, overflow: m.overflow
   };
   await ctx.close();
 }
@@ -1996,7 +2064,8 @@ const ok = result.errors.length === 0
       && v.simple.goalReadyShown === false && v.simple.goalCouponShown === false && v.simple.goalRedeemCouponShown === false
       && v.simple.todayPlanShown === true && v.simple.todayPlanSum === '7 left' && v.simple.todayPlanDone === 'false'
       && v.simple.todayPlanItems.join('|') === '38 searches|3 daily set cards|claim 423 pts|Bing Star|Monthly level-up|Default search|Explore on Bing'
-      && v.simple.todayPlanGoalShown === true && v.simple.todayPlanGoalKind === 'open' && v.simple.todayPlanGoalText === '5,654 pts to go' && v.simple.todayPlanGoalSub === '~48 days at 120/day')
+      && v.simple.todayPlanGoalShown === true && v.simple.todayPlanGoalKind === 'open' && v.simple.todayPlanGoalText === '5,654 pts to go' && v.simple.todayPlanGoalSub === '~48 days at 120/day'
+      && v.simple.guardShown === false)
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month [\d,]+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
@@ -2013,7 +2082,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
-      && v.advanced.todayPlanShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV')
+      && v.advanced.todayPlanShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false)
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -2251,7 +2320,7 @@ const ok = result.errors.length === 0
   && result.coupon.adv.goalReadyShown === true && result.coupon.adv.goalReady === 'ready with your 200 pts coupon' && result.coupon.adv.goalRedeemShown === false && result.coupon.adv.goalRedeemCouponShown === true && result.coupon.adv.inside && result.coupon.adv.overflow <= 1
   && result.goalPick.before.ui === 'simple' && result.goalPick.before.pickShown === true && result.goalPick.before.pickText === 'pick reward' && result.goalPick.before.formShown === false
   && result.goalPick.open.formShown === true && result.goalPick.open.options === 4 && result.goalPick.open.pickShown === true && result.goalPick.closed.formShown === false
-  && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === true && /^streak \d+ days · at risk · resets in /.test(String(result.streakRisk.riskText || ''))
+  && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === false && result.streakRisk.guardShown === true && result.streakRisk.guardLevel === 'risk' && result.streakRisk.guardTitle === 'streak at risk' && /^resets in \d+m \d\ds$/.test(result.streakRisk.guardTime || '') && result.streakRisk.guardSub === 'do 1 search or the daily set to keep it' && result.streakRisk.guardCards === 'daily set: 2 cards left' && result.streakRisk.guardProt === 'protection is off' && result.streakRisk.guardProtWarn === true
   && result.streakRisk.todayMetaShown === false && result.streakRisk.statusRole === 'status'
   && result.streakRisk.simpleStatShown === false && result.streakRisk.leftStatShown === false
   && result.streakRisk.userSelect === 'auto' && result.streakRisk.overscroll === 'contain' && result.streakRisk.tabular === 'tabular-nums'
@@ -2259,6 +2328,11 @@ const ok = result.errors.length === 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
   && result.streakRisk.inside && result.streakRisk.overflow <= 1
   && result.streakRisk.weekSumStreak === 'streak 105 days' && result.streakRisk.weekSumRisk === 'true' && result.streakRisk.csvSimpleShown === true
+  && result.dsetGuard.ui === 'simple' && result.dsetGuard.guardShown === true && result.dsetGuard.guardLevel === 'dset' && result.dsetGuard.guardTitle === 'daily set not done' && /^resets in \d+m \d\ds$/.test(result.dsetGuard.guardTime || '') && result.dsetGuard.guardSub === 'finish the daily set for the points' && result.dsetGuard.guardCards === '2 cards left' && result.dsetGuard.guardProt === 'protection: 14 days left' && result.dsetGuard.guardProtWarn === false
+  && result.dsetGuard.riskShown === false && result.dsetGuard.simpleStatShown === true && result.dsetGuard.simpleStat === '120 pts earned today · streak 105 days · kept today' && result.dsetGuard.leftStatShown === true && result.dsetGuard.leftStat === '240 pts left today' && result.dsetGuard.inside && result.dsetGuard.overflow <= 1
+  && result.historySpark.ui === 'advanced' && result.historySpark.sparkShown === true && /^M4 [\d.]+( C[\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+){13}$/.test(result.historySpark.sparkLine || '') && / L96 96 L4 96 Z$/.test(result.historySpark.sparkArea || '') && result.historySpark.sparkBase === '96'
+  && result.historySpark.sparkDots === 14 && result.historySpark.sparkDotsToday === 1 && result.historySpark.sparkDotsBest === 1 && /^\d\d\/\d\d(today)$/.test(result.historySpark.haxis || '')
+  && result.historySpark.hbarHeights.length === 14 && result.historySpark.hbarHeights[4] === '92%' && result.historySpark.hbarHeights[13] === '63%' && result.historySpark.historyBars === 14 && result.historySpark.historyHits === 14 && result.historySpark.historyToday === 1 && result.historySpark.inside && result.historySpark.overflow <= 1
   && result.weekRedeem.simple.todayPlanShown === true && result.weekRedeem.simple.todayPlanGoalShown === true && result.weekRedeem.simple.todayPlanGoalKind === 'reached' && result.weekRedeem.simple.todayPlanGoalText === 'Goal reached' && result.weekRedeem.simple.todayPlanGoalSub === 'you can redeem it now'
   && result.weekRedeem.adv.todayPlanShown === false
   && result.retryLog.simple.lastActShown === true && /^last: Explore: Park with ease failed, retry in 1 min · \d\d:\d\d$/.test(result.retryLog.simple.lastAct) && result.retryLog.simple.lastActKind === 'retry' && result.retryLog.simple.logShown === false

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.93.0
+// @version      2.94.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.93.0';
+    const VERSION = '2.94.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -6874,6 +6874,34 @@
     function historyCsvName(today) {
         return 'rewards-history-' + String(today || todayKey()) + '.csv';
     }
+    // 2.94.0: the 14-day points sparkline: one point per day (points earned),
+    // placed in a 100 x 100 box (percent positions) so the SVG line and the
+    // HTML dots fit any width. The line is a smooth curve; the area fills
+    // under it down to the base line. Null when no day was recorded.
+    function historySpark(history, today, n) {
+        const days = historyDays(history, today, n || 14);
+        const seen = days.filter(function (d) { return d.recorded; });
+        if (!seen.length) return null;
+        const max = days.reduce(function (m, d) { return Math.max(m, d.earned); }, 0) || 1;
+        const top = 8; const bottom = 4; const span = 100 - top - bottom;
+        const step = days.length > 1 ? (100 - 8) / (days.length - 1) : 0;
+        const pts = days.map(function (d, i) {
+            const x = Math.round((4 + i * step) * 10) / 10;
+            const y = Math.round((100 - bottom - (d.earned / max) * span) * 10) / 10;
+            return { key: d.key, label: d.label, earned: d.earned, recorded: d.recorded, today: d.today, x: x, y: y };
+        });
+        let d = 'M' + pts[0].x + ' ' + pts[0].y;
+        for (let i = 1; i < pts.length; i += 1) {
+            const a = pts[i - 1]; const b = pts[i];
+            const cx = Math.round(((a.x + b.x) / 2) * 10) / 10;
+            d += ' C' + cx + ' ' + a.y + ' ' + cx + ' ' + b.y + ' ' + b.x + ' ' + b.y;
+        }
+        const base = 100 - bottom;
+        const area = d + ' L' + pts[pts.length - 1].x + ' ' + base + ' L' + pts[0].x + ' ' + base + ' Z';
+        let best = null;
+        pts.forEach(function (p) { if (p.earned > 0 && (!best || p.earned > best.earned)) best = p; });
+        return { max: max, points: pts, d: d, area: area, base: base, best: best };
+    }
     // 2.90.0: the dollar amount of one reward title ("$10 Amazon.com Gift Card"
     // -> 10, "$1.25 XBOX Gift Card" -> 1.25). Null when the title has no dollar
     // amount (sweepstakes, boosts, custom amounts with {0}).
@@ -8938,6 +8966,74 @@
         if (done) text += ' · kept today';
         else if (atRisk) text += ' · at risk';
         return { days: days, atRisk: atRisk, doneToday: done, resetIn: resetIn, text: text };
+    }
+    // 2.94.0: how many Daily set cards are still open today, from the live
+    // numbers first and the flyout card list second. known is false when the
+    // page gave no Daily set numbers at all.
+    function dailySetLeft(st) {
+        const s = st || {};
+        if (s.dailySetDone != null && s.dailySetMax != null && Number(s.dailySetMax) > 0) {
+            const max = Number(s.dailySetMax) || 0;
+            const done = Number(s.dailySetDone) || 0;
+            return { known: true, done: done, max: max, left: Math.max(0, max - done) };
+        }
+        if (Array.isArray(s.dailySetCards) && s.dailySetCards.length) {
+            const max = s.dailySetCards.length;
+            const done = s.dailySetCards.filter(function (c) { return c && c.done; }).length;
+            return { known: true, done: done, max: max, left: Math.max(0, max - done) };
+        }
+        return { known: false, done: 0, max: 0, left: 0 };
+    }
+    // 2.94.0: one short line about the streak protection days: how many are
+    // left this year, used up, or the toggle is off. Empty when unknown.
+    function protectionNote(prot) {
+        if (!prot) return '';
+        const days = Number(prot.days) || 0;
+        if (days > 0) return 'protection: ' + days + (days === 1 ? ' day' : ' days') + ' left';
+        if (prot.usedUp === true) return 'protection used up';
+        if (prot.on === false) return 'protection is off';
+        return '';
+    }
+    // 2.94.0: the Simple streak guard: one clear warning when the streak is at
+    // risk or the Daily set is not done and the Bing day is almost over. Null
+    // when there is nothing to warn about.
+    function streakGuard(st, now, doneToday, info) {
+        const s = st || {};
+        const t = now == null ? Date.now() : now;
+        const resetIn = Math.max(0, dailyDayResetAt(t) - t);
+        const inf = info !== undefined ? info : streakInfo(s, t, doneToday);
+        const ds = dailySetLeft(s);
+        const prot = protectionNote(s.streakProtection);
+        const protWarn = !!(s.streakProtection && (s.streakProtection.on === false || s.streakProtection.usedUp === true));
+        const risk = !!(inf && inf.atRisk);
+        const dset = ds.known && ds.left > 0 && resetIn <= STREAK_RISK_MS;
+        if (!risk && !dset) return null;
+        const time = 'resets in ' + fmtResetIn(resetIn);
+        const cards = ds.left > 0 ? ds.left + (ds.left === 1 ? ' card' : ' cards') + ' left' : '';
+        if (risk) {
+            return {
+                level: 'risk',
+                title: 'streak at risk',
+                time: time,
+                sub: 'do 1 search or the daily set to keep it',
+                cards: cards ? 'daily set: ' + cards : '',
+                prot: prot,
+                protWarn: protWarn,
+                resetIn: resetIn,
+                cardsLeft: ds.left
+            };
+        }
+        return {
+            level: 'dset',
+            title: 'daily set not done',
+            time: time,
+            sub: 'finish the daily set for the points',
+            cards: cards,
+            prot: prot,
+            protWarn: protWarn,
+            resetIn: resetIn,
+            cardsLeft: ds.left
+        };
     }
     // 2.52.0: one short label per Rewards streak partner.
     function streakLabel(partner) {
@@ -11079,15 +11175,59 @@
             refs.history.textContent = '';
             if (show) {
                 const max = days.reduce(function (m, d) { return Math.max(m, d.earned); }, 0) || 1;
-                const chart = el('div', { class: 'hchart', role: 'img', 'aria-label': 'Points earned on the last 14 days' });
+                const spark = historySpark(hist, today, 14);
+                const chart = el('div', { class: 'hchart', role: 'img', 'aria-label': 'Points earned on the last 14 days' + (sum.best ? ', best ' + fmtPts(sum.best.earned) + ' on ' + sum.best.label : '') });
+                // 2.94.0: the sparkline: a smooth line with a soft fill under it,
+                // drawn over the 14 day columns. The dots are HTML so they stay
+                // round at any width.
+                if (spark && typeof document.createElementNS === 'function') {
+                    const svg = document.createElementNS(SVG_NS, 'svg');
+                    svg.setAttribute('class', 'hspark');
+                    svg.setAttribute('viewBox', '0 0 100 100');
+                    svg.setAttribute('preserveAspectRatio', 'none');
+                    svg.setAttribute('aria-hidden', 'true');
+                    const defs = document.createElementNS(SVG_NS, 'defs');
+                    const grad = document.createElementNS(SVG_NS, 'linearGradient');
+                    grad.setAttribute('id', 'ra-hspark-fill');
+                    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0'); grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+                    const st1 = document.createElementNS(SVG_NS, 'stop');
+                    st1.setAttribute('offset', '0'); st1.setAttribute('stop-color', 'var(--brass)'); st1.setAttribute('stop-opacity', '0.32');
+                    const st2 = document.createElementNS(SVG_NS, 'stop');
+                    st2.setAttribute('offset', '1'); st2.setAttribute('stop-color', 'var(--brass)'); st2.setAttribute('stop-opacity', '0');
+                    grad.appendChild(st1); grad.appendChild(st2); defs.appendChild(grad); svg.appendChild(defs);
+                    const baseLine = document.createElementNS(SVG_NS, 'line');
+                    baseLine.setAttribute('class', 'hbase');
+                    baseLine.setAttribute('x1', '0'); baseLine.setAttribute('y1', String(spark.base)); baseLine.setAttribute('x2', '100'); baseLine.setAttribute('y2', String(spark.base));
+                    svg.appendChild(baseLine);
+                    const area = document.createElementNS(SVG_NS, 'path');
+                    area.setAttribute('class', 'harea');
+                    area.setAttribute('d', spark.area);
+                    area.setAttribute('fill', 'url(#ra-hspark-fill)');
+                    svg.appendChild(area);
+                    const line = document.createElementNS(SVG_NS, 'path');
+                    line.setAttribute('class', 'hline');
+                    line.setAttribute('d', spark.d);
+                    svg.appendChild(line);
+                    chart.appendChild(svg);
+                }
                 days.forEach(function (d) {
                     const bar = el('span', { class: 'hbar' + (d.today ? ' today' : '') + (d.earned > 0 ? ' hit' : ''), title: d.label + ': ' + (d.recorded ? '+' + fmtPts(d.earned) + ' pts' : 'no data') });
                     const fill = el('i', {});
-                    fill.style.height = Math.max(4, Math.round((d.earned / max) * 100)) + '%';
+                    fill.style.height = Math.max(4, Math.round(4 + (d.earned / max) * 88)) + '%';
                     bar.appendChild(fill);
                     chart.appendChild(bar);
                 });
+                if (spark) {
+                    spark.points.forEach(function (p) {
+                        if (!(p.earned > 0)) return;
+                        const dot = el('i', { class: 'hdot' + (p.today ? ' today' : '') + (spark.best && p.key === spark.best.key ? ' best' : '') });
+                        dot.style.left = p.x + '%';
+                        dot.style.top = p.y + '%';
+                        chart.appendChild(dot);
+                    });
+                }
                 refs.history.appendChild(chart);
+                refs.history.appendChild(el('div', { class: 'haxis' }, el('span', { text: days[0].label }), el('span', { text: 'today' })));
                 refs.history.appendChild(el('div', { class: 'hsum', text: '14 days: +' + fmtPts(sum.total) + ' pts · avg +' + fmtPts(sum.avg) + '/day' + (sum.best ? ' · best ' + fmtPts(sum.best.earned) + ' on ' + sum.best.label : '') }));
                 const table = el('div', { class: 'hweeks', role: 'list' });
                 weeks.forEach(function (w) {
@@ -11266,6 +11406,30 @@
                 const showRisk = !!(info && info.atRisk);
                 refs.riskLine.hidden = !showRisk;
                 if (showRisk) refs.riskLine.textContent = info.text + ' · resets in ' + fmtResetIn(info.resetIn);
+            }
+            // 2.94.0: the Simple streak guard: one clear card when the streak is
+            // at risk or the Daily set is not done and the Bing day is almost
+            // over. It takes the place of the small risk pill.
+            if (refs.guardLine) {
+                const guard = signedOut ? null : streakGuard(stats, Date.now(), doneToday, info);
+                refs.guardLine.hidden = !guard;
+                refs.guardLine.textContent = '';
+                if (guard) {
+                    if (refs.riskLine) refs.riskLine.hidden = true;
+                    refs.guardLine.setAttribute('data-level', guard.level);
+                    refs.guardLine.appendChild(el('div', { class: 'guard-head' },
+                        el('span', { class: 'guard-icon', 'aria-hidden': 'true', text: '!' }),
+                        el('b', { class: 'guard-title', text: guard.title }),
+                        el('span', { class: 'guard-time', text: guard.time })
+                    ));
+                    refs.guardLine.appendChild(el('div', { class: 'guard-sub', text: guard.sub }));
+                    if (guard.cards || guard.prot) {
+                        const note = el('div', { class: 'guard-note' });
+                        if (guard.cards) note.appendChild(el('span', { class: 'guard-cards', text: guard.cards }));
+                        if (guard.prot) note.appendChild(el('span', { class: 'guard-prot' + (guard.protWarn ? ' warn' : ''), text: guard.prot }));
+                        refs.guardLine.appendChild(note);
+                    }
+                }
             }
             // 2.88.0: Simple shows today's points and the streak in one small pill.
             if (refs.simpleStat) {
@@ -12266,7 +12430,41 @@
         '.csvexport{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:4px 9px;border-radius:9px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);font-size:11px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
         '@media (hover:hover){.csvexport:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
         '.csvexport:active{transform:scale(.96)}',
-        '.ws-csv{margin-top:0;padding:2px 8px;font-size:10.5px}'
+        '.ws-csv{margin-top:0;padding:2px 8px;font-size:10.5px}',
+
+        // ---- 2.94.0 streak guard and history sparkline ------------------------
+        // Simple: a clear warning card when the streak is at risk or the Daily
+        // set is not done and the Bing day is almost over. Advanced hides it.
+        '.guardline{display:flex;flex-direction:column;gap:3px;margin:8px 14px 0;padding:9px 11px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 10%,var(--panel));font-size:11.5px;font-weight:700;line-height:1.35;text-wrap:pretty}',
+        '.guardline[hidden]{display:none}',
+        '.card[data-ui="advanced"] .guardline{display:none}',
+        '.guardline[data-level="dset"]{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));background:color-mix(in srgb,var(--brass) 10%,var(--panel))}',
+        '.guard-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
+        '.guard-icon{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:var(--warn);color:var(--brass-ink);font-size:10px;font-weight:900;line-height:1;flex:0 0 auto}',
+        '.guardline[data-level="dset"] .guard-icon{background:var(--brass)}',
+        '.guard-title{font-size:12px;font-weight:800;color:var(--warn);letter-spacing:.01em}',
+        '.guardline[data-level="dset"] .guard-title{color:var(--brass)}',
+        '.guard-time{margin-left:auto;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}',
+        '.guard-sub{font-size:11.5px;font-weight:700;color:var(--ink)}',
+        '.guard-note{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:10.5px;font-weight:700;color:var(--dim)}',
+        '.guard-prot.warn{color:var(--warn)}',
+        // Advanced: the Points history block gets a sparkline over the 14 day
+        // columns, round dots on the days with points, a ring on today and a
+        // small axis row.
+        '.hchart{position:relative;display:flex;align-items:flex-end;gap:3px;height:58px}',
+        '.hspark{position:absolute;inset:0;z-index:2;width:100%;height:100%;overflow:visible;pointer-events:none}',
+        '.hspark .hbase{stroke:color-mix(in srgb,var(--line) 80%,transparent);stroke-width:1;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}',
+        '.hspark .hline{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}',
+        '.hbar{position:relative;z-index:1;flex:1 1 0;height:100%;display:flex;align-items:flex-end;border-radius:4px;background:transparent;transition:background .15s ease}',
+        '@media (hover:hover){.hbar:hover{background:color-mix(in srgb,var(--brass) 12%,transparent)}}',
+        '.hbar i{display:block;width:100%;border-radius:4px;background:color-mix(in srgb,var(--brass) 22%,transparent)}',
+        '.hbar.hit i{background:linear-gradient(180deg,var(--brass),color-mix(in srgb,var(--brass) 35%,transparent))}',
+        '.hbar.today{outline:none}',
+        '.hbar.today i{box-shadow:0 0 0 1px color-mix(in srgb,var(--brass) 85%,transparent)}',
+        '.hdot{position:absolute;z-index:3;width:5px;height:5px;border-radius:50%;background:var(--brass);transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--panel) 80%,transparent)}',
+        '.hdot.best{width:6px;height:6px;background:var(--ink)}',
+        '.hdot.today{width:8px;height:8px;background:var(--ink);box-shadow:0 0 0 2px var(--brass)}',
+        '.haxis{display:flex;justify-content:space-between;margin-top:3px;font-size:10px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -12912,6 +13110,9 @@
         const status = el('div', { class: 'status', role: 'status', text: 'Ready.' });
         // 2.87.0: Simple shows the streak warning when the day is close to its end.
         const riskLine = el('div', { class: 'riskline', hidden: true, text: '' });
+        // 2.94.0: Simple streak guard: a clear warning when the streak is at
+        // risk or the Daily set is not done and the Bing day is almost over.
+        const guardLine = el('div', { class: 'guardline', hidden: true, 'data-level': 'risk' });
         // 2.88.0: Simple shows one small pill with today's points and the streak.
         const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points and your daily streak from your Rewards account" });
         // 2.89.0: Simple shows the points left today in one more small pill.
@@ -12956,6 +13157,7 @@
         card.insertBefore(historyNode, dailyNode);
         card.insertBefore(valueHead, settingsHead);
         card.insertBefore(valueNode, settingsHead);
+        card.insertBefore(guardLine, riskLine);
         card.insertBefore(runNow, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
 
@@ -12986,6 +13188,7 @@
         refs.valueLine = valueLine;
         refs.history = historyNode;
         refs.valueBox = valueNode;
+        refs.guardLine = guardLine;
         refs.todayPlan = todayPlanNode;
         refs.tpSum = tpSum;
         refs.tpList = tpList;
@@ -13291,6 +13494,14 @@
         if (refs.resetLine.textContent !== text) refs.resetLine.textContent = text;
         const at = dailyDayResetAt(now);
         refs.resetLine.setAttribute('data-reset-at', String(at));
+        // 2.94.0: the Simple streak guard counts down every second too.
+        if (refs.guardLine && !refs.guardLine.hidden) {
+            const timeNode = refs.guardLine.querySelector('.guard-time');
+            if (timeNode) {
+                const t = 'resets in ' + fmtResetIn(at - now);
+                if (timeNode.textContent !== t) timeNode.textContent = t;
+            }
+        }
     }
 
     function statusText() {

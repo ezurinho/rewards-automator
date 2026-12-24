@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.93.0 checks (no browser, no network):
+// 2.94.0 checks (no browser, no network):
 // 1) dayWorkLeft ignores the Quests group: the multi-day quests and the
 //    monthly punch cards are not work a run can finish today, so the /earn
 //    page says "done for today" and the status line stops listing quests;
@@ -31,7 +31,7 @@ const altsCode = () => source.match(/const EXPLORE_ALTS = \{[\s\S]*?\n    \};/)[
 const queryFns = () => new Function(rulesCode() + '\n' + extractFn('exploreQueryFor') + '\nreturn exploreQueryFor;')();
 const altFns = () => new Function(altsCode() + '\n' + extractFn('exploreAltFor') + '\nreturn exploreAltFor;')();
 
-test('2.93.0: dayWorkLeft ignores the Quests group (quests and monthly punch cards)', () => {
+test('2.94.0: dayWorkLeft ignores the Quests group (quests and monthly punch cards)', () => {
   const work = new Function('searchesLeft', 'goalsForDisplay', 'dailyDoneToday', 'fmtPts',
     extractFn('dayWorkLeft') + '\n' + extractFn('dayDoneToday') + '\n' + extractFn('pendingTaskNames')
     + '\nreturn { dayWorkLeft: dayWorkLeft, dayDoneToday: dayDoneToday, pendingTaskNames: pendingTaskNames };'
@@ -59,7 +59,7 @@ test('2.93.0: dayWorkLeft ignores the Quests group (quests and monthly punch car
   assert.equal(work.dayDoneToday({ left: 0, dailySetDone: 3, dailySetMax: 3, claimable: 0, goals: quests.concat([{ id: 'wrapped-quiz', title: 'Wrapped quiz', status: 'pending' }]) }), false, 'a pending goal keeps the day open');
 });
 
-test('2.93.0: the flight cards search "affordable flights to new york" and keep "cheap flights to new york" as the second term', () => {
+test('2.94.0: the flight cards search "affordable flights to new york" and keep "cheap flights to new york" as the second term', () => {
   const q = queryFns();
   const alt = altFns();
   const takeoff = q('Take off soon', 'Search on Bing to book affordable flights for your next trip');
@@ -73,7 +73,7 @@ test('2.93.0: the flight cards search "affordable flights to new york" and keep 
   assert.match(source, /flight: 'cheap flights to new york'/, 'the flight second term is in EXPLORE_ALTS');
 });
 
-test('2.93.0: the Level up activities goal sits inside the Level up group', () => {
+test('2.94.0: the Level up activities goal sits inside the Level up group', () => {
   const goalsForDisplay = new Function(extractFn('goalsForDisplay') + '\nreturn goalsForDisplay;')();
   const page = {
     goals: [
@@ -102,9 +102,9 @@ test('2.93.0: the Level up activities goal sits inside the Level up group', () =
   assert.equal(star[1].status, 'done');
 });
 
-test('2.93.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.93\.0/);
-  assert.match(source, /const VERSION = '2\.93\.0';/);
+test('2.94.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.94\.0/);
+  assert.match(source, /const VERSION = '2\.94\.0';/);
   assert.match(source, /if \(g\.group === 'Quests'\) return false;/);
   assert.match(source, /\{ key: 'flight', words: \[[^\]]*\], query: function \(\) \{ return 'affordable flights to new york'; \} \}/);
   assert.match(source, /const actGoal = \{ id: 'level-actions', title: 'Level up activities', points: null, progress: \{ done: ad, max: an \}, status: ad >= an \? 'done' : 'pending', group: 'Level up' \};/);
