@@ -124,7 +124,15 @@ const FLYOUT = () => ({
   userInfo: {
     balance: '9346',
     promotions: [
-      { name: 'level_info', attributes: { todays_points: '120', points_per_pc_search: '5', claimable_points_breakdown: '{"TotalClaimablePoints":10}', level: 'newLevel2', level_keys: 'newLevel1;newLevel2;newLevel3', level_values: 'Member;Silver;Gold', progress: '620', max: '500', current_year_progress: '50120', level_up_actions_progress: '6', level_tasks: 'Earn at least 500 points each month to reach Silver Member;Earn at least 750 points and complete 2 level-up activities to reach Gold Member;Earn at least 750 points and complete 2 level-up activities to keep Gold Member', program_restructure_monthly_level_bonus_max: '700', program_restructure_monthly_level_bonus_state: 'COMPLETE', pointclaim_progress_levelbonus: '700', program_restructure_monthly_dse_bonus_max: '350', program_restructure_monthly_dse_bonus_state: 'PENDING', pointclaim_progress_dsebonus: '0', program_restructure_good_user_bonus_max: '3500', program_restructure_good_user_bonus_progress: '50', program_restructure_good_user_bonus_state: 'COMPLETE' } },
+      { name: 'level_info', attributes: { todays_points: '120', points_per_pc_search: '5', claimable_points_breakdown: '{"TotalClaimablePoints":10}', level: 'newLevel2', last_month_level_estimate: 'newLevel3', level_keys: 'newLevel1;newLevel2;newLevel3', level_values: 'Member;Silver;Gold', progress: '620', max: '500', current_year_progress: '50120', level_up_actions_progress: '6', level_tasks: 'Earn at least 500 points each month to reach Silver Member;Earn at least 750 points and complete 2 level-up activities to reach Gold Member;Earn at least 750 points and complete 2 level-up activities to keep Gold Member', program_restructure_monthly_level_bonus_max: '700', program_restructure_monthly_level_bonus_state: 'COMPLETE', pointclaim_progress_levelbonus: '700', program_restructure_monthly_dse_bonus_max: '350', program_restructure_monthly_dse_bonus_state: 'PENDING', pointclaim_progress_dsebonus: '0', program_restructure_good_user_bonus_max: '3500', program_restructure_good_user_bonus_progress: '50', program_restructure_good_user_bonus_state: 'COMPLETE' } },
+      { name: 'level_benefits', attributes: { activeLevel: 'newLevel3', benefits: JSON.stringify([
+        { key: 'SearchAndEarn', text: 'benefits_new_us_bing_search', supportedLevels: { newLevel1: '25', newLevel2: '50', newLevel3: '100' } },
+        { key: 'MonthlyTierBonus', text: 'benefits_new_monthly_tier_bonus', supportedLevels: { newLevel1: '100', newLevel2: '300', newLevel3: '700' } },
+        { key: 'DSEBonus', text: 'benefits_new_dse_bonus', supportedLevels: { newLevel1: '50', newLevel2: '150', newLevel3: '350' } },
+        { key: 'GoodUserBonus', text: 'benefits_new_good_user_bonus', supportedLevels: { newLevel1: '500', newLevel2: '1500', newLevel3: '3500' } },
+        { key: 'RedemptionDiscountCoupons', text: 'benefits_new_redemption_discount_coupons', supportedLevels: { newLevel2: '100', newLevel3: '200' } }
+      ]) } },
+
       { attributes: { type: 'search', progress: '65', max: '200', SearchMultiplier: '2' } },
       { attributes: { daily_set_date: todaySlash(), complete: 'True', max: '10', title: 'This or that' } },
       { attributes: { daily_set_date: todaySlash(), complete: 'False', max: '10', title: 'Daily poll' } },
@@ -393,6 +401,21 @@ async function metrics(page) {
       goalTitles: Array.from(sh.querySelectorAll('.goals-list .gitem')).map((n) => n.getAttribute('title') || ''),
       gtTitles: Array.from(sh.querySelectorAll('.goals-list .gitem .gt')).map((n) => n.getAttribute('title') || ''),
       goalNameTitle: sh.querySelector('.goal-name-text') && sh.querySelector('.goal-name-text').getAttribute('title'),
+      goalPctShown: shown(sh.querySelector('.goal-pct')),
+      goalPct: sh.querySelector('.goal-pct') && sh.querySelector('.goal-pct').textContent,
+      goalPickShown: shown(sh.querySelector('.goal-pick')),
+      goalPickText: sh.querySelector('.goal-pick') && sh.querySelector('.goal-pick').textContent,
+      goalReadyShown: shown(sh.querySelector('.goal-ready')),
+      goalReady: sh.querySelector('.goal-ready') && sh.querySelector('.goal-ready').textContent,
+      goalReadyKind: sh.querySelector('.goal-ready') && sh.querySelector('.goal-ready').getAttribute('data-ready'),
+      goalCouponShown: shown(sh.querySelector('.goal-coupon')),
+      goalCoupon: sh.querySelector('.goal-coupon') && sh.querySelector('.goal-coupon').textContent,
+      goalRedeemShown: shown(sh.querySelector('.goal-redeem')),
+      goalRedeemHref: sh.querySelector('.goal-redeem') && sh.querySelector('.goal-redeem').getAttribute('href'),
+      goalRedeemCouponShown: shown(sh.querySelector('.goal-redeem-coupon')),
+      goalRedeemCouponHref: sh.querySelector('.goal-redeem-coupon') && sh.querySelector('.goal-redeem-coupon').getAttribute('href'),
+      goalFormShown: shown(sh.querySelector('.goal-form')),
+      goalSelectOptions: sh.querySelectorAll('.goal-select option').length,
       riskLineShown: shown(sh.querySelector('.riskline')),
       riskLineText: sh.querySelector('.riskline') && sh.querySelector('.riskline').textContent,
       simpleStatShown: shown(sh.querySelector('.simplestat')),
@@ -862,7 +885,8 @@ for (const kind of ['same', 'error']) {
     dailyItems: m.dailyItems, streakChips: m.streakChips, stats: m.text.includes('9,346 pts'),
     overflow: m.overflow, inside: m.inside,
     valueTitles: m.valueTitles, valueRates: m.valueRates, valueSubs: m.valueSubs, valueTip: m.valueTip,
-    historySum: m.historySum, historyWeeks: m.historyWeeks
+    historySum: m.historySum, historyWeeks: m.historyWeeks,
+    goalCouponShown: m.goalCouponShown, goalCoupon: m.goalCoupon, goalReadyShown: m.goalReadyShown, goalReady: m.goalReady
   };
   await ctx.close();
 }
@@ -1216,7 +1240,9 @@ for (const kind of ['same', 'error']) {
     const sh = document.querySelector('#ra-host').shadowRoot;
     const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
     const gr = sh.querySelector('.goal-redeem');
-    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', redeemText: gr ? gr.textContent : '', redeemTarget: gr ? gr.getAttribute('target') : '', runNowShown: shown(sh.querySelector('.runnow')), weekPtsShown: shown(sh.querySelector('.wkpts')), goalText: sh.querySelector('.goal-text') ? sh.querySelector('.goal-text').textContent : '' };
+    const rdy = sh.querySelector('.goal-ready');
+    const pct = sh.querySelector('.goal-pct');
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', redeemText: gr ? gr.textContent : '', redeemTarget: gr ? gr.getAttribute('target') : '', runNowShown: shown(sh.querySelector('.runnow')), weekPtsShown: shown(sh.querySelector('.wkpts')), goalText: sh.querySelector('.goal-text') ? sh.querySelector('.goal-text').textContent : '', goalReadyShown: shown(rdy), goalReady: rdy ? rdy.textContent : '', goalReadyKind: rdy ? rdy.getAttribute('data-ready') : '', goalPctShown: shown(pct), goalPct: pct ? pct.textContent : '', goalPickShown: shown(sh.querySelector('.goal-pick')) };
   });
   await page.screenshot({ path: path.join(outDir, 'panel-week-redeem-simple-1440x900.png') });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
@@ -1228,7 +1254,8 @@ for (const kind of ['same', 'error']) {
     const rn = sh.querySelector('.runnow');
     const wp = sh.querySelector('.wkpts');
     const ws = sh.querySelector('.weekstrip');
-    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', runNowShown: shown(rn), runNowText: rn ? rn.textContent : '', runNowBeforeAuto: !!(rn && rn.nextElementSibling && rn.nextElementSibling.classList.contains('autoday') && !rn.nextElementSibling.classList.contains('runnow')), weekPtsShown: shown(wp), weekPts: wp ? wp.textContent : '', weekTitle: ws ? ws.title : '', weekNote: sh.querySelector('.weeknote') ? sh.querySelector('.weeknote').textContent : '' };
+    const rdy = sh.querySelector('.goal-ready');
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', runNowShown: shown(rn), runNowText: rn ? rn.textContent : '', runNowBeforeAuto: !!(rn && rn.nextElementSibling && rn.nextElementSibling.classList.contains('autoday') && !rn.nextElementSibling.classList.contains('runnow')), weekPtsShown: shown(wp), weekPts: wp ? wp.textContent : '', weekTitle: ws ? ws.title : '', weekNote: sh.querySelector('.weeknote') ? sh.querySelector('.weeknote').textContent : '', goalReadyShown: shown(rdy), goalReady: rdy ? rdy.textContent : '', goalReadyKind: rdy ? rdy.getAttribute('data-ready') : '' };
   });
   const runClick = await page.evaluate(() => {
     const sh = document.querySelector('#ra-host').shadowRoot;
@@ -1239,6 +1266,42 @@ for (const kind of ['same', 'error']) {
   const m = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-week-redeem-advanced-1440x900.png') });
   result.weekRedeem = { simple: simple, adv: adv, runClick: runClick, inside: m.inside, overflow: m.overflow };
+  await ctx.close();
+}
+
+// 9j2) 2.91.0: the monthly coupon covers the last points of the goal: the
+// notice says ready with your 200 pts coupon and the coupon link opens the
+// redeem page; Advanced shows the coupon line.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: { kind: 'custom', id: 'custom', title: 'My goal', points: 9500 }, url: 'https://www.bing.com/search?q=weather+today', flyout: true, wait: 2400 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.ball').click(); });
+  await page.waitForTimeout(200);
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-coupon-simple-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const adv = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-coupon-advanced-1440x900.png') });
+  result.coupon = {
+    simple: { ui: simple.ui, goalName: simple.goalName, goalText: simple.goalText, goalPctShown: simple.goalPctShown, goalPct: simple.goalPct, goalPickShown: simple.goalPickShown, goalReadyShown: simple.goalReadyShown, goalReady: simple.goalReady, goalReadyKind: simple.goalReadyKind, goalCouponShown: simple.goalCouponShown, goalRedeemShown: simple.goalRedeemShown, goalRedeemCouponShown: simple.goalRedeemCouponShown, goalRedeemCouponHref: simple.goalRedeemCouponHref, inside: simple.inside, overflow: simple.overflow },
+    adv: { ui: adv.ui, goalName: adv.goalName, goalText: adv.goalText, goalPctShown: adv.goalPctShown, goalPickShown: adv.goalPickShown, goalReadyShown: adv.goalReadyShown, goalReady: adv.goalReady, goalReadyKind: adv.goalReadyKind, goalCouponShown: adv.goalCouponShown, goalCoupon: adv.goalCoupon, goalRedeemShown: adv.goalRedeemShown, goalRedeemCouponShown: adv.goalRedeemCouponShown, goalRedeemCouponHref: adv.goalRedeemCouponHref, inside: adv.inside, overflow: adv.overflow }
+  };
+  await ctx.close();
+}
+
+// 9j3) 2.91.0: Simple has a pick reward button that opens the goal form with
+// the live catalog.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 2200 });
+  const before = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.goal-pick').click(); });
+  await page.waitForTimeout(250);
+  const open = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-goal-pick-simple-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.goal-pick').click(); });
+  await page.waitForTimeout(200);
+  const closed = await metrics(page);
+  result.goalPick = { before: { ui: before.ui, pickShown: before.goalPickShown, pickText: before.goalPickText, formShown: before.goalFormShown }, open: { formShown: open.goalFormShown, options: open.goalSelectOptions, pickShown: open.goalPickShown }, closed: { formShown: closed.goalFormShown } };
   await ctx.close();
 }
 
@@ -1834,7 +1897,9 @@ const ok = result.errors.length === 0
       && v.simple.leftStatShown === true && v.simple.leftStat === '613 pts left today' && /^Points you can still get today/.test(v.simple.leftStatTitle || '')
       && v.simple.weekLineShown === true && v.simple.weekLine === 'this week +840 pts' && /best day 120 pts on \d\d\/\d\d/.test(v.simple.weekLineTitle || '')
       && v.simple.valueLineShown === true && v.simple.valueLine === 'best value: $10 Xbox gift card · 1,200 pts per $1' && /^Best value: \$10 Xbox gift card \(1,200 pts per \$1\)\. Next: \$5 gift card \(1,300 pts per \$1\)\./.test(v.simple.valueLineTitle || '')
-      && v.simple.historyShown === false && v.simple.valueBoxShown === false)
+      && v.simple.historyShown === false && v.simple.valueBoxShown === false
+      && v.simple.goalPctShown === true && v.simple.goalPct === '62%' && v.simple.goalPickShown === true && v.simple.goalPickText === 'pick reward'
+      && v.simple.goalReadyShown === false && v.simple.goalCouponShown === false && v.simple.goalRedeemCouponShown === false)
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month [\d,]+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
@@ -1849,7 +1914,8 @@ const ok = result.errors.length === 0
       && v.advanced.historyWeeks.length === 3 && /^This week\+840 pts7 days$/.test(v.advanced.historyWeeks[0]) && /^Last week\+900 pts7 days$/.test(v.advanced.historyWeeks[1]) && /^2 weeks ago\+120 pts1 day$/.test(v.advanced.historyWeeks[2])
       && v.advanced.historyBarTitles.length === 14 && /: \+120 pts$/.test(v.advanced.historyBarTitles[13]) && /: \+180 pts$/.test(v.advanced.historyBarTitles[4])
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
-      && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.')
+      && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
+      && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false)
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -1906,6 +1972,7 @@ const ok = result.errors.length === 0
   && result.visibilitySearch.folded.cardShown === false && result.visibilitySearch.folded.ballShown === true && result.visibilitySearch.folded.ballExpanded === 'false'
   && result.visibilitySearch.opened.cardShown === true && result.visibilitySearch.opened.ballShown === false && result.visibilitySearch.opened.inside && result.visibilitySearch.opened.overflow <= 1
   && result.flyout.goalName === 'Roblox 1050 Robux' && /^7,404 pts to go · 9,346 of 16,750 pts · 55\.8% · ~62 days at 120\/day$/.test(result.flyout.goalText || '')
+  && result.flyout.goalCouponShown === true && result.flyout.goalCoupon === 'Gold coupon: 200 pts off one reward this month' && result.flyout.goalReadyShown === false
   && /9,346 pts ≈ \$7\.19 · goal ≈ \$12\.88/.test(result.flyout.goalWorth || '') && /135 pts left · 27 searches · 2 daily set cards/.test(result.flyout.plan || '')
   && result.flyout.dailyItems.length === 3 && /This or that/.test(result.flyout.dailyItems[0]) && /Daily poll/.test(result.flyout.dailyItems[1])
   && result.flyout.streakChips.some((c) => /search 3\/7/.test(c)) && result.flyout.streakChips.some((c) => /daily set 2\/7/.test(c))
@@ -1991,8 +2058,8 @@ const ok = result.errors.length === 0
   && result.actLogExpand.back.rows.length === 9 && result.actLogExpand.back.moreText === '+2 earlier today' && result.actLogExpand.back.moreExpanded === 'false'
   && /^claimed \+50 on \d\d-\d\d at \d\d:\d\d · balance 11,403 → 11,453 \(verified \+50\)$/.test(result.actLogExpand.collapsed.goalClaim) && result.actLogExpand.collapsed.goalClaimHidden === false
   && result.actLogExpand.inside && result.actLogExpand.overflow <= 1
-  && result.weekRedeem.simple.ui === 'simple' && result.weekRedeem.simple.redeemShown === true && result.weekRedeem.simple.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.simple.redeemText === 'open redeem page' && result.weekRedeem.simple.redeemTarget === '_blank' && result.weekRedeem.simple.runNowShown === false && result.weekRedeem.simple.weekPtsShown === false && result.weekRedeem.simple.goalText === 'goal reached · 9,346 pts'
-  && result.weekRedeem.adv.ui === 'advanced' && result.weekRedeem.adv.redeemShown === true && result.weekRedeem.adv.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.adv.runNowShown === true && result.weekRedeem.adv.runNowText === 'run daily tasks now' && result.weekRedeem.adv.runNowBeforeAuto === true
+  && result.weekRedeem.simple.ui === 'simple' && result.weekRedeem.simple.redeemShown === true && result.weekRedeem.simple.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.simple.redeemText === 'open redeem page' && result.weekRedeem.simple.redeemTarget === '_blank' && result.weekRedeem.simple.runNowShown === false && result.weekRedeem.simple.weekPtsShown === false && result.weekRedeem.simple.goalReadyShown === true && result.weekRedeem.simple.goalReady === 'you can redeem it now' && result.weekRedeem.simple.goalReadyKind === 'yes' && result.weekRedeem.simple.goalPctShown === true && result.weekRedeem.simple.goalPct === '100%' && result.weekRedeem.simple.goalPickShown === true && result.weekRedeem.simple.goalText === 'goal reached · 9,346 pts'
+  && result.weekRedeem.adv.ui === 'advanced' && result.weekRedeem.adv.redeemShown === true && result.weekRedeem.adv.redeemHref === 'https://rewards.bing.com/redeem' && result.weekRedeem.adv.goalReadyShown === true && result.weekRedeem.adv.goalReady === 'you can redeem it now' && result.weekRedeem.adv.goalReadyKind === 'yes' && result.weekRedeem.adv.runNowShown === true && result.weekRedeem.adv.runNowText === 'run daily tasks now' && result.weekRedeem.adv.runNowBeforeAuto === true
   && result.weekRedeem.adv.weekPtsShown === true && result.weekRedeem.adv.weekPts === '+840 pts this week' && /best streak 3 days\+840 pts this week$/.test(result.weekRedeem.adv.weekNote) && /^Last 7 days: 4 active, streak 3, \+840 pts$/.test(result.weekRedeem.adv.weekTitle)
   && result.weekRedeem.runClick.status === 'Daily tasks started.' && result.weekRedeem.inside && result.weekRedeem.overflow <= 1
   && result.hideDone.first.count === 22 && result.hideDone.first.doneBtn === 'hide done (6)' && result.hideDone.first.pressed === 'false' && result.hideDone.first.shown === true
@@ -2075,6 +2142,14 @@ const ok = result.errors.length === 0
   && result.earnLifetimeFix.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
   && !result.earnLifetimeFix.goals.some((g) => /Outlook Streak|Visual Search Streak/.test(g))
   && result.earnLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.earnLifetimeFix.inside && result.earnLifetimeFix.overflow <= 1
+  && result.coupon.simple.ui === 'simple' && result.coupon.simple.goalName === 'My goal' && /^154 pts to go · 9,346 of 9,500 pts · 98\.4% · ~2 days at 120\/day$/.test(result.coupon.simple.goalText || '')
+  && result.coupon.simple.goalPctShown === true && result.coupon.simple.goalPct === '98%' && result.coupon.simple.goalPickShown === true
+  && result.coupon.simple.goalReadyShown === true && result.coupon.simple.goalReady === 'ready with your 200 pts coupon' && result.coupon.simple.goalReadyKind === 'coupon'
+  && result.coupon.simple.goalCouponShown === false && result.coupon.simple.goalRedeemShown === false && result.coupon.simple.goalRedeemCouponShown === true && result.coupon.simple.goalRedeemCouponHref === 'https://rewards.bing.com/redeem' && result.coupon.simple.inside && result.coupon.simple.overflow <= 1
+  && result.coupon.adv.ui === 'advanced' && result.coupon.adv.goalPctShown === false && result.coupon.adv.goalPickShown === false && result.coupon.adv.goalCouponShown === true && result.coupon.adv.goalCoupon === 'Gold coupon: 200 pts off one reward this month'
+  && result.coupon.adv.goalReadyShown === true && result.coupon.adv.goalReady === 'ready with your 200 pts coupon' && result.coupon.adv.goalRedeemShown === false && result.coupon.adv.goalRedeemCouponShown === true && result.coupon.adv.inside && result.coupon.adv.overflow <= 1
+  && result.goalPick.before.ui === 'simple' && result.goalPick.before.pickShown === true && result.goalPick.before.pickText === 'pick reward' && result.goalPick.before.formShown === false
+  && result.goalPick.open.formShown === true && result.goalPick.open.options === 4 && result.goalPick.open.pickShown === true && result.goalPick.closed.formShown === false
   && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === true && /^streak \d+ days · at risk · resets in /.test(String(result.streakRisk.riskText || ''))
   && result.streakRisk.todayMetaShown === false && result.streakRisk.statusRole === 'status'
   && result.streakRisk.simpleStatShown === false && result.streakRisk.leftStatShown === false
