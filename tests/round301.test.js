@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.1 checks (no browser, no network):
+// 3.0.2 checks (no browser, no network):
 // 1) themeOf and nextTheme: only 'light' reads as light, anything else is dark;
 // 2) paintTheme and toggleTheme: the wrap, the card, the label and the button
 //    follow the theme, and the choice is stored in ra_theme_v1;
@@ -56,7 +56,7 @@ const node = () => ({
   getAttribute(k) { return this.attrs[k]; }
 });
 
-test('3.0.1: themeOf reads only light as light, nextTheme flips it', () => {
+test('3.0.2: themeOf reads only light as light, nextTheme flips it', () => {
   const fns = themeFns({ themeMode: 'dark', refs: {}, setValue: () => {}, render: () => {} });
   assert.equal(fns.themeOf('light'), 'light');
   assert.equal(fns.themeOf('dark'), 'dark');
@@ -72,7 +72,7 @@ test('3.0.1: themeOf reads only light as light, nextTheme flips it', () => {
   assert.equal(fns.nextTheme(undefined), 'light');
 });
 
-test('3.0.1: paintTheme sets the wrap, the card, the label and the button', () => {
+test('3.0.2: paintTheme sets the wrap, the card, the label and the button', () => {
   const refs = { wrap: node(), card: node(), themeTxt: node(), themeBtn: node() };
   const fns = themeFns({ themeMode: 'dark', refs: refs, setValue: () => {}, render: () => {} });
   fns.paintTheme();
@@ -93,7 +93,7 @@ test('3.0.1: paintTheme sets the wrap, the card, the label and the button', () =
   assert.doesNotThrow(() => themeFns({ themeMode: 'dark', refs: {}, setValue: () => {}, render: () => {} }).paintTheme(), 'no nodes: nothing happens');
 });
 
-test('3.0.1: toggleTheme flips the theme, stores it and renders again', () => {
+test('3.0.2: toggleTheme flips the theme, stores it and renders again', () => {
   const refs = { wrap: node(), card: node(), themeTxt: node(), themeBtn: node() };
   const store = {};
   let renders = 0;
@@ -115,7 +115,7 @@ test('3.0.1: toggleTheme flips the theme, stores it and renders again', () => {
   assert.equal(noStore.mode(), 'light');
 });
 
-test('3.0.1: the theme toggle is wired in the panel', () => {
+test('3.0.2: the theme toggle is wired in the panel', () => {
   assert.match(source, /const THEME_KEY = 'ra_theme_v1';/);
   assert.match(source, /let themeMode = 'dark';\n    try \{ if \(typeof GM_getValue === 'function'\) themeMode = themeOf\(GM_getValue\(THEME_KEY, 'dark'\)\); \} catch \(e\) \{ themeMode = 'dark'; \}/);
   assert.match(source, /const wrap = el\('div', \{ class: 'wrap', 'data-theme': themeOf\(themeMode\) \}\);/);
@@ -130,10 +130,10 @@ test('3.0.1: the theme toggle is wired in the panel', () => {
   assert.match(source, /GM_registerMenuCommand\('Switch theme \(light or dark\)', function \(\) \{ toggleTheme\(\); \}\);/);
   assert.match(source, /sun: 'M12 6\.5a5\.5 5\.5 0 1 0 0 11 5\.5 5\.5 0 0 0 0-11z/);
   assert.match(source, /moon: 'M20\.5 14\.6A8\.6 8\.6 0 0 1 9\.4 3\.5a8\.6 8\.6 0 1 0 11\.1 11\.1z'/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.1', text: 'light and dark theme' \},\s*\{ v: '3\.0\.0', text: 'fresh new look' \},\s*\{ v: '2\.99\.0', text: 'weekly report card' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.2', text: 'streak calendar' \},\s*\{ v: '3\.0\.1', text: 'light and dark theme' \},\s*\{ v: '3\.0\.0', text: 'fresh new look' \}\s*\];/);
 });
 
-test('3.0.1: the light theme styles are in the stylesheet', () => {
+test('3.0.2: the light theme styles are in the stylesheet', () => {
   assert.match(css, /'\.wrap\[data-theme="light"\]\{--bg:#f4eee2;--panel:#fffdf8;--panel2:#f8f1e3;--line:#dcd1bc;--line-soft:rgba\(29,35,48,\.08\);--ink:#1c2330;--dim:#5a6474;--brass:#8f580c;--brass-ink:#fff8ea;--ok:#1d7a45;--warn:#8a5200;--bad:#b3261e\}'/);
   assert.match(css, /'\.wrap\[data-theme="light"\] \.card\{background:radial-gradient\(120% 80% at 100% 0%,color-mix\(in srgb,var\(--brass\) 12%,transparent\) 0%,transparent 56%\),/);
   assert.match(css, /'\.wrap\[data-theme="light"\] \.hero\{background:linear-gradient\(150deg,color-mix\(in srgb,var\(--brass\) 12%,var\(--panel2\)\) 0%,var\(--panel\) 48%,var\(--bg\) 100%\);/);
@@ -157,7 +157,7 @@ test('3.0.1: the light theme styles are in the stylesheet', () => {
   assert.ok(media > 0 && light > media, 'the light block comes after the 3.0.0 rules so the old pins stay');
 });
 
-test('3.0.1: the light palette passes contrast', () => {
+test('3.0.2: the light palette passes contrast', () => {
   const m = css.match(/'\.wrap\[data-theme="light"\]\{([^}]*)\}'/);
   assert.ok(m, 'the light token line is in the stylesheet');
   const tok = {};
@@ -193,14 +193,14 @@ test('3.0.1: the light palette passes contrast', () => {
   }
 });
 
-test('3.0.1: the research doc covers the light theme and the toggle', () => {
+test('3.0.2: the research doc covers the light theme and the toggle', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.0.1.md'), 'utf8');
   for (const word of ['light theme', 'theme toggle', 'ra_theme_v1', '4.5:1', 'no flash', 'Switch to light theme', 'Switch to dark theme', 'aria-pressed', '3.0.1']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.1: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.1/);
-  assert.match(source, /const VERSION = '3\.0\.1';/);
+test('3.0.2: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.2/);
+  assert.match(source, /const VERSION = '3\.0\.2';/);
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.1 checks (no browser, no network):
+// 3.0.2 checks (no browser, no network):
 // 1) Simple mode shows one small pill under the status: today's points and
 //    the streak. When the streak is at risk the warn pill takes its place;
 // 2) long goal titles are cut at a word, not in the middle of one;
@@ -24,20 +24,20 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('3.0.1: Simple shows today\'s points and the streak in one small pill', () => {
-  assert.match(source, /const simpleStat = el\('div', \{ class: 'simplestat', hidden: true, text: '', title: "Today's points and your daily streak from your Rewards account" \}\);/);
+test('3.0.2: Simple shows today\'s points and the streak in one small pill', () => {
+  assert.match(source, /const simpleStat = el\('div', \{ class: 'simplestat', hidden: true, text: '', title: "Today's points from your Rewards account" \}\);/);
   assert.match(source, /card\.insertBefore\(riskLine, lastAct\);\n        card\.insertBefore\(simpleStat, lastAct\);/);
   assert.match(source, /refs\.doneBtn = doneBtn;\n        refs\.simpleStat = simpleStat;/);
-  assert.match(source, /if \(refs\.simpleStat\) \{\s*const bits = \[\];\s*if \(stats\.today != null\) bits\.push\(fmtPts\(stats\.today\) \+ ' pts earned today'\);\s*if \(info && !info\.atRisk\) bits\.push\(info\.text\);\s*const showStat = bits\.length > 0 && !\(info && info\.atRisk\);\s*refs\.simpleStat\.hidden = !showStat;\s*if \(showStat\) refs\.simpleStat\.textContent = bits\.join\(' · '\);\s*\}/);
+  assert.match(source, /if \(refs\.simpleStat\) \{\s*const bits = \[\];\s*if \(stats\.today != null\) bits\.push\(fmtPts\(stats\.today\) \+ ' pts earned today'\);\s*const showStat = bits\.length > 0 && !\(info && info\.atRisk\);\s*refs\.simpleStat\.hidden = !showStat;\s*if \(showStat\) refs\.simpleStat\.textContent = bits\.join\(' · '\);\s*\}/);
 });
 
-test('3.0.1: the Simple pill is hidden in Advanced and has its own style', () => {
+test('3.0.2: the Simple pill is hidden in Advanced and has its own style', () => {
   assert.match(css, /'\.simplestat\{display:flex;width:fit-content;max-width:calc\(100% - 28px\);align-items:center;margin:6px 14px 0;padding:4px 10px;border-radius:99px;border:1px solid var\(--line\);background:color-mix\(in srgb,var\(--panel2\) 60%,transparent\);font-size:11\.5px;font-weight:700;color:var\(--dim\);line-height:1\.35;text-wrap:pretty\}'/);
   assert.match(css, /'\.simplestat\[hidden\]\{display:none\}'/);
   assert.match(css, /'\.card\[data-ui="advanced"\] \.simplestat\{display:none\}'/);
 });
 
-test('3.0.1: cutTitle cuts a long title at a word, not in the middle of one', () => {
+test('3.0.2: cutTitle cuts a long title at a word, not in the middle of one', () => {
   const cutTitle = new Function(extractFn('cutTitle') + '\nreturn cutTitle;')();
   assert.equal(cutTitle('Bing Star'), 'Bing Star');
   assert.equal(cutTitle(''), '');
@@ -55,12 +55,12 @@ test('3.0.1: cutTitle cuts a long title at a word, not in the middle of one', ()
   assert.equal(cutTitle('short title', 59), 'short title');
 });
 
-test('3.0.1: the goal row shows the word-cut title and keeps the full text in the tooltip', () => {
+test('3.0.2: the goal row shows the word-cut title and keeps the full text in the tooltip', () => {
   assert.match(source, /el\('span', \{ class: 'gt', text: g\.title, title: g\.title \}\),/);
   assert.match(source, /const gt = row\.querySelector\('\.gt'\);\n                    if \(gt\) gt\.textContent = cutTitle\(g\.title, 59\);/);
 });
 
-test('3.0.1: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.1/);
-  assert.match(source, /const VERSION = '3\.0\.1';/);
+test('3.0.2: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.2/);
+  assert.match(source, /const VERSION = '3\.0\.2';/);
 });
