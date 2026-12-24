@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.0 checks (no browser, no network):
+// 3.0.1 checks (no browser, no network):
 // 1) todayPlanPoints reads the points each task still gives today from live
 //    numbers only (searches, Daily set, More activities, punch cards, Explore
 //    on Bing, Keep earning, claim, Read to earn);
@@ -49,7 +49,7 @@ const SEARCHES = 'const searchesLeft = (st) => (st && st.desktop != null && st.d
 const GOALS = 'const goalsForDisplay = (s) => (Array.isArray(s && s.goals) ? s.goals : []).map((g) => Object.assign({ group: "" }, g));';
 const BONUS_BASE = 'const bonusOfferBase = (o) => !!o && o.promotionType === "urlreward";';
 
-test('3.0.0: todayPlanPoints reads the points each task still gives today', () => {
+test('3.0.1: todayPlanPoints reads the points each task still gives today', () => {
   const code = [
     SEARCH_LEFT,
     BONUS_BASE,
@@ -105,7 +105,7 @@ test('3.0.0: todayPlanPoints reads the points each task still gives today', () =
   assert.equal(bad.explore, null, 'negative card points: null');
 });
 
-test('3.0.0: planByPoints sorts biggest points first and keeps the order of the rest', () => {
+test('3.0.1: planByPoints sorts biggest points first and keeps the order of the rest', () => {
   const fns = new Function(extractFn('planByPoints') + '\nreturn { planByPoints: planByPoints };')();
   const items = [
     { key: 'a', pts: 10 },
@@ -121,7 +121,7 @@ test('3.0.0: planByPoints sorts biggest points first and keeps the order of the 
   assert.deepEqual(items.map((it) => it.key), ['a', 'b', 'c', 'd', 'e'], 'the input list is not changed');
 });
 
-test('3.0.0: todayPlan shows the points of every task and sorts by points', () => {
+test('3.0.1: todayPlan shows the points of every task and sorts by points', () => {
   const code = [
     FMT,
     SEARCHES,
@@ -177,7 +177,7 @@ test('3.0.0: todayPlan shows the points of every task and sorts by points', () =
   assert.equal(out.text, '');
 });
 
-test('3.0.0: paintTodayPlan draws the points badge and the title', () => {
+test('3.0.1: paintTodayPlan draws the points badge and the title', () => {
   const doc = makeDoc();
   const refs = {
     todayPlan: doc.createElement('section'),
@@ -238,7 +238,7 @@ test('3.0.0: paintTodayPlan draws the points badge and the title', () => {
   assert.equal(refs.todayPlan.hidden, true, 'signed out: the today plan hides');
 });
 
-test('3.0.0: the today plan points are wired', () => {
+test('3.0.1: the today plan points are wired', () => {
   assert.match(source, /function todayPlanPoints\(st\) \{/);
   assert.match(source, /function planByPoints\(items\) \{/);
   assert.match(source, /const pts = todayPlanPoints\(s\);/);
@@ -251,19 +251,19 @@ test('3.0.0: the today plan points are wired', () => {
   assert.match(source, /out\.text = out\.items\.length \? out\.items\.map\(function \(it\) \{ return it\.text \+ \(it\.pts != null \? ' ' \+ it\.ptsText : ''\); \}\)\.join\(' · '\)/);
 });
 
-test('3.0.0: the today plan points have their styles', () => {
+test('3.0.1: the today plan points have their styles', () => {
   assert.match(source, /'\.tp-pts\{font:800 10px\/1\.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var\(--brass\);letter-spacing:\.01em;font-variant-numeric:tabular-nums\}'/);
   assert.match(source, /'\.tp-item\[data-pts\]\{border-color:color-mix\(in srgb,var\(--brass\) 30%,var\(--line\)\)\}'/);
 });
 
-test('3.0.0: the research doc covers the today plan points', () => {
+test('3.0.1: the research doc covers the today plan points', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.96.0.md'), 'utf8');
   for (const word of ['points', 'sort', 'biggest', 'Daily set', 'Explore on Bing', 'Read to earn', 'Simple', 'live', '2.96.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.0/);
-  assert.match(source, /const VERSION = '3\.0\.0';/);
+test('3.0.1: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.1/);
+  assert.match(source, /const VERSION = '3\.0\.1';/);
 });

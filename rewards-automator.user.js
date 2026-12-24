@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.0
+// @version      3.0.1
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.0';
+    const VERSION = '3.0.1';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -65,6 +65,7 @@
     const DAILY_URL = 'https://rewards.bing.com/?ra=work';
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
     const RGB_KEY = 'ra_rgb_v1'; // 2.39.0: 'on' cycles the accent hue, 'off' (default) keeps brass
+    const THEME_KEY = 'ra_theme_v1'; // 3.0.1: 'dark' (default) or 'light', remembered
     const AUTO_FALLBACK_DELAY_MS = 9000;     // 2.41.0: wait for live counters before the default plan
     const AUTO_FALLBACK_SEARCHES = 40;       // 2.53.0: 200 pts a day at 5 pts a search (the fallback plan)
     const AUTO_CAPTCHA_RETRY_MS = 10 * 60000; // 2.41.0: retry by itself after a verification pause
@@ -99,6 +100,14 @@
     }
     function nextRgbMode(v) {
         return rgbModeOf(v) === 'on' ? 'off' : 'on';
+    }
+    // 3.0.1: light or dark theme. Any stored value other than 'light' reads as
+    // 'dark', so a bad key never leaves the panel unreadable.
+    function themeOf(v) {
+        return String(v) === 'light' ? 'light' : 'dark';
+    }
+    function nextTheme(v) {
+        return themeOf(v) === 'light' ? 'dark' : 'light';
     }
     // 2.41.0: real RGB accent cycle. The old filter animation only touched a few
     // pieces and was easy to miss. Now the hue drives the --brass variable
@@ -157,9 +166,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.1', text: 'light and dark theme' },
         { v: '3.0.0', text: 'fresh new look' },
-        { v: '2.99.0', text: 'weekly report card' },
-        { v: '2.98.0', text: 'copy report button' }
+        { v: '2.99.0', text: 'weekly report card' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -221,6 +230,8 @@
     try { if (typeof GM_getValue === 'function') uiMode = String(GM_getValue(UI_MODE_KEY, 'simple')) === 'advanced' ? 'advanced' : 'simple'; } catch (e) { uiMode = 'simple'; }
     let rgbMode = 'off';
     try { if (typeof GM_getValue === 'function') rgbMode = rgbModeOf(GM_getValue(RGB_KEY, 'off')); } catch (e) { rgbMode = 'off'; }
+    let themeMode = 'dark';
+    try { if (typeof GM_getValue === 'function') themeMode = themeOf(GM_getValue(THEME_KEY, 'dark')); } catch (e) { themeMode = 'dark'; }
 
     // ---- storage -----------------------------------------------------------
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -12327,6 +12338,25 @@
         if (!refs.whatsNew) return;
         refs.whatsNew.hidden = whatsNewDismissed();
     }
+    // 3.0.1: light or dark theme. The tokens live on .wrap, so the card and the
+    // floating chip change together. The choice is remembered in ra_theme_v1.
+    function paintTheme() {
+        const theme = themeOf(themeMode);
+        if (refs.wrap) refs.wrap.setAttribute('data-theme', theme);
+        if (refs.card) refs.card.setAttribute('data-theme', theme);
+        if (refs.themeTxt) refs.themeTxt.textContent = theme;
+        if (refs.themeBtn) {
+            const label = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+            refs.themeBtn.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
+            refs.themeBtn.title = label;
+            refs.themeBtn.setAttribute('aria-label', label);
+        }
+    }
+    function toggleTheme() {
+        themeMode = nextTheme(themeMode);
+        try { if (typeof GM_setValue === 'function') GM_setValue(THEME_KEY, themeMode); } catch (e) { /* storage blocked */ }
+        render();
+    }
     function paintGoalSelect() {
         if (!refs.goalSelect) return;
         const sig = catalog.map(function (it) { return it.id + ':' + it.points; }).join('|') + '#' + (goalState ? goalState.kind + ':' + goalState.id : '');
@@ -12365,7 +12395,9 @@
         code: 'M8.5 7L3.5 12l5 5 1.4-1.4L6.3 12l3.6-3.6L8.5 7zm7 0l-1.4 1.4 3.6 3.6-3.6 3.6L15.5 17l5-5-5-5z',
         globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.5 0 3.6 2.7 3.9 7H8.1C8.4 6.7 10.5 4 12 4zm-3.9 9h7.8c-.3 4.3-2.4 7-3.9 7s-3.6-2.7-3.9-7zM4.1 11h2c.2-2.2.8-4.2 1.7-5.6A8 8 0 0 0 4.1 11zm2 2h-2a8 8 0 0 0 3.7 5.6A12.7 12.7 0 0 1 6.1 13zm11.8 0a12.7 12.7 0 0 1-1.7 5.6A8 8 0 0 0 19.9 13h-2zm1.9-2h-2c-.2-2.2-.8-4.2-1.7-5.6A8 8 0 0 0 19.9 11z',
         bird: 'M21 6.5c-.7.3-1.4.5-2.2.6.8-.5 1.4-1.2 1.7-2.1-.8.5-1.6.8-2.5 1a3.6 3.6 0 0 0-6.2 3.3A10.2 10.2 0 0 1 4.4 5.3a3.6 3.6 0 0 0 1.1 4.8c-.6 0-1.1-.2-1.6-.4 0 1.7 1.2 3.2 2.9 3.5-.5.2-1 .2-1.6.1.5 1.4 1.8 2.5 3.4 2.5A7.3 7.3 0 0 1 3 17.4 10.3 10.3 0 0 0 8.6 19c6.7 0 10.4-5.6 10.2-10.6.7-.5 1.3-1.1 1.8-1.9z',
-        spark: 'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2zm0 4.6L10.9 10 7.6 12l3.3 2L12 17.4 13.1 14l3.3-2-3.3-2L12 6.6z'
+        spark: 'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2zm0 4.6L10.9 10 7.6 12l3.3 2L12 17.4 13.1 14l3.3-2-3.3-2L12 6.6z',
+        sun: 'M12 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm0 2a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM11 1h2v3.2h-2V1zm0 18.8h2V23h-2v-3.2zM1 11h3.2v2H1v-2zm18.8 0H23v2h-3.2v-2zM4.6 3.2l1.4-1.4 2.3 2.3-1.4 1.4-2.3-2.3zm11.1 13.9l1.4-1.4 2.3 2.3-1.4 1.4-2.3-2.3zm2.3-15.3l1.4 1.4-2.3 2.3-1.4-1.4 2.3-2.3zM5.9 16.9l1.4 1.4-2.3 2.3-1.4-1.4 2.3-2.3z',
+        moon: 'M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z'
     };
 
     function icon(name, size) {
@@ -13127,7 +13159,33 @@
         '.card[data-ui="simple"] .wn-text{font-size:10.5px;line-height:1.35}',
         '.card[data-ui="simple"] .wn-close{padding:2px 7px;font-size:10px}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:20px}.ball{right:8px;top:8px}}',
-        '@media (max-width:460px){.title{font-size:15px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}'
+        '@media (max-width:460px){.title{font-size:15px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}',
+        // ---- 3.0.1 light theme and theme toggle --------------------------------
+        // The tokens live on .wrap, so one data-theme attribute flips the card
+        // and the floating chip together. The dark theme stays the default.
+        '.wrap[data-theme="light"]{--bg:#f4eee2;--panel:#fffdf8;--panel2:#f8f1e3;--line:#dcd1bc;--line-soft:rgba(29,35,48,.08);--ink:#1c2330;--dim:#5a6474;--brass:#8f580c;--brass-ink:#fff8ea;--ok:#1d7a45;--warn:#8a5200;--bad:#b3261e}',
+        '.wrap[data-theme="light"] .card{background:radial-gradient(120% 80% at 100% 0%,color-mix(in srgb,var(--brass) 12%,transparent) 0%,transparent 56%),radial-gradient(90% 60% at 0% 100%,color-mix(in srgb,#5aa9f7 8%,transparent) 0%,transparent 62%),linear-gradient(180deg,#fffdf8 0%,#faf5ea 48%,#f3ecdd 100%) padding-box,linear-gradient(160deg,color-mix(in srgb,var(--brass) 55%,#d9cfbb) 0%,#d9cfbb 34%,color-mix(in srgb,#5aa9f7 26%,#d9cfbb) 68%,color-mix(in srgb,var(--ok) 26%,#d9cfbb) 100%) border-box;box-shadow:0 26px 60px rgba(70,52,20,.22),0 4px 14px rgba(70,52,20,.12),inset 0 1px 0 rgba(255,255,255,.85)}',
+        '.wrap[data-theme="light"] .head{background:linear-gradient(180deg,rgba(255,255,255,.7),transparent)}',
+        '.wrap[data-theme="light"] .hero{background:linear-gradient(150deg,color-mix(in srgb,var(--brass) 12%,var(--panel2)) 0%,var(--panel) 48%,var(--bg) 100%);border-color:color-mix(in srgb,var(--brass) 30%,var(--line));box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 10px 24px rgba(70,52,20,.12)}',
+        '.wrap[data-theme="light"] .ring-track{stroke:#e7dcc6}',
+        '.wrap[data-theme="light"] .rail,.wrap[data-theme="light"] .goal-rail{background:#e7dcc6}',
+        '.wrap[data-theme="light"] .cta,.wrap[data-theme="light"] .cta.resume{background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 94%,#fff) 0%,var(--brass) 55%,color-mix(in srgb,var(--brass) 86%,#2e1a00) 100%);color:var(--brass-ink);box-shadow:0 10px 24px color-mix(in srgb,var(--brass) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(0,0,0,.12)}',
+        '.wrap[data-theme="light"] .cta.stop{background:linear-gradient(180deg,#c0503f 0%,#9c372d 100%);color:#fff4ee}',
+        '.wrap[data-theme="light"] .ball{background:linear-gradient(180deg,#fffdf8 0%,#f3ecdd 100%);box-shadow:0 14px 32px rgba(70,52,20,.22),inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(70,52,20,.06)}',
+        '.wrap[data-theme="light"] .ball .badge,.wrap[data-theme="light"] .ball .gball{background:color-mix(in srgb,var(--brass) 10%,transparent)}',
+        '.wrap[data-theme="light"] .field input,.wrap[data-theme="light"] .goal-select,.wrap[data-theme="light"] .goal-cname,.wrap[data-theme="light"] .goal-cpts{background:#fffdf8}',
+        '.wrap[data-theme="light"] .signinbtn,.wrap[data-theme="light"] .changelog a.changelog-link[data-dl="error"],.wrap[data-theme="light"] .changelog a.changelog-link[data-dl="ok"]{color:#fff8ea}',
+        '.wrap[data-theme="light"] .gitem.fresh .gt::after{color:#fff8ea}',
+        '.wrap[data-theme="light"] .mark{box-shadow:0 8px 18px color-mix(in srgb,var(--brass) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(0,0,0,.18)}',
+        '.themebtn{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--dim);font-size:10px;font-weight:800;letter-spacing:.02em;cursor:pointer;white-space:nowrap;transition:transform .14s ease,border-color .14s ease,color .14s ease,background .14s ease}',
+        '@media (hover:hover){.themebtn:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.themebtn:active{transform:scale(.96)}',
+        '.themebtn .theme-ico{display:inline-flex;align-items:center;justify-content:center}',
+        '.themebtn .theme-ico.sun{display:none}',
+        '.wrap[data-theme="light"] .themebtn .theme-ico.sun{display:inline-flex}',
+        '.wrap[data-theme="light"] .themebtn .theme-ico.moon{display:none}',
+        '.foot{justify-content:flex-start;gap:8px}',
+        '.foot .upd{margin-left:auto}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -13596,7 +13654,7 @@
         style.textContent = CSS;
         shadow.appendChild(style);
 
-        const wrap = el('div', { class: 'wrap' });
+        const wrap = el('div', { class: 'wrap', 'data-theme': themeOf(themeMode) });
 
         // ---- card ----
         const title = el('h1', { class: 'title', text: 'Rewards Automator' });
@@ -13838,6 +13896,13 @@
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
         upd.insertBefore(updDot, upd.firstChild);
         const changelog = el('div', { class: 'changelog', hidden: true, role: 'status' });
+        // 3.0.1: light or dark theme toggle. It sits in the footer next to the
+        // version, shows the theme in use and remembers the choice.
+        const themeTxt = el('span', { class: 'theme-txt', text: themeOf(themeMode) });
+        const themeBtn = el('button', { class: 'themebtn', type: 'button', 'aria-pressed': 'false', title: 'Switch to light theme', 'aria-label': 'Switch to light theme' },
+            el('span', { class: 'theme-ico sun', 'aria-hidden': 'true' }, icon('sun', 12)),
+            el('span', { class: 'theme-ico moon', 'aria-hidden': 'true' }, icon('moon', 12)),
+            themeTxt);
 
         // 2.22.0: one clean footer: version and the update pill (only when a newer
         // release exists). No export/import codes, no icon row.
@@ -13845,10 +13910,11 @@
             el('span', { class: 'ver', text: 'v' + VERSION }),
             upd
         );
+        foot.insertBefore(themeBtn, upd);
 
         // 2.50.0: the main number and the main button come first: hero, mode
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
-        const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode },
+        const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode, 'data-theme': themeOf(themeMode) },
             head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
         card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
@@ -13921,6 +13987,8 @@
         refs.whatsNew = whatsNew;
         refs.wnText = wnText;
         refs.wnClose = wnClose;
+        refs.themeBtn = themeBtn;
+        refs.themeTxt = themeTxt;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -13967,6 +14035,7 @@
             startRgbLoop();
             render();
         });
+        themeBtn.addEventListener('click', function () { toggleTheme(); });
         uiBtn.addEventListener('click', function () {
             uiMode = uiMode === 'simple' ? 'advanced' : 'simple';
             try { if (typeof GM_setValue === 'function') GM_setValue(UI_MODE_KEY, uiMode); } catch (e) { /* storage blocked */ }
@@ -14350,6 +14419,7 @@
             refs.rgbBtn.setAttribute('aria-label', rgbModeOf(rgbMode) === 'on' ? 'Stop RGB accent cycling' : 'Cycle the accent color through the hue wheel (RGB)');
         }
         paintRgb(Date.now());
+        paintTheme();
         if (refs.autoPill) {
             const autoState = !state.autoDaily ? 'off' : ((state.autoPaused || state.paused) ? 'paused' : 'on');
             refs.autoPill.setAttribute('data-auto', autoState);
@@ -14495,6 +14565,7 @@
             GM_registerMenuCommand('Run daily tasks now', function () { runDailyNow(); });
             GM_registerMenuCommand('Open Bing sign in', function () { openBingSignIn(); });
             GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
+            GM_registerMenuCommand('Switch theme (light or dark)', function () { toggleTheme(); });
             const prevGood = prevGoodVersion();
             if (prevGood) GM_registerMenuCommand('Roll back to v' + prevGood, function () { startRollback(); });
             GM_registerMenuCommand('Reset panel position', function () {
