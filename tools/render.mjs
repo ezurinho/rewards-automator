@@ -397,6 +397,9 @@ async function metrics(page) {
       riskLineText: sh.querySelector('.riskline') && sh.querySelector('.riskline').textContent,
       simpleStatShown: shown(sh.querySelector('.simplestat')),
       simpleStat: sh.querySelector('.simplestat') && sh.querySelector('.simplestat').textContent,
+      leftStatShown: shown(sh.querySelector('.leftstat')),
+      leftStat: sh.querySelector('.leftstat') && sh.querySelector('.leftstat').textContent,
+      leftStatTitle: sh.querySelector('.leftstat') && sh.querySelector('.leftstat').title,
       statusRole: status && status.getAttribute('role'),
       cardUserSelect: card && getComputedStyle(card).userSelect,
       cardOverscroll: card && getComputedStyle(card).overscrollBehaviorY,
@@ -524,7 +527,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   const advanced = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-advanced-65of200-1440x900.png') });
   result.points65 = {
-    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, pctShown: simple.pctShown, plan: simple.planLine, planShown: simple.planShown, todayShown: simple.todayShown, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll },
+    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, pctShown: simple.pctShown, plan: simple.planLine, planShown: simple.planShown, todayShown: simple.todayShown, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll, leftStatShown: simple.leftStatShown, leftStat: simple.leftStat, todayPts: simple.todayPts },
     advanced: { meterNum: advanced.meterNum, meterOf: advanced.meterOf, meterPct: advanced.meterPct, heroLabel: advanced.heroLabel, phaseDesk: advanced.phaseDesk, phaseMob: advanced.phaseMob, pctShown: advanced.pctShown, plan: advanced.planLine, todayShown: advanced.todayShown, status: advanced.statusText, modesShown: advanced.modesShown, phasesShown: advanced.phasesShown, rgbShown: advanced.rgbShown, goalsShown: advanced.goalsShown, lastRunShown: advanced.lastRunShown, todayMetaShown: advanced.todayMetaShown, goalWorthShown: advanced.goalWorthShown }
   };
   await ctx.close();
@@ -1786,6 +1789,7 @@ for (const kind of ['same', 'error']) {
   result.streakRisk = {
     ui: m.ui, riskShown: m.riskLineShown, riskText: m.riskLineText, todayMetaShown: m.todayMetaShown,
     simpleStatShown: m.simpleStatShown, simpleStat: m.simpleStat,
+    leftStatShown: m.leftStatShown, leftStat: m.leftStat,
     statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
     goalNameTitle: m.goalNameTitle, gtTitles: m.gtTitles, inside: m.inside, overflow: m.overflow
   };
@@ -1806,7 +1810,8 @@ const ok = result.errors.length === 0
       && v.simple.labelsShown.length === 0 && v.simple.statusText === 'Not searching' && v.simple.statusTone === 'idle'
       && v.simple.dailyItems.length === 3 && v.simple.goals.length === 5 && v.simple.goals.some((g) => /Bing Star/.test(g))
       && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false')
-      && v.simple.simpleStatShown === true && /^120 pts earned today/.test(v.simple.simpleStat || ''))
+      && v.simple.simpleStatShown === true && /^120 pts earned today/.test(v.simple.simpleStat || '')
+      && v.simple.leftStatShown === true && v.simple.leftStat === '613 pts left today' && /^Points you can still get today/.test(v.simple.leftStatTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
@@ -1815,13 +1820,14 @@ const ok = result.errors.length === 0
       && v.advanced.heroLabel === 'Points today' && v.advanced.meterNum === '10' && v.advanced.meterOf === 'of 200 pts' && v.advanced.meterPct === '5%'
       && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown
       && v.advanced.weekTitles.length === 7 && v.advanced.weekTitles.every((t) => /\+120 pts$/.test(t))
-      && v.advanced.simpleStatShown === false)
+      && v.advanced.simpleStatShown === false && v.advanced.leftStatShown === false)
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
   && result.ring.sep === false && result.ring.modes === false && result.ring.phases === false && result.ring.labels.length === 0
   && result.points65.simple.meterNum === '65' && result.points65.simple.meterOf === 'of 200 pts' && result.points65.simple.meterPct === '33%' && result.points65.simple.heroLabel === 'Points today' && result.points65.simple.ringOffset === '67' && result.points65.simple.pctShown === false
   && result.points65.simple.planShown === false && result.points65.simple.todayShown === false
+  && result.points65.simple.leftStatShown === true && result.points65.simple.leftStat === '558 pts left today' && result.points65.simple.todayPts === '~558 pts left today'
   && result.points65.simple.status === 'Not searching' && result.points65.simple.tone === 'idle'
   && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === false && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
   && result.points65.simple.cardScroll && result.points65.simple.cardScroll.sh <= result.points65.simple.cardScroll.h + 1
@@ -2039,7 +2045,7 @@ const ok = result.errors.length === 0
   && result.earnLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.earnLifetimeFix.inside && result.earnLifetimeFix.overflow <= 1
   && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === true && /^streak \d+ days · at risk · resets in /.test(String(result.streakRisk.riskText || ''))
   && result.streakRisk.todayMetaShown === false && result.streakRisk.statusRole === 'status'
-  && result.streakRisk.simpleStatShown === false
+  && result.streakRisk.simpleStatShown === false && result.streakRisk.leftStatShown === false
   && result.streakRisk.userSelect === 'auto' && result.streakRisk.overscroll === 'contain' && result.streakRisk.tabular === 'tabular-nums'
   && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
