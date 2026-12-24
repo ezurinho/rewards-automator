@@ -110,6 +110,6 @@ test('3.0.3: the research doc covers the forecast', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
 });

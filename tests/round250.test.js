@@ -65,12 +65,12 @@ test('2.50.0: auto keeps going while work is left and stops at the daily cap', (
   const make = (doneToday) => new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => TODAY, () => TODAY, () => !!doneToday);
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
   const live = { at: 1000, left: 2, desktopLeft: 2, mobileLeft: 0, workLeft: true };
-  assert.deepEqual(make(true)(2000, 'rewards.bing.com', live, st), { searches: 2, desktop: 2, mobile: 0 }, 'pending searches restart auto');
+  assert.deepEqual(make(true)(2000, 'rewards.bing.com', live, st), { searches: 2, desktop: 1, mobile: 1 }, 'pending searches restart auto');
   assert.equal(make(true)(2000, 'rewards.bing.com', { at: 1000, left: 2, desktopLeft: 2, mobileLeft: 0 }, st), null, 'no workLeft: finished day stays finished');
   const goalLive = { at: 1000, left: 0, desktopLeft: 0, mobileLeft: 0, goalSearches: 20, workLeft: true };
   assert.deepEqual(make(true)(2000, 'rewards.bing.com', goalLive, st), { searches: 20, desktop: 20, mobile: 0, goal: true }, 'pending search goals restart auto');
   assert.equal(make(true)(2000, 'rewards.bing.com', live, Object.assign({}, st, { autoRuns: 6, autoRunsDay: TODAY })), null, 'at most 6 auto starts a day');
-  assert.deepEqual(make(true)(2000, 'rewards.bing.com', live, Object.assign({}, st, { autoRuns: 5, autoRunsDay: TODAY })), { searches: 2, desktop: 2, mobile: 0 }, 'the 6th start still runs');
+  assert.deepEqual(make(true)(2000, 'rewards.bing.com', live, Object.assign({}, st, { autoRuns: 5, autoRunsDay: TODAY })), { searches: 2, desktop: 1, mobile: 1 }, 'the 6th start still runs');
   assert.match(source, /if \(dailyDoneToday\(\) && !\(live && live\.workLeft\)\) return null;/);
   assert.match(source, /if \(runs >= 6\) return null;/);
   assert.match(source, /state\.autoRuns = \(state\.autoRunsDay === day \? Number\(state\.autoRuns\) \|\| 0 : 0\) \+ 1;/);
@@ -256,6 +256,6 @@ test('2.50.0: plain copy and no filler words', () => {
 });
 
 test('2.50.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
 });

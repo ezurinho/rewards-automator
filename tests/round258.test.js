@@ -66,7 +66,7 @@ test('2.58.0: the invisible HTTP search runner sends the search and the two repo
   assert.equal(fns.searchIgFromHtml('x IG:"0123456789abcdef0123456789abcdef" y'), '0123456789abcdef0123456789abcdef');
   assert.equal(fns.searchIgFromHtml('no ig here'), '');
   let result = null;
-  fns.httpSearchStep('weather today', (ok) => { result = ok; });
+  fns.httpSearchStep('weather today', 'desktop', (ok) => { result = ok; });
   assert.equal(result, true);
   assert.equal(calls.length, 3, 'one search page and two report calls');
   assert.equal(calls[0].method, 'GET');
@@ -82,11 +82,11 @@ test('2.58.0: the invisible HTTP search runner sends the search and the two repo
 test('2.58.0: the HTTP runner reports a failed search and needs both report calls', () => {
   const bad = new Function('GM_xmlhttpRequest', httpCode)((opts) => { opts.onload({ status: 500, responseText: '' }); });
   let r1 = null;
-  bad.httpSearchStep('q', (ok) => { r1 = ok; });
+  bad.httpSearchStep('q', 'desktop', (ok) => { r1 = ok; });
   assert.equal(r1, false, 'a 500 search page fails');
   const noIg = new Function('GM_xmlhttpRequest', httpCode)((opts) => { opts.onload({ status: 200, responseText: '<html>no ig</html>' }); });
   let r2 = null;
-  noIg.httpSearchStep('q', (ok) => { r2 = ok; });
+  noIg.httpSearchStep('q', 'desktop', (ok) => { r2 = ok; });
   assert.equal(r2, false, 'no IG in the page fails');
   const half = new Function('GM_xmlhttpRequest', httpCode)((opts) => {
     if (opts.method === 'GET') opts.onload({ status: 200, responseText: 'IG:"0123456789abcdef0123456789abcdef"' });
@@ -94,7 +94,7 @@ test('2.58.0: the HTTP runner reports a failed search and needs both report call
     else opts.onerror();
   });
   let r3 = null;
-  half.httpSearchStep('q', (ok) => { r3 = ok; });
+  half.httpSearchStep('q', 'desktop', (ok) => { r3 = ok; });
   assert.equal(r3, false, 'one report call failing fails the step');
   const noGm = new Function('GM_xmlhttpRequest', httpCode)(undefined);
   assert.equal(noGm.canHttpSearch(), false, 'no GM_xmlhttpRequest: no HTTP runner');
@@ -122,7 +122,7 @@ test('2.58.0: startHttpRun marks the run as the invisible HTTP runner and resume
 test('2.58.0: startRun picks the HTTP runner first and tick, watchdog and shutdown use it', () => {
   assert.match(source, /if \(canHttpSearch\(\)\) \{\s*startHttpRun\(\);\s*startNextSearch\(\);/);
   assert.match(source, /if \(httpRun\) \{\s*const p = state\.pending;/);
-  assert.match(source, /httpSearchStep\(query, function \(ok\) \{/);
+  assert.match(source, /httpSearchStep\(query, phase, function \(ok\) \{/);
   assert.match(source, /if \(httpRun\) \{ tickHttp\(now\); return; \}/);
   assert.match(source, /if \(httpRun\) \{ watchdogHttp\(\); return; \}/);
   assert.match(source, /if \(typeof httpRun !== 'undefined' && httpRun\) \{\s*if \(typeof endHttpRun === 'function'\) endHttpRun\(\);/);
@@ -675,7 +675,7 @@ test('2.58.0: goals are optional: the Goals button hides and shows the list', ()
 });
 
 test('2.58.0: version pins and the Bing connect grant', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
   assert.match(source, /@connect\s+www\.bing\.com/);
 });

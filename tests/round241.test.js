@@ -34,7 +34,7 @@ test('2.41.1: fallback plan starts after the grace period when live counters are
   const auto = fallback(false);
   const now = 1000000;
   assert.deepEqual(auto(now, 'rewards.bing.com', null, baseState(), now - 9000),
-    { searches: 20, desktop: 20, mobile: 0, fallback: true });
+    { searches: 20, desktop: 10, mobile: 10, fallback: true });
   assert.equal(auto(now, 'rewards.bing.com', { at: 0, left: null }, baseState(), now - 9000).fallback, true,
     'no live timestamp also uses the fallback');
   assert.equal(auto(now, 'rewards.bing.com', null, baseState(), now - 8999), null, 'waits for the 9 s grace period');
@@ -76,7 +76,7 @@ test('2.41.1: a fresh worker ping blocks auto start without burning the fallback
   let ping = now - 1000;
   const makeDue = (autoPlan, autoFallback) => new Function('state', 'stats', 'livePlanFromStats', 'autoStartPlan', 'autoFallbackPlan', 'bootAt', 'GM_getValue', 'ROOT_KEY', 'todayKey', 'dailyDayKey',
     extractFn('otherWorkerFresh') + '\n' + extractFn('autoStartDue') + '\nreturn autoStartDue;')(st, {}, () => ({ at: 0, left: null }), autoPlan, autoFallback, now - 20000, () => ping, 'ra_state', () => TODAY, () => TODAY);
-  const fb = () => ({ searches: 20, desktop: 20, mobile: 0, fallback: true });
+  const fb = () => ({ searches: 20, desktop: 10, mobile: 10, fallback: true });
   const due = makeDue(() => null, fb);
   assert.equal(due(now, 'rewards.bing.com'), false, 'another tab is working: blocked');
   assert.equal(st.fallbackDay, '', 'the fallback day was not consumed while blocked');
@@ -96,11 +96,11 @@ test('2.53.0: auto plans every missing search (200 pts = 40 searches), capped at
   const now = 1000000;
   const st = baseState();
   const live = { at: now, left: 40, desktopLeft: 40, mobileLeft: 0 };
-  assert.deepEqual(auto(now, 'rewards.bing.com', live, st), { searches: 40, desktop: 40, mobile: 0 }, '200 points -> 40 searches');
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, st), { searches: 27, desktop: 27, mobile: 0 }, '65 of 200 pts -> 27 searches');
+  assert.deepEqual(auto(now, 'rewards.bing.com', live, st), { searches: 40, desktop: 20, mobile: 20 }, '200 points -> 40 searches');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, st), { searches: 27, desktop: 14, mobile: 13 }, '65 of 200 pts -> 27 searches');
   assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 19, mobileLeft: 8 }, st), { searches: 27, desktop: 19, mobile: 8 }, 'desktop and mobile both planned');
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 12, desktopLeft: 12, mobileLeft: 0 }, st), { searches: 12, desktop: 12, mobile: 0 });
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 }, st), { searches: 100, desktop: 100, mobile: 0 }, 'one phase never plans more than 100');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 12, desktopLeft: 12, mobileLeft: 0 }, st), { searches: 12, desktop: 6, mobile: 6 });
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 }, st), { searches: 100, desktop: 50, mobile: 50 }, 'one phase never plans more than 100');
   assert.equal(auto(now, 'rewards.bing.com', { at: now, left: 5, desktopLeft: -3, mobileLeft: 0 }, st), null, 'no negative plan');
   const st2 = { mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 4, mobile: 0 } };
   const apply = new Function('state', extractFn('applyAutoPlan') + '\nreturn applyAutoPlan;')(st2);
@@ -163,10 +163,10 @@ test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () 
   assert.match(source, /if \(!cards\.length && !offCardsPage\) \{/);
   const boot = source.slice(source.indexOf('function boot() {'));
   assert.match(boot, /startRgbLoop\(\);/);
-  assert.match(boot, /autoTimer = setInterval\(function \(\) \{\n            autoRetryPaused\(Date\.now\(\)\);\n            if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);\n        \}, 6000\);/);
+  assert.match(boot, /autoTimer = setInterval\(function \(\) \{\n            autoRetryPaused\(Date\.now\(\)\);\n            if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);\n            else if \(typeof autoDailyDue === 'function' && autoDailyDue\(Date\.now\(\)\)\) startDailyOnly\(\);\n        \}, 6000\);/);
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3.0.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3.0.5';/);
 });

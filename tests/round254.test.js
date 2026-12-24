@@ -241,7 +241,7 @@ test('2.54.0: the auto caps follow the Bing day, not the local day', () => {
   deps.day = '2026-12-22';
   assert.equal(fns.autoFallbackPlan(now, 'rewards.bing.com', null, deps.state, 1), null, 'fallback already used this Bing day');
   deps.day = '2026-12-23';
-  assert.deepEqual(fns.autoFallbackPlan(now, 'rewards.bing.com', null, deps.state, 1), { searches: 40, desktop: 40, mobile: 0, fallback: true });
+  assert.deepEqual(fns.autoFallbackPlan(now, 'rewards.bing.com', null, deps.state, 1), { searches: 40, desktop: 20, mobile: 20, fallback: true });
   assert.match(source, /const day = dailyDayKey\(\);\s*const runs = st\.autoRunsDay === day \? Number\(st\.autoRuns\) \|\| 0 : 0;/);
   assert.match(source, /if \(need <= 0 \|\| st\.goalSearchDay === dailyDayKey\(\)\) return null;/);
   assert.match(source, /if \(st\.fallbackDay === dailyDayKey\(\)\) return null;/);

@@ -103,10 +103,10 @@ test('2.53.0: auto plans every missing search (65 of 200 -> 27 searches), not a 
   const auto = new Function('todayKey', 'dailyDayKey', 'dailyDoneToday', extractFn('autoStartPlan') + '\nreturn autoStartPlan;')(() => '2026-12-22', () => '2026-12-22', () => false);
   const now = 1000000;
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, st), { searches: 27, desktop: 27, mobile: 0 }, '65 of 200 pts: 27 searches, not 20');
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 40, desktopLeft: 40, mobileLeft: 0 }, st), { searches: 40, desktop: 40, mobile: 0 }, '0 of 200 pts: 40 searches');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, st), { searches: 27, desktop: 14, mobile: 13 }, '65 of 200 pts: 27 searches, not 20');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 40, desktopLeft: 40, mobileLeft: 0 }, st), { searches: 40, desktop: 20, mobile: 20 }, '0 of 200 pts: 40 searches');
   assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 19, mobileLeft: 8 }, st), { searches: 27, desktop: 19, mobile: 8 }, 'desktop and mobile both planned');
-  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 }, st), { searches: 100, desktop: 100, mobile: 0 }, 'one phase never plans more than 100');
+  assert.deepEqual(auto(now, 'rewards.bing.com', { at: now, left: 200, desktopLeft: 200, mobileLeft: 0 }, st), { searches: 100, desktop: 50, mobile: 50 }, 'one phase never plans more than 100');
   assert.equal(auto(now, 'rewards.bing.com', { at: now, left: 0, desktopLeft: 0, mobileLeft: 0 }, st), null, 'nothing left: no start');
   assert.equal(auto(now, 'rewards.bing.com', { at: now, left: 27, desktopLeft: 27, mobileLeft: 0 }, Object.assign({}, st, { autoRuns: 6, autoRunsDay: '2026-12-22' })), null, 'still at most 6 auto starts a day');
   assert.doesNotMatch(extractFn('autoStartPlan'), /const cap = 20/, 'the flat 20 cap is gone');
@@ -156,7 +156,7 @@ test('2.53.0: Simple mode hides the extras, Advanced keeps everything', () => {
 });
 
 test('2.53.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
   assert.match(source, /const AUTO_FALLBACK_SEARCHES = 40;/);
 });

@@ -120,7 +120,7 @@ test('2.52.0: tickExplore reports the card through the server action, then opens
   const store = {};
   const loc = { href: 'https://rewards.bing.com/', pathname: '/', assign: (u) => { loc.last = u; } };
   const state = { workTab: true, running: false };
-  const stats = { points: 9000, exploreOffers: [{ offerId: 'ENUS_ExploreOnBing_Books', hash: hashOf('a'), title: 'Find your next read', activityType: 11 }] };
+  const stats = { points: 9000, exploreReport: { cards: [] }, exploreOffers: [{ offerId: 'ENUS_ExploreOnBing_Books', hash: hashOf('a'), title: 'Find your next read', activityType: 11 }] };
   const nodes = [mkNode({ text: 'Find your next read Earn 10 points Pending', href: 'https://www.bing.com/search?q=read&rwAutoFlyout=exb', kids: ['Find your next read', 'Earn 10 points', 'Pending'] })];
   const doc = { querySelectorAll: () => nodes };
   const reports = [];
@@ -399,8 +399,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });

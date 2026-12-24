@@ -92,7 +92,7 @@ test('2.51.0: tickExplore opens the card, searches the right term and verifies',
   const store = {};
   const loc = { href: 'https://rewards.bing.com/', pathname: '/', assign: (u) => { loc.last = u; } };
   const state = { workTab: true, running: false };
-  const stats = { points: 9000 };
+  const stats = { points: 9000, exploreReport: { cards: [] } };
   let nodes = [mkNode({ text: 'Find your next read Earn 10 points Pending', href: 'https://www.bing.com/search?q=read&rwAutoFlyout=exb', kids: ['Find your next read', 'Earn 10 points', 'Pending'] })];
   let dashboard = true;
   let results = false;
@@ -141,7 +141,7 @@ test('2.51.0: tickExplore marks a card tried when nothing moved, and waits for t
   const store = {};
   const loc = { href: 'https://rewards.bing.com/', pathname: '/', assign: (u) => { loc.last = u; } };
   const state = { workTab: true, running: false };
-  const stats = { points: 9000 };
+  const stats = { points: 9000, exploreReport: { cards: [] } };
   const nodes = [mkNode({ text: 'Get creative 10 pts Pending', href: 'https://www.bing.com/search?q=art&rwAutoFlyout=exb', kids: ['Get creative', '10 pts', 'Pending'] })];
   const doc = { querySelectorAll: () => nodes };
   let resting = false;
@@ -341,8 +341,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 

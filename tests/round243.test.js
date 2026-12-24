@@ -385,16 +385,16 @@ test('2.43.0: Daily set and claims run from plain Bing tabs and the worker waits
   const st = { autoDaily: true, autoPaused: false, workTab: false, running: false, paused: '', autoCooldownUntil: 0, goalSearchDay: '' };
   const live = { at: 1000, left: 5, desktopLeft: 5, mobileLeft: 0, signedIn: false };
   assert.equal(auto(2000, 'www.bing.com', live, st), null, 'signed out: no searches');
-  assert.deepEqual(auto(2000, 'www.bing.com', Object.assign({}, live, { signedIn: true }), st), { searches: 5, desktop: 5, mobile: 0 });
-  assert.deepEqual(auto(2000, 'www.bing.com', Object.assign({}, live, { signedIn: undefined }), st), { searches: 5, desktop: 5, mobile: 0 });
+  assert.deepEqual(auto(2000, 'www.bing.com', Object.assign({}, live, { signedIn: true }), st), { searches: 5, desktop: 3, mobile: 2 });
+  assert.deepEqual(auto(2000, 'www.bing.com', Object.assign({}, live, { signedIn: undefined }), st), { searches: 5, desktop: 3, mobile: 2 });
 });
 
 test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3.0.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3.0.5';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');

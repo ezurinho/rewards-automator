@@ -259,8 +259,8 @@ test('3.0.3: a marked day, no GM request or a refused action stops cleanly', asy
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
   assert.match(source, /const APP_QUEST_UA = 'Mozilla\/5\.0 \(Macintosh; Intel Mac OS X 10_15_7\) AppleWebKit\/605\.1\.15 \(KHTML, like Gecko\) MSRewards\/Desktop\/1\.4\.56';/);
   assert.match(source, /\.then\(function \(\) \{ return completePunchCardsRsc\(window\); \}\)\s*\n\s*\.then\(function \(\) \{ return completeAppQuest\(window\); \}\)/);
   assert.match(source, /function completeAppQuest\(win\)/);
