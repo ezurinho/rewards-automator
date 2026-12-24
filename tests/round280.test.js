@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.88.0 checks (no browser, no network):
+// 2.89.0 checks (no browser, no network):
 // 1) dayEarned gives the points of one recorded day with the same earned rule
 //    as weekPts (today, else the lifetime or balance gain), and the week strip
 //    chip uses it;
@@ -9,7 +9,7 @@
 // 3) the rich flyout catalog replaces a redeem page list, and the redeem page
 //    list never replaces a rich catalog;
 // 4) the Done button hides the done goals and saves the choice;
-// 5) the version pins are 2.88.0.
+// 5) the version pins are 2.89.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -43,7 +43,7 @@ const makeDoc = () => ({
   createTextNode: (t) => ({ text: t })
 });
 
-test('2.88.0: dayEarned gives one day with the same earned rule as weekPts', () => {
+test('2.89.0: dayEarned gives one day with the same earned rule as weekPts', () => {
   const fns = new Function(extractFn('dayEarned') + '\n' + extractFn('weekPts') + '\nreturn { dayEarned: dayEarned, weekPts: weekPts };')();
   const hist = {
     '2026-12-16': { points: 9100, lifetime: 40100, today: 100 },
@@ -71,7 +71,7 @@ test('2.88.0: dayEarned gives one day with the same earned rule as weekPts', () 
   assert.match(source, /const dayPts = dayEarned\(hist, day\.key\);/);
 });
 
-test('2.88.0: the week strip chip shows a lifetime-gain day too', () => {
+test('2.89.0: the week strip chip shows a lifetime-gain day too', () => {
   const code = [
     'const refs = deps.refs;',
     'const readRuns = () => deps.runs;',
@@ -101,7 +101,7 @@ test('2.88.0: the week strip chip shows a lifetime-gain day too', () => {
   assert.equal(deps.refs.week.title, 'Last 7 days: 0 active, streak 0, +150 pts', 'the strip title agrees');
 });
 
-test('2.88.0: paintDaily says done when the live numbers say the Daily set is done', () => {
+test('2.89.0: paintDaily says done when the live numbers say the Daily set is done', () => {
   const code = [
     'const refs = deps.refs;',
     'const state = deps.state;',
@@ -137,7 +137,7 @@ test('2.88.0: paintDaily says done when the live numbers say the Daily set is do
   assert.equal(oldDay.kind, 'done');
 });
 
-test('2.88.0: the flyout catalog replaces a redeem page list, the redeem list never replaces it', async () => {
+test('2.89.0: the flyout catalog replaces a redeem page list, the redeem list never replaces it', async () => {
   // fetchFlyoutStats: a poor redeem list is replaced right away.
   const flyCode = [
     'let flyoutBusy = false; let flyoutTriedAt = 0;',
@@ -252,7 +252,7 @@ test('2.88.0: the flyout catalog replaces a redeem page list, the redeem list ne
   assert.match(source, /catalog\.source = cached\.source \|\| \(catalogDollarRate\(cached\.items\) \? 'flyout' : 'redeem'\);/);
 });
 
-test('2.88.0: the Done button hides the done goals and saves the choice', () => {
+test('2.89.0: the Done button hides the done goals and saves the choice', () => {
   assert.match(source, /hideDone: false,\s*\/\/ 2\.80\.0: hide the goals that are already done/);
   assert.match(source, /out\.hideDone = s && typeof s === 'object' \? s\.hideDone === true : false;/);
   assert.match(source, /st\.hideDone = saved\.hideDone === true;/);
@@ -272,7 +272,7 @@ test('2.88.0: the Done button hides the done goals and saves the choice', () => 
   assert.ok(top.indexOf('const goalsBtn = el(') < top.indexOf('const doneBtn = el('), 'the Done button is created after the Goals button');
 });
 
-test('2.88.0: version pins', () => {
-  assert.match(source, /@version\s+2\.88\.0/);
-  assert.match(source, /const VERSION = '2\.88\.0';/);
+test('2.89.0: version pins', () => {
+  assert.match(source, /@version\s+2\.89\.0/);
+  assert.match(source, /const VERSION = '2\.89\.0';/);
 });
