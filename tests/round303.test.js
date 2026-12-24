@@ -222,7 +222,7 @@ test('3.0.3: cross-browser: no Chrome-only code, standard grants, install help',
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.3/);
-  assert.match(source, /const VERSION = '3\.0\.3';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.3', text: 'month arrows, all browsers' \},\s*\{ v: '3\.0\.2', text: 'streak calendar' \},\s*\{ v: '3\.0\.1', text: 'light and dark theme' \}\s*\];/);
+  assert.match(source, /@version\s+3\.0\.4/);
+  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.4', text: 'diagnose command, Edge help' \},\s*\{ v: '3\.0\.3', text: 'month arrows, all browsers' \},\s*\{ v: '3\.0\.2', text: 'streak calendar' \}\s*\];/);
 });

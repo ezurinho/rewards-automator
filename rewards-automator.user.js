@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.3
+// @version      3.0.4
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.3';
+    const VERSION = '3.0.4';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -164,9 +164,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.4', text: 'diagnose command, Edge help' },
         { v: '3.0.3', text: 'month arrows, all browsers' },
-        { v: '3.0.2', text: 'streak calendar' },
-        { v: '3.0.1', text: 'light and dark theme' }
+        { v: '3.0.2', text: 'streak calendar' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -11662,6 +11662,7 @@
     // read the live streak count and the recorded points history, so the days
     // marked as done match the streak and the points history.
     let calMonthOffset = 0;              // 3.0.3: 0 = this month, -1 = last month
+    let diagOpen = false;                // 3.0.4: the Diagnose box shows after the menu command
     function paintStreakCal() {
         const signedOut = stats.signedIn === false;
         const hist = readPtsHistory();
@@ -12053,6 +12054,58 @@
         if (stats.source) bits.push('stats ' + stats.source);
         refs.debugLine.hidden = false;
         refs.debugLine.textContent = 'debug \u00b7 ' + bits.join(' \u00b7 ');
+    }
+
+    // 3.0.4: Diagnose. The Tampermonkey menu item and the Advanced button open
+    // the panel and show a small box with the version, the page, the GM
+    // functions and a storage test, so a user can see if the script runs.
+    function diagLines() {
+        const gm = [
+            ['getValue', typeof GM_getValue === 'function'],
+            ['setValue', typeof GM_setValue === 'function'],
+            ['deleteValue', typeof GM_deleteValue === 'function'],
+            ['xmlhttpRequest', typeof GM_xmlhttpRequest === 'function'],
+            ['openInTab', typeof GM_openInTab === 'function'],
+            ['notification', typeof GM_notification === 'function'],
+            ['menu', typeof GM_registerMenuCommand === 'function']
+        ];
+        const have = [];
+        const miss = [];
+        gm.forEach(function (pair) { if (pair[1]) have.push(pair[0]); else miss.push(pair[0]); });
+        let store = 'no GM storage';
+        try {
+            if (typeof GM_setValue === 'function' && typeof GM_getValue === 'function') {
+                const key = 'ra_diag_test';
+                GM_setValue(key, 'ok');
+                store = GM_getValue(key, '') === 'ok' ? 'ok' : 'read back failed';
+                if (typeof GM_deleteValue === 'function') GM_deleteValue(key);
+            }
+        } catch (e) { store = 'error: ' + (e && e.message ? e.message : String(e)); }
+        const lines = [];
+        lines.push('Rewards Automator v' + VERSION);
+        lines.push('page: ' + location.host + location.pathname);
+        lines.push('panel open: ' + (panelOpenNow() ? 'yes' : 'no') + ' \u00b7 ui: ' + uiMode + ' \u00b7 running: ' + (state.running ? 'yes' : 'no'));
+        lines.push('GM: ' + (have.length ? have.join(', ') : 'none') + (miss.length ? ' \u00b7 missing: ' + miss.join(', ') : ''));
+        lines.push('storage: ' + store);
+        return lines;
+    }
+
+    function paintDiag() {
+        if (!refs.diagBox) return;
+        if (!diagOpen) { refs.diagBox.hidden = true; refs.diagBox.textContent = ''; return; }
+        refs.diagBox.hidden = false;
+        refs.diagBox.textContent = diagLines().join('\n');
+    }
+
+    function showDiagnose() {
+        diagOpen = true;
+        state.panelOpen = true;
+        userExpandedOnResults = true;
+        save();
+        if (host && !document.documentElement.contains(host)) document.documentElement.appendChild(host);
+        applyPos();
+        render();
+        try { console.log('[rewards-automator] diagnose: ' + diagLines().join(' | ')); } catch (e) { /* optional */ }
     }
 
     function paintStats() {
@@ -13399,7 +13452,19 @@
         '.wrap[data-theme="light"] .streakbar{background:var(--panel);border-color:var(--line)}',
         '.wrap[data-theme="light"] .sc-nav{background:var(--panel2)}',
         '.wrap[data-theme="light"] .sc-day.hit{background:var(--panel2)}',
-        '}'
+        '}',
+        // 3.0.4: the Diagnose box and button (Advanced only) and the Edge
+        // install note. Theme tokens only, so both themes work.
+        '.diagbox{margin:8px 14px 0;padding:8px 10px;border-radius:10px;border:1px solid var(--brass);background:color-mix(in srgb,var(--brass) 10%,var(--panel));font:600 10.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}',
+        '.diagbox[hidden]{display:none}',
+        '.card[data-ui="simple"] .diagbox{display:none}',
+        '.diagbtn{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--dim);font-family:inherit;font-size:10px;font-weight:800;letter-spacing:.02em;cursor:pointer;white-space:nowrap;transition:transform .14s ease,border-color .14s ease,color .14s ease,background .14s ease}',
+        '@media (hover:hover){.diagbtn:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.diagbtn:active{transform:scale(.96)}',
+        '.diagbtn:focus-visible{outline:2px solid var(--brass);outline-offset:1px}',
+        '.card[data-ui="simple"] .diagbtn{display:none}',
+        '.ih-edge,.ih-diag{color:var(--dim)}',
+        '.ih-edge{margin-top:3px}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -14060,6 +14125,9 @@
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'run daily tasks now' }));
         // 2.51.0: Advanced only: retries, fail streak, auto starts and the last run.
         const debugLine = el('div', { class: 'debugline', hidden: true, text: '' });
+        // 3.0.4: the Diagnose box: version, page, GM functions and a storage
+        // test. It shows only after the Diagnose menu command or button.
+        const diagBox = el('div', { class: 'diagbox', hidden: true, role: 'status', 'aria-live': 'polite', text: '' });
 
         const status = el('div', { class: 'status', role: 'status', text: 'Ready.' });
         // 2.87.0: Simple shows the streak warning when the day is close to its end.
@@ -14127,11 +14195,14 @@
 
         // 2.22.0: one clean footer: version and the update pill (only when a newer
         // release exists). No export/import codes, no icon row.
+        // 3.0.4: Advanced only: a small diagnose button next to the version.
+        const diagBtn = el('button', { class: 'diagbtn', type: 'button', text: 'diagnose', title: 'Show the version, the page and the script state', 'aria-label': 'Show the diagnose box', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); showDiagnose(); } } });
         const foot = el('div', { class: 'foot' },
             el('span', { class: 'ver', text: 'v' + VERSION }),
             upd
         );
         foot.insertBefore(themeBtn, upd);
+        foot.insertBefore(diagBtn, themeBtn);
         // 3.0.3: short install help for every browser, Advanced only. Simple
         // stays super simple; the block is one closed line until clicked.
         const installHelp = el('details', { class: 'installhelp' },
@@ -14144,6 +14215,8 @@
                 el('div', { class: 'ih-row' }, el('b', { text: 'Opera' }), el('span', { text: 'Tampermonkey or Violentmonkey' })),
                 el('div', { class: 'ih-row' }, el('b', { text: 'Safari' }), el('span', { text: 'Tampermonkey (Mac App Store)' })),
                 el('div', { class: 'ih-then' }, el('span', { text: 'Then open the install file: ' }), el('a', { class: 'ih-link', href: UPDATE_ASSET, target: '_blank', rel: 'noreferrer noopener', text: 'rewards-automator.user.js' })),
+                el('div', { class: 'ih-edge', text: 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.' }),
+                el('div', { class: 'ih-diag', text: 'Panel not showing? Click Diagnose in the Tampermonkey menu.' }),
                 el('div', { class: 'ih-note', text: 'Updates come by themselves.' })
             )
         );
@@ -14174,6 +14247,7 @@
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
         card.insertBefore(installHelp, foot);
+        card.insertBefore(diagBox, goalBox);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -14196,6 +14270,8 @@
         refs.goalPick = goalPick;
         refs.goalForecast = goalForecast;
         refs.runNow = runNow;
+        refs.diagBox = diagBox;
+        refs.diagBtn = diagBtn;
         refs.doneBtn = doneBtn;
         refs.simpleStat = simpleStat;
         refs.leftStat = leftStat;
@@ -14634,6 +14710,8 @@
 
     function render() {
         if (!refs.card) return;
+        // 3.0.4: if the page replaced the DOM, put the panel back.
+        if (host && !document.documentElement.contains(host)) document.documentElement.appendChild(host);
         const info = searchInfo();
         // 2.48.0: the floating chip is always there. The panel opens by itself
         // on Rewards pages, stays closed on Bing pages, and the user can open
@@ -14737,6 +14815,7 @@
         paintReset();
         paintDebug();
         paintStreakCal();
+        paintDiag();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -14795,6 +14874,7 @@
     // ---- menu commands -----------------------------------------------------
     try {
         if (typeof GM_registerMenuCommand === 'function') {
+            GM_registerMenuCommand('Diagnose (show panel + state)', function () { showDiagnose(); });
             GM_registerMenuCommand('Show panel (' + VERSION + ')', function () {
                 state.panelOpen = true;
                 save();
@@ -14834,6 +14914,8 @@
     // ---- boot --------------------------------------------------------------
     function boot() {
         bootAt = Date.now();
+        // 3.0.4: one line in the console so a user can see the script runs.
+        try { console.log('[rewards-automator] v' + VERSION + ' running on ' + location.href); } catch (e) { /* optional */ }
         if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
         // 2.22.0: saved settings take effect at open, without pressing anything.

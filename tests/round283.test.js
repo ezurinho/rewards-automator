@@ -261,6 +261,6 @@ test('3.0.3: readRewardsFromPage drops activity names that are already goals', (
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.3/);
-  assert.match(source, /const VERSION = '3\.0\.3';/);
+  assert.match(source, /@version\s+3\.0\.4/);
+  assert.match(source, /const VERSION = '3\.0\.4';/);
 });
