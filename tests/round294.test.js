@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.97.0 checks (no browser, no network):
+// 2.98.0 checks (no browser, no network):
 // 1) dailySetLeft counts the open Daily set cards from the live numbers or the
 //    flyout card list;
 // 2) protectionNote gives one short line about the streak protection days;
@@ -44,7 +44,7 @@ const sparkFns = () => new Function(
   'return { fmtPts, dayEarned, historyDays, historySpark };'
 )();
 
-test('2.97.0: dailySetLeft counts the open Daily set cards', () => {
+test('2.98.0: dailySetLeft counts the open Daily set cards', () => {
   const fns = guardFns();
   assert.deepEqual(fns.dailySetLeft({ dailySetDone: 1, dailySetMax: 3 }), { known: true, done: 1, max: 3, left: 2 });
   assert.deepEqual(fns.dailySetLeft({ dailySetDone: 3, dailySetMax: 3 }), { known: true, done: 3, max: 3, left: 0 });
@@ -54,7 +54,7 @@ test('2.97.0: dailySetLeft counts the open Daily set cards', () => {
   assert.deepEqual(fns.dailySetLeft(null), { known: false, done: 0, max: 0, left: 0 });
 });
 
-test('2.97.0: protectionNote gives one short line about the protection days', () => {
+test('2.98.0: protectionNote gives one short line about the protection days', () => {
   const fns = guardFns();
   assert.equal(fns.protectionNote({ days: 14 }), 'protection: 14 days left');
   assert.equal(fns.protectionNote({ days: 1 }), 'protection: 1 day left');
@@ -64,7 +64,7 @@ test('2.97.0: protectionNote gives one short line about the protection days', ()
   assert.equal(fns.protectionNote(null), '');
 });
 
-test('2.97.0: streakGuard warns when the streak is at risk', () => {
+test('2.98.0: streakGuard warns when the streak is at risk', () => {
   const fns = guardFns();
   const st = { streak: 105, dailySetDone: 1, dailySetMax: 3, streakProtection: { days: 14, streak: 105, todayDone: false } };
   const g = fns.streakGuard(st, NEAR, false);
@@ -97,7 +97,7 @@ test('2.97.0: streakGuard warns when the streak is at risk', () => {
   assert.equal(noCards.cards, '');
 });
 
-test('2.97.0: streakGuard warns when the Daily set is not done and time is short', () => {
+test('2.98.0: streakGuard warns when the Daily set is not done and time is short', () => {
   const fns = guardFns();
   const st = { streak: 105, dailySetDone: 1, dailySetMax: 3, streakProtection: { days: 14, streak: 105, todayDone: true } };
   const d = fns.streakGuard(st, NEAR, true);
@@ -115,7 +115,7 @@ test('2.97.0: streakGuard warns when the Daily set is not done and time is short
   assert.equal(noStreak.prot, '');
 });
 
-test('2.97.0: streakGuard stays hidden when there is nothing to warn about', () => {
+test('2.98.0: streakGuard stays hidden when there is nothing to warn about', () => {
   const fns = guardFns();
   assert.equal(fns.streakGuard({ streak: 105, dailySetDone: 3, dailySetMax: 3 }, NEAR, true), null);
   assert.equal(fns.streakGuard({ streak: 105, dailySetDone: 1, dailySetMax: 3 }, FAR, false), null);
@@ -126,7 +126,7 @@ test('2.97.0: streakGuard stays hidden when there is nothing to warn about', () 
   assert.equal(fns.streakGuard({ streak: 105, dailySetDone: 1, dailySetMax: 3 }, NEAR, true).level, 'dset');
 });
 
-test('2.97.0: historySpark builds the 14-day sparkline', () => {
+test('2.98.0: historySpark builds the 14-day sparkline', () => {
   const fns = sparkFns();
   const h = {};
   for (let b = 14; b >= 1; b -= 1) h[dayKey(b)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: b === 9 ? 180 : 120 };
@@ -159,7 +159,7 @@ test('2.97.0: historySpark builds the 14-day sparkline', () => {
   assert.equal(zero.points.every((p) => p.y === 96), true);
 });
 
-test('2.97.0: the Simple streak guard is wired and replaces the risk pill', () => {
+test('2.98.0: the Simple streak guard is wired and replaces the risk pill', () => {
   assert.match(source, /function streakGuard\(st, now, doneToday, info\) \{/);
   assert.match(source, /const guardLine = el\('div', \{ class: 'guardline', hidden: true, 'data-level': 'risk' \}\);/);
   assert.match(source, /card\.insertBefore\(guardLine, riskLine\);/);
@@ -174,7 +174,7 @@ test('2.97.0: the Simple streak guard is wired and replaces the risk pill', () =
   assert.match(source, /const t = 'resets in ' \+ fmtResetIn\(at - now\);/);
 });
 
-test('2.97.0: the history sparkline is wired into paintHistory', () => {
+test('2.98.0: the history sparkline is wired into paintHistory', () => {
   assert.match(source, /const spark = historySpark\(hist, today, 14\);/);
   assert.match(source, /svg\.setAttribute\('class', 'hspark'\);/);
   assert.match(source, /svg\.setAttribute\('viewBox', '0 0 100 100'\);/);
@@ -187,7 +187,7 @@ test('2.97.0: the history sparkline is wired into paintHistory', () => {
   assert.match(source, /refs\.history\.appendChild\(el\('div', \{ class: 'haxis' \}, el\('span', \{ text: days\[0\]\.label \}\), el\('span', \{ text: 'today' \}\)\)\);/);
 });
 
-test('2.97.0: the streak guard and the sparkline have their styles', () => {
+test('2.98.0: the streak guard and the sparkline have their styles', () => {
   assert.match(source, /'\.guardline\{display:flex;flex-direction:column;gap:3px;margin:8px 14px 0;padding:9px 11px;border-radius:14px;border:1px solid color-mix\(in srgb,var\(--warn\) 55%,var\(--line\)\);background:color-mix\(in srgb,var\(--warn\) 10%,var\(--panel\)\);font-size:11\.5px;font-weight:700;line-height:1\.35;text-wrap:pretty\}'/);
   assert.match(source, /'\.guardline\[hidden\]\{display:none\}'/);
   assert.match(source, /'\.card\[data-ui="advanced"\] \.guardline\{display:none\}'/);
@@ -201,14 +201,14 @@ test('2.97.0: the streak guard and the sparkline have their styles', () => {
   assert.match(source, /'\.haxis\{display:flex;justify-content:space-between;margin-top:3px;font-size:10px;font-weight:700;color:var\(--dim\);font-variant-numeric:tabular-nums\}'/);
 });
 
-test('2.97.0: the research doc covers streak protection, the guard and the sparkline', () => {
+test('2.98.0: the research doc covers streak protection, the guard and the sparkline', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.94.0.md'), 'utf8');
   for (const word of ['streak protection', '14 protection days', 'Pacific', 'streak guard', 'sparkline', 'historySpark', '2.94.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('2.97.0: version pins', () => {
-  assert.match(source, /@version\s+2\.97\.0/);
-  assert.match(source, /const VERSION = '2\.97\.0';/);
+test('2.98.0: version pins', () => {
+  assert.match(source, /@version\s+2\.98\.0/);
+  assert.match(source, /const VERSION = '2\.98\.0';/);
 });

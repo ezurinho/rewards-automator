@@ -160,6 +160,6 @@ test('2.36.0: the flow is wired: tick hook, RSC day stamp, and version pins', ()
   assert.match(source, /if \(rscDaily\.day && rscDaily\.day !== dailyDayKey\(t\)\) return null;/);
   assert.match(source, /rscDaily = \{ at: Date\.now\(\), day: dailyDayKey\(\), items: items \};/);
   assert.match(source, /window\.addEventListener\('focus'/);
-  assert.match(source, /@version\s+2\.97\.0/);
-  assert.match(source, /const VERSION = '2.97.0';/);
+  assert.match(source, /@version\s+2\.98\.0/);
+  assert.match(source, /const VERSION = '2.98.0';/);
 });
