@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.84.0
+// @version      2.85.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.84.0';
+    const VERSION = '2.85.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -6299,6 +6299,17 @@
         }
         return out.join('');
     }
+    // 2.85.0: the dashboard page text has no "Lifetime points" label now (it
+    // shows badge lines like "1,997 lifetime points"). The page RSC payload
+    // still has lifetimeEarn, so lifetime never depends on the flight XHR.
+    function lifetimeFromRsc(html) {
+        const text = (flightText(html) || String(html == null ? '' : html)).replace(/\\"/g, '"');
+        if (!text) return null;
+        let m; let v = null;
+        const re = /"lifetimeEarn"\s*:\s*"?(\d+)"?(?=\s*[,}])/g;
+        while ((m = re.exec(text))) { const n = Number(m[1]); if (Number.isFinite(n)) v = n; }
+        return v != null && v >= 0 ? v : null;
+    }
     // 2.13.0: the pointClaim object carries a nested entries array
     // ({ points: 423, entries: [{ category, description, points }] }), so a
     // flat regex misses it. Brace-match the object, parse it when it parses
@@ -8433,6 +8444,9 @@
         } else if (Array.isArray(st && st.checkIn)) {
             st.checkIn.forEach(function (p) {
                 if (!p || !p.key) return;
+                // 2.85.0: skip the partners that are not offered for this
+                // account (Outlook, Visual Search), like the RSC streaks do.
+                if (p.offered === false) return;
                 const key = String(p.key).toLowerCase();
                 const title = streakNames[key] || String(p.label || key).replace(/\([^)]*\)/g, '').trim() || (key + ' streak');
                 const step = Number(p.step) || 0;
@@ -9236,6 +9250,12 @@
                 if (out.points == null && rsc.points != null) { out.points = rsc.points; rscKeys.points = true; }
                 if (out.searches == null && rsc.searches != null) { out.searches = rsc.searches; out.searchesMax = rsc.searchesMax; rscKeys.searches = true; rscKeys.searchesMax = true; }
                 if (rsc.pointsPerSearch != null) { out.pointsPerSearch = rsc.pointsPerSearch; rscKeys.pointsPerSearch = true; }
+                // 2.85.0: lifetime from the page RSC when the page text has no
+                // "Lifetime points" label and the flight XHR fails.
+                if (out.lifetime == null && typeof lifetimeFromRsc === 'function') {
+                    const life = lifetimeFromRsc(html);
+                    if (life != null) { out.lifetime = life; rscKeys.lifetime = true; }
+                }
                 const streaks = parseStreaksRsc(html);
                 if (streaks.length) out.streaks = streaks;
                 // 2.81.0: the page RSC daily set cards say which cards are done
@@ -9893,6 +9913,9 @@
                 // 2.68.0: a partner whose toggle is deactivated (the Edge
                 // streak) is off, like the RSC streak isEnabled false on /earn.
                 enabled: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false' && !/deactivated/i.test(String(a['partner_' + k + '_toggleDescription'] || '')),
+                // 2.85.0: streakEnabled false means the partner is not offered
+                // for this account (Outlook, Visual Search): not a streak.
+                offered: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false',
                 priority: flyoutNum(a['partner_' + k + '_cardPriority']),
                 url: String(a['partner_' + k + '_destinationUrl'] || '')
             };
@@ -10146,9 +10169,16 @@
         const p = list.find(function (x) { return x && x.offerId === DAPI_CHECKIN_ID; });
         return !!p && !p.complete;
     }
-    function dapiReadLeft(promos) {
+    // 2.85.0: the read-to-earn offer id changes by market
+    // (ENUS_readarticle3_30points, ...msnreadearn...): find it by name.
+    function dapiReadOffer(promos) {
         const list = Array.isArray(promos) ? promos : [];
-        const p = list.find(function (x) { return x && x.offerId === DAPI_READ_ID; });
+        return list.find(function (x) { return x && x.offerId === DAPI_READ_ID; })
+            || list.find(function (x) { return x && /readarticle|msnreadearn/i.test(String(x.offerId || '')); })
+            || null;
+    }
+    function dapiReadLeft(promos) {
+        const p = dapiReadOffer(promos);
         if (!p || p.complete) return 0;
         const left = Math.ceil((Number(p.points) - Number(p.progress)) / DAPI_READ_STEP);
         return Math.max(0, Math.min(DAPI_READ_MAX, left));
@@ -10283,10 +10313,12 @@
             }
             // 3) read to earn: 3 points a call, up to 30 points a day. A few
             // calls per pass, so it never bursts.
+            const readOffer = dapiReadOffer(promos);
+            const readId = readOffer ? readOffer.offerId : DAPI_READ_ID;
             const readLeft = Math.min(DAPI_READ_PER_PASS, dapiReadLeft(promos));
             let readGained = 0;
             for (let i = 0; i < readLeft; i += 1) {
-                const r = await dapiClaim(token, DAPI_READ_ID, 101, country);
+                const r = await dapiClaim(token, readId, 101, country);
                 if (!r || !(r.p > 0)) break;
                 gained += r.p; did += 1; readGained += r.p;
                 if (i < readLeft - 1) await dapiSleep(1500);
@@ -10297,7 +10329,7 @@
             const after = await dapiMe(token);
             if (after) {
                 const ap = dapiPromos(after);
-                const rd = ap.find(function (x) { return x.offerId === DAPI_READ_ID; });
+                const rd = dapiReadOffer(ap);
                 stats.dapi = { ok: true, at: Date.now(), balance: after.response && after.response.balance != null ? Number(after.response.balance) : null, read: rd ? { done: Number(rd.progress) || 0, max: Number(rd.points) || 0 } : null, gained: gained };
             }
             if (did > 0) {
