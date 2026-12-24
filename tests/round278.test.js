@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.86.0 checks (no browser, no network):
+// 2.87.0 checks (no browser, no network):
 // 1) weekPts adds the points earned on the last seven local days only, with
 //    the same earned rule as periodTotals (today, else the lifetime or balance
 //    gain), and returns null when no day in the window was recorded;
@@ -11,7 +11,7 @@
 // 4) Advanced has a "run daily tasks now" button that calls runDailyNow();
 // 5) a card that says "Unlocks in N days" is locked, not pending, in the
 //    goals list and in goalStatusOf;
-// 6) the version pins are 2.86.0.
+// 6) the version pins are 2.87.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,7 +28,7 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('2.86.0: weekPts adds the points of the last seven local days only', () => {
+test('2.87.0: weekPts adds the points of the last seven local days only', () => {
   const fn = new Function(extractFn('dayEarned') + '\n' + extractFn('weekPts') + '\nreturn weekPts;')();
   const hist = {
     '2026-12-10': { points: 9000, lifetime: 40000, today: 500 },
@@ -61,7 +61,7 @@ test('2.86.0: weekPts adds the points of the last seven local days only', () => 
   assert.equal(fn({ '2026-12-23': { today: 100 } }, 'not-a-day'), null);
 });
 
-test('2.86.0: the week note shows the week points pill and the strip title adds them', () => {
+test('2.87.0: the week note shows the week points pill and the strip title adds them', () => {
   assert.match(source, /const wkPts = weekPts\(readPtsHistory\(\), todayKey\(\)\);/);
   assert.match(source, /node\.title = 'Last 7 days: ' \+ done \+ ' active, streak ' \+ streak \+ \(wkPts != null \? ', \+' \+ fmtPts\(wkPts\) \+ ' pts' : ''\);/);
   assert.match(source, /if \(wkPts != null\) \{\s*\n\s*note\.appendChild\(el\('span', \{ class: 'wkpts', text: '\+' \+ fmtPts\(wkPts\) \+ ' pts this week', title: 'Points earned on the days this script recorded in the last 7 days' \}\)\);/);
@@ -73,7 +73,7 @@ test('2.86.0: the week note shows the week points pill and the strip title adds 
   assert.ok(note.indexOf("class: 'wkstreak'") < note.indexOf("class: 'wkpts'"), 'the pill comes after the best streak');
 });
 
-test('2.86.0: the goal box shows an open redeem page link when the goal is reached', () => {
+test('2.87.0: the goal box shows an open redeem page link when the goal is reached', () => {
   assert.match(source, /const goalRedeem = el\('a', \{ class: 'goal-redeem', hidden: true, target: '_blank', rel: 'noreferrer noopener', text: 'open redeem page', title: 'Open the Rewards redeem page to pick this reward' \}\);/);
   assert.match(source, /goalBox\.insertBefore\(goalRedeem, liveNode\);/);
   assert.match(source, /refs\.goalRedeem = goalRedeem;/);
@@ -85,7 +85,7 @@ test('2.86.0: the goal box shows an open redeem page link when the goal is reach
   assert.ok(!/\.goal-redeem/.test(simple), 'Simple keeps the redeem link');
 });
 
-test('2.86.0: Advanced has a run daily tasks now button that calls runDailyNow', () => {
+test('2.87.0: Advanced has a run daily tasks now button that calls runDailyNow', () => {
   assert.match(source, /const runNow = el\('button', \{ class: 'autoday runnow', type: 'button', title: 'Do the Daily set, the open activities and the claims now' \},\s*\n\s*el\('span', \{ class: 'dot', 'aria-hidden': 'true' \}\), el\('span', \{ text: 'run daily tasks now' \}\)\);/);
   assert.match(source, /card\.insertBefore\(runNow, autoDay\);/);
   assert.match(source, /refs\.runNow = runNow;/);
@@ -96,7 +96,7 @@ test('2.86.0: Advanced has a run daily tasks now button that calls runDailyNow',
   assert.match(source, /\.card\[data-ui="simple"\] \.section-label,\.card\[data-ui="simple"\] \.grid,\.card\[data-ui="simple"\] \.autoday/);
 });
 
-test('2.86.0: a card that unlocks in N days is locked, not pending', () => {
+test('2.87.0: a card that unlocks in N days is locked, not pending', () => {
   const status = new Function(extractFn('goalStatusOf') + '\nreturn goalStatusOf;')();
   assert.equal(status('Unlocks tomorrow'), 'locked');
   assert.equal(status('Unlocks in 2 days'), 'locked');
@@ -145,7 +145,7 @@ test('2.86.0: a card that unlocks in N days is locked, not pending', () => {
   assert.ok(source.includes("if (new RegExp(wb + 'unlocks? in \\\\d+ days?\\\\b', 'i').test(raw)) status = 'locked';"), 'the unlock-in-days line is in readEarnGoals');
 });
 
-test('2.86.0: version pins', () => {
-  assert.match(source, /@version\s+2\.86\.0/);
-  assert.match(source, /const VERSION = '2\.86\.0';/);
+test('2.87.0: version pins', () => {
+  assert.match(source, /@version\s+2\.87\.0/);
+  assert.match(source, /const VERSION = '2\.87\.0';/);
 });
