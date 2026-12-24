@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.90.0
+// @version      2.91.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.90.0';
+    const VERSION = '2.91.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -6911,7 +6911,7 @@
     }
     // Goal arithmetic: have and need in points, pace in points/day. The days
     // estimate is null when there is no real pace yet (the panel says so).
-    function goalMath(have, need, pace) {
+    function goalMath(have, need, pace, coupon) {
         if (have == null || need == null) return null;
         const h = Number(have); const n = Number(need);
         if (!Number.isFinite(h) || !Number.isFinite(n) || !(n > 0)) return null;
@@ -6921,7 +6921,16 @@
         const percent = Math.min(100, Math.round((haveN / needN) * 1000) / 10);
         const p = pace != null && Number(pace) > 0 ? Number(pace) : null;
         const days = missing === 0 ? 0 : (p ? Math.ceil(missing / p) : null);
-        return { have: haveN, need: needN, missing: missing, percent: percent, days: days, pace: p, reached: missing === 0 };
+        // 2.91.0: the 2026 monthly coupon takes points off one reward, so a goal
+        // a little out of reach can already be ready with the coupon.
+        const c = coupon != null && Number(coupon) > 0 ? Math.round(Number(coupon)) : 0;
+        const out = { have: haveN, need: needN, missing: missing, percent: percent, days: days, pace: p, reached: missing === 0 };
+        if (c > 0) {
+            out.coupon = c;
+            out.missingAfterCoupon = Math.max(0, needN - haveN - c);
+            out.reachedWithCoupon = missing > 0 && out.missingAfterCoupon === 0;
+        }
+        return out;
     }
     function fmtPts(n) {
         if (n == null || !Number.isFinite(Number(n))) return '—';
@@ -9210,6 +9219,9 @@
     // "Silver benefits through ...". The daily search cap is a hint only: the
     // live counters on the page are the real cap.
     const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };
+    // 2.91.0: the 2026 redemption discount coupon: Silver 100, Gold 200 points
+    // off one reward each month (Member has none).
+    const TIER_COUPON = { 1: 0, 2: 100, 3: 200 };
     function tierOf(raw) {
         const s = String(raw == null ? '' : raw).trim();
         if (!s) return null;
@@ -9464,6 +9476,8 @@
         // 2.81.0: the 2x search cap and tomorrow's Daily set preview.
         if (src.multiplier != null) keys.push('multiplier');
         if (src.dailySetTomorrow != null) keys.push('dailySetTomorrow');
+        // 2.91.0: the monthly redemption discount coupon from the flyout.
+        if (src.coupon != null) keys.push('coupon');
         // 2.32.0: a Daily set counter of 1 item ("0/1") is a summary, not the
         // cards: it must never replace the real total in the panel.
         const skipDs = src.dailySetMax != null && Number(src.dailySetMax) < 2;
@@ -9871,6 +9885,41 @@
         }
         return Object.keys(out).length ? out : null;
     }
+    // 2.91.0: the 2026 redemption discount coupon from the flyout. The coupon
+    // is based on the level on the last day of the previous month
+    // (last_month_level_estimate) and the amounts live in level_benefits
+    // (RedemptionDiscountCoupons: Silver 100, Gold 200). Falls back to the
+    // tier table when the benefits list is missing.
+    function flyoutCoupon(promos) {
+        const list = Array.isArray(promos) ? promos : [];
+        const li = list.find(function (x) { return x && x.name === 'level_info'; });
+        const la = li && li.attributes ? li.attributes : {};
+        const levelKey = String(la.last_month_level_estimate || la.level || '').trim();
+        const lb = list.find(function (x) { return x && x.name === 'level_benefits'; });
+        let points = 0;
+        let tier = '';
+        if (lb && lb.attributes && lb.attributes.benefits) {
+            try {
+                const arr = typeof lb.attributes.benefits === 'string' ? JSON.parse(lb.attributes.benefits) : lb.attributes.benefits;
+                const row = Array.isArray(arr) ? arr.find(function (b) { return b && b.key === 'RedemptionDiscountCoupons'; }) : null;
+                const map = row && row.supportedLevels && typeof row.supportedLevels === 'object' ? row.supportedLevels : null;
+                if (map) {
+                    const key = levelKey || String(la.level || '').trim();
+                    if (key && map[key] != null) {
+                        points = flyoutNum(map[key]);
+                        const t = tierOf(key);
+                        tier = t ? t.name : '';
+                    }
+                }
+            } catch (e) { points = 0; }
+        }
+        if (!(points > 0)) {
+            const t = tierOf(levelKey || la.level);
+            if (t && TIER_COUPON[t.level] > 0) { points = TIER_COUPON[t.level]; tier = t.name; }
+        }
+        if (!(points > 0)) return null;
+        return { points: Math.round(points), level: tier || '' };
+    }
     function flyoutDailySet(promos, todaySlash) {
         const list = Array.isArray(promos) ? promos : [];
         const all = list.filter(function (p) { const a = p && p.attributes; return a && a.daily_set_date && !flyoutTrue(a.hidden); });
@@ -10147,6 +10196,11 @@
         // bonus, Star bonus) and the level-up actions done this month.
         const monthly = flyoutMonthlyBonuses(promos);
         if (monthly) out.monthlyBonuses = monthly;
+        // 2.91.0: the 2026 monthly redemption discount coupon (Silver 100, Gold 200).
+        if (typeof flyoutCoupon === 'function') {
+            const coupon = flyoutCoupon(promos);
+            if (coupon) out.coupon = coupon;
+        }
         const items = catalogItemsFrom({ catalog: { catalogItems: info.catalogItems } });
         if (items.length) out.catalogItems = items;
         return out;
@@ -11262,9 +11316,10 @@
         if (!goalState && catalog.length) autoPickGoal();
         const goal = goalState;
         const signedOut = stats.signedIn === false;
+        const couponPts = !signedOut && stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
         let reached = null;
         if (goal && !signedOut && stats.points != null) {
-            reached = goalMath(stats.points, goalPointsLive(goal), paceOf(readPtsHistory(), stats.today, todayKey()));
+            reached = goalMath(stats.points, goalPointsLive(goal), paceOf(readPtsHistory(), stats.today, todayKey()), couponPts);
         }
         refs.goalBox.classList.toggle('reached', !!(reached && reached.reached));
         // 2.58.0: Simple hides the goal box until a goal is set.
@@ -11306,6 +11361,31 @@
             const showRedeem = !!(reached && reached.reached && !signedOut);
             refs.goalRedeem.hidden = !showRedeem;
             if (showRedeem) refs.goalRedeem.href = rewardsBase() + '/redeem';
+        }
+        // 2.91.0: a clear notice when the goal is reached, or when the monthly
+        // coupon covers the last points, plus the coupon line and the percent.
+        if (refs.goalReady) {
+            const readyTxt = reached && reached.reached ? 'you can redeem it now' : (reached && reached.reachedWithCoupon ? 'ready with your ' + fmtPts(reached.coupon) + ' pts coupon' : '');
+            refs.goalReady.hidden = !readyTxt;
+            if (readyTxt) refs.goalReady.textContent = readyTxt;
+            refs.goalReady.setAttribute('data-ready', reached && reached.reached ? 'yes' : (readyTxt ? 'coupon' : ''));
+        }
+        if (refs.goalRedeemCoupon) {
+            const showCouponLink = !!(reached && reached.reachedWithCoupon && !reached.reached && !signedOut);
+            refs.goalRedeemCoupon.hidden = !showCouponLink;
+            if (showCouponLink) refs.goalRedeemCoupon.href = rewardsBase() + '/redeem';
+        }
+        if (refs.goalCoupon) {
+            const showCoupon = !!(couponPts > 0 && !signedOut);
+            refs.goalCoupon.hidden = !showCoupon;
+            if (showCoupon) {
+                const lvl = stats.coupon && stats.coupon.level ? stats.coupon.level + ' ' : '';
+                refs.goalCoupon.textContent = lvl + 'coupon: ' + fmtPts(couponPts) + ' pts off one reward this month';
+            }
+        }
+        if (refs.goalPct) {
+            refs.goalPct.hidden = !reached;
+            if (reached) refs.goalPct.textContent = Math.round(reached.percent) + '%';
         }
         const last = readClaims().slice(-1)[0];
         const knownZero = (stats.claimable != null && Number(stats.claimable) === 0) || (stats.claimable == null && readReadyFromPage() === 0);
@@ -11886,7 +11966,25 @@
         '.vtitle{flex:1 1 auto;font-weight:700;color:var(--ink);overflow-wrap:anywhere}',
         '.vrate{flex:0 0 auto;font-weight:700;color:var(--brass);font-variant-numeric:tabular-nums}',
         '.vsub{font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}',
-        '.vtip{font-size:11px;color:var(--dim);line-height:1.35;text-wrap:pretty}'
+        '.vtip{font-size:11px;color:var(--dim);line-height:1.35;text-wrap:pretty}',
+
+        // ---- 2.91.0 redeem goal: percent, pick button, reached notice, coupon --
+        '.goal-pct{flex:0 0 auto;font-size:11px;font-weight:800;color:var(--brass);font-variant-numeric:tabular-nums}',
+        '.goal-pick{flex:0 0 auto;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);border-radius:9px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '@media (hover:hover){.goal-pick:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.goal-pick:active{transform:scale(.96)}',
+        '.goal-ready{display:inline-flex;align-items:center;gap:6px;margin-top:7px;margin-right:6px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.35;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);border:1px solid color-mix(in srgb,var(--ok) 32%,transparent)}',
+        '.goal-ready[hidden]{display:none}',
+        '.goal-ready::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}',
+        '.goal-ready[data-ready="coupon"]{color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);border-color:color-mix(in srgb,var(--brass) 40%,transparent)}',
+        '.goal-redeem-coupon{display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:800;color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent);border:1px solid color-mix(in srgb,var(--brass) 40%,transparent);text-decoration:none;cursor:pointer;transition:transform .15s ease,filter .15s ease}',
+        '@media (hover:hover){.goal-redeem-coupon:hover{filter:brightness(1.08);transform:translateY(-1px)}}',
+        '.goal-redeem-coupon[hidden]{display:none}',
+        '.goal-coupon{margin-top:4px;font-size:11px;font-weight:700;color:var(--brass);line-height:1.35}',
+        '.goal-coupon[hidden]{display:none}',
+        '.card[data-ui="advanced"] .goal-pct,.card[data-ui="advanced"] .goal-pick{display:none}',
+        '.card[data-ui="simple"] .goal-coupon{display:none}',
+        '.card[data-ui="simple"] .goal-ready{margin-top:5px}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -12447,6 +12545,10 @@
         // ---- 2.10.0: goal box (in Simple and Advanced) ----
         const goalName = el('span', { class: 'goal-name-text', text: 'no goal set' });
         const goalBtnEdit = el('button', { class: 'goal-edit', type: 'button', text: 'set goal', title: 'Pick a reward from your live redemption catalog or set your own goal' });
+        // 2.91.0: Simple shows the percent and a pick reward button; both modes
+        // get the reached notice, the coupon line and the coupon redeem link.
+        const goalPct = el('span', { class: 'goal-pct', hidden: true, text: '', title: 'Progress toward the goal' });
+        const goalPick = el('button', { class: 'goal-pick', type: 'button', text: 'pick reward', title: 'Pick the reward you want to redeem from your live catalog' });
         const goalFill = el('div', { class: 'goal-fill' });
         const goalRail = el('div', { class: 'goal-rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Progress toward the goal', hidden: true }, goalFill);
         const goalText = el('div', { class: 'goal-text', text: 'reading live points…' });
@@ -12456,6 +12558,9 @@
         const goalDrop = el('div', { class: 'goal-drop', hidden: true, text: '' });
         // 2.78.0: when the goal is reached, one click opens the Rewards redeem page.
         const goalRedeem = el('a', { class: 'goal-redeem', hidden: true, target: '_blank', rel: 'noreferrer noopener', text: 'open redeem page', title: 'Open the Rewards redeem page to pick this reward' });
+        const goalReady = el('span', { class: 'goal-ready', hidden: true, role: 'status', text: '' });
+        const goalRedeemCoupon = el('a', { class: 'goal-redeem-coupon', hidden: true, target: '_blank', rel: 'noreferrer noopener', text: 'open redeem page', title: 'Open the Rewards redeem page to pick this reward with your coupon' });
+        const goalCoupon = el('div', { class: 'goal-coupon', hidden: true, text: '' });
         const goalChart = el('div', { class: 'goal-chart', hidden: true });
         const goalSelect = el('select', { class: 'goal-select', 'aria-label': 'Reward from your live catalog' });
         const goalCustomName = el('input', { class: 'goal-cname', type: 'text', placeholder: 'custom goal name', maxlength: '40', 'aria-label': 'Custom goal name' });
@@ -12467,9 +12572,12 @@
         const liveNode = el('div', { class: 'livedata', hidden: true, role: 'status' });
         const liveMoreNode = el('div', { class: 'breakdown', hidden: true });
         const goalBox = el('section', { class: 'goal', 'aria-label': 'Rewards goal' },
-            el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'Goal' }), goalName, goalBtnEdit),
+            el('div', { class: 'goal-head' }, icon('flag', 13), el('span', { class: 'goal-label', text: 'Goal' }), goalName, goalPct, goalPick, goalBtnEdit),
             goalRail, goalChart, goalText, goalWorth, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm);
         goalBox.insertBefore(goalRedeem, liveNode);
+        goalBox.insertBefore(goalReady, goalRedeem);
+        goalBox.insertBefore(goalRedeemCoupon, liveNode);
+        goalBox.insertBefore(goalCoupon, goalReady);
 
         const todayTitle = el('span', { class: 'today-title', text: 'Today' });
         // 2.58.0: the Goals button shows or hides the full goal list.
@@ -12572,6 +12680,11 @@
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
+        refs.goalReady = goalReady;
+        refs.goalRedeemCoupon = goalRedeemCoupon;
+        refs.goalCoupon = goalCoupon;
+        refs.goalPct = goalPct;
+        refs.goalPick = goalPick;
         refs.runNow = runNow;
         refs.doneBtn = doneBtn;
         refs.simpleStat = simpleStat;
@@ -12665,6 +12778,7 @@
                 }
             }
         });
+        goalPick.addEventListener('click', function () { goalBtnEdit.click(); });
         goalSelect.addEventListener('change', function () {
             const isCustom = goalSelect.value === 'custom' || !goalSelect.value;
             if (refs.goalCustom) refs.goalCustom.hidden = !isCustom;
