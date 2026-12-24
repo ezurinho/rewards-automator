@@ -426,6 +426,14 @@ async function metrics(page) {
       weekLineShown: shown(sh.querySelector('.weekline')),
       weekLine: sh.querySelector('.weekline') && sh.querySelector('.weekline').textContent,
       weekLineTitle: sh.querySelector('.weekline') && sh.querySelector('.weekline').title,
+      weekSumPts: sh.querySelector('.weekline') && sh.querySelector('.weekline').firstChild ? sh.querySelector('.weekline').firstChild.textContent : '',
+      weekSumBest: sh.querySelector('.weekline .ws-best') && sh.querySelector('.weekline .ws-best').textContent,
+      weekSumStreak: sh.querySelector('.weekline .ws-streak') && sh.querySelector('.weekline .ws-streak').textContent,
+      weekSumRisk: sh.querySelector('.weekline .ws-streak') && sh.querySelector('.weekline .ws-streak').getAttribute('data-risk'),
+      csvSimpleShown: shown(sh.querySelector('.weekline .csvexport')),
+      csvSimpleText: sh.querySelector('.weekline .csvexport') && sh.querySelector('.weekline .csvexport').textContent,
+      csvAdvShown: shown(sh.querySelector('.history .csvexport')),
+      csvAdvText: sh.querySelector('.history .csvexport') && sh.querySelector('.history .csvexport').textContent,
       valueLineShown: shown(sh.querySelector('.valueline')),
       valueLine: sh.querySelector('.valueline') && sh.querySelector('.valueline').textContent,
       valueLineTitle: sh.querySelector('.valueline') && sh.querySelector('.valueline').title,
@@ -1352,6 +1360,44 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9j5) 2.93.0: the export CSV button downloads the points history. Simple has
+// the button in the weekly summary card, Advanced in the Points history block.
+{
+  const { ctx, page } = await pageFor(1440, 900, { wait: 2200 });
+  const simpleBtn = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekline .csvexport'); return b ? { shown: !b.hidden && b.getClientRects().length > 0, text: b.textContent } : null; });
+  const [dl1] = await Promise.all([
+    page.waitForEvent('download', { timeout: 8000 }),
+    page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.weekline .csvexport').click(); })
+  ]);
+  const name1 = dl1.suggestedFilename();
+  const p1 = await dl1.path();
+  const csv1 = fs.readFileSync(p1, 'utf8');
+  await page.waitForTimeout(300);
+  const simpleAfter = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekline .csvexport'); return b ? b.textContent : ''; });
+  await page.waitForTimeout(1900);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const advBtn = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.history .csvexport'); return b ? { shown: !b.hidden && b.getClientRects().length > 0, text: b.textContent } : null; });
+  const [dl2] = await Promise.all([
+    page.waitForEvent('download', { timeout: 8000 }),
+    page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.history .csvexport').click(); })
+  ]);
+  const name2 = dl2.suggestedFilename();
+  const p2 = await dl2.path();
+  const csv2 = fs.readFileSync(p2, 'utf8');
+  const lines = csv1.replace(/^\ufeff/, '').split('\r\n').filter(Boolean);
+  const m = await metrics(page);
+  result.csvExport = {
+    simpleBtn: simpleBtn, advBtn: advBtn, simpleAfter: simpleAfter,
+    name1: name1, name2: name2, same: name1 === name2,
+    bom: csv1.charCodeAt(0) === 0xFEFF,
+    head: lines[0], count: lines.length, first: lines[1] || '', last: lines[lines.length - 1] || '',
+    sameCsv: csv1 === csv2,
+    inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 // 9k) 2.79.0: the "+N earlier today" row is a button that opens the whole log
 // (up to 40 rows) and "show less" goes back to the newest 8 rows.
 {
@@ -1921,6 +1967,7 @@ for (const kind of ['same', 'error']) {
     simpleStatShown: m.simpleStatShown, simpleStat: m.simpleStat,
     leftStatShown: m.leftStatShown, leftStat: m.leftStat,
     statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
+    weekSumStreak: m.weekSumStreak, weekSumRisk: m.weekSumRisk, csvSimpleShown: m.csvSimpleShown,
     goalNameTitle: m.goalNameTitle, gtTitles: m.gtTitles, inside: m.inside, overflow: m.overflow
   };
   await ctx.close();
@@ -1942,7 +1989,7 @@ const ok = result.errors.length === 0
       && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false')
       && v.simple.simpleStatShown === true && /^120 pts earned today/.test(v.simple.simpleStat || '')
       && v.simple.leftStatShown === true && v.simple.leftStat === '613 pts left today' && /^Points you can still get today/.test(v.simple.leftStatTitle || '')
-      && v.simple.weekLineShown === true && v.simple.weekLine === 'this week +840 pts' && /best day 120 pts on \d\d\/\d\d/.test(v.simple.weekLineTitle || '')
+      && v.simple.weekLineShown === true && v.simple.weekSumPts === 'this week +840 pts' && /^best day 120 pts · \d\d\/\d\d$/.test(v.simple.weekSumBest || '') && v.simple.weekSumStreak == null && v.simple.csvSimpleShown === true && v.simple.csvSimpleText === 'export CSV' && /best day 120 pts on \d\d\/\d\d/.test(v.simple.weekLineTitle || '')
       && v.simple.valueLineShown === true && v.simple.valueLine === 'best value: $10 Xbox gift card · 1,200 pts per $1' && /^Best value: \$10 Xbox gift card \(1,200 pts per \$1\)\. Next: \$5 gift card \(1,300 pts per \$1\)\./.test(v.simple.valueLineTitle || '')
       && v.simple.historyShown === false && v.simple.valueBoxShown === false
       && v.simple.goalPctShown === true && v.simple.goalPct === '62%' && v.simple.goalPickShown === true && v.simple.goalPickText === 'pick reward'
@@ -1966,7 +2013,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
-      && v.advanced.todayPlanShown === false)
+      && v.advanced.todayPlanShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV')
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -2211,6 +2258,7 @@ const ok = result.errors.length === 0
   && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
   && result.streakRisk.inside && result.streakRisk.overflow <= 1
+  && result.streakRisk.weekSumStreak === 'streak 105 days' && result.streakRisk.weekSumRisk === 'true' && result.streakRisk.csvSimpleShown === true
   && result.weekRedeem.simple.todayPlanShown === true && result.weekRedeem.simple.todayPlanGoalShown === true && result.weekRedeem.simple.todayPlanGoalKind === 'reached' && result.weekRedeem.simple.todayPlanGoalText === 'Goal reached' && result.weekRedeem.simple.todayPlanGoalSub === 'you can redeem it now'
   && result.weekRedeem.adv.todayPlanShown === false
   && result.retryLog.simple.lastActShown === true && /^last: Explore: Park with ease failed, retry in 1 min · \d\d:\d\d$/.test(result.retryLog.simple.lastAct) && result.retryLog.simple.lastActKind === 'retry' && result.retryLog.simple.logShown === false
@@ -2220,7 +2268,16 @@ const ok = result.errors.length === 0
   && result.retryLog.adv.rows[1].cls === 'actrow' && /^\d\d:\d\dClaim\+5$/.test(result.retryLog.adv.rows[1].text)
   && result.retryLog.adv.rows[2].cls === 'actrow retry' && result.retryLog.adv.rows[2].tag === 'retry'
   && result.retryLog.adv.rows[3].cls === 'actrow' && /^\d\d:\d\dDaily set: Daily poll\+10$/.test(result.retryLog.adv.rows[3].text)
-  && result.retryLog.inside && result.retryLog.overflow <= 1;
+  && result.retryLog.inside && result.retryLog.overflow <= 1
+  && result.csvExport.simpleBtn && result.csvExport.simpleBtn.shown === true && result.csvExport.simpleBtn.text === 'export CSV'
+  && result.csvExport.advBtn && result.csvExport.advBtn.shown === true && result.csvExport.advBtn.text === 'export CSV'
+  && result.csvExport.simpleAfter === 'saved'
+  && /^rewards-history-\d{4}-\d{2}-\d{2}\.csv$/.test(result.csvExport.name1) && result.csvExport.name1 === result.csvExport.name2
+  && result.csvExport.bom === true && result.csvExport.sameCsv === true
+  && result.csvExport.head === 'date,earned,points,lifetime,today' && result.csvExport.count === 16
+  && /^\d{4}-\d{2}-\d{2},120,7666,48440,120$/.test(result.csvExport.first)
+  && /^\d{4}-\d{2}-\d{2},120,9346,50120,120$/.test(result.csvExport.last)
+  && result.csvExport.inside && result.csvExport.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
