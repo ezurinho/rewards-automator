@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.89.0
+// @version      2.89.1
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.89.0';
+    const VERSION = '2.89.1';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -1717,6 +1717,9 @@
     function dailySetTitleOf(text) {
         let t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
         if (!t || t.length > 140) return null;
+        // 2.89.1: the dashboard card text glues the points badge and the
+        // status word ("...legendary.10Completed"): split them.
+        t = t.replace(/(\d)\s*(?:completed|done|pending)$/i, '$1');
         // 2.51.0: the 2026-11 cards and goal rows end with a status word
         // ("Wrapped quiz 30 pts pending", "Warpspeed quiz 3 answers 30 pts
         // done"). Drop it before reading the title and the points.
@@ -1812,7 +1815,7 @@
             if (!href) continue;
             // 2.81.0: the dashboard card says "Completed" when the card is done.
             let done = false;
-            try { done = /\bcompleted\b|\bdone\b|\u2713|\u2714/i.test(String(a.textContent || '')); } catch (e) { done = false; }
+            try { done = /(?:^|[^a-z])(?:completed|done)(?:[^a-z]|$)/i.test(String(a.textContent || '')) || /[\u2713\u2714]/.test(String(a.textContent || '')); } catch (e) { done = false; }
             seen[id] = true;
             out.push({ id: id, title: title.slice(0, 60), points: points, href: href, done: done, node: a });
         }
@@ -1836,7 +1839,11 @@
             let href = '';
             try { href = a.getAttribute('href') || ''; } catch (e) { href = ''; }
             if (!href) continue;
-            const done = /\bcompleted\b|\bdone\b|\u2713|\u2714/i.test(text);
+            // 2.89.1: the same card link can match twice: the dashboard card
+            // href has rnoreward=1 and its text glues "10Completed" with no
+            // space, so the title id differs. One link is one card.
+            if (out.some(function (c) { return c && c.href === href; })) continue;
+            const done = /(?:^|[^a-z])(?:completed|done)(?:[^a-z]|$)/i.test(text) || /[\u2713\u2714]/.test(text);
             seen[info.id] = true;
             out.push({ id: info.id, title: info.title.slice(0, 60), points: info.points, href: href, done: done, node: a });
         }
@@ -4819,7 +4826,7 @@
             const id = clean ? dailySetSlug(clean) : info.id;
             if (!id || seen[id]) continue;
             seen[id] = true;
-            const done = /\bcompleted\b|\bdone\b|\u2713|\u2714/i.test(text);
+            const done = /(?:^|[^a-z])(?:completed|done)(?:[^a-z]|$)/i.test(text) || /[\u2713\u2714]/.test(text);
             out.push({ id: id, title: title, points: info.points, href: href, done: done, node: leaf });
         }
         return out;

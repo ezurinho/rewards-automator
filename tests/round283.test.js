@@ -1,13 +1,13 @@
 'use strict';
 
-// 2.89.0 checks (no browser, no network):
+// 2.89.1 checks (no browser, no network):
 // 1) readEarnGoals skips the dashboard "Your activity" check-in partner cards
 //    (Bing, Daily Set, Edge, Mobile App) and keeps the /earn streak cards;
 // 2) readGoalsFromPage returns no goals on the 2026 dashboard (#streaks +
 //    #dailyset) and still reads the old dashboard shape;
 // 3) readRewardsFromPage drops activity names that are already goals on the
 //    page (Explore on Bing, Level up activities);
-// 4) the version pins are 2.89.0.
+// 4) the version pins are 2.89.1.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -171,7 +171,7 @@ const earnDom = () => {
   return doc;
 };
 
-test('2.89.0: readEarnGoals skips the dashboard Your activity cards and keeps the /earn streak cards', () => {
+test('2.89.1: readEarnGoals skips the dashboard Your activity cards and keeps the /earn streak cards', () => {
   const readEarnGoals = new Function(readEarnGoalsCode())();
   const dash = readEarnGoals(dashDom());
   assert.deepEqual(dash, [], 'the dashboard check-in partner cards are not goals');
@@ -197,7 +197,7 @@ test('2.89.0: readEarnGoals skips the dashboard Your activity cards and keeps th
   assert.ok(extractFn('readEarnGoals').includes("def.sel === '#streaks'"), 'the skip only runs in the Streaks section');
 });
 
-test('2.89.0: readGoalsFromPage returns no goals on the 2026 dashboard and still reads the old shape', () => {
+test('2.89.1: readGoalsFromPage returns no goals on the 2026 dashboard and still reads the old shape', () => {
   const code = [
     'const EARN_SECTIONS = ' + source.match(/const EARN_SECTIONS = \[[\s\S]*?\];/)[0].replace('const EARN_SECTIONS = ', '') + ';',
     'const GOAL_DEFS = ' + source.match(/const GOAL_DEFS = \[[\s\S]*?\];/)[0].replace('const GOAL_DEFS = ', '') + ';',
@@ -227,7 +227,7 @@ test('2.89.0: readGoalsFromPage returns no goals on the 2026 dashboard and still
   assert.ok(extractFn('readGoalsFromPage').includes("d.querySelector('#streaks') && d.querySelector('#dailyset')"), 'the 2026 dashboard check is in readGoalsFromPage');
 });
 
-test('2.89.0: readRewardsFromPage drops activity names that are already goals', () => {
+test('2.89.1: readRewardsFromPage drops activity names that are already goals', () => {
   const code = [
     'const onRewardsHost = () => true;',
     'const location = { hostname: "rewards.bing.com" };',
@@ -260,7 +260,7 @@ test('2.89.0: readRewardsFromPage drops activity names that are already goals', 
   assert.equal(covered.points, 11453);
 });
 
-test('2.89.0: version pins', () => {
-  assert.match(source, /@version\s+2\.89\.0/);
-  assert.match(source, /const VERSION = '2\.89\.0';/);
+test('2.89.1: version pins', () => {
+  assert.match(source, /@version\s+2\.89\.1/);
+  assert.match(source, /const VERSION = '2\.89\.1';/);
 });

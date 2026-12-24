@@ -1,4 +1,9 @@
 # Changelog
+## 2.89.1 - 2026-12-24
+
+- **Daily set chips: no more fake 4th card.** On the 2026-12 dashboard the first Daily set card link has `rnoreward=1` in its href and its text glues the points badge and the status word with no space (`...legendary.10Completed`). `dailySetCardsFromLinks` matched that same link twice: once in the Daily set box (clean title `Upcoming sporting events`) and once in the extra link list, where `dailySetTitleOf` read the whole glued text as the title, so the Daily set chips showed a fake open card `○ Upcoming sporting eventsSports events to watch: live, loud, `. Now one link is one card (the extra loop skips an href that is already in the list), `dailySetTitleOf` splits a glued points badge and status word (`10Completed` → `10`), and the done mark reads a status word glued to the badge, so the 3 cards read `✓` from the page itself. Live dashboard 12/24: 3 cards, all done, no fake chip.
+- **Tests:** 580 checks (5 new in `tests/round2891.test.js`). Offline only.
+
 ## 2.89.0 - 2026-12-24
 
 - **Simple mode: points left today pill.** Simple hides the Today block, so the `~613 pts left today` chip only showed in Advanced. A second small pill under the status shows `613 pts left today` in brass, the same color as the Advanced chip. The pill reads the same live numbers (`pointsLeftToday`) and shows only when points are left and the streak is not at risk. Advanced hides it, because the Today block has the chip. When the day is done the pill is gone and Simple keeps the points and streak pill.
