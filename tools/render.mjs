@@ -207,7 +207,7 @@ async function pageFor(w, h, opts = {}) {
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
-    window.GM_registerMenuCommand = () => {};
+    window.GM_registerMenuCommand = (name, fn) => { window.__ra.menu = window.__ra.menu || {}; window.__ra.menu[name] = fn; };
     window.GM_notification = () => {};
     window.GM_xmlhttpRequest = (o) => {
       // 2.86.0: Rewards pages read the flyout from www.bing.com with GM_xmlhttpRequest.
@@ -559,6 +559,12 @@ async function metrics(page) {
       installHelpLink: sh.querySelector('.installhelp .ih-link') && sh.querySelector('.installhelp .ih-link').textContent,
       installHelpHref: sh.querySelector('.installhelp .ih-link') && sh.querySelector('.installhelp .ih-link').getAttribute('href'),
       installHelpNote: sh.querySelector('.installhelp .ih-note') && sh.querySelector('.installhelp .ih-note').textContent,
+      installHelpEdge: sh.querySelector('.installhelp .ih-edge') && sh.querySelector('.installhelp .ih-edge').textContent,
+      installHelpDiag: sh.querySelector('.installhelp .ih-diag') && sh.querySelector('.installhelp .ih-diag').textContent,
+      diagShown: shown(sh.querySelector('.diagbox')),
+      diagText: sh.querySelector('.diagbox') && sh.querySelector('.diagbox').textContent,
+      diagBtnShown: shown(sh.querySelector('.diagbtn')),
+      diagBtnText: sh.querySelector('.diagbtn') && sh.querySelector('.diagbtn').textContent,
       pillsShown: shown(sh.querySelector('.pills')),
       pillsRow: sh.querySelector('.pills') ? Array.from(sh.querySelector('.pills').children).filter((n) => !n.hidden && n.getClientRects().length > 0).map((n) => n.className) : [],
       pillsTop: sh.querySelector('.pills') ? Array.from(sh.querySelector('.pills').children).filter((n) => !n.hidden && n.getClientRects().length > 0).map((n) => Math.round(n.getBoundingClientRect().top)) : [],
@@ -2217,7 +2223,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.3') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.4') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2337,6 +2343,31 @@ for (const kind of ['same', 'error']) {
   result.installHelp = { simple: pickI(simple), closed: pickI(closed), open: pickI(open) };
 }
 
+// 9zf) 3.0.4: the Diagnose command: hidden by default, the Advanced button
+// shows, the menu command opens the panel and the box with the version, the
+// page, the GM functions and the storage test. Then the page drops the host
+// and Show panel puts it back.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  const simple = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  const advanced = await metrics(page);
+  await page.evaluate(() => { const m = window.__ra.menu || {}; const k = Object.keys(m).find((n) => n.indexOf('Diagnose') === 0); if (k) m[k](); });
+  await page.waitForTimeout(350);
+  const diag = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-diagnose-1440x900.png') });
+  await page.evaluate(() => { const h = document.getElementById('ra-host'); if (h && h.parentNode) h.parentNode.removeChild(h); });
+  const gone = await page.evaluate(() => !document.getElementById('ra-host'));
+  await page.evaluate(() => { const m = window.__ra.menu || {}; const k = Object.keys(m).find((n) => n.indexOf('Show panel') === 0); if (k) m[k](); });
+  await page.waitForTimeout(350);
+  const back = await metrics(page);
+  const backHost = await page.evaluate(() => !!document.getElementById('ra-host'));
+  await ctx.close();
+  const pickD = (m) => ({ diagShown: m.diagShown, diagText: m.diagText, diagBtnShown: m.diagBtnShown, diagBtnText: m.diagBtnText, cardShown: m.cardShown, ballShown: m.ballShown, installHelpEdge: m.installHelpEdge, installHelpDiag: m.installHelpDiag });
+  result.diagnose = { simple: pickD(simple), advanced: pickD(advanced), diag: pickD(diag), gone: gone, back: pickD(back), backHost: backHost };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2392,7 +2423,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.3' && v.simple.whatsNewText === 'New in 3.0.3: month arrows, all browsers · streak calendar · light and dark theme' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.4' && v.simple.whatsNewText === 'New in 3.0.4: diagnose command, Edge help · month arrows, all browsers · streak calendar' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2417,7 +2448,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.3' && v.advanced.whatsNewText === 'New in 3.0.3: month arrows, all browsers · streak calendar · light and dark theme' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.4' && v.advanced.whatsNewText === 'New in 3.0.4: diagnose command, Edge help · month arrows, all browsers · streak calendar' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -2715,8 +2746,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.3' && result.whatsNew.first.text === 'New in 3.0.3: month arrows, all browsers · streak calendar · light and dark theme' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.3' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.4' && result.whatsNew.first.text === 'New in 3.0.4: diagnose command, Edge help · month arrows, all browsers · streak calendar' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.4' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -2747,7 +2778,14 @@ const ok = result.errors.length === 0
   && result.streakMobile.light.cellH === 26 && result.streakMobile.light.navW === 26 && result.streakMobile.light.calOverflow === 0 && result.streakMobile.light.legendH <= 16 && result.streakMobile.light.inside === true && result.streakMobile.light.overflow <= 1 && result.streakMobile.light.prevDisabled === false && result.streakMobile.light.nextDisabled === true
   && result.installHelp.simple.shown === false
   && result.installHelp.closed.shown === true && result.installHelp.closed.open === false && result.installHelp.closed.summary === 'install in other browsers' && result.installHelp.closed.rows.join('|') === 'ChromeTampermonkey or Violentmonkey|EdgeTampermonkey or Violentmonkey|FirefoxTampermonkey or Violentmonkey|BraveTampermonkey or Violentmonkey|OperaTampermonkey or Violentmonkey|SafariTampermonkey (Mac App Store)' && result.installHelp.closed.link === 'rewards-automator.user.js' && result.installHelp.closed.href === 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' && result.installHelp.closed.note === 'Updates come by themselves.'
-  && result.installHelp.open.open === true && result.installHelp.open.rows.length === 6;
+  && result.installHelp.open.open === true && result.installHelp.open.rows.length === 6
+  && result.diagnose.simple.diagShown === false && result.diagnose.simple.diagBtnShown === false
+  && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
+  && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
+  && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.0\.4\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
+  && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

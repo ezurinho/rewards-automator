@@ -217,8 +217,8 @@ test('3.0.3: readEarnGoals skips the HVA cards (the wallpaper card) and keeps th
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.3/);
-  assert.match(source, /const VERSION = '3\.0\.3';/);
+  assert.match(source, /@version\s+3\.0\.4/);
+  assert.match(source, /const VERSION = '3\.0\.4';/);
   assert.match(source, /function earnCardHva\(card\)/);
   assert.match(source, /if \(earnCardHva\(card\)\) continue;/);
   assert.match(source, /function flyoutMonthlyBonuses\(promos\)/);

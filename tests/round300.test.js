@@ -28,9 +28,9 @@ const extractFn = (name) => {
 
 const whatsNewFns = (deps) => {
   const code = [
-    'const VERSION = "3.0.3";',
+    'const VERSION = "3.0.4";',
     'const WHATS_NEW_KEY = "ra_whatsnew_v1";',
-    'const WHATS_NEW = [{ v: "3.0.3", text: "light and dark theme" }, { v: "3.0.0", text: "fresh new look" }, { v: "2.99.0", text: "weekly report card" }];',
+    'const WHATS_NEW = [{ v: "3.0.4", text: "diagnose command, Edge help" }, { v: "3.0.0", text: "fresh new look" }, { v: "2.99.0", text: "weekly report card" }];',
     'const refs = deps.refs;',
     'const readJsonKey = (k, d) => (k in deps.store ? deps.store[k] : d);',
     'const writeJsonKey = (k, v) => { deps.store[k] = v; };',
@@ -45,8 +45,8 @@ const whatsNewFns = (deps) => {
 
 test('3.0.3: whatsNewText lists the last rounds in plain words', () => {
   const fns = whatsNewFns({ refs: { whatsNew: { hidden: true } }, store: {} });
-  assert.equal(fns.whatsNewText(), 'New in 3.0.3: light and dark theme · fresh new look · weekly report card');
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.3', text: 'month arrows, all browsers' \},\s*\{ v: '3\.0\.2', text: 'streak calendar' \},\s*\{ v: '3\.0\.1', text: 'light and dark theme' \}\s*\];/);
+  assert.equal(fns.whatsNewText(), 'New in 3.0.4: diagnose command, Edge help · fresh new look · weekly report card');
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.4', text: 'diagnose command, Edge help' \},\s*\{ v: '3\.0\.3', text: 'month arrows, all browsers' \},\s*\{ v: '3\.0\.2', text: 'streak calendar' \}\s*\];/);
   assert.match(source, /const WHATS_NEW_KEY = 'ra_whatsnew_v1';/);
 });
 
@@ -58,7 +58,7 @@ test('3.0.3: the what\'s new note shows once per version and hides for good', ()
   fns.paintWhatsNew();
   assert.equal(refs.whatsNew.hidden, false, 'the note is shown');
   fns.dismissWhatsNew();
-  assert.equal(deps.store.ra_whatsnew_v1, '3.0.3', 'the version is stored');
+  assert.equal(deps.store.ra_whatsnew_v1, '3.0.4', 'the version is stored');
   assert.equal(refs.whatsNew.hidden, true, 'the note hides right away');
   assert.equal(fns.whatsNewDismissed(), true, 'the note stays hidden for this version');
   fns.paintWhatsNew();
@@ -116,6 +116,6 @@ test('3.0.3: the research doc covers the refresh and the note', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.3/);
-  assert.match(source, /const VERSION = '3\.0\.3';/);
+  assert.match(source, /@version\s+3\.0\.4/);
+  assert.match(source, /const VERSION = '3\.0\.4';/);
 });

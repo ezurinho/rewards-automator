@@ -148,6 +148,6 @@ test('2.38.0: rollover keeps yesterday offers, the RSC pass refuses them, and th
   assert.match(source, /if \(rscPayloadStale\(items\)\) return null;\n        rememberOfferIds\(items\);/);
   assert.match(source, /reloaded = rolloverReload\(window, t\);/);
   assert.match(source, /try \{ syncStaleOffers\(\); \} catch \(e\)/);
-  assert.match(source, /@version\s+3\.0\.3/);
-  assert.match(source, /const VERSION = '3.0.3';/);
+  assert.match(source, /@version\s+3\.0\.4/);
+  assert.match(source, /const VERSION = '3.0.4';/);
 });

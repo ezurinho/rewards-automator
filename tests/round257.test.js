@@ -332,6 +332,6 @@ test('2.57.0: wiring: points left, flyout cards, protection chip, rollover and s
   assert.match(source, /render\(\);\s*fetchSiteGoal\(false\);\s*\}\s*\}\s*catch \(e\) \{ \/\* unexpected shape \*\/ \}/);
   assert.match(source, /maybeClaim\(\);\s*render\(\);\s*fetchSiteGoal\(false\);\s*if \(out\.points == null\) fetchFlightStats\(\);/);
   assert.match(source, /maybeClaim\(\);\s*render\(\);\s*fetchSiteGoal\(false\);\s*\}\s*\};/);
-  assert.match(source, /@version\s+3\.0\.3/);
-  assert.match(source, /const VERSION = '3\.0\.3';/);
+  assert.match(source, /@version\s+3\.0\.4/);
+  assert.match(source, /const VERSION = '3\.0\.4';/);
 });
