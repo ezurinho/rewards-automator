@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.92.0
+// @version      2.93.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.92.0';
+    const VERSION = '2.93.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -6844,6 +6844,36 @@
         if (!seen) return null;
         return { total: total, days: seen, avg: Math.round(total / seen), best: best };
     }
+    // 2.93.0: the Simple weekly summary: points of the week, best day and the
+    // streak in one small card. Null when there is no week data and no streak.
+    function weekSummary(history, today, streak) {
+        const pts = weekPts(history, today);
+        const sum = historySummary(history, today, 7);
+        const days = streak && Number(streak.days) > 0 ? Math.floor(Number(streak.days)) : null;
+        if (pts == null && days == null) return null;
+        return {
+            pts: pts,
+            best: sum && sum.best ? { key: sum.best.key, label: sum.best.label, earned: sum.best.earned } : null,
+            streakDays: days,
+            atRisk: !!(streak && streak.atRisk)
+        };
+    }
+    // 2.93.0: the points history as a CSV file: one row per recorded day,
+    // oldest first. Columns: date, earned, points, lifetime, today.
+    function historyCsv(history) {
+        const h = history && typeof history === 'object' ? history : {};
+        const keys = Object.keys(h).sort();
+        const lines = ['date,earned,points,lifetime,today'];
+        const num = function (v) { return v != null && Number.isFinite(Number(v)) ? String(Math.round(Number(v))) : ''; };
+        keys.forEach(function (k) {
+            const row = h[k] || {};
+            lines.push([k, String(dayEarned(h, k)), num(row.points), num(row.lifetime), num(row.today)].join(','));
+        });
+        return lines.join('\r\n') + '\r\n';
+    }
+    function historyCsvName(today) {
+        return 'rewards-history-' + String(today || todayKey()) + '.csv';
+    }
     // 2.90.0: the dollar amount of one reward title ("$10 Amazon.com Gift Card"
     // -> 10, "$1.25 XBOX Gift Card" -> 1.25). Null when the title has no dollar
     // amount (sweepstakes, boosts, custom amounts with {0}).
@@ -10957,6 +10987,50 @@
         }
     }
 
+    // 2.93.0: download a text file from the page (no new tab, no window).
+    function downloadTextFile(name, text, mime) {
+        try {
+            if (typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+            const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            a.style.display = 'none';
+            (document.body || document.documentElement).appendChild(a);
+            a.click();
+            setTimeout(function () { try { a.remove(); } catch (e) { /* gone */ } try { URL.revokeObjectURL(url); } catch (e) { /* gone */ } }, 1500);
+            return true;
+        } catch (e) { return false; }
+    }
+    let csvFlashUntil = 0;
+    let csvFlashText = '';
+    // 2.93.0: the export CSV button: download the points history, or copy it
+    // to the clipboard when the browser blocks the download.
+    function exportHistoryCsv() {
+        const csv = historyCsv(readPtsHistory());
+        const name = historyCsvName(todayKey());
+        let ok = downloadTextFile(name, '\ufeff' + csv, 'text/csv;charset=utf-8');
+        let msg = 'saved';
+        if (!ok) {
+            try {
+                if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    const p = navigator.clipboard.writeText(csv);
+                    if (p && typeof p.catch === 'function') p.catch(function () { csvFlashText = 'failed'; try { render(); } catch (e) { /* optional */ } });
+                    ok = true;
+                    msg = 'copied';
+                }
+            } catch (e) { ok = false; }
+        }
+        csvFlashUntil = Date.now() + 1800;
+        csvFlashText = ok ? msg : 'failed';
+        try { render(); } catch (e) { /* optional */ }
+        return ok;
+    }
+    function csvButton(extraClass) {
+        return el('button', { class: 'csvexport' + (extraClass ? ' ' + extraClass : ''), type: 'button', text: Date.now() < csvFlashUntil ? csvFlashText : 'export CSV', title: 'Download the points history as a CSV file', 'aria-label': 'Export the points history to CSV', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); exportHistoryCsv(); } } });
+    }
+
     // 2.90.0: points history and best value. Simple shows two small lines
     // (this week's points and the best value reward); Advanced shows the
     // 14-day bar chart, the summary, the last 4 weeks and the top 3 rewards.
@@ -10971,6 +11045,20 @@
                 refs.weekLine.textContent = 'this week +' + fmtPts(wk) + ' pts';
                 const sum = historySummary(hist, today, 7);
                 refs.weekLine.title = 'Points earned on the days this script recorded in the last 7 days' + (sum && sum.best ? ' · best day ' + fmtPts(sum.best.earned) + ' pts on ' + sum.best.label : '');
+                // 2.93.0: the week line is a small weekly summary: points of
+                // the week, best day and streak, with an export CSV button.
+                const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+                const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+                const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
+                const ws = weekSummary(hist, today, info);
+                if (ws) {
+                    const row = el('div', { class: 'ws-row' });
+                    if (ws.best) row.appendChild(el('span', { class: 'ws-best' }, el('b', { text: 'best day ' }), el('span', { class: 'ws-val', text: fmtPts(ws.best.earned) + ' pts · ' + ws.best.label })));
+                    if (ws.streakDays != null) row.appendChild(el('span', { class: 'ws-streak', 'data-risk': ws.atRisk ? 'true' : 'false' }, el('b', { text: 'streak ' }), el('span', { class: 'ws-val', text: ws.streakDays + (ws.streakDays === 1 ? ' day' : ' days') })));
+                    row.appendChild(csvButton('ws-csv'));
+                    refs.weekLine.appendChild(row);
+                    refs.weekLine.title = 'Points earned on the days this script recorded in the last 7 days' + (ws.best ? ' · best day ' + fmtPts(ws.best.earned) + ' pts on ' + ws.best.label : '') + (ws.streakDays != null ? ' · streak ' + ws.streakDays + (ws.streakDays === 1 ? ' day' : ' days') : '');
+                }
             }
         }
         const rows = signedOut ? [] : bestValueRewards(catalog, 3);
@@ -11010,6 +11098,7 @@
                     ));
                 });
                 refs.history.appendChild(table);
+                refs.history.appendChild(csvButton(''));
             }
         }
         if (refs.valueBox) {
@@ -12164,7 +12253,20 @@
         '.tp-goal-sub{font-size:10.5px;font-weight:700;color:var(--dim);line-height:1.3}',
         '.tp-goal[data-kind="reached"] .tp-goal-text{color:var(--ok)}',
         '.tp-goal[data-kind="coupon"] .tp-goal-text{color:var(--brass)}',
-        '.tp-goal[data-kind="coupon"] .tp-goal-sub{color:var(--brass)}'
+        '.tp-goal[data-kind="coupon"] .tp-goal-sub{color:var(--brass)}',
+
+        // ---- 2.93.0 weekly summary and CSV export ----------------------------
+        // Simple: the week line becomes a small card with the points of the
+        // week, the best day and the streak, plus an export CSV button.
+        '.card[data-ui="simple"] .weekline{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:auto;max-width:none;margin:8px 14px 0;padding:9px 11px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel2) 55%,transparent);font-size:11.5px;font-weight:700;color:var(--ink);line-height:1.35}',
+        '.ws-row{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;font-size:11px;font-weight:700;color:var(--dim);line-height:1.35}',
+        '.ws-best b,.ws-streak b{font-weight:700;color:var(--dim)}',
+        '.ws-val{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}',
+        '.ws-streak[data-risk="true"] .ws-val{color:var(--warn)}',
+        '.csvexport{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:4px 9px;border-radius:9px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);font-size:11px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '@media (hover:hover){.csvexport:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.csvexport:active{transform:scale(.96)}',
+        '.ws-csv{margin-top:0;padding:2px 8px;font-size:10.5px}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
