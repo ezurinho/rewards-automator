@@ -199,7 +199,7 @@ async function pageFor(w, h, opts = {}) {
     // Bing pages. The chip test closes the panel with panelOpen: false.
     store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { panelOpen: false }));
-    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '', dapi: dapi || null, dashHtml: dashHtml || '' };
+    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '', dapi: dapi || (out || noApi ? null : { default: true, me: { code: 0, response: { balance: 0, profile: { attributes: { country: 'us' } }, promotions: [] } } }), dashHtml: dashHtml || '' };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
@@ -429,6 +429,15 @@ async function metrics(page) {
       valueLineShown: shown(sh.querySelector('.valueline')),
       valueLine: sh.querySelector('.valueline') && sh.querySelector('.valueline').textContent,
       valueLineTitle: sh.querySelector('.valueline') && sh.querySelector('.valueline').title,
+      todayPlanShown: shown(sh.querySelector('.todayplan')),
+      todayPlanSum: sh.querySelector('.todayplan .tp-sum') && sh.querySelector('.todayplan .tp-sum').textContent,
+      todayPlanDone: sh.querySelector('.todayplan .tp-sum') && sh.querySelector('.todayplan .tp-sum').getAttribute('data-done'),
+      todayPlanItems: Array.from(sh.querySelectorAll('.todayplan .tp-item')).map((n) => n.textContent),
+      todayPlanAllDone: sh.querySelector('.todayplan .tp-done') && sh.querySelector('.todayplan .tp-done').textContent,
+      todayPlanGoalShown: shown(sh.querySelector('.todayplan .tp-goal')),
+      todayPlanGoalKind: sh.querySelector('.todayplan .tp-goal') && sh.querySelector('.todayplan .tp-goal').getAttribute('data-kind'),
+      todayPlanGoalText: sh.querySelector('.todayplan .tp-goal-text') && sh.querySelector('.todayplan .tp-goal-text').textContent,
+      todayPlanGoalSub: sh.querySelector('.todayplan .tp-goal-sub') && sh.querySelector('.todayplan .tp-goal-sub').textContent,
       historyShown: shown(sh.querySelector('.history')),
       historyBars: sh.querySelectorAll('.history .hbar').length,
       historyHits: sh.querySelectorAll('.history .hbar.hit').length,
@@ -568,7 +577,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   const advanced = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-advanced-65of200-1440x900.png') });
   result.points65 = {
-    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, pctShown: simple.pctShown, plan: simple.planLine, planShown: simple.planShown, todayShown: simple.todayShown, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll, leftStatShown: simple.leftStatShown, leftStat: simple.leftStat, todayPts: simple.todayPts },
+    simple: { meterNum: simple.meterNum, meterOf: simple.meterOf, meterPct: simple.meterPct, heroLabel: simple.heroLabel, ringOffset: simple.ringOffset, pctShown: simple.pctShown, plan: simple.planLine, planShown: simple.planShown, todayShown: simple.todayShown, status: simple.statusText, tone: simple.statusTone, modesShown: simple.modesShown, phasesShown: simple.phasesShown, rgbShown: simple.rgbShown, goalsShown: simple.goalsShown, lastRunShown: simple.lastRunShown, todayMetaShown: simple.todayMetaShown, goalWorthShown: simple.goalWorthShown, dailyItems: simple.dailyItems, cardScroll: simple.cardScroll, leftStatShown: simple.leftStatShown, leftStat: simple.leftStat, todayPts: simple.todayPts, todayPlanShown: simple.todayPlanShown, todayPlanSum: simple.todayPlanSum, todayPlanItems: simple.todayPlanItems, todayPlanGoalShown: simple.todayPlanGoalShown, todayPlanGoalKind: simple.todayPlanGoalKind, todayPlanGoalText: simple.todayPlanGoalText, todayPlanGoalSub: simple.todayPlanGoalSub },
     advanced: { meterNum: advanced.meterNum, meterOf: advanced.meterOf, meterPct: advanced.meterPct, heroLabel: advanced.heroLabel, phaseDesk: advanced.phaseDesk, phaseMob: advanced.phaseMob, pctShown: advanced.pctShown, plan: advanced.planLine, todayShown: advanced.todayShown, status: advanced.statusText, modesShown: advanced.modesShown, phasesShown: advanced.phasesShown, rgbShown: advanced.rgbShown, goalsShown: advanced.goalsShown, lastRunShown: advanced.lastRunShown, todayMetaShown: advanced.todayMetaShown, goalWorthShown: advanced.goalWorthShown }
   };
   await ctx.close();
@@ -603,7 +612,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
   await page.waitForTimeout(300);
   const advanced = await metrics(page);
   result.noGoal = {
-    simple: { goalShown: simple.goalShown, goalsShown: simple.goalsShown, todayShown: simple.todayShown, count: simple.goals.length, btn: simple.goalsBtnText },
+    simple: { goalShown: simple.goalShown, goalsShown: simple.goalsShown, todayShown: simple.todayShown, count: simple.goals.length, btn: simple.goalsBtnText, todayPlanShown: simple.todayPlanShown, todayPlanSum: simple.todayPlanSum, todayPlanItems: simple.todayPlanItems, todayPlanGoalShown: simple.todayPlanGoalShown },
     advanced: { goalShown: advanced.goalShown, goalName: advanced.goalName, goalBtn: advanced.goalBtnText, goalsShown: advanced.goalsShown, count: advanced.goals.length, btn: advanced.goalsBtnText }
   };
   await ctx.close();
@@ -1242,7 +1251,7 @@ for (const kind of ['same', 'error']) {
     const gr = sh.querySelector('.goal-redeem');
     const rdy = sh.querySelector('.goal-ready');
     const pct = sh.querySelector('.goal-pct');
-    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', redeemText: gr ? gr.textContent : '', redeemTarget: gr ? gr.getAttribute('target') : '', runNowShown: shown(sh.querySelector('.runnow')), weekPtsShown: shown(sh.querySelector('.wkpts')), goalText: sh.querySelector('.goal-text') ? sh.querySelector('.goal-text').textContent : '', goalReadyShown: shown(rdy), goalReady: rdy ? rdy.textContent : '', goalReadyKind: rdy ? rdy.getAttribute('data-ready') : '', goalPctShown: shown(pct), goalPct: pct ? pct.textContent : '', goalPickShown: shown(sh.querySelector('.goal-pick')) };
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', redeemText: gr ? gr.textContent : '', redeemTarget: gr ? gr.getAttribute('target') : '', runNowShown: shown(sh.querySelector('.runnow')), weekPtsShown: shown(sh.querySelector('.wkpts')), goalText: sh.querySelector('.goal-text') ? sh.querySelector('.goal-text').textContent : '', goalReadyShown: shown(rdy), goalReady: rdy ? rdy.textContent : '', goalReadyKind: rdy ? rdy.getAttribute('data-ready') : '', goalPctShown: shown(pct), goalPct: pct ? pct.textContent : '', goalPickShown: shown(sh.querySelector('.goal-pick')), todayPlanShown: shown(sh.querySelector('.todayplan')), todayPlanGoalShown: shown(sh.querySelector('.todayplan .tp-goal')), todayPlanGoalKind: sh.querySelector('.todayplan .tp-goal') ? sh.querySelector('.todayplan .tp-goal').getAttribute('data-kind') : '', todayPlanGoalText: sh.querySelector('.todayplan .tp-goal-text') ? sh.querySelector('.todayplan .tp-goal-text').textContent : '', todayPlanGoalSub: sh.querySelector('.todayplan .tp-goal-sub') ? sh.querySelector('.todayplan .tp-goal-sub').textContent : '' };
   });
   await page.screenshot({ path: path.join(outDir, 'panel-week-redeem-simple-1440x900.png') });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
@@ -1255,7 +1264,7 @@ for (const kind of ['same', 'error']) {
     const wp = sh.querySelector('.wkpts');
     const ws = sh.querySelector('.weekstrip');
     const rdy = sh.querySelector('.goal-ready');
-    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', runNowShown: shown(rn), runNowText: rn ? rn.textContent : '', runNowBeforeAuto: !!(rn && rn.nextElementSibling && rn.nextElementSibling.classList.contains('autoday') && !rn.nextElementSibling.classList.contains('runnow')), weekPtsShown: shown(wp), weekPts: wp ? wp.textContent : '', weekTitle: ws ? ws.title : '', weekNote: sh.querySelector('.weeknote') ? sh.querySelector('.weeknote').textContent : '', goalReadyShown: shown(rdy), goalReady: rdy ? rdy.textContent : '', goalReadyKind: rdy ? rdy.getAttribute('data-ready') : '' };
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), redeemShown: shown(gr), redeemHref: gr ? gr.getAttribute('href') : '', runNowShown: shown(rn), runNowText: rn ? rn.textContent : '', runNowBeforeAuto: !!(rn && rn.nextElementSibling && rn.nextElementSibling.classList.contains('autoday') && !rn.nextElementSibling.classList.contains('runnow')), weekPtsShown: shown(wp), weekPts: wp ? wp.textContent : '', weekTitle: ws ? ws.title : '', weekNote: sh.querySelector('.weeknote') ? sh.querySelector('.weeknote').textContent : '', goalReadyShown: shown(rdy), goalReady: rdy ? rdy.textContent : '', goalReadyKind: rdy ? rdy.getAttribute('data-ready') : '', todayPlanShown: shown(sh.querySelector('.todayplan')) };
   });
   const runClick = await page.evaluate(() => {
     const sh = document.querySelector('#ra-host').shadowRoot;
@@ -1283,8 +1292,8 @@ for (const kind of ['same', 'error']) {
   const adv = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-coupon-advanced-1440x900.png') });
   result.coupon = {
-    simple: { ui: simple.ui, goalName: simple.goalName, goalText: simple.goalText, goalPctShown: simple.goalPctShown, goalPct: simple.goalPct, goalPickShown: simple.goalPickShown, goalReadyShown: simple.goalReadyShown, goalReady: simple.goalReady, goalReadyKind: simple.goalReadyKind, goalCouponShown: simple.goalCouponShown, goalRedeemShown: simple.goalRedeemShown, goalRedeemCouponShown: simple.goalRedeemCouponShown, goalRedeemCouponHref: simple.goalRedeemCouponHref, inside: simple.inside, overflow: simple.overflow },
-    adv: { ui: adv.ui, goalName: adv.goalName, goalText: adv.goalText, goalPctShown: adv.goalPctShown, goalPickShown: adv.goalPickShown, goalReadyShown: adv.goalReadyShown, goalReady: adv.goalReady, goalReadyKind: adv.goalReadyKind, goalCouponShown: adv.goalCouponShown, goalCoupon: adv.goalCoupon, goalRedeemShown: adv.goalRedeemShown, goalRedeemCouponShown: adv.goalRedeemCouponShown, goalRedeemCouponHref: adv.goalRedeemCouponHref, inside: adv.inside, overflow: adv.overflow }
+    simple: { ui: simple.ui, goalName: simple.goalName, goalText: simple.goalText, goalPctShown: simple.goalPctShown, goalPct: simple.goalPct, goalPickShown: simple.goalPickShown, goalReadyShown: simple.goalReadyShown, goalReady: simple.goalReady, goalReadyKind: simple.goalReadyKind, goalCouponShown: simple.goalCouponShown, goalRedeemShown: simple.goalRedeemShown, goalRedeemCouponShown: simple.goalRedeemCouponShown, goalRedeemCouponHref: simple.goalRedeemCouponHref, todayPlanShown: simple.todayPlanShown, todayPlanSum: simple.todayPlanSum, todayPlanItems: simple.todayPlanItems, todayPlanGoalShown: simple.todayPlanGoalShown, todayPlanGoalKind: simple.todayPlanGoalKind, todayPlanGoalText: simple.todayPlanGoalText, todayPlanGoalSub: simple.todayPlanGoalSub, inside: simple.inside, overflow: simple.overflow },
+    adv: { ui: adv.ui, goalName: adv.goalName, goalText: adv.goalText, goalPctShown: adv.goalPctShown, goalPickShown: adv.goalPickShown, goalReadyShown: adv.goalReadyShown, goalReady: adv.goalReady, goalReadyKind: adv.goalReadyKind, goalCouponShown: adv.goalCouponShown, goalCoupon: adv.goalCoupon, goalRedeemShown: adv.goalRedeemShown, goalRedeemCouponShown: adv.goalRedeemCouponShown, goalRedeemCouponHref: adv.goalRedeemCouponHref, todayPlanShown: adv.todayPlanShown, inside: adv.inside, overflow: adv.overflow }
   };
   await ctx.close();
 }
@@ -1302,6 +1311,44 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(200);
   const closed = await metrics(page);
   result.goalPick = { before: { ui: before.ui, pickShown: before.goalPickShown, pickText: before.goalPickText, formShown: before.goalFormShown }, open: { formShown: open.goalFormShown, options: open.goalSelectOptions, pickShown: open.goalPickShown }, closed: { formShown: closed.goalFormShown } };
+  await ctx.close();
+}
+
+// 9j4) 2.92.0: a failed daily task writes a retry note in today's history.
+// Simple shows it as the last line in warn color; Advanced shows the retry
+// row with its tag and the header counts actions and retries apart.
+{
+  const pac = (() => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); })();
+  const now = Date.now();
+  const log = { day: pac, items: [
+    { at: now - 12 * 60000, text: 'Daily set: Daily poll', pts: 10 },
+    { at: now - 9 * 60000, text: 'Daily set: Daily poll did not count, retry #1', pts: 0, kind: 'retry' },
+    { at: now - 6 * 60000, text: 'Claim', pts: 5 },
+    { at: now - 2 * 60000, text: 'Explore: Park with ease failed, retry in 1 min', pts: 0, kind: 'retry' }
+  ] };
+  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: { ra_actlog_v1: JSON.stringify(log) }, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
+  await page.waitForTimeout(200);
+  const simple = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const la = sh.querySelector('.lastact');
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    return { lastAct: la ? la.textContent : '', lastActShown: shown(la), lastActKind: la ? la.getAttribute('data-kind') : '', lastActColor: la ? getComputedStyle(la).color : '', logShown: shown(sh.querySelector('.actlog')) };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-retry-simple-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
+  await page.waitForTimeout(300);
+  const adv = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const al = sh.querySelector('.actlog');
+    const rows = al ? Array.from(al.querySelectorAll('.actrow')).map((r) => ({ cls: r.className, text: r.textContent, tag: r.querySelector('.actr') ? r.querySelector('.actr').textContent : '' })) : [];
+    const head = al && al.querySelector('.actlog-head') ? al.querySelector('.actlog-head').textContent : '';
+    return { logShown: !!al && !al.hidden && al.getClientRects().length > 0, head: head, rows: rows };
+  });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-retry-advanced-1440x900.png') });
+  result.retryLog = { simple: simple, adv: adv, inside: m.inside, overflow: m.overflow };
   await ctx.close();
 }
 
@@ -1899,7 +1946,10 @@ const ok = result.errors.length === 0
       && v.simple.valueLineShown === true && v.simple.valueLine === 'best value: $10 Xbox gift card · 1,200 pts per $1' && /^Best value: \$10 Xbox gift card \(1,200 pts per \$1\)\. Next: \$5 gift card \(1,300 pts per \$1\)\./.test(v.simple.valueLineTitle || '')
       && v.simple.historyShown === false && v.simple.valueBoxShown === false
       && v.simple.goalPctShown === true && v.simple.goalPct === '62%' && v.simple.goalPickShown === true && v.simple.goalPickText === 'pick reward'
-      && v.simple.goalReadyShown === false && v.simple.goalCouponShown === false && v.simple.goalRedeemCouponShown === false)
+      && v.simple.goalReadyShown === false && v.simple.goalCouponShown === false && v.simple.goalRedeemCouponShown === false
+      && v.simple.todayPlanShown === true && v.simple.todayPlanSum === '7 left' && v.simple.todayPlanDone === 'false'
+      && v.simple.todayPlanItems.join('|') === '38 searches|3 daily set cards|claim 423 pts|Bing Star|Monthly level-up|Default search|Explore on Bing'
+      && v.simple.todayPlanGoalShown === true && v.simple.todayPlanGoalKind === 'open' && v.simple.todayPlanGoalText === '5,654 pts to go' && v.simple.todayPlanGoalSub === '~48 days at 120/day')
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month [\d,]+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
@@ -1915,7 +1965,8 @@ const ok = result.errors.length === 0
       && v.advanced.historyBarTitles.length === 14 && /: \+120 pts$/.test(v.advanced.historyBarTitles[13]) && /: \+180 pts$/.test(v.advanced.historyBarTitles[4])
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
-      && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false)
+      && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
+      && v.advanced.todayPlanShown === false)
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -1926,6 +1977,7 @@ const ok = result.errors.length === 0
   && result.points65.simple.status === 'Not searching' && result.points65.simple.tone === 'idle'
   && result.points65.simple.modesShown === false && result.points65.simple.phasesShown === false && result.points65.simple.rgbShown === false && result.points65.simple.goalsShown === false && result.points65.simple.lastRunShown === false && result.points65.simple.todayMetaShown === false && result.points65.simple.goalWorthShown === false
   && result.points65.simple.cardScroll && result.points65.simple.cardScroll.sh <= result.points65.simple.cardScroll.h + 1
+  && result.points65.simple.todayPlanShown === true && result.points65.simple.todayPlanSum === '7 left' && result.points65.simple.todayPlanGoalShown === true && result.points65.simple.todayPlanGoalKind === 'open' && result.points65.simple.todayPlanGoalText === '2,654 pts to go' && result.points65.simple.todayPlanGoalSub === '~23 days at 120/day'
   && result.points65.advanced.phaseDesk === '65/200' && result.points65.advanced.phaseMob === '0/0'
   && /^135 pts left · 27 searches/.test(result.points65.advanced.plan || '') && result.points65.advanced.status === 'Auto is off. Switch it on: 135 pts left (27 searches).' && result.points65.advanced.todayShown === true && result.points65.advanced.pctShown === true
   && result.points65.advanced.modesShown === true && result.points65.advanced.phasesShown === true && result.points65.advanced.rgbShown === true && result.points65.advanced.goalsShown === true && result.points65.advanced.lastRunShown === true && result.points65.advanced.todayMetaShown === true && result.points65.advanced.goalWorthShown === true
@@ -2146,6 +2198,8 @@ const ok = result.errors.length === 0
   && result.coupon.simple.goalPctShown === true && result.coupon.simple.goalPct === '98%' && result.coupon.simple.goalPickShown === true
   && result.coupon.simple.goalReadyShown === true && result.coupon.simple.goalReady === 'ready with your 200 pts coupon' && result.coupon.simple.goalReadyKind === 'coupon'
   && result.coupon.simple.goalCouponShown === false && result.coupon.simple.goalRedeemShown === false && result.coupon.simple.goalRedeemCouponShown === true && result.coupon.simple.goalRedeemCouponHref === 'https://rewards.bing.com/redeem' && result.coupon.simple.inside && result.coupon.simple.overflow <= 1
+  && result.coupon.simple.todayPlanShown === true && result.coupon.simple.todayPlanGoalShown === true && result.coupon.simple.todayPlanGoalKind === 'coupon' && result.coupon.simple.todayPlanGoalText === '154 pts to go' && result.coupon.simple.todayPlanGoalSub === 'ready with your 200 pts coupon'
+  && result.coupon.adv.todayPlanShown === false
   && result.coupon.adv.ui === 'advanced' && result.coupon.adv.goalPctShown === false && result.coupon.adv.goalPickShown === false && result.coupon.adv.goalCouponShown === true && result.coupon.adv.goalCoupon === 'Gold coupon: 200 pts off one reward this month'
   && result.coupon.adv.goalReadyShown === true && result.coupon.adv.goalReady === 'ready with your 200 pts coupon' && result.coupon.adv.goalRedeemShown === false && result.coupon.adv.goalRedeemCouponShown === true && result.coupon.adv.inside && result.coupon.adv.overflow <= 1
   && result.goalPick.before.ui === 'simple' && result.goalPick.before.pickShown === true && result.goalPick.before.pickText === 'pick reward' && result.goalPick.before.formShown === false
@@ -2156,7 +2210,17 @@ const ok = result.errors.length === 0
   && result.streakRisk.userSelect === 'auto' && result.streakRisk.overscroll === 'contain' && result.streakRisk.tabular === 'tabular-nums'
   && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
-  && result.streakRisk.inside && result.streakRisk.overflow <= 1;
+  && result.streakRisk.inside && result.streakRisk.overflow <= 1
+  && result.weekRedeem.simple.todayPlanShown === true && result.weekRedeem.simple.todayPlanGoalShown === true && result.weekRedeem.simple.todayPlanGoalKind === 'reached' && result.weekRedeem.simple.todayPlanGoalText === 'Goal reached' && result.weekRedeem.simple.todayPlanGoalSub === 'you can redeem it now'
+  && result.weekRedeem.adv.todayPlanShown === false
+  && result.retryLog.simple.lastActShown === true && /^last: Explore: Park with ease failed, retry in 1 min · \d\d:\d\d$/.test(result.retryLog.simple.lastAct) && result.retryLog.simple.lastActKind === 'retry' && result.retryLog.simple.logShown === false
+  && result.retryLog.adv.logShown === true && result.retryLog.adv.head === "Today's log2 actions · +15 pts · 2 retries"
+  && result.retryLog.adv.rows.length === 4
+  && result.retryLog.adv.rows[0].cls === 'actrow retry' && result.retryLog.adv.rows[0].tag === 'retry' && /^\d\d:\d\dExplore: Park with ease failed, retry in 1 minretry$/.test(result.retryLog.adv.rows[0].text)
+  && result.retryLog.adv.rows[1].cls === 'actrow' && /^\d\d:\d\dClaim\+5$/.test(result.retryLog.adv.rows[1].text)
+  && result.retryLog.adv.rows[2].cls === 'actrow retry' && result.retryLog.adv.rows[2].tag === 'retry'
+  && result.retryLog.adv.rows[3].cls === 'actrow' && /^\d\d:\d\dDaily set: Daily poll\+10$/.test(result.retryLog.adv.rows[3].text)
+  && result.retryLog.inside && result.retryLog.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
