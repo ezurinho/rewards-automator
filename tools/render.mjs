@@ -488,6 +488,14 @@ async function metrics(page) {
       reportCopyText: sh.querySelector('.reportcard .rc-copy') && sh.querySelector('.reportcard .rc-copy').textContent,
       reportCopyCopied: sh.querySelector('.reportcard .rc-copy') && sh.querySelector('.reportcard .rc-copy').getAttribute('data-copied'),
       reportCopySay: sh.querySelector('.reportcard .rc-say') && sh.querySelector('.reportcard .rc-say').textContent,
+      weekShown: shown(sh.querySelector('.weekcard')),
+      weekPtsShown: shown(sh.querySelector('.weekcard .rc-stat:nth-child(1)')),
+      weekPts: sh.querySelector('.weekcard .rc-val.pts') && sh.querySelector('.weekcard .rc-val.pts').textContent,
+      weekDoneShown: shown(sh.querySelector('.weekcard .rc-stat:nth-child(2)')),
+      weekDone: sh.querySelector('.weekcard .rc-val.done') && sh.querySelector('.weekcard .rc-val.done').textContent,
+      weekSavedShown: shown(sh.querySelector('.weekcard .rc-stat:nth-child(3)')),
+      weekSaved: sh.querySelector('.weekcard .rc-val.saved') && sh.querySelector('.weekcard .rc-val.saved').textContent,
+      weekTitle: sh.querySelector('.weekcard') && sh.querySelector('.weekcard').title,
       historyShown: shown(sh.querySelector('.history')),
       historyBars: sh.querySelectorAll('.history .hbar').length,
       historyHits: sh.querySelectorAll('.history .hbar.hit').length,
@@ -817,7 +825,7 @@ for (const kind of ['same', 'error']) {
   const { ctx, page } = await pageFor(1440, 900, { signedOut: true, wait: 1600 });
   const m = await metrics(page);
   const stored = await page.evaluate(() => ({ pts: window.__ra.store.ra_pts_v1 || null, claims: window.__ra.store.ra_claims_v1 || null }));
-  result.signedOut = { goalText: m.goalText, goalMain: m.goalMain, goalSub: m.goalSub, goalFill: m.goalFill, statsHidden: m.statsHidden, ptsLine: m.ptsLine, stored };
+  result.signedOut = { goalText: m.goalText, goalMain: m.goalMain, goalSub: m.goalSub, goalFill: m.goalFill, statsHidden: m.statsHidden, ptsLine: m.ptsLine, weekShown: m.weekShown, stored };
   await ctx.close();
 }
 
@@ -2124,7 +2132,9 @@ for (const kind of ['same', 'error']) {
     reportDone: m.reportDone, reportSaved: m.reportSaved, reportItems: m.reportItems, reportItemPts: m.reportItemPts,
     reportItemTitles: m.reportItemTitles, reportTitle: m.reportTitle, inside: m.inside, overflow: m.overflow,
     copyShown: m.reportCopyShown, copyText: m.reportCopyText, copyLabel: copied.label, copyCopied: copied.copied, copySay: copied.say,
-    copyClip: copied.clip, copyBack: back
+    copyClip: copied.clip, copyBack: back,
+    weekShown: m.weekShown, weekPtsShown: m.weekPtsShown, weekPts: m.weekPts, weekDoneShown: m.weekDoneShown, weekDone: m.weekDone,
+    weekSavedShown: m.weekSavedShown, weekSaved: m.weekSaved, weekTitle: m.weekTitle
   };
   await ctx.close();
 }
@@ -2158,6 +2168,7 @@ const ok = result.errors.length === 0
       && v.simple.reportShown === true && /^[A-Z][a-z]{2} \d{1,2}$/.test(v.simple.reportBadge || '') && v.simple.reportPtsShown === true && v.simple.reportPts === '+120 pts' && v.simple.reportDone === '5' && v.simple.reportSaved === '~2 min'
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
+      && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
       && v.simple.guardShown === false
       && v.simple.goalForecastShown === true && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(v.simple.goalForecast || '') && /^15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.goalForecastDate || '') && v.simple.goalForecastDays === ' · 48 days to go' && /^At 120 pts a day, the goal is reached on .+ \(48 days from today\)$/.test(v.simple.goalForecastTitle || '') && /· on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.ballTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
@@ -2176,7 +2187,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
-      && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
+      && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
@@ -2216,7 +2227,7 @@ const ok = result.errors.length === 0
   && result.custom.stored.kind === 'custom' && result.custom.stored.title === 'My goal' && result.custom.stored.points === 8000
   && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalMain === 'goal reached' && result.custom.goalSub === '9,346 pts' && result.custom.goalSepShown === false && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
   && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalMain === null && result.signedOut.goalSub === null && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
-  && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
+  && result.signedOut.ptsLine === 'Not signed in: no points data.' && result.signedOut.weekShown === false && !result.signedOut.stored.pts && !result.signedOut.stored.claims
   && result.flyout.valueTitles.join('|') === 'Xbox gift card $5|$5 gift card' && result.flyout.valueRates.join('|') === '979 pts per $1|1,300 pts per $1' && result.flyout.valueSubs.join('|') === '4,895 pts|6,500 pts'
   && result.flyout.valueTip === 'Best value: Xbox gift card $5 (979 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Game Pass is not a direct reward now: buy a gift card first. Sweepstakes have no guaranteed value.'
   && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(result.flyout.historySum || '') && result.flyout.historyWeeks.length === 3
@@ -2462,6 +2473,7 @@ const ok = result.errors.length === 0
   && result.report.copyLabel === 'copied' && result.report.copyCopied === 'yes' && result.report.copySay === 'Report copied'
   && result.report.copyClip.replace(/\r\n/g, '\n') === "Today's report · " + result.report.reportBadge + '\n' + result.report.reportTitle + '\n\n' + result.report.reportItems.join('\n')
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
+  && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));

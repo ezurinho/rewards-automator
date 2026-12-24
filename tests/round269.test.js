@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.98.0 checks (no browser, no network):
+// 2.99.0 checks (no browser, no network):
 // 1) the dashboard seasonal discovery is read from the RSC payload
 //    (the Christmas wreath: Discovery_Dashboard_Christmas, 5 points);
 // 2) the page button is found by its aria-label or by the seasonal medallion
@@ -106,7 +106,7 @@ const runFns = () => new Function([
   'return { completeDiscovery: completeDiscovery, store: store, flashes: flashes, stats: stats, pressed: () => pressed, getFlyout: () => flyoutRefreshes, setDash: (v) => { onDash = v; } };'
 ].join('\n'))();
 
-test('2.98.0: the dashboard discovery is read from the RSC payload', () => {
+test('2.99.0: the dashboard discovery is read from the RSC payload', () => {
   const discoveryFromRsc = parserFns();
   const list = discoveryFromRsc(flightHtml(flightPayload()));
   assert.equal(list.length, 1, 'one discovery, the other object and the copy are skipped');
@@ -128,7 +128,7 @@ test('2.98.0: the dashboard discovery is read from the RSC payload', () => {
   assert.equal(done[0].isCompleted, true, 'a completed discovery is flagged');
 });
 
-test('2.98.0: the discovery button and the claimed state read from the page', () => {
+test('2.99.0: the discovery button and the claimed state read from the page', () => {
   const { discoveryButton, discoveryClaimed } = buttonFns();
   const { st, btn, doc } = makeDoc('', null);
   assert.equal(discoveryButton(doc, DISCOVERY), btn, 'the button matches the aria-label');
@@ -148,7 +148,7 @@ test('2.98.0: the discovery button and the claimed state read from the page', ()
   assert.equal(discoveryButton({ querySelectorAll: () => [perched] }, DISCOVERY), null, 'a perched button is not pressed again');
 });
 
-test('2.98.0: completeDiscovery presses the page button once and keeps the day tried', async () => {
+test('2.99.0: completeDiscovery presses the page button once and keeps the day tried', async () => {
   const fns = runFns();
   const { st, doc } = makeDoc(flightHtml(flightPayload()), null);
   const win = { document: doc, location: { origin: 'https://rewards.bing.com' }, fetch: async () => ({ ok: false }) };
@@ -169,7 +169,7 @@ test('2.98.0: completeDiscovery presses the page button once and keeps the day t
   assert.equal(st.clicks, 1);
 });
 
-test('2.98.0: a completed discovery or an up balance is read right', async () => {
+test('2.99.0: a completed discovery or an up balance is read right', async () => {
   const doneFns = runFns();
   const doneDoc = makeDoc(flightHtml(JSON.stringify({ discovery: Object.assign({}, DISCOVERY, { isCompleted: true }) })), null);
   const doneWin = { document: doneDoc.doc, location: { origin: 'https://rewards.bing.com' }, fetch: async () => ({ ok: false }) };
@@ -187,7 +187,7 @@ test('2.98.0: a completed discovery or an up balance is read right', async () =>
   assert.equal(riseDoc.st.clicks, 1);
 });
 
-test('2.98.0: maybeDiscovery is throttled to 45 s', () => {
+test('2.99.0: maybeDiscovery is throttled to 45 s', () => {
   let calls = 0;
   const code = [
     'let discoveryTriedAt = 0;',
@@ -208,9 +208,9 @@ test('2.98.0: maybeDiscovery is throttled to 45 s', () => {
   assert.equal(calls, 2, 'busy: no pass');
 });
 
-test('2.98.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.98\.0/);
-  assert.match(source, /const VERSION = '2\.98\.0';/);
+test('2.99.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.99\.0/);
+  assert.match(source, /const VERSION = '2\.99\.0';/);
   assert.match(source, /const DISCOVERY_TRIED_KEY = 'ra_discovery_tried_v1';/);
   assert.match(source, /function discoveryFromRsc\(html\) \{/);
   assert.match(source, /function discoveryButton\(doc, d\) \{/);
