@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.99.0 checks (no browser, no network):
+// 3.0.0 checks (no browser, no network):
 // 1) lifetimeFromRsc reads lifetimeEarn from the page RSC payload, and
 //    readRewardsFromPage uses it when the page text has no "Lifetime points"
 //    label (the dashboard shows badge lines now, and the flight XHR can fail);
@@ -30,7 +30,7 @@ const goalsFn = () => new Function(extractFn('goalsForDisplay') + '\nreturn goal
 
 const rscHtml = (payload) => '<html><body><script>self.__next_f=self.__next_f||[];self.__next_f.push([1,' + JSON.stringify(payload) + '])</script></body></html>';
 
-test('2.99.0: lifetimeFromRsc reads lifetimeEarn from the page RSC payload', () => {
+test('3.0.0: lifetimeFromRsc reads lifetimeEarn from the page RSC payload', () => {
   const lifetimeFromRsc = new Function(extractFn('flightText') + '\n' + extractFn('lifetimeFromRsc') + '\nreturn lifetimeFromRsc;')();
   assert.equal(lifetimeFromRsc(rscHtml('{"lifetimeEarn":99208,"availablePoints":11458}')), 99208, 'the RSC lifetimeEarn is read');
   assert.equal(lifetimeFromRsc(rscHtml('{"levelInfo":{"lifetimeEarn":1234}}')), 1234, 'a nested lifetimeEarn is read');
@@ -41,7 +41,7 @@ test('2.99.0: lifetimeFromRsc reads lifetimeEarn from the page RSC payload', () 
   assert.equal(lifetimeFromRsc('{"lifetimeEarn": 777}'), 777, 'plain JSON text works too');
 });
 
-test('2.99.0: readRewardsFromPage reads lifetime from the page RSC when the text has none', () => {
+test('3.0.0: readRewardsFromPage reads lifetime from the page RSC when the text has none', () => {
   const code = [
     'const onRewardsHost = () => true;',
     'const location = { hostname: "rewards.bing.com" };',
@@ -79,7 +79,7 @@ test('2.99.0: readRewardsFromPage reads lifetime from the page RSC when the text
   assert.ok(extractFn('readRewardsFromPage').includes('if (life != null) { out.lifetime = life; rscKeys.lifetime = true; }'), 'the RSC lifetime is stored with its key');
 });
 
-test('2.99.0: flyoutCheckIn marks the partners that are not offered for the account', () => {
+test('3.0.0: flyoutCheckIn marks the partners that are not offered for the account', () => {
   const code = [
     extractFn('flyoutNum'),
     extractFn('flyoutTrue'),
@@ -112,7 +112,7 @@ test('2.99.0: flyoutCheckIn marks the partners that are not offered for the acco
   assert.ok(extractFn('flyoutCheckIn').includes("offered: String(a['partner_' + k + '_streakEnabled'] || '').toLowerCase() !== 'false',"), 'the offered field is wired');
 });
 
-test('2.99.0: goalsForDisplay skips the check-in partners that are not offered', () => {
+test('3.0.0: goalsForDisplay skips the check-in partners that are not offered', () => {
   const goalsForDisplay = goalsFn();
   const checkIn = [
     { key: 'bing', label: 'Search with Bing', done: true, step: 2, total: 7, prize: 100, enabled: true, offered: true },
@@ -134,7 +134,7 @@ test('2.99.0: goalsForDisplay skips the check-in partners that are not offered',
   assert.ok(extractFn('goalsForDisplay').includes('if (p.offered === false) return;'), 'the skip is wired in goalsForDisplay');
 });
 
-test('2.99.0: dapiReadOffer finds the read-to-earn offer by name', () => {
+test('3.0.0: dapiReadOffer finds the read-to-earn offer by name', () => {
   const code = [
     "const DAPI_READ_ID = 'ENUS_readarticle3_30points';",
     'const DAPI_READ_MAX = 10;',
@@ -163,7 +163,7 @@ test('2.99.0: dapiReadOffer finds the read-to-earn offer by name', () => {
   assert.ok(complete.includes('const rd = dapiReadOffer(ap);'), 'the app numbers use the found offer');
 });
 
-test('2.99.0: version pins', () => {
-  assert.match(source, /@version\s+2\.99\.0/);
-  assert.match(source, /const VERSION = '2\.99\.0';/);
+test('3.0.0: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.0/);
+  assert.match(source, /const VERSION = '3\.0\.0';/);
 });

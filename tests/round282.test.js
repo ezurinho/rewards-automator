@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.99.0 checks (no browser, no network):
+// 3.0.0 checks (no browser, no network):
 // 1) the streak read on the page needs a whole word: "Xbox Series X 500 pts"
 //    on /redeem is not a streak of 500 days;
 // 2) readOffers skips the 2026 "Your perks" monthly bonus cards and the
@@ -9,7 +9,7 @@
 // 3) goalTitleLive shows the catalog title for a site goal ("Amazon.com Gift
 //    Card" -> "$10 Amazon.com Gift Card");
 // 4) the dashboard Daily set badge ("text-metadata") gives the card points;
-// 5) the version pins are 2.99.0.
+// 5) the version pins are 3.0.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,7 +28,7 @@ const extractFn = (name) => {
 
 const toInt = (v) => { const n = parseInt(String(v == null ? '' : v).replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? n : null; };
 
-test('2.99.0: the page streak read needs a whole word', () => {
+test('3.0.0: the page streak read needs a whole word', () => {
   const code = [
     'const onRewardsHost = () => true;',
     'const location = { hostname: "rewards.bing.com" };',
@@ -56,7 +56,7 @@ test('2.99.0: the page streak read needs a whole word', () => {
   assert.match(source, /\(?:streak\|racha\|série\|serie\)\\b\[\^\\d\]\{0,12\}\(\\d\{1,4\}\)/);
 });
 
-test('2.99.0: readOffers skips the 2026 perks cards and reads comma numbers', () => {
+test('3.0.0: readOffers skips the 2026 perks cards and reads comma numbers', () => {
   const fn = (doc) => new Function('toInt', 'document', extractFn('readOffers') + '\nreturn readOffers;')(toInt, doc)();
   const doc = (texts) => ({ querySelectorAll: () => texts.map((t) => ({ textContent: t })) });
   const perks = fn(doc([
@@ -75,7 +75,7 @@ test('2.99.0: readOffers skips the 2026 perks cards and reads comma numbers', ()
   assert.match(source, /if \(\/earned last month\|your perks\|bing star bonus\|monthly level up bonus\|default search bonus\|total prize drop\|sweepstakes\|bonus entries\/i\.test\(t\)\) continue;/);
 });
 
-test('2.99.0: goalTitleLive shows the catalog title for a site goal', () => {
+test('3.0.0: goalTitleLive shows the catalog title for a site goal', () => {
   const catalog = [
     { id: '000400000253', title: '$1.25 Microsoft Gift Card', points: 1465 },
     { id: '000800000064', title: '$10 Amazon.com Gift Card', points: 13000 }
@@ -95,7 +95,7 @@ test('2.99.0: goalTitleLive shows the catalog title for a site goal', () => {
   assert.match(source, /refs\.goalName\.textContent = goal \? goalTitleLive\(goal\) : 'no goal set';/);
 });
 
-test('2.99.0: the dashboard Daily set badge gives the card points', () => {
+test('3.0.0: the dashboard Daily set badge gives the card points', () => {
   const makeLink = (title, badgeTxt, allTxt, href) => ({
     closest: () => null,
     querySelector: (sel) => {
@@ -124,7 +124,7 @@ test('2.99.0: the dashboard Daily set badge gives the card points', () => {
   assert.match(source, /const badge = a\.querySelector\('\[class\*="text-caption1Stronger"\], \[class\*="caption1"\], \[class\*="text-metadata"\]'\);/);
 });
 
-test('2.99.0: version pins', () => {
-  assert.match(source, /@version\s+2\.99\.0/);
-  assert.match(source, /const VERSION = '2\.99\.0';/);
+test('3.0.0: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.0/);
+  assert.match(source, /const VERSION = '3\.0\.0';/);
 });
