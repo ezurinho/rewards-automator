@@ -164,7 +164,7 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi, extra }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi, extra, dashHtml }) => {
     const store = {};
     if (extra) for (const k of Object.keys(extra)) store[k] = extra[k];
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -189,13 +189,21 @@ async function pageFor(w, h, opts = {}) {
     // Bing pages. The chip test closes the panel with panelOpen: false.
     store['ra_state_v1'] = JSON.stringify(seedObj);
     if (collapsed) store['ra_state_v1'] = JSON.stringify(Object.assign({}, JSON.parse(store['ra_state_v1'] || '{}'), { panelOpen: false }));
-    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '', dapi: dapi || null };
+    window.__ra = { openCalls: [], store: store, points: out ? 0 : 9346, claimPoints: out ? 0 : (noClaim ? 0 : 423), claimable: out ? 0 : (noClaim ? 0 : 423), clicks: 0, apiCalls: 0, flyout: flyout || null, siteGoalHtml: siteHtml || '', dapi: dapi || null, dashHtml: dashHtml || '' };
     window.GM_getValue = (k, d) => (k in store ? store[k] : d);
     window.GM_setValue = (k, v) => { store[k] = v; };
     window.GM_deleteValue = (k) => { delete store[k]; };
     window.GM_registerMenuCommand = () => {};
     window.GM_notification = () => {};
     window.GM_xmlhttpRequest = (o) => {
+      // 2.86.0: Rewards pages read the flyout from www.bing.com with GM_xmlhttpRequest.
+      if (String(o.url).includes('panelflyout') && window.__ra.flyout) {
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: JSON.stringify(window.__ra.flyout) }), 20);
+      }
+      // 2.86.0: the flight XHR reads the dashboard HTML directly.
+      if (/\/dashboard$/.test(String(o.url)) && window.__ra.dashHtml) {
+        return setTimeout(() => o.onload && o.onload({ status: 200, responseText: window.__ra.dashHtml }), 20);
+      }
       if (String(o.url).includes('getuserinfo')) {
         window.__ra.apiCalls += 1;
         if (out || noApi || window.__ra.flyout) return setTimeout(() => o.onload && o.onload({ status: 401, responseText: '{}' }), 20);
@@ -251,7 +259,7 @@ async function pageFor(w, h, opts = {}) {
       if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
       return Promise.reject(new Error('offline in render'));
     };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null, extra: opts.extra || null });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null, extra: opts.extra || null, dashHtml: opts.dashHtml || '' });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -1676,6 +1684,72 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9s) 2.86.0: /earn gets the lifetime total from the flight XHR (/dashboard,
+// read before the flyout fetch: the flyout answer clears the Rewards session
+// cookie rn_S and then / redirects to /about with no data). The flyout comes
+// from www.bing.com with GM_xmlhttpRequest on Rewards pages (the same-origin
+// answer clears rn_S and the next click does a full sign-in redirect). The
+// Star bonus goal row has thousands separators: 50/3,500.
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11458';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '417';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  li.attributes.level = 'newLevel3';
+  li.attributes.progress = '6523';
+  li.attributes.max = '750';
+  li.attributes.current_year_progress = '64317';
+  li.attributes.level_up_actions_progress = '6';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  sp.attributes.remainingDays = '0';
+  sp.attributes.streakProtectionStatus = 'False';
+  const srch = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'search');
+  srch.attributes.progress = '200'; srch.attributes.max = '200';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  Object.assign(ci.attributes, {
+    activityProgress: '8', activity_max: '12', point_max: '1000',
+    partner_bing_completed: 'True', partner_bing_currentStep: '2', partner_bing_totalSteps: '7', partner_bing_points: '[5,5,5,5,5,5,100]', partner_bing_streakEnabled: 'True',
+    partner_dset_completed: 'False', partner_dset_currentStep: '6', partner_dset_totalSteps: '7', partner_dset_points: '[30,30,30,30,30,30,100]', partner_dset_streakEnabled: 'True',
+    partner_sapphire_completed: 'True', partner_sapphire_currentStep: '2', partner_sapphire_totalSteps: '7', partner_sapphire_points: '[5,5,10,10,15,15,50]', partner_sapphire_streakEnabled: 'True',
+    partner_edge_completed: 'False', partner_edge_currentStep: '1', partner_edge_totalSteps: '7', partner_edge_points: '[5,10,20,30,40,80,120]', partner_edge_streakEnabled: 'True', partner_edge_toggleDescription: 'Deactivated',
+    partner_outlook_completed: 'False', partner_outlook_currentStep: '1', partner_outlook_totalSteps: '7', partner_outlook_points: '[5,5,10,10,15,15,100]', partner_outlook_streakEnabled: 'False',
+    partner_visualsearch_completed: 'False', partner_visualsearch_currentStep: '1', partner_visualsearch_totalSteps: '7', partner_visualsearch_points: '[5,5,10,10,15,15,100]', partner_visualsearch_streakEnabled: 'False'
+  });
+  const sb = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'streakbonus');
+  sb.attributes.activity_max = '10'; sb.attributes.activity_progress = '6'; sb.attributes.description = '4 days left for your 150 point bonus';
+  fly.userInfo.promotions.push({ name: 'Restructure_Weekly_Bonus_Flyout_HVA', attributes: { progress: '50', max: '3500', complete: 'False', description: 'Earn up to 3500 bonus points each month when you use Bing for genuine searches and follow our guidelines.' } });
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const head = '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,458</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">417</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>';
+  const earnHtml3 = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body>' + head
+    + '<main><h1>Earn rewards</h1><p>Daily set 3/3</p></main></body></html>';
+  const rsc = { lifetimeEarn: 99208, streaks: [
+    { partner: 'bing', activitiesCompleted: 1, activitiesTotal: 1, completedDays: 2, currentDay: 2, totalDays: 7, isCurrentDayCompleted: true, isEnabled: true, dailyPoints: [5, 5, 5, 5, 5, 5, 100] },
+    { partner: 'dailyset', activitiesCompleted: 0, activitiesTotal: 3, completedDays: 5, currentDay: 5, totalDays: 7, isCurrentDayCompleted: false, isEnabled: true, dailyPoints: [30, 30, 30, 30, 30, 30, 100] },
+    { partner: 'bingapp', activitiesCompleted: 1, activitiesTotal: 1, completedDays: 2, currentDay: 2, totalDays: 7, isCurrentDayCompleted: true, isEnabled: true, dailyPoints: [5, 5, 10, 10, 15, 15, 50] },
+    { partner: 'edge', activitiesCompleted: 0, activitiesTotal: 30, completedDays: 0, currentDay: 1, totalDays: 7, isCurrentDayCompleted: false, isEnabled: false, dailyPoints: [5, 10, 20, 30, 40, 80, 120] }
+  ] };
+  const rscScript = '<script>self.__next_f=self.__next_f||[];self.__next_f.push([1,"' + JSON.stringify(rsc).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"])</script>';
+  const dashHtml = '<!doctype html><html><head><title>Dashboard - Microsoft Rewards</title></head><body><main><h1>Dashboard</h1></main>' + rscScript + '</body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/earn', rewardsHtml: earnHtml3, flyout: fly, dashHtml: dashHtml, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-earn-lifetime-fix-advanced-1440x900.png') });
+  result.earnLifetimeFix = {
+    ptsLine: m.ptsLine, liveText: m.liveText, liveMore: m.liveMore,
+    goals: m.goals, goalGroups: m.goalGroups, goalName: m.goalName, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1764,7 +1838,7 @@ const ok = result.errors.length === 0
   && result.flyoutMore.goals.some((g) => /Get XBOX Game Pass Ultimate/.test(g) && /0\/1/.test(g))
   && result.flyoutMore.goals.some((g) => /Level bonus/.test(g) && /700 pts/.test(g) && /done/.test(g))
   && result.flyoutMore.goals.some((g) => /Default search engine bonus/.test(g) && /350 pts/.test(g) && /pending/.test(g))
-  && result.flyoutMore.goals.some((g) => /Star bonus/.test(g) && /50\/3500/.test(g))
+  && result.flyoutMore.goals.some((g) => /Star bonus/.test(g) && /50\/3,500/.test(g))
   && result.earnWait.groups.join('|') === 'Quests'
   && result.earnWait.goals.some((g) => /Discord Nitro/.test(g) && /2\/4/.test(g) && new RegExp('waiting · next look ' + result.earnWait.next).test(g) && new RegExp('next: ' + result.earnWait.nextStep).test(g))
   && result.earnWait.goals.some((g) => /December trends to explore/.test(g) && /1\/5/.test(g) && /pending/.test(g) && !/waiting/.test(g) && !/next:/.test(g))
@@ -1907,7 +1981,18 @@ const ok = result.errors.length === 0
   && result.redeemStreaksFix.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
   && !result.redeemStreaksFix.goals.some((g) => /Outlook Streak|Visual Search Streak/.test(g))
   && /^live · 11,458 pts · today 417 · streak 110 days · goals 6\/11 · ready to claim 0$/.test(result.redeemStreaksFix.liveText || '')
-  && result.redeemStreaksFix.goalName === '$10 Amazon.com Gift Card' && result.redeemStreaksFix.inside && result.redeemStreaksFix.overflow <= 1;
+  && result.redeemStreaksFix.goalName === '$10 Amazon.com Gift Card' && result.redeemStreaksFix.inside && result.redeemStreaksFix.overflow <= 1
+  && /^today 417 · month 6,523 · year 64,317 · lifetime 99,208$/.test(result.earnLifetimeFix.ptsLine || '')
+  && /^live · 11,458 pts · today 417 · streak 110 days · goals 6\/11 · ready to claim 0$/.test(result.earnLifetimeFix.liveText || '')
+  && /^Bing search 200\/200 · Daily set 3\/3 · this month 6,523 · this year 64,317 · lifetime 99,208 · tier Gold · star 50\/3,500$/.test(result.earnLifetimeFix.liveMore || '')
+  && result.earnLifetimeFix.goals.some((g) => /^Star bonus50\/3,500 · 1% · 3,500 pts · done$/.test(g))
+  && result.earnLifetimeFix.goals.some((g) => /^Stamp bonus8\/12 · 67% · 1,000 pts · pending$/.test(g))
+  && result.earnLifetimeFix.goals.some((g) => /^Streak bonus6\/10 · 60% · 150 pts · pending$/.test(g))
+  && result.earnLifetimeFix.goals.some((g) => /^Bing Search Streak2\/7 · 29% · 100 pts · done$/.test(g))
+  && result.earnLifetimeFix.goals.some((g) => /^Daily Set Streak5\/7 · 71% · 100 pts · pending · cards done$/.test(g))
+  && result.earnLifetimeFix.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
+  && !result.earnLifetimeFix.goals.some((g) => /Outlook Streak|Visual Search Streak/.test(g))
+  && result.earnLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.earnLifetimeFix.inside && result.earnLifetimeFix.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
