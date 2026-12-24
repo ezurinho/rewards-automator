@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.95.0 checks (no browser, no network):
+// 2.96.0 checks (no browser, no network):
 // 1) the punch card pass cap counts the cards that need a look, not the list
 //    index: a tried or waiting card no longer uses a slot, so the quests
 //    after the first four are reached too;
@@ -92,7 +92,7 @@ const makeWin = (calls, htmlFor) => ({
   }
 });
 
-test('2.95.0: the pass cap counts the cards that need a look, so the quests after the first four are reached', async () => {
+test('2.96.0: the pass cap counts the cards that need a look, so the quests after the first four are reached', async () => {
   const store = {};
   const flashes = [];
   const calls = { gets: [], posts: [] };
@@ -148,7 +148,7 @@ test('2.95.0: the pass cap counts the cards that need a look, so the quests afte
   assert.equal(calls.gets.length, 0);
 });
 
-test('2.95.0: a card with nothing open waits 30 minutes and is looked at again', async () => {
+test('2.96.0: a card with nothing open waits 30 minutes and is looked at again', async () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const flashes = [];
@@ -192,7 +192,7 @@ test('2.95.0: a card with nothing open waits 30 minutes and is looked at again',
   assert.ok(JSON.parse(store.ra_punch_tried_v1).ids.includes('parent:' + parentId), 'the card is tried for the day after the step');
 });
 
-test('2.95.0: a wait from another Bing day is ignored', async () => {
+test('2.96.0: a wait from another Bing day is ignored', async () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const calls = { gets: [], posts: [] };
@@ -215,9 +215,9 @@ test('2.95.0: a wait from another Bing day is ignored', async () => {
   assert.equal(wait.at[parentId], clock.Date.now() + 30 * 60000, 'the wait is set for today');
 });
 
-test('2.95.0: version pins and wiring', () => {
-  assert.match(source, /@version\s+2\.95\.0/);
-  assert.match(source, /const VERSION = '2\.95\.0';/);
+test('2.96.0: version pins and wiring', () => {
+  assert.match(source, /@version\s+2\.96\.0/);
+  assert.match(source, /const VERSION = '2\.96\.0';/);
   assert.match(source, /const PUNCH_WAIT_KEY = 'ra_punch_wait_v1';/);
   assert.match(source, /const PUNCH_WAIT_MS = 30 \* 60000;/);
   assert.match(source, /function readPunchWait\(day\)/);
