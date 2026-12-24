@@ -514,6 +514,28 @@ async function metrics(page) {
       cardBg: card && getComputedStyle(card).backgroundImage,
       ballBg: ball && getComputedStyle(ball).backgroundImage,
       ctaColor: sh.querySelector('.cta') && getComputedStyle(sh.querySelector('.cta')).color,
+      streakBarShown: shown(sh.querySelector('.streakbar')),
+      streakBarText: sh.querySelector('.streakbar') && sh.querySelector('.streakbar').textContent,
+      streakBarTone: sh.querySelector('.streakbar') && sh.querySelector('.streakbar').getAttribute('data-tone'),
+      streakBarTitle: sh.querySelector('.streakbar') && sh.querySelector('.streakbar').title,
+      streakCalShown: shown(sh.querySelector('.streakcal')),
+      streakCalHeadShown: shown(sh.querySelector('.streakcal-head')),
+      streakCalMonth: sh.querySelector('.streakcal .sc-month') && sh.querySelector('.streakcal .sc-month').textContent,
+      streakCalSum: sh.querySelector('.streakcal .sc-sum') && sh.querySelector('.streakcal .sc-sum').textContent,
+      streakCalDays: sh.querySelectorAll('.streakcal .sc-day:not(.blank)').length,
+      streakCalOn: sh.querySelectorAll('.streakcal .sc-day.on').length,
+      streakCalHit: sh.querySelectorAll('.streakcal .sc-day.hit').length,
+      streakCalOff: sh.querySelectorAll('.streakcal .sc-day.off').length,
+      streakCalFuture: sh.querySelectorAll('.streakcal .sc-day.future').length,
+      streakCalToday: sh.querySelectorAll('.streakcal .sc-day.today').length,
+      streakCalTodayTitle: sh.querySelector('.streakcal .sc-day.today') && sh.querySelector('.streakcal .sc-day.today').title,
+      streakCalFirstOn: sh.querySelector('.streakcal .sc-day.on') && sh.querySelector('.streakcal .sc-day.on').title,
+      streakCalLegend: Array.from(sh.querySelectorAll('.streakcal .sc-lg')).map((n) => n.textContent),
+      streakCalOnBg: sh.querySelector('.streakcal .sc-day.on') && getComputedStyle(sh.querySelector('.streakcal .sc-day.on')).backgroundColor,
+      streakCalOnColor: sh.querySelector('.streakcal .sc-day.on') && getComputedStyle(sh.querySelector('.streakcal .sc-day.on')).color,
+      pillsShown: shown(sh.querySelector('.pills')),
+      pillsRow: sh.querySelector('.pills') ? Array.from(sh.querySelector('.pills').children).filter((n) => !n.hidden && n.getClientRects().length > 0).map((n) => n.className) : [],
+      pillsTop: sh.querySelector('.pills') ? Array.from(sh.querySelector('.pills').children).filter((n) => !n.hidden && n.getClientRects().length > 0).map((n) => Math.round(n.getBoundingClientRect().top)) : [],
       historyShown: shown(sh.querySelector('.history')),
       historyBars: sh.querySelectorAll('.history .hbar').length,
       historyHits: sh.querySelectorAll('.history .hbar.hit').length,
@@ -2041,6 +2063,7 @@ for (const kind of ['same', 'error']) {
     ui: m.ui, riskShown: m.riskLineShown, riskText: m.riskLineText, todayMetaShown: m.todayMetaShown,
     simpleStatShown: m.simpleStatShown, simpleStat: m.simpleStat,
     leftStatShown: m.leftStatShown, leftStat: m.leftStat,
+    streakBarShown: m.streakBarShown, streakBarText: m.streakBarText, streakBarTone: m.streakBarTone,
     statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
     weekSumStreak: m.weekSumStreak, weekSumRisk: m.weekSumRisk, csvSimpleShown: m.csvSimpleShown,
     guardShown: m.guardShown, guardLevel: m.guardLevel, guardTitle: m.guardTitle, guardTime: m.guardTime, guardSub: m.guardSub,
@@ -2073,7 +2096,7 @@ for (const kind of ['same', 'error']) {
     ui: m.ui, guardShown: m.guardShown, guardLevel: m.guardLevel, guardTitle: m.guardTitle, guardTime: m.guardTime, guardSub: m.guardSub,
     guardCards: m.guardCards, guardProt: m.guardProt, guardProtWarn: m.guardProtWarn, guardText: m.guardText,
     riskShown: m.riskLineShown, simpleStatShown: m.simpleStatShown, simpleStat: m.simpleStat,
-    leftStatShown: m.leftStatShown, leftStat: m.leftStat, inside: m.inside, overflow: m.overflow
+    leftStatShown: m.leftStatShown, leftStat: m.leftStat, streakBarShown: m.streakBarShown, streakBarText: m.streakBarText, streakBarTone: m.streakBarTone, inside: m.inside, overflow: m.overflow
   };
   await ctx.close();
 }
@@ -2168,7 +2191,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.1') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.2') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2209,9 +2232,46 @@ for (const kind of ['same', 'error']) {
   };
 }
 
+// 9zc) 3.0.2: the streak calendar with the live streak (105 days, today not
+// done yet): the streak days fill the month up to yesterday, today gets the
+// ring, the future days stay dim. The light theme keeps the same marks.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, flyout: true, wait: 1800 });
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-simple-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  const advanced = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.streakcal'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-1440x900.png') });
+  await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.themebtn'); if (b) b.click(); });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.streakcal'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+  const light = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-light-1440x900.png') });
+  await ctx.close();
+  const pick = (m) => ({ barShown: m.streakBarShown, barText: m.streakBarText, barTone: m.streakBarTone, barTitle: m.streakBarTitle, calShown: m.streakCalShown, calHeadShown: m.streakCalHeadShown, month: m.streakCalMonth, sum: m.streakCalSum, days: m.streakCalDays, on: m.streakCalOn, hit: m.streakCalHit, off: m.streakCalOff, future: m.streakCalFuture, today: m.streakCalToday, todayTitle: m.streakCalTodayTitle, firstOn: m.streakCalFirstOn, legend: m.streakCalLegend, onBg: m.streakCalOnBg, onColor: m.streakCalOnColor });
+  result.streak = { simple: pick(simple), advanced: pick(advanced), light: pick(light) };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
+const nowD = new Date();
+const dimNow = new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0).getDate();
+const domNow = nowD.getDate();
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthTitle = MONTHS[nowD.getMonth()] + ' ' + nowD.getFullYear();
+const monthShort = MONTHS[nowD.getMonth()].slice(0, 3);
+const histDone = Math.min(15, domNow);
+const histDoneText = histDone + (histDone === 1 ? ' day' : ' days') + ' done';
+const histDoneLine = histDoneText + ' this month';
+const histDoneTitle = 'Daily streak from your Rewards account · ' + histDoneText + ' in ' + monthTitle;
+const streakDone = domNow;
+const streakDoneText = streakDone + (streakDone === 1 ? ' day' : ' days') + ' done';
+const streakDoneLine = streakDoneText + ' this month';
 const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && !v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
@@ -2239,9 +2299,12 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.1' && v.simple.whatsNewText === 'New in 3.0.1: light and dark theme · fresh new look · weekly report card' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.2' && v.simple.whatsNewText === 'New in 3.0.2: streak calendar · light and dark theme · fresh new look' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
+      && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
+      && v.simple.pillsShown === true && v.simple.pillsRow.join('|') === 'simplestat|leftstat' && v.simple.pillsTop.length === 2 && v.simple.pillsTop[0] === v.simple.pillsTop[1]
+      && v.simple.streakCalShown === false && v.simple.streakCalHeadShown === false
       && v.simple.guardShown === false
       && v.simple.goalForecastShown === true && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(v.simple.goalForecast || '') && /^15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.goalForecastDate || '') && v.simple.goalForecastDays === ' · 48 days to go' && /^At 120 pts a day, the goal is reached on .+ \(48 days from today\)$/.test(v.simple.goalForecastTitle || '') && /· on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.ballTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
@@ -2261,9 +2324,13 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.1' && v.advanced.whatsNewText === 'New in 3.0.1: light and dark theme · fresh new look · weekly report card' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.2' && v.advanced.whatsNewText === 'New in 3.0.2: streak calendar · light and dark theme · fresh new look' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
+      && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
+      && v.advanced.streakCalShown === true && v.advanced.streakCalHeadShown === true && v.advanced.streakCalMonth === monthTitle && v.advanced.streakCalSum === histDoneText
+      && v.advanced.streakCalDays === dimNow && v.advanced.streakCalOn === 0 && v.advanced.streakCalHit === histDone && v.advanced.streakCalOff === domNow - histDone && v.advanced.streakCalFuture === dimNow - domNow && v.advanced.streakCalToday === 1
+      && v.advanced.streakCalTodayTitle === monthShort + ' ' + domNow + ': today · +120 pts' && v.advanced.streakCalLegend.join('|') === 'streak day|points day|today'
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
@@ -2509,13 +2576,14 @@ const ok = result.errors.length === 0
   && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === false && result.streakRisk.guardShown === true && result.streakRisk.guardLevel === 'risk' && result.streakRisk.guardTitle === 'streak at risk' && /^resets in \d+m \d\ds$/.test(result.streakRisk.guardTime || '') && result.streakRisk.guardSub === 'do 1 search or the daily set to keep it' && result.streakRisk.guardCards === 'daily set: 2 cards left' && result.streakRisk.guardProt === 'protection is off' && result.streakRisk.guardProtWarn === true
   && result.streakRisk.todayMetaShown === false && result.streakRisk.statusRole === 'status'
   && result.streakRisk.simpleStatShown === false && result.streakRisk.leftStatShown === false
+  && result.streakRisk.streakBarShown === true && /^streak 105 days · at risk · \d+ days? done this month$/.test(result.streakRisk.streakBarText || '') && result.streakRisk.streakBarTone === 'warn'
   && result.streakRisk.userSelect === 'auto' && result.streakRisk.overscroll === 'contain' && result.streakRisk.tabular === 'tabular-nums'
   && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
   && result.streakRisk.inside && result.streakRisk.overflow <= 1
   && result.streakRisk.weekSumStreak === 'streak 105 days' && result.streakRisk.weekSumRisk === 'true' && result.streakRisk.csvSimpleShown === true
   && result.dsetGuard.ui === 'simple' && result.dsetGuard.guardShown === true && result.dsetGuard.guardLevel === 'dset' && result.dsetGuard.guardTitle === 'daily set not done' && /^resets in \d+m \d\ds$/.test(result.dsetGuard.guardTime || '') && result.dsetGuard.guardSub === 'finish the daily set for the points' && result.dsetGuard.guardCards === '2 cards left' && result.dsetGuard.guardProt === 'protection: 14 days left' && result.dsetGuard.guardProtWarn === false
-  && result.dsetGuard.riskShown === false && result.dsetGuard.simpleStatShown === true && result.dsetGuard.simpleStat === '120 pts earned today · streak 105 days · kept today' && result.dsetGuard.leftStatShown === true && result.dsetGuard.leftStat === '240 pts left today' && result.dsetGuard.inside && result.dsetGuard.overflow <= 1
+  && result.dsetGuard.riskShown === false && result.dsetGuard.simpleStatShown === true && result.dsetGuard.simpleStat === '120 pts earned today' && result.dsetGuard.streakBarShown === true && /^streak 105 days · kept today · \d+ days? done this month$/.test(result.dsetGuard.streakBarText || '') && result.dsetGuard.streakBarTone === 'ok' && result.dsetGuard.leftStatShown === true && result.dsetGuard.leftStat === '240 pts left today' && result.dsetGuard.inside && result.dsetGuard.overflow <= 1
   && result.historySpark.ui === 'advanced' && result.historySpark.sparkShown === true && /^M4 [\d.]+( C[\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+){13}$/.test(result.historySpark.sparkLine || '') && / L96 96 L4 96 Z$/.test(result.historySpark.sparkArea || '') && result.historySpark.sparkBase === '96'
   && result.historySpark.sparkDots === 14 && result.historySpark.sparkDotsToday === 1 && result.historySpark.sparkDotsBest === 1 && /^\d\d\/\d\d(today)$/.test(result.historySpark.haxis || '')
   && result.historySpark.hbarHeights.length === 14 && result.historySpark.hbarHeights[4] === '92%' && result.historySpark.hbarHeights[13] === '63%' && result.historySpark.historyBars === 14 && result.historySpark.historyHits === 14 && result.historySpark.historyToday === 1 && result.historySpark.inside && result.historySpark.overflow <= 1
@@ -2551,8 +2619,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.1' && result.whatsNew.first.text === 'New in 3.0.1: light and dark theme · fresh new look · weekly report card' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.1' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.2' && result.whatsNew.first.text === 'New in 3.0.2: streak calendar · light and dark theme · fresh new look' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.2' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -2560,7 +2628,13 @@ const ok = result.errors.length === 0
   && result.theme.light.cardScroll && result.theme.light.cardScroll.sh <= result.theme.light.cardScroll.h + 1
   && result.theme.stored === 'light'
   && result.theme.reload.wrap === 'light' && result.theme.reload.card === 'light' && result.theme.reload.text === 'light' && result.theme.reload.pressed === 'true' && result.theme.reload.title === 'Switch to dark theme' && result.theme.reload.stored === 'light' && /rgb\(255, 253, 248\)/.test(result.theme.reload.cardBg || '') && /rgb\(255, 253, 248\)/.test(result.theme.reload.ballBg || '') && result.theme.reload.ctaColor === 'rgb(255, 248, 234)'
-  && result.theme.advanced.ui === 'advanced' && result.theme.advanced.wrap === 'light' && result.theme.advanced.card === 'light' && result.theme.advanced.text === 'light' && result.theme.advanced.pressed === 'true' && result.theme.advanced.title === 'Switch to dark theme' && /rgb\(255, 253, 248\)/.test(result.theme.advanced.cardBg || '') && /rgb\(255, 253, 248\)/.test(result.theme.advanced.ballBg || '') && result.theme.advanced.ctaColor === 'rgb(255, 248, 234)';
+  && result.theme.advanced.ui === 'advanced' && result.theme.advanced.wrap === 'light' && result.theme.advanced.card === 'light' && result.theme.advanced.text === 'light' && result.theme.advanced.pressed === 'true' && result.theme.advanced.title === 'Switch to dark theme' && /rgb\(255, 253, 248\)/.test(result.theme.advanced.cardBg || '') && /rgb\(255, 253, 248\)/.test(result.theme.advanced.ballBg || '') && result.theme.advanced.ctaColor === 'rgb(255, 248, 234)'
+  && result.streak.simple.barShown === true && new RegExp('^streak 105 days · (not done yet|at risk) · ' + streakDoneLine + '$').test(result.streak.simple.barText || '') && (result.streak.simple.barTone === 'idle' || result.streak.simple.barTone === 'warn') && result.streak.simple.calShown === false && result.streak.simple.calHeadShown === false
+  && result.streak.advanced.barShown === false && result.streak.advanced.calShown === true && result.streak.advanced.calHeadShown === true && result.streak.advanced.month === monthTitle && result.streak.advanced.sum === streakDoneText
+  && result.streak.advanced.days === dimNow && result.streak.advanced.on === domNow - 1 && result.streak.advanced.hit === 1 && result.streak.advanced.off === 0 && result.streak.advanced.future === dimNow - domNow && result.streak.advanced.today === 1
+  && result.streak.advanced.todayTitle === monthShort + ' ' + domNow + ': today · +120 pts' && result.streak.advanced.firstOn === monthShort + ' 1: streak day' && result.streak.advanced.legend.join('|') === 'streak day|points day|today'
+  && result.streak.advanced.onBg === 'rgb(233, 176, 74)' && result.streak.advanced.onColor === 'rgb(26, 19, 5)'
+  && result.streak.light.calShown === true && result.streak.light.month === monthTitle && result.streak.light.sum === streakDoneText && result.streak.light.on === domNow - 1 && result.streak.light.hit === 1 && result.streak.light.today === 1 && result.streak.light.onBg === 'rgb(143, 88, 12)' && result.streak.light.onColor === 'rgb(255, 248, 234)';
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

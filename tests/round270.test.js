@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.1 checks (no browser, no network):
+// 3.0.2 checks (no browser, no network):
 // 1) the live Explore on Bing cards map to the community search terms
 //    ("Shows near me", "lyrics of Shape of You", "rental cars near me");
 // 2) the older community cards keep their terms (and "Feeling symptoms?"
@@ -30,7 +30,7 @@ const altsCode = () => source.match(/const EXPLORE_ALTS = \{[\s\S]*?\n    \};/)[
 const queryFns = () => new Function(rulesCode() + '\n' + extractFn('exploreQueryFor') + '\nreturn exploreQueryFor;')();
 const altFns = () => new Function(altsCode() + '\n' + extractFn('exploreAltFor') + '\nreturn exploreAltFor;')();
 
-test('3.0.1: the live Explore cards map to the community search terms', () => {
+test('3.0.2: the live Explore cards map to the community search terms', () => {
   const q = queryFns();
   const rows = [
     ['Catch the show', 'Search on Bing to find tickets for concerts near you', 'shows near me', 'show'],
@@ -47,7 +47,7 @@ test('3.0.1: the live Explore cards map to the community search terms', () => {
   }
 });
 
-test('3.0.1: the community list cards keep their terms', () => {
+test('3.0.2: the community list cards keep their terms', () => {
   const q = queryFns();
   const rows = [
     ['Hit the road', 'Search on Bing to find deals on cars for your next road trip', 'deals on cars', 'car'],
@@ -89,7 +89,7 @@ test('3.0.1: the community list cards keep their terms', () => {
   }
 });
 
-test('3.0.1: the changed keys have a second term', () => {
+test('3.0.2: the changed keys have a second term', () => {
   const alt = altFns();
   assert.equal(alt('rental'), 'rent a car');
   assert.equal(alt('lyrics'), 'Bing Lyrics Shape of You');
@@ -100,7 +100,7 @@ test('3.0.1: the changed keys have a second term', () => {
   assert.match(source, /const EXPLORE_ALTS = \{/, 'the map is in the userscript');
 });
 
-test('3.0.1: a failed Explore search retries once with the second term', async () => {
+test('3.0.2: a failed Explore search retries once with the second term', async () => {
   const store = {};
   const loc = { href: 'https://rewards.bing.com/earn', pathname: '/earn', assign: (u) => { loc.last = u; } };
   const state = { workTab: true, running: false };
@@ -147,9 +147,9 @@ test('3.0.1: a failed Explore search retries once with the second term', async (
   assert.equal(ex.current.stage, 'activate');
 });
 
-test('3.0.1: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.1/);
-  assert.match(source, /const VERSION = '3\.0\.1';/);
+test('3.0.2: version pins and wiring', () => {
+  assert.match(source, /@version\s+3\.0\.2/);
+  assert.match(source, /const VERSION = '3\.0\.2';/);
   assert.match(source, /\{ key: 'rental', words: \['rental', 'rental car', 'rental cars', 'rent a car', 'book rental', 'drive your way'\], query: function \(\) \{ return 'rental cars near me'; \} \},/);
   assert.match(source, /\{ key: 'show', words: \['concert', 'show', 'tickets', 'events', 'happening', 'tickets for concerts', 'catch the show'\], query: function \(\) \{ return 'shows near me'; \} \},/);
   assert.match(source, /\{ key: 'lyrics', words: \['lyrics', 'song', 'music'\], query: function \(\) \{ return 'lyrics of Shape of You'; \} \},/);
