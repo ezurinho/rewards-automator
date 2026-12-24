@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.85.0
+// @version      2.86.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.85.0';
+    const VERSION = '2.86.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -6531,15 +6531,19 @@
             }
         };
         try {
+            // 2.86.0: /dashboard directly. The flyout response clears the
+            // Rewards session cookie (rn_S), and then / redirects to /about
+            // (no data) and /dashboard redirects to the sign-in page. The
+            // flight read runs before the flyout fetch (see refreshStats).
             if (typeof GM_xmlhttpRequest === 'function') {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: rewardsBase() + '/', timeout: 8000,
+                    method: 'GET', url: rewardsBase() + '/dashboard', timeout: 8000,
                     onload: function (res) { done(res.status >= 200 && res.status < 300, res.responseText); },
                     onerror: function () { done(false, null); },
                     ontimeout: function () { done(false, null); }
                 });
             } else if (typeof fetch === 'function') {
-                fetch(rewardsBase() + '/', { credentials: 'include', cache: 'no-store' })
+                fetch(rewardsBase() + '/dashboard', { credentials: 'include', cache: 'no-store' })
                     .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
                     .then(function (t) { done(true, t); })
                     .catch(function () { done(false, null); });
@@ -9434,11 +9438,15 @@
                 // 2.10.0: the live redemption catalog from the same payload.
                 const items = catalogItemsFrom(data);
                 if (items.length) {
+                    // 2.86.0: an auto goal picked from the poor redeem page
+                    // list is picked again from the rich API list.
+                    const fromRedeem = catalog.source === 'redeem';
                     noteCatalog(items);
                     catalog = items;
                     catalogAt = Date.now();
                     catalog.source = 'api';
                     writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items, source: 'api' });
+                    if (fromRedeem && typeof goalState !== 'undefined' && goalState && goalState.auto && typeof writeGoal === 'function') { goalState = null; writeGoal(null); }
                     autoPickGoal();
                 }
                 mergeStats(out, 'api');
@@ -10025,11 +10033,15 @@
                     // 2.80.0: the flyout list is the rich one (dollar titles and
                     // ratios); it replaces a redeem page list right away.
                     if (items.length && (!catalog.length || catalog.source !== 'flyout' || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) {
+                        // 2.86.0: an auto goal picked from the poor redeem page
+                        // list is picked again from the rich flyout list.
+                        const fromRedeem = catalog.source === 'redeem';
                         noteCatalog(items);
                         catalog = items;
                         catalogAt = Date.now();
                         catalog.source = 'flyout';
                         writeJsonKey(CATALOG_KEY, { at: catalogAt, items: items, source: 'flyout' });
+                        if (fromRedeem && typeof goalState !== 'undefined' && goalState && goalState.auto && typeof writeGoal === 'function') { goalState = null; writeGoal(null); }
                         autoPickGoal();
                     }
                 }
@@ -10053,6 +10065,16 @@
             } catch (e) { /* unexpected shape */ }
         };
         try {
+            // 2.86.0: the flyout answer on rewards.bing.com clears the Rewards
+            // session cookie (rn_S), and then the next click on the Rewards
+            // site does a full sign-in redirect. The same answer from
+            // www.bing.com does not clear it, so Rewards pages read the
+            // flyout from www.bing.com with GM_xmlhttpRequest.
+            const rewardsHost = /^rewards\.bing\.com$/i.test(String(location.hostname || ''));
+            if (rewardsHost && typeof GM_xmlhttpRequest === 'function') {
+                fetchFlyoutJson().then(function (d) { done(!!d, d); });
+                return;
+            }
             fetch(FLYOUT_API, { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' })
                 .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
                 .then(function (d) { done(true, d); })
@@ -10484,6 +10506,11 @@
         if (onRewardsHost() || isBingHost()) {
             // 2.41.0: live counters on every Bing and Rewards tab, not only the dashboard.
             fetchStatsApi(!!force);
+            // 2.86.0: the flyout response clears the Rewards session cookie
+            // (rn_S). The flight read must go out first or it lands on /about
+            // with no data and the lifetime total is lost on /earn, /redeem
+            // and Bing. The dashboard already has lifetime from its own data.
+            if (stats.lifetime == null) fetchFlightStats();
             // 2.56.0: on Bing pages the flyout endpoint is same-origin and gives
             // the live numbers, stamps, protection, streak bonus and check-in.
             if (flyoutHostOk()) fetchFlyoutStats(!!force);
@@ -10856,7 +10883,8 @@
                     if (freshIds[g.id]) meta.push('new');
                     let pct = null;
                     if (g.progress && g.progress.max) {
-                        meta.push(g.progress.done + '/' + g.progress.max);
+                        // 2.86.0: thousands separators, like the rest of the panel.
+                        meta.push(fmtPts(g.progress.done) + '/' + fmtPts(g.progress.max));
                         pct = Math.max(0, Math.min(100, Math.round((Number(g.progress.done) / Number(g.progress.max)) * 100)));
                         meta.push(pct + '%');
                     }
