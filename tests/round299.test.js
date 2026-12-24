@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.2 checks (no browser, no network):
+// 3.0.3 checks (no browser, no network):
 // 1) actLabel gives the plain words for a task count;
 // 2) weekReport adds up the last 7 days: points of the week, tasks done and
 //    time saved;
@@ -29,7 +29,7 @@ const SAVED_SEC_SRC = source.match(/const SAVED_SEC = \{[^}]*\};/)[0];
 const FMT = 'const fmtPts = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : String(Math.round(Number(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","));';
 const DAY_EARNED = 'const dayEarned = (history, key) => { const h = history || {}; const row = h[key] || {}; return Number(row.today) > 0 ? Number(row.today) : 0; };';
 
-test('3.0.2: actLabel gives the plain words for a task count', () => {
+test('3.0.3: actLabel gives the plain words for a task count', () => {
   const fns = new Function(extractFn('actLabel') + '\nreturn { actLabel: actLabel };')();
   assert.equal(fns.actLabel('searches', 1), '1 search');
   assert.equal(fns.actLabel('searches', 40), '40 searches');
@@ -56,7 +56,7 @@ test('3.0.2: actLabel gives the plain words for a task count', () => {
   assert.equal(fns.actLabel(null, 0), '0 other tasks');
 });
 
-test('3.0.2: weekReport adds up the last 7 days', () => {
+test('3.0.3: weekReport adds up the last 7 days', () => {
   const code = [
     FMT,
     DAY_EARNED,
@@ -124,7 +124,7 @@ test('3.0.2: weekReport adds up the last 7 days', () => {
   assert.equal(bad.dateLabel, '');
 });
 
-test('3.0.2: noteWeekDay stores today and writeWeekLog keeps the last 14 days', () => {
+test('3.0.3: noteWeekDay stores today and writeWeekLog keeps the last 14 days', () => {
   const code = [
     'const WEEK_KEY = "ra_week_v1";',
     'const store = deps.store;',
@@ -165,7 +165,7 @@ test('3.0.2: noteWeekDay stores today and writeWeekLog keeps the last 14 days', 
   assert.deepEqual(fns.readWeekLog(), { days: {} }, 'bad days: no days');
 });
 
-test('3.0.2: paintWeekCard fills the weekly report card', () => {
+test('3.0.3: paintWeekCard fills the weekly report card', () => {
   const mk = (tag) => ({ tag: tag, hidden: false, textContent: '', title: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
   const refs = { weekCard: mk('section'), wrPtsStat: mk('div'), wrPts: mk('b'), wrDoneStat: mk('div'), wrDone: mk('b'), wrSavedStat: mk('div'), wrSaved: mk('b') };
   refs.weekCard.hidden = true;
@@ -244,7 +244,7 @@ test('3.0.2: paintWeekCard fills the weekly report card', () => {
   assert.equal(refs.weekCard.title, '10 tasks done · +90 pts this week · ~5 min saved · Dec 18 – Dec 24');
 });
 
-test('3.0.2: the weekly report card is wired', () => {
+test('3.0.3: the weekly report card is wired', () => {
   assert.match(source, /function actLabel\(key, n\) \{/);
   assert.match(source, /function readWeekLog\(\) \{/);
   assert.match(source, /function writeWeekLog\(wk, today\) \{/);
@@ -267,7 +267,7 @@ test('3.0.2: the weekly report card is wired', () => {
   assert.match(source, /refs\.weekCard\.title = wk\.text \? wk\.text \+ \(wk\.dateLabel \? ' · ' \+ wk\.dateLabel : ''\) : '';/);
 });
 
-test('3.0.2: the weekly report card has its styles', () => {
+test('3.0.3: the weekly report card has its styles', () => {
   assert.match(source, /'\.weekcard\{margin:6px 14px 0;padding:8px 12px;border-color:color-mix\(in srgb,var\(--brass\) 26%,var\(--line\)\);background:linear-gradient\(155deg,color-mix\(in srgb,var\(--brass\) 8%,var\(--panel2\)\) 0%,color-mix\(in srgb,var\(--panel2\) 55%,transparent\) 60%\)\}'/);
   assert.match(source, /'\.weekcard \.rc-stat\{padding:4px 8px\}'/);
   assert.match(source, /'\.weekcard \.rc-val\{font-size:13px\}'/);
@@ -283,14 +283,14 @@ test('3.0.2: the weekly report card has its styles', () => {
   assert.match(source, /'\.card\[data-ui="simple"\] \.foot\{margin-top:4px;padding-top:4px\}'/);
 });
 
-test('3.0.2: the research doc covers the weekly report card', () => {
+test('3.0.3: the research doc covers the weekly report card', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.99.0.md'), 'utf8');
   for (const word of ['weekly report card', 'points of the week', 'tasks done', 'time saved', 'ra_week_v1', 'weekReport', 'Simple', '2.99.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.2: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.2/);
-  assert.match(source, /const VERSION = '3\.0\.2';/);
+test('3.0.3: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.3/);
+  assert.match(source, /const VERSION = '3\.0\.3';/);
 });

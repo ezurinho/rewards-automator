@@ -24,8 +24,8 @@ const extractFn = (name) => {
 };
 
 test('2.31.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+3.0.2/);
-  assert.match(source, /const VERSION = '3.0.2';/);
+  assert.match(source, /@version\s+3.0.3/);
+  assert.match(source, /const VERSION = '3.0.3';/);
 });
 
 test('2.31.0: totalsFromStats and totalsLine read live numbers only', () => {
@@ -157,14 +157,13 @@ test('2.31.0: claims store verified/delta and the panel marks verified claims', 
   assert.match(source, /\(last\.verified \? ' \(verified \+' \+ fmtPts\(last\.after - last\.before\) \+ '\)' : ''\)/);
 });
 
-test('2.31.0: one hidden Bing tab through chrome.tabs (active:false), closed on stop', () => {
-  assert.match(source, /let workTabId = null;/);
-  assert.match(source, /chrome\.tabs\.create\(\{ url: url, active: false \}, function \(tab\) \{ if \(tab && tab\.id != null\) workTabId = tab\.id; \}\);/);
-  assert.match(source, /if \(workTabId != null && typeof chrome !== 'undefined' && chrome\.tabs && typeof chrome\.tabs\.remove === 'function'\) chrome\.tabs\.remove\(workTabId, function \(\) \{ \/\* closed \*\/ \}\);/);
-  assert.match(source, /if \(!opened && typeof GM_openInTab === 'function'\) \{/);
-  // exactly one chrome.tabs.create call: the single work tab
-  assert.equal(source.split('chrome.tabs.create(').length - 1, 1);
-  assert.doesNotMatch(source, /chrome\.tabs\.create\([^)]*active:\s*true/);
+test('2.31.0 / 3.0.3: one hidden Bing tab through GM_openInTab (active:false), closed on stop, no chrome.tabs', () => {
+  assert.doesNotMatch(source, /chrome\.tabs/, 'no Chrome-only tabs API: GM_openInTab works in every browser');
+  assert.doesNotMatch(source, /let workTabId = null;/);
+  assert.match(source, /if \(typeof GM_openInTab === 'function'\) \{/);
+  assert.match(source, /workTabHandle = GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\) \|\| null;\s*opened = true;/);
+  assert.match(source, /if \(workTabHandle && typeof workTabHandle\.close === 'function'\) \{\s*try \{ workTabHandle\.close\(\); \} catch \(e\) \{ \/\* already closed \*\/ \}\s*\}/);
+  assert.doesNotMatch(source, /GM_openInTab\([^)]*active:\s*true/);
   // closeWorkTab is still called on stop, finish and when nothing is left to claim
   assert.ok(source.split('closeWorkTab();').length - 1 >= 3);
 });

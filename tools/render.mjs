@@ -19,12 +19,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
-const outDir = path.join(root, 'docs', 'renders');
+const outDir = process.env.RENDER_OUT_DIR ? path.resolve(process.env.RENDER_OUT_DIR) : path.join(root, 'docs', 'renders');
 fs.mkdirSync(outDir, { recursive: true });
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright';
-const { chromium } = require(playwrightPath);
+const { chromium, firefox } = require(playwrightPath);
 const chrome = process.env.CHROME_PATH || undefined;
+const RENDER_BROWSER = String(process.env.RENDER_BROWSER || 'chrome').toLowerCase();
 
 const NEWER = {
   tag_name: 'v9.9.9',
@@ -159,11 +160,13 @@ const siteGoalHtml = () => {
 };
 
 const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, workerClose: {}, errors: [] };
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
+const browser = RENDER_BROWSER === 'firefox'
+  ? await firefox.launch({ headless: true })
+  : await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
 
 async function pageFor(w, h, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
-  if (opts.clipboard) await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  if (opts.clipboard) { try { await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); } catch (e) { /* Firefox has no clipboard grant */ } }
   const release = opts.release === 'same' ? SAME : NEWER;
   const releaseStatus = opts.release === 'error' ? 500 : 200;
   const signedOut = opts.signedOut === true;
@@ -365,7 +368,7 @@ async function metrics(page) {
       ballBadge: sh.querySelector('.ball .badge') && sh.querySelector('.ball .badge').textContent,
       gballHidden: !gball || gball.hidden || getComputedStyle(gball).display === 'none',
       ringShown: !!ring && shown(ring),
-      ringOffset: ring && ring.style.strokeDashoffset,
+      ringOffset: ring && String(ring.style.strokeDashoffset).replace(/px$/, ''),
       pctShown: shown(sh.querySelector('.meter-pct')),
       pillShown: shown(sh.querySelector('.autopill')),
       subtitleShown: shown(sh.querySelector('.subtitle')),
@@ -533,6 +536,29 @@ async function metrics(page) {
       streakCalLegend: Array.from(sh.querySelectorAll('.streakcal .sc-lg')).map((n) => n.textContent),
       streakCalOnBg: sh.querySelector('.streakcal .sc-day.on') && getComputedStyle(sh.querySelector('.streakcal .sc-day.on')).backgroundColor,
       streakCalOnColor: sh.querySelector('.streakcal .sc-day.on') && getComputedStyle(sh.querySelector('.streakcal .sc-day.on')).color,
+      streakCalPrevDisabled: sh.querySelector('.streakcal .sc-prev') ? sh.querySelector('.streakcal .sc-prev').disabled : null,
+      streakCalNextDisabled: sh.querySelector('.streakcal .sc-next') ? sh.querySelector('.streakcal .sc-next').disabled : null,
+      streakCalPrevLabel: sh.querySelector('.streakcal .sc-prev') && sh.querySelector('.streakcal .sc-prev').getAttribute('aria-label'),
+      streakCalNextLabel: sh.querySelector('.streakcal .sc-next') && sh.querySelector('.streakcal .sc-next').getAttribute('aria-label'),
+      streakCalPrevTitle: sh.querySelector('.streakcal .sc-prev') && sh.querySelector('.streakcal .sc-prev').title,
+      streakCalNextTitle: sh.querySelector('.streakcal .sc-next') && sh.querySelector('.streakcal .sc-next').title,
+      streakCalPrevText: sh.querySelector('.streakcal .sc-prev') && sh.querySelector('.streakcal .sc-prev').textContent,
+      streakCalNextText: sh.querySelector('.streakcal .sc-next') && sh.querySelector('.streakcal .sc-next').textContent,
+      streakCalCellH: sh.querySelector('.streakcal .sc-day:not(.blank)') ? Math.round(sh.querySelector('.streakcal .sc-day:not(.blank)').getBoundingClientRect().height) : null,
+      streakCalNavW: sh.querySelector('.streakcal .sc-nav') ? Math.round(sh.querySelector('.streakcal .sc-nav').getBoundingClientRect().width) : null,
+      streakCalOverflow: sh.querySelector('.streakcal') ? sh.querySelector('.streakcal').scrollWidth - sh.querySelector('.streakcal').clientWidth : null,
+      streakCalLegendH: sh.querySelector('.streakcal .sc-legend') ? Math.round(sh.querySelector('.streakcal .sc-legend').getBoundingClientRect().height) : null,
+      streakCalOffColor: sh.querySelector('.streakcal .sc-day.off') && getComputedStyle(sh.querySelector('.streakcal .sc-day.off')).color,
+      streakCalFutureColor: sh.querySelector('.streakcal .sc-day.future') && getComputedStyle(sh.querySelector('.streakcal .sc-day.future')).color,
+      streakBarH: sh.querySelector('.streakbar') ? Math.round(sh.querySelector('.streakbar').getBoundingClientRect().height) : null,
+      streakBarOverflow: sh.querySelector('.streakbar') ? sh.querySelector('.streakbar').scrollWidth - sh.querySelector('.streakbar').clientWidth : null,
+      installHelpShown: shown(sh.querySelector('.installhelp')),
+      installHelpOpen: sh.querySelector('.installhelp') ? sh.querySelector('.installhelp').open === true : null,
+      installHelpSummary: sh.querySelector('.installhelp summary') && sh.querySelector('.installhelp summary').textContent,
+      installHelpRows: Array.from(sh.querySelectorAll('.installhelp .ih-row')).map((n) => n.textContent),
+      installHelpLink: sh.querySelector('.installhelp .ih-link') && sh.querySelector('.installhelp .ih-link').textContent,
+      installHelpHref: sh.querySelector('.installhelp .ih-link') && sh.querySelector('.installhelp .ih-link').getAttribute('href'),
+      installHelpNote: sh.querySelector('.installhelp .ih-note') && sh.querySelector('.installhelp .ih-note').textContent,
       pillsShown: shown(sh.querySelector('.pills')),
       pillsRow: sh.querySelector('.pills') ? Array.from(sh.querySelector('.pills').children).filter((n) => !n.hidden && n.getClientRects().length > 0).map((n) => n.className) : [],
       pillsTop: sh.querySelector('.pills') ? Array.from(sh.querySelector('.pills').children).filter((n) => !n.hidden && n.getClientRects().length > 0).map((n) => Math.round(n.getBoundingClientRect().top)) : [],
@@ -2191,7 +2217,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.2') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.3') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2222,7 +2248,7 @@ for (const kind of ['same', 'error']) {
   const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_theme_v1: 'light' }, wait: 1600 });
   const reload = await metrics(again.page);
   await again.ctx.close();
-  const pick = (m) => ({ shown: m.themeShown, text: m.themeText, pressed: m.themePressed, title: m.themeTitle, sun: m.themeSunShown, moon: m.themeMoonShown, wrap: m.wrapTheme, card: m.cardTheme, ball: m.ballTheme, wrapBg: m.wrapBg, cardBg: m.cardBg, ballBg: m.ballBg, ctaColor: m.ctaColor });
+  const pick = (m) => ({ shown: m.themeShown, text: m.themeText, pressed: m.themePressed, title: m.themeTitle, sun: m.themeSunShown, moon: m.themeMoonShown, wrap: m.wrapTheme, card: m.cardTheme, ball: m.ballTheme, wrapBg: m.wrapBg, cardBg: m.cardBg, ballBg: m.ballBg, ctaColor: m.ctaColor, offColor: m.streakCalOffColor, futureColor: m.streakCalFutureColor });
   result.theme = {
     dark: pick(dark),
     light: Object.assign(pick(light), { cardScroll: light.cardScroll }),
@@ -2251,9 +2277,64 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(300);
   const light = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-streak-light-1440x900.png') });
+  const clickNav = async (sel) => {
+    await page.evaluate((s) => { const b = document.querySelector('#ra-host').shadowRoot.querySelector(s); if (b) b.click(); }, sel);
+    await page.waitForTimeout(250);
+    return metrics(page);
+  };
+  const prev1 = await clickNav('.streakcal .sc-prev');
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-prev-1440x900.png') });
+  const prev2 = await clickNav('.streakcal .sc-prev');
+  const prev3 = await clickNav('.streakcal .sc-prev');
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-prev3-1440x900.png') });
+  const prev4 = prev3.streakCalPrevDisabled ? null : await clickNav('.streakcal .sc-prev');
+  const back = await clickNav('.streakcal .sc-next');
   await ctx.close();
-  const pick = (m) => ({ barShown: m.streakBarShown, barText: m.streakBarText, barTone: m.streakBarTone, barTitle: m.streakBarTitle, calShown: m.streakCalShown, calHeadShown: m.streakCalHeadShown, month: m.streakCalMonth, sum: m.streakCalSum, days: m.streakCalDays, on: m.streakCalOn, hit: m.streakCalHit, off: m.streakCalOff, future: m.streakCalFuture, today: m.streakCalToday, todayTitle: m.streakCalTodayTitle, firstOn: m.streakCalFirstOn, legend: m.streakCalLegend, onBg: m.streakCalOnBg, onColor: m.streakCalOnColor });
-  result.streak = { simple: pick(simple), advanced: pick(advanced), light: pick(light) };
+  const pick = (m) => ({ barShown: m.streakBarShown, barText: m.streakBarText, barTone: m.streakBarTone, barTitle: m.streakBarTitle, calShown: m.streakCalShown, calHeadShown: m.streakCalHeadShown, month: m.streakCalMonth, sum: m.streakCalSum, days: m.streakCalDays, on: m.streakCalOn, hit: m.streakCalHit, off: m.streakCalOff, future: m.streakCalFuture, today: m.streakCalToday, todayTitle: m.streakCalTodayTitle, firstOn: m.streakCalFirstOn, legend: m.streakCalLegend, onBg: m.streakCalOnBg, onColor: m.streakCalOnColor, prevDisabled: m.streakCalPrevDisabled, nextDisabled: m.streakCalNextDisabled, prevLabel: m.streakCalPrevLabel, nextLabel: m.streakCalNextLabel, prevTitle: m.streakCalPrevTitle, nextTitle: m.streakCalNextTitle, prevText: m.streakCalPrevText, nextText: m.streakCalNextText, cellH: m.streakCalCellH, navW: m.streakCalNavW, calOverflow: m.streakCalOverflow, offColor: m.streakCalOffColor, futureColor: m.streakCalFutureColor });
+  result.streak = { simple: pick(simple), advanced: pick(advanced), light: pick(light), prev1: pick(prev1), prev2: pick(prev2), prev3: pick(prev3), prev4: prev4 ? pick(prev4) : null, back: pick(back) };
+}
+
+// 9zd) 3.0.3: the streak calendar on a phone (390x844): the calendar fits the
+// card, the arrows are easy to tap, the streak line stays on one line and the
+// light theme looks the same as the dark one.
+{
+  const { ctx, page } = await pageFor(390, 844, { goal: GOAL, flyout: true, wait: 1800 });
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-mobile-390x844.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.streakcal'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(350);
+  const dark = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-mobile-dark-390x844.png') });
+  await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.themebtn'); if (b) b.click(); });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.streakcal'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+  const light = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-streak-mobile-light-390x844.png') });
+  await ctx.close();
+  const pickM = (m) => ({ barShown: m.streakBarShown, barText: m.streakBarText, barH: m.streakBarH, barOverflow: m.streakBarOverflow, calShown: m.streakCalShown, month: m.streakCalMonth, sum: m.streakCalSum, days: m.streakCalDays, on: m.streakCalOn, hit: m.streakCalHit, future: m.streakCalFuture, today: m.streakCalToday, cellH: m.streakCalCellH, navW: m.streakCalNavW, calOverflow: m.streakCalOverflow, legendH: m.streakCalLegendH, cardW: m.card && m.card.w, cardRight: m.card ? m.card.x + m.card.w : null, overflow: m.overflow, inside: m.inside, prevDisabled: m.streakCalPrevDisabled, nextDisabled: m.streakCalNextDisabled, onBg: m.streakCalOnBg, onColor: m.streakCalOnColor });
+  result.streakMobile = { simple: pickM(simple), dark: pickM(dark), light: pickM(light) };
+}
+
+// 9ze) 3.0.3: the install help line in Advanced: hidden in Simple, closed by
+// default, one click opens the browser list with the install link.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  const simple = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  const closed = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const d = sh.querySelector('.installhelp'); if (d) { d.querySelector('summary').click(); } });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); if (c) c.scrollTop = c.scrollHeight; });
+  await page.waitForTimeout(250);
+  const open = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-installhelp-1440x900.png') });
+  await ctx.close();
+  const pickI = (m) => ({ shown: m.installHelpShown, open: m.installHelpOpen, summary: m.installHelpSummary, rows: m.installHelpRows, link: m.installHelpLink, href: m.installHelpHref, note: m.installHelpNote, cardScroll: m.cardScroll });
+  result.installHelp = { simple: pickI(simple), closed: pickI(closed), open: pickI(open) };
 }
 
 await browser.close();
@@ -2272,6 +2353,18 @@ const histDoneTitle = 'Daily streak from your Rewards account · ' + histDoneTex
 const streakDone = domNow;
 const streakDoneText = streakDone + (streakDone === 1 ? ' day' : ' days') + ' done';
 const streakDoneLine = streakDoneText + ' this month';
+const dayKeyOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const streakStartD = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() - 105, 12);
+const monthInfo = (d) => {
+  const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  let on = 0;
+  for (let i = 1; i <= dim; i += 1) { if (dayKeyOf(new Date(d.getFullYear(), d.getMonth(), i, 12)) >= dayKeyOf(streakStartD)) on += 1; }
+  return { title: MONTHS[d.getMonth()] + ' ' + d.getFullYear(), dim: dim, on: on, off: dim - on, sum: on + (on === 1 ? ' day' : ' days') + ' done', canPrev: dayKeyOf(streakStartD) < dayKeyOf(new Date(d.getFullYear(), d.getMonth(), 1, 12)) };
+};
+const prev1M = monthInfo(new Date(nowD.getFullYear(), nowD.getMonth() - 1, 1, 12));
+const prev2M = monthInfo(new Date(nowD.getFullYear(), nowD.getMonth() - 2, 1, 12));
+const prev3M = monthInfo(new Date(nowD.getFullYear(), nowD.getMonth() - 3, 1, 12));
+const prev4M = monthInfo(new Date(nowD.getFullYear(), nowD.getMonth() - 4, 1, 12));
 const ok = result.errors.length === 0
   && views.every((v) => v.simple.inside && v.simple.overflow <= 1 && v.simple.ui === 'simple' && v.simple.uiBtn === 'advanced' && !v.simple.gridShown && v.simple.updHidden === false && !v.simple.changelogShown
       && v.simple.goalShown && v.simple.goalInside && v.simple.goalName === '1 month Game Pass Ultimate' && v.simple.goalText === GOAL_TEXT && v.simple.goalFill === '62.3%'
@@ -2299,12 +2392,12 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.2' && v.simple.whatsNewText === 'New in 3.0.2: streak calendar · light and dark theme · fresh new look' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.3' && v.simple.whatsNewText === 'New in 3.0.3: month arrows, all browsers · streak calendar · light and dark theme' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
       && v.simple.pillsShown === true && v.simple.pillsRow.join('|') === 'simplestat|leftstat' && v.simple.pillsTop.length === 2 && v.simple.pillsTop[0] === v.simple.pillsTop[1]
-      && v.simple.streakCalShown === false && v.simple.streakCalHeadShown === false
+      && v.simple.streakCalShown === false && v.simple.streakCalHeadShown === false && v.simple.installHelpShown === false
       && v.simple.guardShown === false
       && v.simple.goalForecastShown === true && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(v.simple.goalForecast || '') && /^15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.goalForecastDate || '') && v.simple.goalForecastDays === ' · 48 days to go' && /^At 120 pts a day, the goal is reached on .+ \(48 days from today\)$/.test(v.simple.goalForecastTitle || '') && /· on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.ballTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
@@ -2324,13 +2417,16 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.2' && v.advanced.whatsNewText === 'New in 3.0.2: streak calendar · light and dark theme · fresh new look' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.3' && v.advanced.whatsNewText === 'New in 3.0.3: month arrows, all browsers · streak calendar · light and dark theme' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
       && v.advanced.streakCalShown === true && v.advanced.streakCalHeadShown === true && v.advanced.streakCalMonth === monthTitle && v.advanced.streakCalSum === histDoneText
       && v.advanced.streakCalDays === dimNow && v.advanced.streakCalOn === 0 && v.advanced.streakCalHit === histDone && v.advanced.streakCalOff === domNow - histDone && v.advanced.streakCalFuture === dimNow - domNow && v.advanced.streakCalToday === 1
       && v.advanced.streakCalTodayTitle === monthShort + ' ' + domNow + ': today · +120 pts' && v.advanced.streakCalLegend.join('|') === 'streak day|points day|today'
+      && v.advanced.streakCalPrevDisabled === true && v.advanced.streakCalNextDisabled === true && v.advanced.streakCalPrevLabel === 'Previous month' && v.advanced.streakCalNextLabel === 'Next month' && v.advanced.streakCalPrevTitle === 'Previous month' && v.advanced.streakCalNextTitle === 'Next month' && v.advanced.streakCalPrevText === '‹' && v.advanced.streakCalNextText === '›'
+      && v.advanced.streakCalOffColor === 'rgb(154, 164, 180)' && v.advanced.streakCalFutureColor !== v.advanced.streakCalOffColor && v.advanced.streakCalCellH === (v.advanced.vw <= 460 ? 26 : 24) && v.advanced.streakCalNavW === (v.advanced.vw <= 460 ? 26 : 22) && v.advanced.streakCalOverflow === 0
+      && v.advanced.installHelpShown === true && v.advanced.installHelpOpen === false && v.advanced.installHelpSummary === 'install in other browsers' && v.advanced.installHelpRows.join('|') === 'ChromeTampermonkey or Violentmonkey|EdgeTampermonkey or Violentmonkey|FirefoxTampermonkey or Violentmonkey|BraveTampermonkey or Violentmonkey|OperaTampermonkey or Violentmonkey|SafariTampermonkey (Mac App Store)' && v.advanced.installHelpLink === 'rewards-automator.user.js' && v.advanced.installHelpHref === 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' && v.advanced.installHelpNote === 'Updates come by themselves.'
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
@@ -2619,12 +2715,13 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.2' && result.whatsNew.first.text === 'New in 3.0.2: streak calendar · light and dark theme · fresh new look' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.2' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.3' && result.whatsNew.first.text === 'New in 3.0.3: month arrows, all browsers · streak calendar · light and dark theme' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.3' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
-  && result.theme.light.wrap === 'light' && result.theme.light.card === 'light' && /rgb\(255, 253, 248\)/.test(result.theme.light.cardBg || '') && /rgb\(255, 253, 248\)/.test(result.theme.light.ballBg || '') && result.theme.light.ctaColor === 'rgb(255, 248, 234)'
+  && result.theme.dark.offColor === 'rgb(154, 164, 180)' && result.theme.dark.futureColor !== result.theme.dark.offColor
+  && result.theme.light.wrap === 'light' && result.theme.light.card === 'light' && /rgb\(255, 253, 248\)/.test(result.theme.light.cardBg || '') && /rgb\(255, 253, 248\)/.test(result.theme.light.ballBg || '') && result.theme.light.ctaColor === 'rgb(255, 248, 234)' && result.theme.light.offColor === 'rgb(90, 100, 116)' && result.theme.light.futureColor !== result.theme.light.offColor
   && result.theme.light.cardScroll && result.theme.light.cardScroll.sh <= result.theme.light.cardScroll.h + 1
   && result.theme.stored === 'light'
   && result.theme.reload.wrap === 'light' && result.theme.reload.card === 'light' && result.theme.reload.text === 'light' && result.theme.reload.pressed === 'true' && result.theme.reload.title === 'Switch to dark theme' && result.theme.reload.stored === 'light' && /rgb\(255, 253, 248\)/.test(result.theme.reload.cardBg || '') && /rgb\(255, 253, 248\)/.test(result.theme.reload.ballBg || '') && result.theme.reload.ctaColor === 'rgb(255, 248, 234)'
@@ -2634,7 +2731,23 @@ const ok = result.errors.length === 0
   && result.streak.advanced.days === dimNow && result.streak.advanced.on === domNow - 1 && result.streak.advanced.hit === 1 && result.streak.advanced.off === 0 && result.streak.advanced.future === dimNow - domNow && result.streak.advanced.today === 1
   && result.streak.advanced.todayTitle === monthShort + ' ' + domNow + ': today · +120 pts' && result.streak.advanced.firstOn === monthShort + ' 1: streak day' && result.streak.advanced.legend.join('|') === 'streak day|points day|today'
   && result.streak.advanced.onBg === 'rgb(233, 176, 74)' && result.streak.advanced.onColor === 'rgb(26, 19, 5)'
-  && result.streak.light.calShown === true && result.streak.light.month === monthTitle && result.streak.light.sum === streakDoneText && result.streak.light.on === domNow - 1 && result.streak.light.hit === 1 && result.streak.light.today === 1 && result.streak.light.onBg === 'rgb(143, 88, 12)' && result.streak.light.onColor === 'rgb(255, 248, 234)';
+  && result.streak.light.calShown === true && result.streak.light.month === monthTitle && result.streak.light.sum === streakDoneText && result.streak.light.on === domNow - 1 && result.streak.light.hit === 1 && result.streak.light.today === 1 && result.streak.light.onBg === 'rgb(143, 88, 12)' && result.streak.light.onColor === 'rgb(255, 248, 234)'
+  && result.streak.advanced.prevDisabled === false && result.streak.advanced.nextDisabled === true && result.streak.advanced.prevLabel === 'Previous month' && result.streak.advanced.nextLabel === 'Next month' && result.streak.advanced.prevTitle === 'Previous month' && result.streak.advanced.nextTitle === 'Next month' && result.streak.advanced.prevText === '‹' && result.streak.advanced.nextText === '›'
+  && result.streak.advanced.cellH === 24 && result.streak.advanced.navW === 22 && result.streak.advanced.calOverflow === 0
+  && result.streak.light.prevDisabled === false && result.streak.light.nextDisabled === true && result.streak.light.cellH === 24 && result.streak.light.navW === 22 && result.streak.light.calOverflow === 0
+  && result.streak.prev1.month === prev1M.title && result.streak.prev1.sum === prev1M.sum && result.streak.prev1.days === prev1M.dim && result.streak.prev1.on === prev1M.on && result.streak.prev1.off === prev1M.off && result.streak.prev1.hit === 0 && result.streak.prev1.future === 0 && result.streak.prev1.today === 0 && result.streak.prev1.prevDisabled === !prev1M.canPrev && result.streak.prev1.nextDisabled === false
+  && result.streak.prev2.month === prev2M.title && result.streak.prev2.sum === prev2M.sum && result.streak.prev2.days === prev2M.dim && result.streak.prev2.on === prev2M.on && result.streak.prev2.off === prev2M.off && result.streak.prev2.prevDisabled === !prev2M.canPrev && result.streak.prev2.nextDisabled === false
+  && result.streak.prev3.month === prev3M.title && result.streak.prev3.sum === prev3M.sum && result.streak.prev3.days === prev3M.dim && result.streak.prev3.on === prev3M.on && result.streak.prev3.off === prev3M.off && result.streak.prev3.prevDisabled === !prev3M.canPrev && result.streak.prev3.nextDisabled === false
+  && (prev3M.canPrev ? (result.streak.prev4 && result.streak.prev4.month === prev4M.title && result.streak.prev4.prevDisabled === true && result.streak.prev4.nextDisabled === false) : result.streak.prev4 === null)
+  && result.streak.back.month === (prev3M.canPrev ? prev3M.title : prev2M.title) && result.streak.back.nextDisabled === false
+  && result.streakMobile.simple.barShown === true && new RegExp('^streak 105 days · (not done yet|at risk) · ' + streakDoneLine + '$').test(result.streakMobile.simple.barText || '') && result.streakMobile.simple.barH <= 28 && result.streakMobile.simple.barOverflow <= 0 && result.streakMobile.simple.calShown === false && result.streakMobile.simple.inside === true && result.streakMobile.simple.overflow <= 1
+  && result.streakMobile.dark.calShown === true && result.streakMobile.dark.month === monthTitle && result.streakMobile.dark.sum === streakDoneText && result.streakMobile.dark.days === dimNow && result.streakMobile.dark.on === domNow - 1 && result.streakMobile.dark.hit === 1 && result.streakMobile.dark.today === 1 && result.streakMobile.dark.onBg === 'rgb(233, 176, 74)' && result.streakMobile.dark.onColor === 'rgb(26, 19, 5)'
+  && result.streakMobile.dark.cellH === 26 && result.streakMobile.dark.navW === 26 && result.streakMobile.dark.calOverflow === 0 && result.streakMobile.dark.legendH <= 16 && result.streakMobile.dark.inside === true && result.streakMobile.dark.overflow <= 1 && result.streakMobile.dark.prevDisabled === false && result.streakMobile.dark.nextDisabled === true
+  && result.streakMobile.light.calShown === true && result.streakMobile.light.month === monthTitle && result.streakMobile.light.sum === streakDoneText && result.streakMobile.light.on === domNow - 1 && result.streakMobile.light.hit === 1 && result.streakMobile.light.today === 1 && result.streakMobile.light.onBg === 'rgb(143, 88, 12)' && result.streakMobile.light.onColor === 'rgb(255, 248, 234)'
+  && result.streakMobile.light.cellH === 26 && result.streakMobile.light.navW === 26 && result.streakMobile.light.calOverflow === 0 && result.streakMobile.light.legendH <= 16 && result.streakMobile.light.inside === true && result.streakMobile.light.overflow <= 1 && result.streakMobile.light.prevDisabled === false && result.streakMobile.light.nextDisabled === true
+  && result.installHelp.simple.shown === false
+  && result.installHelp.closed.shown === true && result.installHelp.closed.open === false && result.installHelp.closed.summary === 'install in other browsers' && result.installHelp.closed.rows.join('|') === 'ChromeTampermonkey or Violentmonkey|EdgeTampermonkey or Violentmonkey|FirefoxTampermonkey or Violentmonkey|BraveTampermonkey or Violentmonkey|OperaTampermonkey or Violentmonkey|SafariTampermonkey (Mac App Store)' && result.installHelp.closed.link === 'rewards-automator.user.js' && result.installHelp.closed.href === 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' && result.installHelp.closed.note === 'Updates come by themselves.'
+  && result.installHelp.open.open === true && result.installHelp.open.rows.length === 6;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

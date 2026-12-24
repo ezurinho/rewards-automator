@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.2
+// @version      3.0.3
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -18,8 +18,6 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_notification
 // @grant        GM_openInTab
-// @grant        GM_addStyle
-// @grant        unsafeWindow
 // @connect      login.live.com
 // @connect      prod.rewardsplatform.microsoft.com
 // @connect      api.bing.com
@@ -39,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.2';
+    const VERSION = '3.0.3';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -166,9 +164,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.3', text: 'month arrows, all browsers' },
         { v: '3.0.2', text: 'streak calendar' },
-        { v: '3.0.1', text: 'light and dark theme' },
-        { v: '3.0.0', text: 'fresh new look' }
+        { v: '3.0.1', text: 'light and dark theme' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -624,6 +622,7 @@
     // They never play a sound. The normal mode is invisible.
     function notify(title, text) {
         if (!state.notify) return;
+        if (typeof GM_notification !== 'function') return;
         try { GM_notification({ title: title, text: text, timeout: 6000, silent: true }); } catch (e) { /* not available */ }
     }
 
@@ -1344,28 +1343,18 @@
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
             workTabHandle = null;
         }
-        // 2.29.0: a real background tab through chrome.tabs when the page context
-        // exposes it (active:false never focuses it). The tab id is kept so
-        // closeWorkTab removes it even if the worker page cannot close itself.
-        try {
-            if (workTabId != null && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') chrome.tabs.remove(workTabId, function () { /* old worker */ });
-        } catch (e) { /* already closed */ }
-        workTabId = null;
-        try {
-            if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.create === 'function') {
-                chrome.tabs.create({ url: url, active: false }, function (tab) { if (tab && tab.id != null) workTabId = tab.id; });
-                opened = true;
-            }
-        } catch (e) { opened = false; workTabId = null; }
         // 2.25.0: ZERO visible windows. The hidden worker is a BACKGROUND tab
         // (GM_openInTab with active:false + loadInBackground): no popup window,
         // no focus change, nothing covering the screen. 2.43.0: the off-screen
         // window.open popup fallback is gone. A manager without GM_openInTab
-        // does not open a window.
-        if (!opened && typeof GM_openInTab === 'function') {
+        // does not open a window. 3.0.3: GM_openInTab is the one way in every
+        // browser (Tampermonkey and Violentmonkey on Chrome, Edge, Firefox,
+        // Brave, Opera and Safari); the old Chrome-only tabs API call is gone
+        // because only an extension page has it, never a userscript.
+        if (typeof GM_openInTab === 'function') {
             try {
-                workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true });
-                if (workTabHandle) opened = true;
+                workTabHandle = GM_openInTab(url, { active: false, insert: true, setParent: true, loadInBackground: true }) || null;
+                opened = true;
             } catch (e) { opened = false; workTabHandle = null; }
         }
         return opened;
@@ -1382,16 +1371,10 @@
         return opened;
     }
     let workTabHandle = null;
-    let workTabId = null;
     function closeWorkTab() {
         if (workTabHandle && typeof workTabHandle.close === 'function') {
             try { workTabHandle.close(); } catch (e) { /* already closed */ }
         }
-        // 2.29.0: also remove the background tab opened through chrome.tabs, if any.
-        try {
-            if (workTabId != null && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') chrome.tabs.remove(workTabId, function () { /* closed */ });
-        } catch (e) { /* already closed */ }
-        workTabId = null;
         workTabHandle = null;
         state.workTabPing = 0;
         try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', 0); } catch (e) { /* storage blocked */ }
@@ -6881,13 +6864,17 @@
     // count (ending today when today is done, else yesterday), a points day
     // when the recorded points are above zero, today, or a future day. Null
     // when the date is bad.
-    function streakCalendar(history, today, streakDays, doneToday) {
+    // 3.0.3: monthOffset shows an earlier month (0 = this month, -1 = last
+    // month, down to -6). canPrev and canNext say which arrows make sense.
+    function streakCalendar(history, today, streakDays, doneToday, monthOffset) {
         const h = history && typeof history === 'object' ? history : {};
         const dayKey = String(today || todayKey());
         const base = new Date(dayKey + 'T12:00:00');
         if (isNaN(base.getTime())) return null;
-        const y = base.getFullYear();
-        const m = base.getMonth();
+        const off = Math.max(-6, Math.min(0, Math.floor(Number(monthOffset) || 0)));
+        const first = new Date(base.getFullYear(), base.getMonth() + off, 1, 12);
+        const y = first.getFullYear();
+        const m = first.getMonth();
         const dim = new Date(y, m + 1, 0).getDate();
         const firstDow = new Date(y, m, 1).getDay();
         const keyOf = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -6930,7 +6917,15 @@
             if (row.length === 7) { weeks.push(row); row = []; }
         });
         if (row.length) { while (row.length < 7) row.push(null); weeks.push(row); }
-        return { year: y, month: m + 1, title: monthNames[m] + ' ' + y, weeks: weeks, cells: cells, doneCount: doneCount, streakDays: streak, todayDone: !!doneToday };
+        const firstKey = keyOf(new Date(y, m, 1, 12));
+        let hasData = false;
+        let earlier = streak > 0 && startKey < firstKey;
+        Object.keys(h).forEach(function (k) {
+            if (k > dayKey || dayEarned(h, k) <= 0) return;
+            hasData = true;
+            if (k < firstKey) earlier = true;
+        });
+        return { year: y, month: m + 1, title: monthNames[m] + ' ' + y, weeks: weeks, cells: cells, doneCount: doneCount, streakDays: streak, todayDone: !!doneToday, offset: off, canPrev: off > -6 && earlier, canNext: off < 0, hasData: hasData };
     }
     // 3.0.2: the Simple streak line: the live streak, the state of today and
     // how many days of this month are done. Null when there is nothing to show.
@@ -11666,6 +11661,7 @@
     // 3.0.2: the streak calendar (Advanced) and the streak line (Simple). Both
     // read the live streak count and the recorded points history, so the days
     // marked as done match the streak and the points history.
+    let calMonthOffset = 0;              // 3.0.3: 0 = this month, -1 = last month
     function paintStreakCal() {
         const signedOut = stats.signedIn === false;
         const hist = readPtsHistory();
@@ -11688,16 +11684,19 @@
             }
         }
         if (refs.streakCal) {
-            const cal = signedOut ? null : streakCalendar(hist, today, days, doneToday);
-            const show = !!(cal && (cal.streakDays > 0 || cal.doneCount > 0));
+            const cal = signedOut ? null : streakCalendar(hist, today, days, doneToday, calMonthOffset);
+            if (cal && cal.offset !== calMonthOffset) calMonthOffset = cal.offset;
+            const show = !!(cal && (cal.streakDays > 0 || cal.doneCount > 0 || cal.hasData));
             refs.streakCal.hidden = !show;
             refs.streakCal.textContent = '';
             if (refs.streakCalHead) refs.streakCalHead.hidden = !show;
             if (show) {
                 refs.streakCal.setAttribute('data-month', cal.title);
                 const sumText = cal.doneCount + (cal.doneCount === 1 ? ' day' : ' days') + ' done';
+                const prevBtn = el('button', { class: 'sc-nav sc-prev', type: 'button', 'aria-label': 'Previous month', title: 'Previous month', text: '‹', disabled: !cal.canPrev, on: { click: function () { calMonthOffset = Math.max(-6, calMonthOffset - 1); paintStreakCal(); } } });
+                const nextBtn = el('button', { class: 'sc-nav sc-next', type: 'button', 'aria-label': 'Next month', title: 'Next month', text: '›', disabled: !cal.canNext, on: { click: function () { calMonthOffset = Math.min(0, calMonthOffset + 1); paintStreakCal(); } } });
                 refs.streakCal.appendChild(el('div', { class: 'sc-top' },
-                    el('b', { class: 'sc-month', text: cal.title }),
+                    el('div', { class: 'sc-navwrap' }, prevBtn, el('b', { class: 'sc-month', text: cal.title }), nextBtn),
                     el('span', { class: 'sc-sum', text: sumText, title: sumText + ' in ' + cal.title + (cal.streakDays > 0 ? ' · streak ' + cal.streakDays + (cal.streakDays === 1 ? ' day' : ' days') : '') })
                 ));
                 const grid = el('div', { class: 'sc-grid', role: 'grid', 'aria-label': cal.title + ' streak calendar' });
@@ -13352,7 +13351,55 @@
         '.sc-lg i{display:inline-block;width:8px;height:8px;border-radius:3px}',
         '.sc-lg.on i{background:var(--brass)}',
         '.sc-lg.hit i{background:color-mix(in srgb,var(--brass) 22%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brass) 45%,transparent)}',
-        '.sc-lg.today i{box-shadow:inset 0 0 0 1.5px var(--brass)}'
+        '.sc-lg.today i{box-shadow:inset 0 0 0 1.5px var(--brass)}',
+        // 3.0.3: month arrows in the calendar, clearer empty days and a tighter
+        // calendar on small screens.
+        '.sc-navwrap{display:flex;align-items:center;gap:5px;min-width:0}',
+        '.sc-nav{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:7px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel2) 60%,transparent);color:var(--dim);font-family:inherit;font-size:14px;font-weight:800;line-height:1;cursor:pointer;transition:transform .14s ease,border-color .14s ease,color .14s ease,background .14s ease}',
+        '@media (hover:hover){.sc-nav:hover:not(:disabled){border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--brass);background:var(--panel2)}}',
+        '.sc-nav:active:not(:disabled){transform:scale(.94)}',
+        '.sc-nav:focus-visible{outline:2px solid var(--brass);outline-offset:1px}',
+        '.sc-nav:disabled{opacity:.35;cursor:default}',
+        '.sc-top{align-items:center}',
+        '.sc-day.today{margin:0;padding:0;border-top:0}',
+        '.sc-lg.today{margin:0;padding:0;border-top:0}',
+        '.sc-day.off{color:var(--dim)}',
+        '.sc-day.future{color:color-mix(in srgb,var(--dim) 50%,transparent)}',
+        '@media (max-width:460px){.sc-day{height:26px;font-size:11px}.sc-nav{width:26px;height:26px}.sc-legend{gap:7px}}',
+        // 3.0.3: install help for every browser (Advanced only, one closed line).
+        '.installhelp{margin:8px 14px 0;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:10.5px;color:var(--dim)}',
+        '.card[data-ui="simple"] .installhelp{display:none}',
+        '.installhelp summary{padding:6px 10px;cursor:pointer;font-weight:800;color:var(--dim);list-style:none;display:flex;align-items:center;gap:6px}',
+        '.installhelp summary::-webkit-details-marker{display:none}',
+        '.installhelp summary::before{content:"+";display:inline-block;width:10px;font-weight:800;color:var(--brass)}',
+        '.installhelp[open] summary::before{content:"−"}',
+        '.installhelp summary:focus-visible{outline:2px solid var(--brass);outline-offset:1px;border-radius:10px}',
+        '.ih-list{padding:0 10px 8px;display:flex;flex-direction:column;gap:3px}',
+        '.ih-row{display:flex;gap:6px;align-items:baseline}',
+        '.ih-row b{color:var(--ink);font-weight:800;min-width:52px}',
+        '.ih-then{margin-top:3px;color:var(--dim)}',
+        '.ih-link{color:var(--brass);font-weight:800;text-decoration:underline;text-underline-offset:2px}',
+        '.ih-note{color:var(--dim)}',
+        // 3.0.3: cross-browser fallbacks. Every current browser supports
+        // color-mix (Chrome 111+, Edge 111+, Firefox 113+, Safari 16.2+,
+        // Opera 97+); older browsers get solid theme tokens instead, so the
+        // card, the main button and the chip stay readable. Firefox also gets
+        // the thin scrollbar color next to the WebKit scrollbar rules.
+        '.card{scrollbar-color:var(--line) transparent}',
+        '@supports not (color: color-mix(in srgb, red 50%, blue)){',
+        '.card{background:var(--panel);border-color:var(--line)}',
+        '.cta{background:var(--brass)}',
+        '.ball{background:var(--panel);border-color:var(--line)}',
+        '.streakbar{background:var(--panel);border-color:var(--line)}',
+        '.sc-nav{background:var(--panel2)}',
+        '.sc-day.hit{background:var(--panel2)}',
+        '.wrap[data-theme="light"] .card{background:var(--panel);border-color:var(--line)}',
+        '.wrap[data-theme="light"] .cta{background:var(--brass)}',
+        '.wrap[data-theme="light"] .ball{background:var(--panel);border-color:var(--line)}',
+        '.wrap[data-theme="light"] .streakbar{background:var(--panel);border-color:var(--line)}',
+        '.wrap[data-theme="light"] .sc-nav{background:var(--panel2)}',
+        '.wrap[data-theme="light"] .sc-day.hit{background:var(--panel2)}',
+        '}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -14085,6 +14132,21 @@
             upd
         );
         foot.insertBefore(themeBtn, upd);
+        // 3.0.3: short install help for every browser, Advanced only. Simple
+        // stays super simple; the block is one closed line until clicked.
+        const installHelp = el('details', { class: 'installhelp' },
+            el('summary', { text: 'install in other browsers' }),
+            el('div', { class: 'ih-list' },
+                el('div', { class: 'ih-row' }, el('b', { text: 'Chrome' }), el('span', { text: 'Tampermonkey or Violentmonkey' })),
+                el('div', { class: 'ih-row' }, el('b', { text: 'Edge' }), el('span', { text: 'Tampermonkey or Violentmonkey' })),
+                el('div', { class: 'ih-row' }, el('b', { text: 'Firefox' }), el('span', { text: 'Tampermonkey or Violentmonkey' })),
+                el('div', { class: 'ih-row' }, el('b', { text: 'Brave' }), el('span', { text: 'Tampermonkey or Violentmonkey' })),
+                el('div', { class: 'ih-row' }, el('b', { text: 'Opera' }), el('span', { text: 'Tampermonkey or Violentmonkey' })),
+                el('div', { class: 'ih-row' }, el('b', { text: 'Safari' }), el('span', { text: 'Tampermonkey (Mac App Store)' })),
+                el('div', { class: 'ih-then' }, el('span', { text: 'Then open the install file: ' }), el('a', { class: 'ih-link', href: UPDATE_ASSET, target: '_blank', rel: 'noreferrer noopener', text: 'rewards-automator.user.js' })),
+                el('div', { class: 'ih-note', text: 'Updates come by themselves.' })
+            )
+        );
 
         // 2.50.0: the main number and the main button come first: hero, mode
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
@@ -14111,6 +14173,7 @@
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
+        card.insertBefore(installHelp, foot);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });

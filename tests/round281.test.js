@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.2 checks (no browser, no network):
+// 3.0.3 checks (no browser, no network):
 // 1) autoPickGoal waits for the real balance (a catalog read that lands first
 //    must not pick the cheapest reward from a zero balance);
 // 2) parseRewardsText skips the dashboard "Daily Set Activity: 0/3" streak
@@ -13,7 +13,7 @@
 // 7) tomorrow's Daily set preview from the flyout (count and points);
 // 8) mergeStats stores the multiplier and the tomorrow preview, the rollover
 //    clears them, and paintDaily shows the preview in the tooltip;
-// 9) the version pins are 3.0.2.
+// 9) the version pins are 3.0.3.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,7 +32,7 @@ const extractFn = (name) => {
 
 const toInt = (v) => { const n = parseInt(String(v == null ? '' : v).replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? n : null; };
 
-test('3.0.2: autoPickGoal waits for the real balance', () => {
+test('3.0.3: autoPickGoal waits for the real balance', () => {
   const f = extractFn('autoPickGoal');
   const run = (have, catalog) => {
     let saved = null;
@@ -53,7 +53,7 @@ test('3.0.2: autoPickGoal waits for the real balance', () => {
   assert.match(source, /const have = Number\(stats\.points\) \|\| 0;/);
 });
 
-test('3.0.2: parseRewardsText skips the Daily Set streak card', () => {
+test('3.0.3: parseRewardsText skips the Daily Set streak card', () => {
   const fn = new Function('toInt', extractFn('parseRewardsText') + '\nreturn parseRewardsText;')(toInt);
   const dash = fn('Daily Set\n\nActivity: 0/3\n\nBing\n\nSearch: 1/1');
   assert.equal(dash.dailySetDone, undefined, 'the streak card is not the Daily set');
@@ -66,7 +66,7 @@ test('3.0.2: parseRewardsText skips the Daily Set streak card', () => {
   assert.equal(plain.dailySetMax, 3);
 });
 
-test('3.0.2: the dashboard Daily set cards carry the Completed flag', () => {
+test('3.0.3: the dashboard Daily set cards carry the Completed flag', () => {
   const makeLink = (title, allTxt, href) => ({
     closest: () => null,
     querySelector: (sel) => {
@@ -95,7 +95,7 @@ test('3.0.2: the dashboard Daily set cards carry the Completed flag', () => {
   assert.equal(cards[2].id, 'daily-poll');
 });
 
-test('3.0.2: dailySetDoneIds uses the page flag and the live flyout cards', () => {
+test('3.0.3: dailySetDoneIds uses the page flag and the live flyout cards', () => {
   const fn = new Function(extractFn('dailySetDoneIds') + '\nreturn dailySetDoneIds;')();
   const page = [
     { id: 'upcoming-live-music-events', title: 'Upcoming live music events', done: false },
@@ -115,7 +115,7 @@ test('3.0.2: dailySetDoneIds uses the page flag and the live flyout cards', () =
   assert.match(source, /if \(cards\.length\) doneIds = dailySetDoneIds\(cards, stats\.dailySetCards, doneIds\);/);
 });
 
-test('3.0.2: readRewardsFromPage reads the RSC daily set cards', () => {
+test('3.0.3: readRewardsFromPage reads the RSC daily set cards', () => {
   const code = [
     'const onRewardsHost = () => true;',
     'const location = { hostname: "rewards.bing.com" };',
@@ -146,7 +146,7 @@ test('3.0.2: readRewardsFromPage reads the RSC daily set cards', () => {
   assert.equal(none.dailySetMax, undefined);
 });
 
-test('3.0.2: streakLabel maps the bing partner to search', () => {
+test('3.0.3: streakLabel maps the bing partner to search', () => {
   const fn = new Function(extractFn('streakLabel') + '\nreturn streakLabel;')();
   assert.equal(fn('bing'), 'search', 'the RSC partner "bing" is the search streak');
   assert.equal(fn('BingSearch'), 'search');
@@ -155,7 +155,7 @@ test('3.0.2: streakLabel maps the bing partner to search', () => {
   assert.equal(fn('edge'), 'edge');
 });
 
-test('3.0.2: the 2x search cap chip', () => {
+test('3.0.3: the 2x search cap chip', () => {
   const code = [
     'const fmtPts = (n) => String(Math.round(n)).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");',
     extractFn('streakExtras'),
@@ -198,7 +198,7 @@ const flyoutCode = [
   'return { flyoutDailySetNext: flyoutDailySetNext, flyoutStatsFrom: flyoutStatsFrom };'
 ].join('\n');
 
-test('3.0.2: flyoutDailySetNext reads tomorrow cards and points', () => {
+test('3.0.3: flyoutDailySetNext reads tomorrow cards and points', () => {
   const fns = new Function(flyoutCode)();
   const promos = [
     { attributes: { daily_set_date: '12/23/2026', complete: 'True', max: '10', title: 'Upcoming live music events' } },
@@ -215,7 +215,7 @@ test('3.0.2: flyoutDailySetNext reads tomorrow cards and points', () => {
   assert.deepEqual(fns.flyoutDailySetNext(promos, '12/25/2026'), { date: '12/24/2026', cards: 3, points: 50 }, 'no exact today: the earliest day is today, the next day is tomorrow');
 });
 
-test('3.0.2: flyoutStatsFrom stores the multiplier and tomorrow preview', () => {
+test('3.0.3: flyoutStatsFrom stores the multiplier and tomorrow preview', () => {
   const fns = new Function(flyoutCode)();
   const data = {
     isRewardsUser: true,
@@ -237,7 +237,7 @@ test('3.0.2: flyoutStatsFrom stores the multiplier and tomorrow preview', () => 
   assert.equal(plain.dailySetTomorrow, undefined, 'no next day: no field');
 });
 
-test('3.0.2: mergeStats stores the multiplier and tomorrow preview, rollover clears them', () => {
+test('3.0.3: mergeStats stores the multiplier and tomorrow preview, rollover clears them', () => {
   const code = [
     'let stats = { points: null, today: null, desktop: null, desktopMax: null, dailySetDone: null, dailySetMax: null, dailySetCards: null, dailySetTomorrow: null, multiplier: null, at: 0, liveAt: 0, source: "" };',
     'let pageStats = null; let pageStatsAt = 0; let claimClickedAt = 0;',
@@ -257,7 +257,7 @@ test('3.0.2: mergeStats stores the multiplier and tomorrow preview, rollover cle
   assert.match(source, /stats\.dailySetPointsLeft = null; stats\.dailySetCards = null;\s*stats\.dailySetTomorrow = null; stats\.multiplier = null;/);
 });
 
-test('3.0.2: paintDaily shows tomorrow in the tooltip', () => {
+test('3.0.3: paintDaily shows tomorrow in the tooltip', () => {
   const code = [
     'const refs = deps.refs;',
     'const state = deps.state;',
@@ -282,7 +282,7 @@ test('3.0.2: paintDaily shows tomorrow in the tooltip', () => {
   assert.equal(none.title, '', 'no preview: no tooltip');
 });
 
-test('3.0.2: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.2/);
-  assert.match(source, /const VERSION = '3\.0\.2';/);
+test('3.0.3: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.3/);
+  assert.match(source, /const VERSION = '3\.0\.3';/);
 });
