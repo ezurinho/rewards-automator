@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.98.0 checks (no browser, no network):
+// 2.99.0 checks (no browser, no network):
 // 1) UI pass: text is selectable again, numbers line up, the panel keeps its
 //    scroll, hover styles only run on hover-capable pointers, one accent for
 //    the main button, small text floor, wrapping text;
@@ -36,7 +36,7 @@ const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4
 const lum = (h) => { const [r, g, b] = hex(h).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const la = lum(a); const lb = lum(b); const hi = Math.max(la, lb); const lo = Math.min(la, lb); return (hi + 0.05) / (lo + 0.05); };
 
-test('2.98.0: text is selectable, only the drag header keeps user-select none', () => {
+test('2.99.0: text is selectable, only the drag header keeps user-select none', () => {
   const cardRule = css.match(/'\.card\{position:fixed;pointer-events:auto;top:16px;right:16px;max-width:calc\(100vw - 24px\);/);
   assert.ok(cardRule, 'the card rule has no fixed width and no user-select');
   assert.doesNotMatch(css, /'\.card\{[^']*user-select:none/);
@@ -45,12 +45,12 @@ test('2.98.0: text is selectable, only the drag header keeps user-select none', 
   assert.match(css, /'\.card button,\.card a,\.ball\{-webkit-tap-highlight-color:transparent\}'/);
 });
 
-test('2.98.0: numbers line up and long text wraps clean', () => {
+test('2.99.0: numbers line up and long text wraps clean', () => {
   assert.match(css, /'\.wrap\{--bg:#0f1218;[^']*font-variant-numeric:tabular-nums\}'/);
   assert.match(css, /'\.status,\.plan-line,\.goal-text,\.goal-worth,\.goal-news,\.lastrun,\.goal-claim,\.signintext\{text-wrap:pretty;overflow-wrap:anywhere\}'/);
 });
 
-test('2.98.0: hover styles only run on hover-capable pointers', () => {
+test('2.99.0: hover styles only run on hover-capable pointers', () => {
   const hoverMedia = css.match(/@media \(hover:hover\)\{/g) || [];
   assert.ok(hoverMedia.length >= 17, 'every hover rule sits inside a hover media query, got ' + hoverMedia.length);
   assert.match(css, /'@media \(hover:hover\)\{\.mode:hover\{background:color-mix\(in srgb,var\(--panel2\) 80%,transparent\);color:var\(--ink\)\}\}'/);
@@ -62,20 +62,20 @@ test('2.98.0: hover styles only run on hover-capable pointers', () => {
   assert.doesNotMatch(css, /'\.mode:hover\{/, 'no bare hover rule is left outside the media query');
 });
 
-test('2.98.0: one accent for the main button, green stays for done states', () => {
+test('2.99.0: one accent for the main button, green stays for done states', () => {
   assert.match(css, /'\.cta\.resume\{background:linear-gradient\(180deg,color-mix\(in srgb,var\(--brass\) 88%,#fff\) 0%,var\(--brass\) 100%\);color:var\(--brass-ink\);/);
   assert.doesNotMatch(css, /#7fe0a4/);
   assert.match(source, /refs\.cta\.classList\.toggle\('resume', !!state\.autoPaused \|\| autoOff\);/);
 });
 
-test('2.98.0: small text floor and the Simple goal name', () => {
+test('2.99.0: small text floor and the Simple goal name', () => {
   assert.match(css, /'\.autopill\{[^']*font:800 10\.5px\/1 ui-monospace/);
   assert.match(css, /'\.actlog-head\{[^']*font-size:10\.5px;/);
   assert.match(css, /'\.gitem \.gopen\{flex:0 0 auto;font-size:11px;font-weight:800;color:var\(--brass\);text-decoration:none;/);
   assert.match(css, /'\.card\[data-ui="simple"\] \.goal-name-text\{font-size:12\.5px;color:var\(--ink\)\}'/);
 });
 
-test('2.98.0: Simple shows the streak warning when the day is close to its end', () => {
+test('2.99.0: Simple shows the streak warning when the day is close to its end', () => {
   assert.match(source, /const riskLine = el\('div', \{ class: 'riskline', hidden: true, text: '' \}\);/);
   assert.match(source, /card\.insertBefore\(lastAct, goalBox\);\n        card\.insertBefore\(riskLine, lastAct\);/);
   assert.match(source, /status: status, riskLine: riskLine, upd: upd,/);
@@ -85,20 +85,20 @@ test('2.98.0: Simple shows the streak warning when the day is close to its end',
   assert.match(css, /'\.card\[data-ui="advanced"\] \.riskline\{display:none\}'/);
 });
 
-test('2.98.0: truncated goal titles and the goal name carry the full text in a tooltip', () => {
+test('2.99.0: truncated goal titles and the goal name carry the full text in a tooltip', () => {
   assert.match(source, /el\('span', \{ class: 'gt', text: g\.title, title: g\.title \}\),/);
   assert.match(source, /refs\.goalName\.textContent = goal \? goalTitleLive\(goal\) : 'no goal set';\n        if \(refs\.goalName\) refs\.goalName\.title = goal \? refs\.goalName\.textContent : '';/);
 });
 
-test('2.98.0: the status line is a live region', () => {
+test('2.99.0: the status line is a live region', () => {
   assert.match(source, /const status = el\('div', \{ class: 'status', role: 'status', text: 'Ready\.' \}\);/);
 });
 
-test('2.98.0: every transition and animation stops under reduced motion', () => {
+test('2.99.0: every transition and animation stops under reduced motion', () => {
   assert.match(css, /'@media \(prefers-reduced-motion:reduce\)\{\.wrap \*\{transition:none!important;animation:none!important\}\}'/);
 });
 
-test('2.98.0: RGB accent blue hues run lighter so the dark ink stays readable on every hue', () => {
+test('2.99.0: RGB accent blue hues run lighter so the dark ink stays readable on every hue', () => {
   const fns = new Function('RGB_PERIOD_MS', extractFn('rgbHue') + '\n' + extractFn('rgbAccent') + '\nreturn { rgbHue, rgbAccent };')(10000);
   assert.equal(fns.rgbAccent(2500), 'hsl(90, 76%, 59%)', 'yellow-green keeps the same value');
   assert.equal(fns.rgbAccent(5000), 'hsl(180, 76%, 59%)', 'cyan keeps the same value');
@@ -126,7 +126,7 @@ test('2.98.0: RGB accent blue hues run lighter so the dark ink stays readable on
   assert.ok(worst >= 4.5, 'the RGB button text stays readable on every hue, worst ' + worst.toFixed(2));
 });
 
-test('2.98.0: the panel palette passes contrast', () => {
+test('2.99.0: the panel palette passes contrast', () => {
   const pairs = [
     ['--ink on --bg', '#f5f1e8', '#0f1218'],
     ['--ink on --panel', '#f5f1e8', '#181d27'],
@@ -147,7 +147,7 @@ test('2.98.0: the panel palette passes contrast', () => {
   }
 });
 
-test('2.98.0: version pins', () => {
-  assert.match(source, /@version\s+2\.98\.0/);
-  assert.match(source, /const VERSION = '2\.98\.0';/);
+test('2.99.0: version pins', () => {
+  assert.match(source, /@version\s+2\.99\.0/);
+  assert.match(source, /const VERSION = '2\.99\.0';/);
 });
