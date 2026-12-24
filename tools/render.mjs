@@ -176,7 +176,7 @@ async function pageFor(w, h, opts = {}) {
     // must raise the price-drop alert.
     if (!out) {
       const pts = {};
-      for (let b = 6; b >= 1; b -= 1) pts[dk(b)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: 120 };
+      for (let b = 14; b >= 1; b -= 1) pts[dk(b)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: b === 9 ? 180 : 120 };
       store['ra_pts_v1'] = JSON.stringify(pts);
       store['ra_price_v1'] = JSON.stringify({ at: Date.now() - 86400000, drops: [], items: [
         { id: 'gc5', title: '$5 gift card', points: 7000 },
@@ -400,6 +400,24 @@ async function metrics(page) {
       leftStatShown: shown(sh.querySelector('.leftstat')),
       leftStat: sh.querySelector('.leftstat') && sh.querySelector('.leftstat').textContent,
       leftStatTitle: sh.querySelector('.leftstat') && sh.querySelector('.leftstat').title,
+      weekLineShown: shown(sh.querySelector('.weekline')),
+      weekLine: sh.querySelector('.weekline') && sh.querySelector('.weekline').textContent,
+      weekLineTitle: sh.querySelector('.weekline') && sh.querySelector('.weekline').title,
+      valueLineShown: shown(sh.querySelector('.valueline')),
+      valueLine: sh.querySelector('.valueline') && sh.querySelector('.valueline').textContent,
+      valueLineTitle: sh.querySelector('.valueline') && sh.querySelector('.valueline').title,
+      historyShown: shown(sh.querySelector('.history')),
+      historyBars: sh.querySelectorAll('.history .hbar').length,
+      historyHits: sh.querySelectorAll('.history .hbar.hit').length,
+      historyToday: sh.querySelectorAll('.history .hbar.today').length,
+      historySum: sh.querySelector('.history .hsum') && sh.querySelector('.history .hsum').textContent,
+      historyWeeks: Array.from(sh.querySelectorAll('.history .hweek')).map((n) => n.textContent),
+      historyBarTitles: Array.from(sh.querySelectorAll('.history .hbar')).map((n) => n.getAttribute('title') || ''),
+      valueBoxShown: shown(sh.querySelector('.valuebox')),
+      valueTitles: Array.from(sh.querySelectorAll('.valuebox .vtitle')).map((n) => n.textContent),
+      valueRates: Array.from(sh.querySelectorAll('.valuebox .vrate')).map((n) => n.textContent),
+      valueSubs: Array.from(sh.querySelectorAll('.valuebox .vsub')).map((n) => n.textContent),
+      valueTip: sh.querySelector('.valuebox .vtip') && sh.querySelector('.valuebox .vtip').textContent,
       statusRole: status && status.getAttribute('role'),
       cardUserSelect: card && getComputedStyle(card).userSelect,
       cardOverscroll: card && getComputedStyle(card).overscrollBehaviorY,
@@ -842,7 +860,9 @@ for (const kind of ['same', 'error']) {
   result.flyout = {
     goalName: m.goalName, goalText: m.goalText, goalWorth: m.goalWorth, plan: m.planLine,
     dailyItems: m.dailyItems, streakChips: m.streakChips, stats: m.text.includes('9,346 pts'),
-    overflow: m.overflow, inside: m.inside
+    overflow: m.overflow, inside: m.inside,
+    valueTitles: m.valueTitles, valueRates: m.valueRates, valueSubs: m.valueSubs, valueTip: m.valueTip,
+    historySum: m.historySum, historyWeeks: m.historyWeeks
   };
   await ctx.close();
 }
@@ -1811,16 +1831,25 @@ const ok = result.errors.length === 0
       && v.simple.dailyItems.length === 3 && v.simple.goals.length === 5 && v.simple.goals.some((g) => /Bing Star/.test(g))
       && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false')
       && v.simple.simpleStatShown === true && /^120 pts earned today/.test(v.simple.simpleStat || '')
-      && v.simple.leftStatShown === true && v.simple.leftStat === '613 pts left today' && /^Points you can still get today/.test(v.simple.leftStatTitle || ''))
+      && v.simple.leftStatShown === true && v.simple.leftStat === '613 pts left today' && /^Points you can still get today/.test(v.simple.leftStatTitle || '')
+      && v.simple.weekLineShown === true && v.simple.weekLine === 'this week +840 pts' && /best day 120 pts on \d\d\/\d\d/.test(v.simple.weekLineTitle || '')
+      && v.simple.valueLineShown === true && v.simple.valueLine === 'best value: $10 Xbox gift card · 1,200 pts per $1' && /^Best value: \$10 Xbox gift card \(1,200 pts per \$1\)\. Next: \$5 gift card \(1,300 pts per \$1\)\./.test(v.simple.valueLineTitle || '')
+      && v.simple.historyShown === false && v.simple.valueBoxShown === false)
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
-      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
+      && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month [\d,]+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
       && v.advanced.modesShown && v.advanced.phasesShown && v.advanced.rgbShown && v.advanced.goalsShown && v.advanced.lastRunShown && v.advanced.todayMetaShown && v.advanced.goalWorthShown && v.advanced.labelsShown.includes('Last 7 days') && v.advanced.labelsShown.includes('Settings')
       && v.advanced.todayShown && v.advanced.dailyItemsShown && v.advanced.resetShown && v.advanced.changelogShown && v.advanced.goalSubShown && v.advanced.goalEditShown && v.advanced.goalLabelShown && v.advanced.pillShown && v.advanced.pctShown && v.advanced.planShown && v.advanced.goalsBtnShown
       && v.advanced.heroLabel === 'Points today' && v.advanced.meterNum === '10' && v.advanced.meterOf === 'of 200 pts' && v.advanced.meterPct === '5%'
       && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown
       && v.advanced.weekTitles.length === 7 && v.advanced.weekTitles.every((t) => /\+120 pts$/.test(t))
-      && v.advanced.simpleStatShown === false && v.advanced.leftStatShown === false)
+      && v.advanced.simpleStatShown === false && v.advanced.leftStatShown === false && v.advanced.weekLineShown === false && v.advanced.valueLineShown === false
+      && v.advanced.historyShown === true && v.advanced.historyBars === 14 && v.advanced.historyHits === 14 && v.advanced.historyToday === 1
+      && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(v.advanced.historySum || '')
+      && v.advanced.historyWeeks.length === 3 && /^This week\+840 pts7 days$/.test(v.advanced.historyWeeks[0]) && /^Last week\+900 pts7 days$/.test(v.advanced.historyWeeks[1]) && /^2 weeks ago\+120 pts1 day$/.test(v.advanced.historyWeeks[2])
+      && v.advanced.historyBarTitles.length === 14 && /: \+120 pts$/.test(v.advanced.historyBarTitles[13]) && /: \+180 pts$/.test(v.advanced.historyBarTitles[4])
+      && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
+      && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.')
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -1858,6 +1887,9 @@ const ok = result.errors.length === 0
   && result.custom.goalText === 'goal reached · 9,346 pts' && result.custom.goalMain === 'goal reached' && result.custom.goalSub === '9,346 pts' && result.custom.goalSepShown === false && result.custom.goalFill === '100%' && result.custom.goalName === 'My goal' && result.custom.formHidden === true
   && result.signedOut.goalText === 'Sign in to Microsoft Rewards to see your points and goal.' && result.signedOut.goalMain === null && result.signedOut.goalSub === null && result.signedOut.goalFill === '0%' && result.signedOut.statsHidden === true
   && result.signedOut.ptsLine === 'Not signed in: no points data.' && !result.signedOut.stored.pts && !result.signedOut.stored.claims
+  && result.flyout.valueTitles.join('|') === 'Xbox gift card $5|$5 gift card' && result.flyout.valueRates.join('|') === '979 pts per $1|1,300 pts per $1' && result.flyout.valueSubs.join('|') === '4,895 pts|6,500 pts'
+  && result.flyout.valueTip === 'Best value: Xbox gift card $5 (979 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Game Pass is not a direct reward now: buy a gift card first. Sweepstakes have no guaranteed value.'
+  && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(result.flyout.historySum || '') && result.flyout.historyWeeks.length === 3
   && result.ball.gball === 'goal 62.3%' && result.ball.gballHidden === false && result.ball.ballShown === true && result.ball.cardShown === false && result.ball.ballInside === true
   && /linear-gradient/.test(result.ball.styles.bg) && result.ball.styles.color === 'rgb(245, 241, 232)' && result.ball.styles.border !== 'rgb(255, 255, 255)'
   && result.ball.styles.markColor === 'rgb(233, 176, 74)' && result.ball.styles.badgeColor === 'rgb(233, 176, 74)' && result.ball.styles.gballColor === 'rgb(233, 176, 74)'
