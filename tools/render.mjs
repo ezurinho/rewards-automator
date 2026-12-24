@@ -163,6 +163,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome, 
 
 async function pageFor(w, h, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  if (opts.clipboard) await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   const release = opts.release === 'same' ? SAME : NEWER;
   const releaseStatus = opts.release === 'error' ? 500 : 200;
   const signedOut = opts.signedOut === true;
@@ -483,6 +484,10 @@ async function metrics(page) {
       reportItemPts: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.getAttribute('data-pts') || ''),
       reportItemTitles: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.title),
       reportTitle: sh.querySelector('.reportcard') && sh.querySelector('.reportcard').title,
+      reportCopyShown: shown(sh.querySelector('.reportcard .rc-copy')),
+      reportCopyText: sh.querySelector('.reportcard .rc-copy') && sh.querySelector('.reportcard .rc-copy').textContent,
+      reportCopyCopied: sh.querySelector('.reportcard .rc-copy') && sh.querySelector('.reportcard .rc-copy').getAttribute('data-copied'),
+      reportCopySay: sh.querySelector('.reportcard .rc-say') && sh.querySelector('.reportcard .rc-say').textContent,
       historyShown: shown(sh.querySelector('.history')),
       historyBars: sh.querySelectorAll('.history .hbar').length,
       historyHits: sh.querySelectorAll('.history .hbar.hit').length,
@@ -2092,15 +2097,34 @@ for (const kind of ['same', 'error']) {
   ] };
   const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 771</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>';
   const extra = { ra_actlog_v1: JSON.stringify(log) };
-  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, noClaim: true, wait: 2600 });
+  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, noClaim: true, wait: 2600, clipboard: true });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
   await page.waitForTimeout(200);
   const m = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-report-simple-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.reportcard .rc-copy'); if (b) b.click(); });
+  await page.waitForTimeout(400);
+  const copied = await page.evaluate(async () => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const b = sh.querySelector('.reportcard .rc-copy');
+    const say = sh.querySelector('.reportcard .rc-say');
+    let clip = '';
+    try { clip = await navigator.clipboard.readText(); } catch (e) { clip = 'ERR ' + e; }
+    return { label: b ? b.textContent : '', copied: b ? b.getAttribute('data-copied') : '', say: say ? say.textContent : '', clip: clip };
+  });
+  await page.waitForTimeout(2100);
+  const back = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const b = sh.querySelector('.reportcard .rc-copy');
+    const say = sh.querySelector('.reportcard .rc-say');
+    return { label: b ? b.textContent : '', copied: b ? b.getAttribute('data-copied') : '', say: say ? say.textContent : '' };
+  });
   result.report = {
     ui: m.ui, reportShown: m.reportShown, reportBadge: m.reportBadge, reportPtsShown: m.reportPtsShown, reportPts: m.reportPts,
     reportDone: m.reportDone, reportSaved: m.reportSaved, reportItems: m.reportItems, reportItemPts: m.reportItemPts,
-    reportItemTitles: m.reportItemTitles, reportTitle: m.reportTitle, inside: m.inside, overflow: m.overflow
+    reportItemTitles: m.reportItemTitles, reportTitle: m.reportTitle, inside: m.inside, overflow: m.overflow,
+    copyShown: m.reportCopyShown, copyText: m.reportCopyText, copyLabel: copied.label, copyCopied: copied.copied, copySay: copied.say,
+    copyClip: copied.clip, copyBack: back
   };
   await ctx.close();
 }
@@ -2133,6 +2157,7 @@ const ok = result.errors.length === 0
       && v.simple.todayPlanGoalShown === true && v.simple.todayPlanGoalKind === 'open' && v.simple.todayPlanGoalText === '5,654 pts to go' && v.simple.todayPlanGoalSub === '~48 days at 120/day'
       && v.simple.reportShown === true && /^[A-Z][a-z]{2} \d{1,2}$/.test(v.simple.reportBadge || '') && v.simple.reportPtsShown === true && v.simple.reportPts === '+120 pts' && v.simple.reportDone === '5' && v.simple.reportSaved === '~2 min'
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
+      && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.guardShown === false
       && v.simple.goalForecastShown === true && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(v.simple.goalForecast || '') && /^15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.goalForecastDate || '') && v.simple.goalForecastDays === ' · 48 days to go' && /^At 120 pts a day, the goal is reached on .+ \(48 days from today\)$/.test(v.simple.goalForecastTitle || '') && /· on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.ballTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
@@ -2433,6 +2458,10 @@ const ok = result.errors.length === 0
   && result.report.reportItemPts.join('|') === '423|200|50|40|30|18|5|5'
   && result.report.reportItemTitles.join('|') === 'claim · +423 pts|40 searches · +200 pts|3 daily set cards · +50 pts|4 explore cards · +40 pts|2 keep earning cards · +30 pts|read to earn · +18 pts|1 more activity · +5 pts|app check-in · +5 pts'
   && result.report.reportTitle === '53 tasks done · +771 pts earned today · ~21 min saved'
+  && result.report.copyShown === true && result.report.copyText === 'copy report'
+  && result.report.copyLabel === 'copied' && result.report.copyCopied === 'yes' && result.report.copySay === 'Report copied'
+  && result.report.copyClip.replace(/\r\n/g, '\n') === "Today's report · " + result.report.reportBadge + '\n' + result.report.reportTitle + '\n\n' + result.report.reportItems.join('\n')
+  && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.inside && result.report.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));

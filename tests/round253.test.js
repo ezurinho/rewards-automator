@@ -156,7 +156,7 @@ test('2.53.0: Simple mode hides the extras, Advanced keeps everything', () => {
 });
 
 test('2.53.0: version pins', () => {
-  assert.match(source, /@version\s+2\.97\.0/);
-  assert.match(source, /const VERSION = '2\.97\.0';/);
+  assert.match(source, /@version\s+2\.98\.0/);
+  assert.match(source, /const VERSION = '2\.98\.0';/);
   assert.match(source, /const AUTO_FALLBACK_SEARCHES = 40;/);
 });

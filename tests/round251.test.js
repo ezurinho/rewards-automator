@@ -341,8 +341,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+2\.97\.0/);
-  assert.match(source, /const VERSION = '2\.97\.0';/);
+  assert.match(source, /@version\s+2\.98\.0/);
+  assert.match(source, /const VERSION = '2\.98\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 
