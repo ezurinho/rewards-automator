@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.83.0
+// @version      2.84.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.83.0';
+    const VERSION = '2.84.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -8359,12 +8359,16 @@
             if (hit) {
                 if (c.complete) hit.status = 'done';
                 else if (c.unlocked === false && hit.status !== 'done') hit.status = 'locked';
+                // 2.84.0: the flyout says when the next cards open.
+                if (hit.status === 'locked' && c.unlocked === false && !hit.unlockNote && c.unlockNote) hit.unlockNote = String(c.unlockNote);
                 return;
             }
             const id = 'explore-' + String(c.offerId || c.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
             if (has(id)) return;
             const status = c.complete ? 'done' : (c.unlocked === false ? 'locked' : 'pending');
-            list.push({ id: id, title: c.title, points: Number(c.points) > 0 ? Number(c.points) : null, progress: null, status: status, group: 'Explore on Bing' });
+            const goal = { id: id, title: c.title, points: Number(c.points) > 0 ? Number(c.points) : null, progress: null, status: status, group: 'Explore on Bing' };
+            if (status === 'locked' && c.unlockNote) goal.unlockNote = String(c.unlockNote);
+            list.push(goal);
         });
         // 2.62.0: the Keep earning cards from the flyout (Bing pages have no
         // goal cards for them). A page goal with the same title and points
@@ -8435,6 +8439,15 @@
                 const days = p.done === true ? step : Math.max(0, step - 1);
                 addStreak(key, title, days, p.total, p.done === true, p.enabled !== false, Number(p.prize) || 0);
             });
+        }
+        // 2.84.0: the Daily Set check-in partner can stay 0/3 for a while
+        // even when the 3 Daily set cards are done. Say so on the goal row.
+        if (done != null && max != null && max >= 2 && done >= max) {
+            const dsGoal = list.find(function (g) { return String(g.title || '').toLowerCase() === 'daily set streak'; });
+            if (dsGoal && dsGoal.status === 'pending') {
+                dsGoal.note = 'cards done';
+                dsGoal.noteTitle = 'The Daily set cards are done today. Microsoft marks the Daily Set check-in partner; it can stay 0/3 for a while.';
+            }
         }
         if (st && st.stamps && Number(st.stamps.max) > 0 && !has('stamps')) {
             const sd = Number(st.stamps.done) || 0;
@@ -8651,7 +8664,9 @@
             const label = streakLabel(s.partner);
             const doneToday = s.isCurrentDayCompleted === true;
             const text = label + ' ' + (total > 0 ? done + '/' + total : (day > 0 ? 'day ' + day : (doneToday ? 'done' : 'open')));
-            items.push({ partner: String(s.partner), label: label, text: text, done: doneToday, days: done, total: total, day: day });
+            // 2.84.0: the streak prize from the RSC dailyPoints (the last step).
+            const prize = Array.isArray(s.dailyPoints) && s.dailyPoints.length ? Number(s.dailyPoints[s.dailyPoints.length - 1]) || 0 : 0;
+            items.push({ partner: String(s.partner), label: label, text: text, done: doneToday, days: done, total: total, day: day, prize: prize });
         });
         if (!items.length && Array.isArray(checkIn)) {
             checkIn.forEach(function (p) {
@@ -9129,7 +9144,14 @@
         if (stm) { out.searches = parseInt(stm[1], 10); out.searchesMax = parseInt(stm[2], 10); }
         const dkm = raw.match(/\bdesktop\b[^\d]{0,12}(\d{1,4})\s*\/\s*(\d{1,4})/i);
         if (dkm) { out.desktop = parseInt(dkm[1], 10); out.desktopMax = parseInt(dkm[2], 10); }
-        const mbm = raw.match(/\bmobile\b[^\d]{0,12}(\d{1,4})\s*\/\s*(\d{1,4})/i);
+        // 2.84.0: the dashboard "Your activity" card says "Mobile App
+        // Check-in: 1/1" (the app streak, not mobile search): skip it.
+        const mbRe = /\bmobile\b[^\d]{0,12}(\d{1,4})\s*\/\s*(\d{1,4})/ig;
+        let mbm = null;
+        let mbx;
+        while ((mbx = mbRe.exec(raw)) && !mbm) {
+            if (!/app|check-?in/i.test(mbx[0])) mbm = mbx;
+        }
         if (mbm) { out.mobile = parseInt(mbm[1], 10); out.mobileMax = parseInt(mbm[2], 10); }
         // Pending special activities: label present with Pending / not started nearby
         const near = function (re) {
@@ -9196,7 +9218,14 @@
                 if (ctr) { out.desktop = ctr.done; out.desktopMax = ctr.max; }
             }
             const txt = (document.body && document.body.innerText) ? document.body.innerText : '';
-            const mob = txt.match(/\bmobile(?:\s+search)?\b[^\d]{0,20}(\d{1,3})\D{1,10}(\d{1,4})/i);
+            // 2.84.0: the dashboard "Your activity" card says "Mobile App
+            // Check-in: 1/1" (the app streak, not mobile search): skip it.
+            const mobRe = /\bmobile(?:\s+search)?\b[^\d]{0,20}(\d{1,3})\D{1,10}(\d{1,4})/ig;
+            let mob = null;
+            let mb;
+            while ((mb = mobRe.exec(txt)) && !mob) {
+                if (!/app|check-?in/i.test(mb[0])) mob = mb;
+            }
             if (mob) { out.mobile = parseInt(mob[1], 10); out.mobileMax = parseInt(mob[2], 10); }
             // 2.51.0: RSC counters from the page HTML when the DOM text has none.
             try {
@@ -9476,6 +9505,16 @@
         if (mult > 1) out.multiplier = mult;
         return out;
     }
+    // 2.84.0: the flyout explore cards say when the next cards open
+    // (locked_category_criteria: "tomorrow").
+    function exploreUnlockNote(a) {
+        const lc = String((a && a.locked_category_criteria) || '').trim().toLowerCase();
+        if (!lc) return '';
+        if (lc === 'tomorrow') return 'unlocks tomorrow';
+        const m = lc.match(/^(?:in\s+)?(\d+)\s+days?$/);
+        if (m) return 'unlocks in ' + m[1] + (m[1] === '1' ? ' day' : ' days');
+        return '';
+    }
     // 2.59.0: the Explore on Bing cards from the flyout: clean title, the real
     // description, the search hint and whether the card is open today
     // (is_unlocked) or already done. The /earn DOM cards carry no lock state.
@@ -9496,6 +9535,7 @@
                 unlocked: flyoutTrue(a.is_unlocked),
                 inProgress: flyoutTrue(a.isInProgress),
                 complete: flyoutTrue(a.complete),
+                unlockNote: flyoutTrue(a.is_unlocked) ? '' : exploreUnlockNote(a),
                 destination: String(a.destination || '')
             });
         });
@@ -9525,6 +9565,7 @@
                 complete: flyoutTrue(a.complete) || p.complete === true,
                 inProgress: flyoutTrue(a.isInProgress),
                 points: flyoutNum(a.max),
+                unlockNote: flyoutTrue(a.is_unlocked) ? '' : exploreUnlockNote(a),
                 destination: String(a.destination || '')
             });
         });
@@ -10791,7 +10832,8 @@
                     if (g.status === 'waiting') meta.push('waiting' + (g.waitAt ? ' · next look ' + formatTime(g.waitAt) : ''));
                     else if (g.status === 'locked' && g.unlockNote) meta.push(g.unlockNote);
                     else if (g.status) meta.push(g.status === 'claim' ? 'claim' : g.status);
-                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (g.nextStep ? ' has-next' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null },
+                    if (g.note) meta.push(g.note);
+                    const row = el('div', { class: 'gitem' + (pct != null ? ' has-bar' : '') + (g.nextStep ? ' has-next' : '') + (freshIds[g.id] ? ' fresh' : ''), role: 'listitem', 'data-status': g.status || 'pending', 'data-goal': g.id, 'data-pct': pct != null ? String(pct) : null, title: g.noteTitle || null },
                         el('span', { class: 'gt', text: g.title }),
                         el('span', { class: 'gm', text: meta.join(' · ') || '—' }),
                         g.offerId && g.status !== 'done' ? el('a', { class: 'gopen', href: rewardsBase() + '/earn/quest/' + encodeURIComponent(g.offerId), target: '_blank', rel: 'noreferrer noopener', text: 'open', title: 'Open the quest page to do the steps by hand' }) : null,
