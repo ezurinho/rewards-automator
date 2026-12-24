@@ -172,7 +172,8 @@ test('2.50.0: readSearchCounter reads Desktop x/y first and never picks a goal c
   assert.match(src, /if \(dm\) return \{ done: parseInt\(dm\[1\], 10\), max: parseInt\(dm\[2\], 10\) \};/);
   assert.match(src, /if \(\/explore\|quiz\|punch\|daily\|level\|streak\|wrapped\|smarts\|default\/\.test\(label\)\) continue;/);
   assert.match(src, /if \(!\/explore\|quiz\|daily set\|level\|punch\|wrapped\|smarts\|default\/\.test\(around\)\) return/);
-  assert.match(source, /const mob = txt\.match\(\/\\bmobile\(\?:\\s\+search\)\?\\b\[\^\\d\]\{0,20\}\(\\d\{1,3\}\)\\D\{1,10\}\(\\d\{1,4\}\)\/i\);/);
+  assert.match(source, /const mobRe = \/\\bmobile\(\?:\\s\+search\)\?\\b\[\^\\d\]\{0,20}\(\\d\{1,3\}\)\\D\{1,10}\(\\d\{1,4\}\)\/ig;/);
+  assert.match(source, /if \(!\/app|check-\?in\/i\.test\(mb\[0\]\)\) mob = mb;/);
 });
 
 test('2.50.0: a sent claim is not called "not confirmed" and turns verified later', () => {
@@ -255,6 +256,6 @@ test('2.50.0: plain copy and no filler words', () => {
 });
 
 test('2.50.0: version pins', () => {
-  assert.match(source, /@version\s+2\.83\.0/);
-  assert.match(source, /const VERSION = '2\.83\.0';/);
+  assert.match(source, /@version\s+2\.84\.0/);
+  assert.match(source, /const VERSION = '2\.84\.0';/);
 });
