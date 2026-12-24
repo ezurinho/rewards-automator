@@ -132,7 +132,7 @@ const FLYOUT = () => ({
       { attributes: { type: 'daily_checkin', activityProgress: '10', activity_max: '12', point_max: '1000',
         partner_bing_completed: 'True', partner_bing_currentStep: '3', partner_bing_totalSteps: '7', partner_bing_points: '[3,3,3,3,3,3,100]', partner_bing_title: 'DailyCheckIn_Bing_Title', partner_bing_streakEnabled: 'True',
         partner_dset_completed: 'True', partner_dset_currentStep: '2', partner_dset_totalSteps: '7', partner_dset_points: '[30,30,30,30,30,30,100]', partner_dset_title: 'DailyCheckIn_Dset_Title', partner_dset_streakEnabled: 'True',
-        partner_edge_completed: 'False', partner_edge_currentStep: '1', partner_edge_totalSteps: '7', partner_edge_points: '[5,10,20,30,40,80,120]', partner_edge_title: 'DailyCheckIn_Edge_Title', partner_edge_streakEnabled: 'False',
+        partner_edge_completed: 'False', partner_edge_currentStep: '1', partner_edge_totalSteps: '7', partner_edge_points: '[5,10,20,30,40,80,120]', partner_edge_title: 'DailyCheckIn_Edge_Title', partner_edge_streakEnabled: 'True', partner_edge_toggleDescription: 'Deactivated',
         partner_sapphire_completed: 'False', partner_sapphire_currentStep: '0', partner_sapphire_totalSteps: '7', partner_sapphire_points: '[5,5,10,10,15,15,50]', partner_sapphire_title: 'DailyCheckIn_Sapphire_Title', partner_sapphire_streakEnabled: 'True' } },
       { attributes: { type: 'StreakProtection', streakProtectionStatus: 'False', remainingDays: '14', streakCount: '105', isTodayStreakComplete: 'False' } },
       { attributes: { type: 'streakbonus', activity_max: '7', activity_progress: '4', description: '3 days left for your 105 point bonus' } }
@@ -1417,7 +1417,7 @@ for (const kind of ['same', 'error']) {
   const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
   ci.attributes.partner_bing_completed = 'True'; ci.attributes.partner_bing_currentStep = '2'; ci.attributes.partner_bing_totalSteps = '7'; ci.attributes.partner_bing_points = '[5,5,5,5,5,5,100]'; ci.attributes.partner_bing_streakEnabled = 'True';
   ci.attributes.partner_dset_completed = 'False'; ci.attributes.partner_dset_currentStep = '6'; ci.attributes.partner_dset_totalSteps = '7'; ci.attributes.partner_dset_points = '[30,30,30,30,30,30,100]'; ci.attributes.partner_dset_streakEnabled = 'True';
-  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'False';
+  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'True'; ci.attributes.partner_edge_toggleDescription = 'Deactivated';
   ci.attributes.partner_sapphire_completed = 'True'; ci.attributes.partner_sapphire_currentStep = '2'; ci.attributes.partner_sapphire_totalSteps = '7'; ci.attributes.partner_sapphire_points = '[5,5,10,10,15,15,50]'; ci.attributes.partner_sapphire_streakEnabled = 'True';
   fly.userInfo.catalogItems = [
     { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
@@ -1463,7 +1463,7 @@ for (const kind of ['same', 'error']) {
   const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
   ci.attributes.partner_bing_completed = 'True'; ci.attributes.partner_bing_currentStep = '2'; ci.attributes.partner_bing_totalSteps = '7'; ci.attributes.partner_bing_points = '[5,5,5,5,5,5,100]'; ci.attributes.partner_bing_streakEnabled = 'True';
   ci.attributes.partner_dset_completed = 'False'; ci.attributes.partner_dset_currentStep = '6'; ci.attributes.partner_dset_totalSteps = '7'; ci.attributes.partner_dset_points = '[30,30,30,30,30,30,100]'; ci.attributes.partner_dset_streakEnabled = 'True';
-  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'False';
+  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'True'; ci.attributes.partner_edge_toggleDescription = 'Deactivated';
   ci.attributes.partner_sapphire_completed = 'True'; ci.attributes.partner_sapphire_currentStep = '2'; ci.attributes.partner_sapphire_totalSteps = '7'; ci.attributes.partner_sapphire_points = '[5,5,10,10,15,15,50]'; ci.attributes.partner_sapphire_streakEnabled = 'True';
   fly.userInfo.catalogItems = [
     { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
@@ -1520,7 +1520,7 @@ for (const kind of ['same', 'error']) {
   const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
   ci.attributes.partner_bing_completed = 'True'; ci.attributes.partner_bing_currentStep = '2'; ci.attributes.partner_bing_totalSteps = '7'; ci.attributes.partner_bing_points = '[5,5,5,5,5,5,100]'; ci.attributes.partner_bing_streakEnabled = 'True';
   ci.attributes.partner_dset_completed = 'False'; ci.attributes.partner_dset_currentStep = '6'; ci.attributes.partner_dset_totalSteps = '7'; ci.attributes.partner_dset_points = '[30,30,30,30,30,30,100]'; ci.attributes.partner_dset_streakEnabled = 'True';
-  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'False';
+  ci.attributes.partner_edge_completed = 'False'; ci.attributes.partner_edge_currentStep = '1'; ci.attributes.partner_edge_totalSteps = '7'; ci.attributes.partner_edge_points = '[5,10,20,30,40,80,120]'; ci.attributes.partner_edge_streakEnabled = 'True'; ci.attributes.partner_edge_toggleDescription = 'Deactivated';
   ci.attributes.partner_sapphire_completed = 'True'; ci.attributes.partner_sapphire_currentStep = '2'; ci.attributes.partner_sapphire_totalSteps = '7'; ci.attributes.partner_sapphire_points = '[5,5,10,10,15,15,50]'; ci.attributes.partner_sapphire_streakEnabled = 'True';
   fly.userInfo.promotions.push(
     { name: 'ENUS_airlinetickets_exploreonbing_activation_Evergreen', attributes: { offerid: 'ENUS_airlinetickets_exploreonbing_activation_Evergreen', title: 'Take off soon\u200b', description: 'Search flights on Bing', max: '10', is_unlocked: 'False', complete: 'False', isInProgress: 'False', locked_category_criteria: 'tomorrow', destination: 'https://www.bing.com/search?q=flights' } },
@@ -1563,6 +1563,114 @@ for (const kind of ['same', 'error']) {
     meterNum: m.meterNum, meterOf: m.meterOf, phaseDesk: m.phaseDesk, phaseMob: m.phaseMob, gball: m.gball, ballBadge: m.ballBadge,
     streakChips: m.streakChips, streakChipTitles: m.streakChipTitles,
     goals: m.goals, goalTitles: m.goalTitles, goalGroups: m.goalGroups, liveText: m.liveText, liveMore: m.liveMore,
+    goalName: m.goalName, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
+// 9r) 2.85.0: the dashboard page text has no "Lifetime points" label (badge
+// lines like "1,997 lifetime points"): lifetime comes from the page RSC
+// lifetimeEarn when the flight XHR fails. The flyout check-in partners
+// outlook and visualsearch have streakEnabled False (not offered for this
+// account): /redeem shows the same 4 streaks as the dashboard (no Outlook
+// Streak / Visual Search Streak off rows), Edge stays off.
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11458';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '417';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  const srch = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'search');
+  srch.attributes.progress = '200'; srch.attributes.max = '200';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  Object.assign(ci.attributes, {
+    partner_bing_completed: 'True', partner_bing_currentStep: '2', partner_bing_totalSteps: '7', partner_bing_points: '[5,5,5,5,5,5,100]', partner_bing_streakEnabled: 'True',
+    partner_dset_completed: 'False', partner_dset_currentStep: '6', partner_dset_totalSteps: '7', partner_dset_points: '[30,30,30,30,30,30,100]', partner_dset_streakEnabled: 'True',
+    partner_sapphire_completed: 'True', partner_sapphire_currentStep: '2', partner_sapphire_totalSteps: '7', partner_sapphire_points: '[5,5,10,10,15,15,50]', partner_sapphire_streakEnabled: 'True',
+    partner_edge_completed: 'False', partner_edge_currentStep: '1', partner_edge_totalSteps: '7', partner_edge_points: '[5,10,20,30,40,80,120]', partner_edge_streakEnabled: 'True', partner_edge_toggleDescription: 'Deactivated',
+    partner_outlook_completed: 'False', partner_outlook_currentStep: '1', partner_outlook_totalSteps: '7', partner_outlook_points: '[5,5,10,10,15,15,100]', partner_outlook_streakEnabled: 'False',
+    partner_visualsearch_completed: 'False', partner_visualsearch_currentStep: '1', partner_visualsearch_totalSteps: '7', partner_visualsearch_points: '[5,5,10,10,15,15,100]', partner_visualsearch_streakEnabled: 'False'
+  });
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const head = '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,458</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">417</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>';
+  const dcard = (title, desc, href) => '<a href="' + href + '"><div><p class="line-clamp-3 text-globalBody2Strong">' + title + '</p><p class="line-clamp-3">' + desc + '</p><div><p class="text-metadata text-fgCtrlOnImage">10</p><div class="line-clamp-2 text-metadata">Completed</div></div></div></a>';
+  const actCard = (title, metas) => '<button class="group/ctrl"><p class="text-globalBody2Strong">' + title + '</p>' + metas.map((x) => '<p class="text-metadata">' + x + '</p>').join('') + '</button>';
+  const rsc = { lifetimeEarn: 99208, streaks: [
+    { partner: 'bing', activitiesCompleted: 1, activitiesTotal: 1, completedDays: 2, currentDay: 2, totalDays: 7, isCurrentDayCompleted: true, isEnabled: true, dailyPoints: [5, 5, 5, 5, 5, 5, 100] },
+    { partner: 'dailyset', activitiesCompleted: 0, activitiesTotal: 3, completedDays: 5, currentDay: 5, totalDays: 7, isCurrentDayCompleted: false, isEnabled: true, dailyPoints: [30, 30, 30, 30, 30, 30, 100] },
+    { partner: 'bingapp', activitiesCompleted: 1, activitiesTotal: 1, completedDays: 2, currentDay: 2, totalDays: 7, isCurrentDayCompleted: true, isEnabled: true, dailyPoints: [5, 5, 10, 10, 15, 15, 50] },
+    { partner: 'edge', activitiesCompleted: 0, activitiesTotal: 30, completedDays: 0, currentDay: 1, totalDays: 7, isCurrentDayCompleted: false, isEnabled: false, dailyPoints: [5, 10, 20, 30, 40, 80, 120] }
+  ] };
+  const rscScript = '<script>self.__next_f=self.__next_f||[];self.__next_f.push([1,"' + JSON.stringify(rsc).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"])</script>';
+  const dashHtml = '<!doctype html><html><head><title>Dashboard - Microsoft Rewards</title></head><body>' + head
+    + '<main><section id="dailyset"><h2>Daily set</h2><div class="grid">'
+    + dcard('Upcoming live music events', 'Rock, pop, jazz, and more', 'https://www.bing.com/search?q=Concerts+near+me&form=ML2X9E')
+    + dcard('Know your celebrity news?', 'Test your pop culture IQ', 'https://www.bing.com/rewards/checkuser?ru=quiz')
+    + dcard('Daily poll', 'Pick your preference', 'https://www.bing.com/search?q=Daily+poll&form=dsetqu')
+    + '</div></section>'
+    + '<section id="streaks"><h2>Your activity</h2><div class="grid">'
+    + actCard('Bing', ['Search: 1/1', '2'])
+    + actCard('Daily Set', ['Activity: 0/3', '5'])
+    + actCard('Edge', ['How to activate'])
+    + actCard('Mobile App', ['Check-in: 1/1', '2'])
+    + '</div></section>'
+    + '<section id="badges"><p>1,997 lifetime points</p><p>8,088 lifetime points</p><p>35,000 lifetime points</p><p>99,208 / 441,975</p></section>'
+    + '</main>' + rscScript + '</body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, rewardsHtml: dashHtml, flyout: fly, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-dashboard-lifetime-fix-advanced-1440x900.png') });
+  result.dashLifetimeFix = {
+    ptsLine: m.ptsLine, liveText: m.liveText, liveMore: m.liveMore,
+    goals: m.goals, goalGroups: m.goalGroups, goalName: m.goalName, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+{
+  const fly = FLYOUT();
+  fly.userInfo.balance = '11458';
+  fly.userInfo.promotions.forEach((p) => { if (p && p.attributes && p.attributes.daily_set_date) p.attributes.complete = 'True'; });
+  const li = fly.userInfo.promotions.find((p) => p.name === 'level_info');
+  li.attributes.todays_points = '417';
+  li.attributes.claimable_points_breakdown = '{"TotalClaimablePoints":0}';
+  const sp = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'StreakProtection');
+  sp.attributes.streakCount = '110';
+  const srch = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'search');
+  srch.attributes.progress = '200'; srch.attributes.max = '200';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  Object.assign(ci.attributes, {
+    partner_bing_completed: 'True', partner_bing_currentStep: '2', partner_bing_totalSteps: '7', partner_bing_points: '[5,5,5,5,5,5,100]', partner_bing_streakEnabled: 'True',
+    partner_dset_completed: 'False', partner_dset_currentStep: '6', partner_dset_totalSteps: '7', partner_dset_points: '[30,30,30,30,30,30,100]', partner_dset_streakEnabled: 'True',
+    partner_sapphire_completed: 'True', partner_sapphire_currentStep: '2', partner_sapphire_totalSteps: '7', partner_sapphire_points: '[5,5,10,10,15,15,50]', partner_sapphire_streakEnabled: 'True',
+    partner_edge_completed: 'False', partner_edge_currentStep: '1', partner_edge_totalSteps: '7', partner_edge_points: '[5,10,20,30,40,80,120]', partner_edge_streakEnabled: 'True', partner_edge_toggleDescription: 'Deactivated',
+    partner_outlook_completed: 'False', partner_outlook_currentStep: '1', partner_outlook_totalSteps: '7', partner_outlook_points: '[5,5,10,10,15,15,100]', partner_outlook_streakEnabled: 'False',
+    partner_visualsearch_completed: 'False', partner_visualsearch_currentStep: '1', partner_visualsearch_totalSteps: '7', partner_visualsearch_points: '[5,5,10,10,15,15,100]', partner_visualsearch_streakEnabled: 'False'
+  });
+  fly.userInfo.catalogItems = [
+    { name: '000400000253', price: 1465, attributes: { title: '$1.25 Microsoft Gift Card', category: 'Shop' } },
+    { name: '000800000064', price: 13000, attributes: { title: '$10 Amazon.com Gift Card', category: 'Shop' } }
+  ];
+  const head = '<header><a href="https://rewards.bing.com/redeem"><p>Available points</p><p class="text-title1 font-semibold">11,458</p></a>'
+    + '<button aria-expanded="false"><p>Today\'s points</p><p class="text-title1 font-semibold">417</p></button>'
+    + '<div role="progressbar" aria-label="Bing search" aria-valuenow="200" aria-valuemax="200"></div></header>';
+  const redeemHtml = '<!doctype html><html><head><title>Redeem - Microsoft Rewards</title></head><body>' + head
+    + '<main><h1>Redeem rewards</h1><p>Amazon.com Gift Card</p></main></body></html>';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/redeem', rewardsHtml: redeemHtml, flyout: fly, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(300);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-redeem-streaks-fix-advanced-1440x900.png') });
+  result.redeemStreaksFix = {
+    goals: m.goals, goalGroups: m.goalGroups, liveText: m.liveText, liveMore: m.liveMore,
     goalName: m.goalName, inside: m.inside, overflow: m.overflow
   };
   await ctx.close();
@@ -1783,7 +1891,23 @@ const ok = result.errors.length === 0
   && result.dashMobileFix.streakChipTitles.some((t) => /^app streak: done today · 2 of 7 days · stamp in 5 days · prize 50 pts$/.test(t))
   && /^live · 11,453 pts · today 412 · streak 110 days · goals 7\/13 · ready to claim 0$/.test(result.dashMobileFix.liveText || '')
   && /^Bing search 200\/200 · Daily set 3\/3 · this month 620 · this year 50,120 · tier Silver$/.test(result.dashMobileFix.liveMore || '')
-  && result.dashMobileFix.goalName === '$10 Amazon.com Gift Card' && result.dashMobileFix.inside && result.dashMobileFix.overflow <= 1;
+  && result.dashMobileFix.goalName === '$10 Amazon.com Gift Card' && result.dashMobileFix.inside && result.dashMobileFix.overflow <= 1
+  && /^today 417 · month 620 · year 50,120 · lifetime 99,208$/.test(result.dashLifetimeFix.ptsLine || '')
+  && /^live · 11,458 pts · today 417 · streak 110 days · goals 6\/11 · ready to claim 0$/.test(result.dashLifetimeFix.liveText || '')
+  && /^Bing search 200\/200 · Daily set 3\/3 · this month 620 · this year 50,120 · lifetime 99,208 · tier Silver$/.test(result.dashLifetimeFix.liveMore || '')
+  && result.dashLifetimeFix.goals.length === 11 && result.dashLifetimeFix.goalGroups.join('|') === 'Streaks|Level up'
+  && result.dashLifetimeFix.goals.some((g) => /^Bing Search Streak2\/7 · 29% · 100 pts · done$/.test(g))
+  && result.dashLifetimeFix.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
+  && !result.dashLifetimeFix.goals.some((g) => /Outlook Streak|Visual Search Streak/.test(g))
+  && result.dashLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.dashLifetimeFix.inside && result.dashLifetimeFix.overflow <= 1
+  && result.redeemStreaksFix.goals.length === 11 && result.redeemStreaksFix.goalGroups.join('|') === 'Streaks|Level up'
+  && result.redeemStreaksFix.goals.some((g) => /^Bing Search Streak2\/7 · 29% · 100 pts · done$/.test(g))
+  && result.redeemStreaksFix.goals.some((g) => /^Daily Set Streak5\/7 · 71% · 100 pts · pending · cards done$/.test(g))
+  && result.redeemStreaksFix.goals.some((g) => /^Bing App Streak2\/7 · 29% · 50 pts · done$/.test(g))
+  && result.redeemStreaksFix.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
+  && !result.redeemStreaksFix.goals.some((g) => /Outlook Streak|Visual Search Streak/.test(g))
+  && /^live · 11,458 pts · today 417 · streak 110 days · goals 6\/11 · ready to claim 0$/.test(result.redeemStreaksFix.liveText || '')
+  && result.redeemStreaksFix.goalName === '$10 Amazon.com Gift Card' && result.redeemStreaksFix.inside && result.redeemStreaksFix.overflow <= 1;
 result.ok = ok;
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
