@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.1 checks (no browser, no network):
+// 3.0.2 checks (no browser, no network):
 // 1) actKind maps every action line of the today log to its task;
 // 2) savedTimeText reads the time saved in seconds, minutes and hours;
 // 3) dayReport builds the report card of the day: what was done today, the
@@ -47,7 +47,7 @@ const makeDoc = () => ({
 const FMT = 'const fmtPts = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : String(Math.round(Number(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","));';
 const DAY_EARNED = 'const dayEarned = (history, key) => { const h = history || {}; const row = h[key] || {}; return Number(row.today) > 0 ? Number(row.today) : 0; };';
 
-test('3.0.1: actKind maps every action line of the today log to its task', () => {
+test('3.0.2: actKind maps every action line of the today log to its task', () => {
   const fns = new Function(extractFn('actKind') + '\nreturn { actKind: actKind };')();
   assert.equal(fns.actKind('Searches: 40 searches'), 'searches');
   assert.equal(fns.actKind('Searches: 1 search'), 'searches');
@@ -71,7 +71,7 @@ test('3.0.1: actKind maps every action line of the today log to its task', () =>
   assert.equal(fns.actKind(null), 'other');
 });
 
-test('3.0.1: savedTimeText reads the time saved in seconds, minutes and hours', () => {
+test('3.0.2: savedTimeText reads the time saved in seconds, minutes and hours', () => {
   const fns = new Function(extractFn('savedTimeText') + '\nreturn { savedTimeText: savedTimeText };')();
   assert.equal(fns.savedTimeText(0), '');
   assert.equal(fns.savedTimeText(-5), '');
@@ -89,7 +89,7 @@ test('3.0.1: savedTimeText reads the time saved in seconds, minutes and hours', 
   assert.equal(fns.savedTimeText(7200), '~2 h');
 });
 
-test('3.0.1: dayReport builds the report card of the day', () => {
+test('3.0.2: dayReport builds the report card of the day', () => {
   const code = [
     FMT,
     'const todayKey = () => "2026-12-24";',
@@ -171,7 +171,7 @@ test('3.0.1: dayReport builds the report card of the day', () => {
   assert.deepEqual(bad.items, []);
 });
 
-test('3.0.1: paintReportCard fills the Simple report card', () => {
+test('3.0.2: paintReportCard fills the Simple report card', () => {
   const doc = makeDoc();
   const refs = {
     reportCard: doc.createElement('section'),
@@ -268,7 +268,7 @@ test('3.0.1: paintReportCard fills the Simple report card', () => {
   assert.equal(refs.rcList.children[0].attrs.title, '1 daily set card');
 });
 
-test('3.0.1: the report card is wired', () => {
+test('3.0.2: the report card is wired', () => {
   assert.match(source, /function actKind\(text\) \{/);
   assert.match(source, /function savedTimeText\(sec\) \{/);
   assert.match(source, /function dayReport\(st, log, runs, claims, history, today\) \{/);
@@ -290,7 +290,7 @@ test('3.0.1: the report card is wired', () => {
   assert.match(source, /refs\.reportCard\.title = rep\.text \|\| '';/);
 });
 
-test('3.0.1: the report card has its styles', () => {
+test('3.0.2: the report card has its styles', () => {
   assert.match(source, /'\.reportcard\{margin:8px 14px 0;padding:10px 12px;border:1px solid color-mix\(in srgb,var\(--ok\) 26%,var\(--line\)\);border-radius:14px;background:linear-gradient\(155deg,color-mix\(in srgb,var\(--ok\) 9%,var\(--panel2\)\) 0%,color-mix\(in srgb,var\(--panel2\) 55%,transparent\) 60%\);display:flex;flex-direction:column;gap:8px\}'/);
   assert.match(source, /'\.reportcard\[hidden\]\{display:none\}'/);
   assert.match(source, /'\.card\[data-ui="advanced"\] \.reportcard\{display:none\}'/);
@@ -301,14 +301,14 @@ test('3.0.1: the report card has its styles', () => {
   assert.match(source, /'\.rc-pts\{font:800 10px\/1\.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var\(--brass\);letter-spacing:\.01em;font-variant-numeric:tabular-nums\}'/);
 });
 
-test('3.0.1: the research doc covers the report card', () => {
+test('3.0.2: the research doc covers the report card', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.97.0.md'), 'utf8');
   for (const word of ['report card', 'time saved', 'points', 'tasks done', 'Simple', 'Daily set', 'Explore on Bing', '2.97.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('3.0.1: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.1/);
-  assert.match(source, /const VERSION = '3\.0\.1';/);
+test('3.0.2: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.2/);
+  assert.match(source, /const VERSION = '3\.0\.2';/);
 });

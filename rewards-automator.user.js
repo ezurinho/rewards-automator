@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.1
+// @version      3.0.2
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.1';
+    const VERSION = '3.0.2';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -166,9 +166,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.2', text: 'streak calendar' },
         { v: '3.0.1', text: 'light and dark theme' },
-        { v: '3.0.0', text: 'fresh new look' },
-        { v: '2.99.0', text: 'weekly report card' }
+        { v: '3.0.0', text: 'fresh new look' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -6876,6 +6876,76 @@
             atRisk: !!(streak && streak.atRisk)
         };
     }
+    // 3.0.2: the streak calendar for the current month: a grid of weeks
+    // (Sunday first). A day is a streak day when it is inside the live streak
+    // count (ending today when today is done, else yesterday), a points day
+    // when the recorded points are above zero, today, or a future day. Null
+    // when the date is bad.
+    function streakCalendar(history, today, streakDays, doneToday) {
+        const h = history && typeof history === 'object' ? history : {};
+        const dayKey = String(today || todayKey());
+        const base = new Date(dayKey + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const y = base.getFullYear();
+        const m = base.getMonth();
+        const dim = new Date(y, m + 1, 0).getDate();
+        const firstDow = new Date(y, m, 1).getDay();
+        const keyOf = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        const streak = Math.max(0, Math.floor(Number(streakDays) || 0));
+        const end = new Date(base.getTime());
+        if (!doneToday) end.setDate(end.getDate() - 1);
+        const start = new Date(end.getTime());
+        start.setDate(start.getDate() - Math.max(0, streak - 1));
+        const startKey = keyOf(start);
+        const endKey = keyOf(end);
+        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const cells = [];
+        let doneCount = 0;
+        for (let day = 1; day <= dim; day += 1) {
+            const d = new Date(y, m, day, 12);
+            const key = keyOf(d);
+            const isToday = key === dayKey;
+            const future = key > dayKey;
+            const inStreak = !future && streak > 0 && key >= startKey && key <= endKey;
+            const earned = future ? 0 : dayEarned(h, key);
+            const recorded = !future && !!h[key];
+            const cls = future ? 'future' : (inStreak ? 'on' : (earned > 0 ? 'hit' : (recorded ? 'rec' : 'off')));
+            if (inStreak || earned > 0) doneCount += 1;
+            const label = monthShort[m] + ' ' + day;
+            let tip = label + ': ';
+            if (future) tip += 'later this month';
+            else if (inStreak) tip += 'streak day' + (earned > 0 ? ' · +' + fmtPts(earned) + ' pts' : '');
+            else if (earned > 0) tip += '+' + fmtPts(earned) + ' pts';
+            else if (recorded) tip += 'no points';
+            else tip += 'no data';
+            if (isToday) tip = label + ': today' + (inStreak ? ' · streak day' : (earned > 0 ? ' · +' + fmtPts(earned) + ' pts' : ' · not done yet'));
+            cells.push({ key: key, day: day, cls: cls, today: isToday, future: future, streak: inStreak, earned: earned, title: tip });
+        }
+        const weeks = [];
+        let row = [];
+        for (let i = 0; i < firstDow; i += 1) row.push(null);
+        cells.forEach(function (c) {
+            row.push(c);
+            if (row.length === 7) { weeks.push(row); row = []; }
+        });
+        if (row.length) { while (row.length < 7) row.push(null); weeks.push(row); }
+        return { year: y, month: m + 1, title: monthNames[m] + ' ' + y, weeks: weeks, cells: cells, doneCount: doneCount, streakDays: streak, todayDone: !!doneToday };
+    }
+    // 3.0.2: the Simple streak line: the live streak, the state of today and
+    // how many days of this month are done. Null when there is nothing to show.
+    function streakLineInfo(history, today, streakDays, doneToday, atRisk) {
+        const cal = streakCalendar(history, today, streakDays, doneToday);
+        if (!cal) return null;
+        const days = cal.streakDays;
+        if (!(days > 0) && !(cal.doneCount > 0)) return null;
+        const monthBit = cal.doneCount + (cal.doneCount === 1 ? ' day' : ' days') + ' done this month';
+        if (!(days > 0)) return { main: monthBit, rest: '', tone: 'idle', text: monthBit, days: 0, doneCount: cal.doneCount, month: cal.title };
+        const state = doneToday ? 'kept today' : (atRisk ? 'at risk' : 'not done yet');
+        const main = 'streak ' + days + (days === 1 ? ' day' : ' days');
+        const rest = state + ' · ' + monthBit;
+        return { main: main, rest: rest, tone: doneToday ? 'ok' : (atRisk ? 'warn' : 'idle'), text: main + ' · ' + rest, days: days, doneCount: cal.doneCount, month: cal.title };
+    }
     // 2.93.0: the points history as a CSV file: one row per recorded day,
     // oldest first. Columns: date, earned, points, lifetime, today.
     function historyCsv(history) {
@@ -11593,6 +11663,61 @@
         }
     }
 
+    // 3.0.2: the streak calendar (Advanced) and the streak line (Simple). Both
+    // read the live streak count and the recorded points history, so the days
+    // marked as done match the streak and the points history.
+    function paintStreakCal() {
+        const signedOut = stats.signedIn === false;
+        const hist = readPtsHistory();
+        const today = todayKey();
+        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+        const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
+        const days = info ? info.days : 0;
+        const atRisk = !!(info && info.atRisk);
+        if (refs.streakBar) {
+            const line = signedOut ? null : streakLineInfo(hist, today, days, doneToday, atRisk);
+            refs.streakBar.hidden = !line;
+            refs.streakBar.textContent = '';
+            if (line) {
+                refs.streakBar.setAttribute('data-tone', line.tone);
+                refs.streakBar.appendChild(el('span', { class: 'sb-ico', 'aria-hidden': 'true' }, icon('flame', 12)));
+                refs.streakBar.appendChild(el('b', { class: 'sb-main', text: line.main }));
+                if (line.rest) refs.streakBar.appendChild(el('span', { class: 'sb-rest', text: ' · ' + line.rest }));
+                refs.streakBar.title = 'Daily streak from your Rewards account · ' + line.doneCount + (line.doneCount === 1 ? ' day' : ' days') + ' done in ' + line.month;
+            }
+        }
+        if (refs.streakCal) {
+            const cal = signedOut ? null : streakCalendar(hist, today, days, doneToday);
+            const show = !!(cal && (cal.streakDays > 0 || cal.doneCount > 0));
+            refs.streakCal.hidden = !show;
+            refs.streakCal.textContent = '';
+            if (refs.streakCalHead) refs.streakCalHead.hidden = !show;
+            if (show) {
+                refs.streakCal.setAttribute('data-month', cal.title);
+                const sumText = cal.doneCount + (cal.doneCount === 1 ? ' day' : ' days') + ' done';
+                refs.streakCal.appendChild(el('div', { class: 'sc-top' },
+                    el('b', { class: 'sc-month', text: cal.title }),
+                    el('span', { class: 'sc-sum', text: sumText, title: sumText + ' in ' + cal.title + (cal.streakDays > 0 ? ' · streak ' + cal.streakDays + (cal.streakDays === 1 ? ' day' : ' days') : '') })
+                ));
+                const grid = el('div', { class: 'sc-grid', role: 'grid', 'aria-label': cal.title + ' streak calendar' });
+                ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (d) { grid.appendChild(el('span', { class: 'sc-dow', 'aria-hidden': 'true', text: d })); });
+                cal.weeks.forEach(function (week) {
+                    week.forEach(function (c) {
+                        if (!c) { grid.appendChild(el('span', { class: 'sc-day blank', 'aria-hidden': 'true' })); return; }
+                        grid.appendChild(el('span', { class: 'sc-day ' + c.cls + (c.today ? ' today' : ''), text: String(c.day), title: c.title, 'aria-label': c.title }));
+                    });
+                });
+                refs.streakCal.appendChild(grid);
+                refs.streakCal.appendChild(el('div', { class: 'sc-legend' },
+                    el('span', { class: 'sc-lg on' }, el('i', { 'aria-hidden': 'true' }), el('span', { text: 'streak day' })),
+                    el('span', { class: 'sc-lg hit' }, el('i', { 'aria-hidden': 'true' }), el('span', { text: 'points day' })),
+                    el('span', { class: 'sc-lg today' }, el('i', { 'aria-hidden': 'true' }), el('span', { text: 'today' }))
+                ));
+            }
+        }
+    }
+
     // 2.19.0: live numbers exactly as the Rewards dashboard shows them: a head
     // line (points, today, streak, ready to claim) and a breakdown line (search
     // progress, daily set, month, year, lifetime, pending activities). Nothing
@@ -11769,7 +11894,6 @@
             if (refs.simpleStat) {
                 const bits = [];
                 if (stats.today != null) bits.push(fmtPts(stats.today) + ' pts earned today');
-                if (info && !info.atRisk) bits.push(info.text);
                 const showStat = bits.length > 0 && !(info && info.atRisk);
                 refs.simpleStat.hidden = !showStat;
                 if (showStat) refs.simpleStat.textContent = bits.join(' · ');
@@ -11781,6 +11905,7 @@
                 refs.leftStat.hidden = !showLeft;
                 if (showLeft) refs.leftStat.textContent = fmtPts(leftNow) + ' pts left today';
             }
+            if (refs.pills) refs.pills.hidden = !!(refs.simpleStat && refs.simpleStat.hidden) && !!(refs.leftStat && refs.leftStat.hidden);
         }
         if (refs.todayPts) {
             const left = signedOut ? null : pointsLeftToday(stats);
@@ -12397,7 +12522,8 @@
         bird: 'M21 6.5c-.7.3-1.4.5-2.2.6.8-.5 1.4-1.2 1.7-2.1-.8.5-1.6.8-2.5 1a3.6 3.6 0 0 0-6.2 3.3A10.2 10.2 0 0 1 4.4 5.3a3.6 3.6 0 0 0 1.1 4.8c-.6 0-1.1-.2-1.6-.4 0 1.7 1.2 3.2 2.9 3.5-.5.2-1 .2-1.6.1.5 1.4 1.8 2.5 3.4 2.5A7.3 7.3 0 0 1 3 17.4 10.3 10.3 0 0 0 8.6 19c6.7 0 10.4-5.6 10.2-10.6.7-.5 1.3-1.1 1.8-1.9z',
         spark: 'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2zm0 4.6L10.9 10 7.6 12l3.3 2L12 17.4 13.1 14l3.3-2-3.3-2L12 6.6z',
         sun: 'M12 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm0 2a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM11 1h2v3.2h-2V1zm0 18.8h2V23h-2v-3.2zM1 11h3.2v2H1v-2zm18.8 0H23v2h-3.2v-2zM4.6 3.2l1.4-1.4 2.3 2.3-1.4 1.4-2.3-2.3zm11.1 13.9l1.4-1.4 2.3 2.3-1.4 1.4-2.3-2.3zm2.3-15.3l1.4 1.4-2.3 2.3-1.4-1.4 2.3-2.3zM5.9 16.9l1.4 1.4-2.3 2.3-1.4-1.4 2.3-2.3z',
-        moon: 'M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z'
+        moon: 'M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z',
+        flame: 'M12 2c.6 3 2.9 4.6 4.3 6.6 1 1.4 1.7 3 1.7 4.9A6 6 0 0 1 12 19.5a6 6 0 0 1-6-6c0-1.9.7-3.5 1.7-4.9C9.1 6.6 11.4 5 12 2zm0 2.9c-.9 1.7-2.2 2.9-3.1 4.2-.7 1-1.1 2-1.1 3.2a4.2 4.2 0 0 0 8.4 0c0-1.2-.4-2.2-1.1-3.2-.9-1.3-2.2-2.5-3.1-4.2z'
     };
 
     function icon(name, size) {
@@ -13185,7 +13311,48 @@
         '.wrap[data-theme="light"] .themebtn .theme-ico.sun{display:inline-flex}',
         '.wrap[data-theme="light"] .themebtn .theme-ico.moon{display:none}',
         '.foot{justify-content:flex-start;gap:8px}',
-        '.foot .upd{margin-left:auto}'
+        '.foot .upd{margin-left:auto}',
+        // ---- 3.0.2 streak calendar and streak line ------------------------------
+        // The calendar and the line use the theme tokens only, so both themes
+        // work with no extra rules.
+        '.streakbar{display:flex;align-items:center;gap:5px;margin:6px 14px 0;padding:4px 10px;border-radius:12px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:color-mix(in srgb,var(--brass) 7%,var(--panel));font-size:11px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty}',
+        '.streakbar[hidden]{display:none}',
+        '.card[data-ui="advanced"] .streakbar{display:none}',
+        '.streakbar .sb-ico{display:inline-flex;align-items:center;color:var(--brass);flex:0 0 auto}',
+        '.streakbar .sb-main{color:var(--brass);font-weight:800}',
+        '.streakbar .sb-rest{color:var(--dim)}',
+        '.streakbar[data-tone="ok"] .sb-rest{color:var(--ok)}',
+        '.streakbar[data-tone="warn"]{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 8%,var(--panel))}',
+        '.streakbar[data-tone="warn"] .sb-ico,.streakbar[data-tone="warn"] .sb-main{color:var(--warn)}',
+        '.pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 14px 0}',
+        '.pills[hidden]{display:none}',
+        '.card .pills .simplestat,.card .pills .leftstat{margin:0}',
+        '.card[data-ui="advanced"] .pills{display:none}',
+        '.card[data-ui="simple"] .pills{margin-top:4px}',
+        '.card[data-ui="simple"] .streakbar{margin-top:4px}',
+        '.card[data-ui="simple"] .streakcal,.card[data-ui="simple"] .streakcal-head{display:none}',
+        '.streakcal{margin:8px 14px 0;padding:10px 10px 9px;border-radius:16px;border:1px solid var(--line);background:var(--panel)}',
+        '.streakcal[hidden]{display:none}',
+        '.sc-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:7px}',
+        '.sc-month{font-size:12.5px;font-weight:800;color:var(--ink);letter-spacing:-.1px}',
+        '.sc-sum{font-size:10.5px;font-weight:800;color:var(--brass);white-space:nowrap}',
+        '.sc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}',
+        '.sc-dow{font-size:9.5px;font-weight:800;letter-spacing:.4px;color:var(--dim);text-align:center;padding-bottom:2px}',
+        '.sc-day{display:flex;align-items:center;justify-content:center;height:24px;border-radius:8px;font-size:10.5px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums;line-height:1}',
+        '.sc-day.blank{visibility:hidden}',
+        '.sc-day.off{color:color-mix(in srgb,var(--dim) 60%,transparent)}',
+        '.sc-day.future{color:color-mix(in srgb,var(--dim) 38%,transparent)}',
+        '.sc-day.rec{color:var(--dim)}',
+        '.sc-day.hit{background:color-mix(in srgb,var(--brass) 16%,transparent);color:var(--brass)}',
+        '.sc-day.on{background:var(--brass);color:var(--brass-ink);font-weight:800}',
+        '.sc-day.today{box-shadow:inset 0 0 0 1.5px var(--brass)}',
+        '.sc-day.on.today{box-shadow:inset 0 0 0 1.5px var(--brass-ink),0 0 0 1.5px var(--brass)}',
+        '.sc-legend{display:flex;flex-wrap:wrap;gap:9px;margin-top:8px;font-size:9.5px;font-weight:700;color:var(--dim)}',
+        '.sc-lg{display:inline-flex;align-items:center;gap:4px}',
+        '.sc-lg i{display:inline-block;width:8px;height:8px;border-radius:3px}',
+        '.sc-lg.on i{background:var(--brass)}',
+        '.sc-lg.hit i{background:color-mix(in srgb,var(--brass) 22%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brass) 45%,transparent)}',
+        '.sc-lg.today i{box-shadow:inset 0 0 0 1.5px var(--brass)}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -13799,6 +13966,9 @@
         const doneBtn = el('button', { class: 'goalsbtn donebtn', type: 'button', 'aria-pressed': 'false', title: 'Show or hide the goals that are already done', text: 'hide done' });
         const planLine = el('span', { class: 'plan-line', text: '' });
         const streakLine = el('span', { class: 'streakline', hidden: true, text: '' });
+        // 3.0.2: Simple shows one streak line: the live streak, the state of
+        // today and how many days of this month are done.
+        const streakBar = el('div', { class: 'streakbar', hidden: true, text: '' });
         const todayPts = el('span', { class: 'todaypts', hidden: true, text: '' });
         const todayMeta = el('div', { class: 'today-meta', hidden: true }, streakLine, todayPts);
         const lastRun = el('div', { class: 'lastrun', hidden: true, text: '' });
@@ -13822,6 +13992,10 @@
         // 2.90.0: Advanced shows the points history and the best value rewards.
         const historyHead = el('div', { class: 'section-label', text: 'Points history' });
         const historyNode = el('div', { class: 'history', hidden: true, role: 'group', 'aria-label': 'Points history' });
+        // 3.0.2: Advanced shows the streak calendar: the current month with the
+        // streak days and the points days marked.
+        const streakCalHead = el('div', { class: 'section-label streakcal-head', text: 'Streak calendar' });
+        const streakCal = el('section', { class: 'streakcal', hidden: true, 'aria-label': 'Streak calendar' });
         const valueHead = el('div', { class: 'section-label', text: 'Best value' });
         const valueNode = el('div', { class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
@@ -13847,7 +14021,7 @@
         // risk or the Daily set is not done and the Bing day is almost over.
         const guardLine = el('div', { class: 'guardline', hidden: true, 'data-level': 'risk' });
         // 2.88.0: Simple shows one small pill with today's points and the streak.
-        const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points and your daily streak from your Rewards account" });
+        const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points from your Rewards account" });
         // 2.89.0: Simple shows the points left today in one more small pill.
         const leftStat = el('div', { class: 'leftstat', hidden: true, text: '', title: 'Points you can still get today: searches, Daily set, Explore on Bing, Keep earning cards, Read to earn and ready-to-claim points' });
         // 2.90.0: Simple shows this week's points and the best value reward in two small lines.
@@ -13927,7 +14101,12 @@
         card.insertBefore(historyNode, dailyNode);
         card.insertBefore(valueHead, settingsHead);
         card.insertBefore(valueNode, settingsHead);
+        card.insertBefore(streakCalHead, historyHead);
+        card.insertBefore(streakCal, historyHead);
         card.insertBefore(guardLine, riskLine);
+        card.insertBefore(streakBar, guardLine);
+        const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
+        card.insertBefore(pills, weekLine);
         card.insertBefore(runNow, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(reportCard, todayBox);
@@ -13989,6 +14168,10 @@
         refs.wnClose = wnClose;
         refs.themeBtn = themeBtn;
         refs.themeTxt = themeTxt;
+        refs.streakBar = streakBar;
+        refs.streakCal = streakCal;
+        refs.streakCalHead = streakCalHead;
+        refs.pills = pills;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -14490,6 +14673,7 @@
         paintDaily();
         paintReset();
         paintDebug();
+        paintStreakCal();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
