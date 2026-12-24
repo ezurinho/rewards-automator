@@ -119,3 +119,19 @@ not do those.
 - The 12/24 unlocks (4 Explore cards, 3 daily set cards) after midnight
   Pacific were not seen live yet.
 - The banner and Today in History stay unclaimable by the script.
+
+## 2.89.1 fix: duplicate Daily set chip (found in the new-day probe)
+
+The 02:04 Central probe after the 12/24 reset showed a fake 4th Daily set
+chip: `○ Upcoming sporting eventsSports events to watch: live, loud, `.
+Root cause: the first dashboard card link has `rnoreward=1` in its href
+and its text glues the points badge and the status word
+(`...legendary.10Completed`). `dailySetCardsFromLinks` matched the same
+link in the Daily set box (clean title) and again in the extra link list,
+where `dailySetTitleOf` read the whole glued text as the title, so the id
+differed and the card was added twice. The done mark also missed the glued
+`10Completed` (`\bcompleted\b` needs a word boundary).
+Fix: the extra loop skips an href that is already in the list,
+`dailySetTitleOf` splits a glued points badge and status word, and the
+done mark reads a status word glued to the badge. Live dashboard 12/24:
+3 cards, all done, no fake chip.
