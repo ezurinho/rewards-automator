@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.97.0
+// @version      2.98.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.97.0';
+    const VERSION = '2.98.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -9149,6 +9149,20 @@
         out.text = bits.join(' · ');
         return out;
     }
+    // 2.98.0: the report of the day as plain text for the copy button.
+    function reportText(rep) {
+        const r = rep || {};
+        const lines = ["Today's report" + (r.dateLabel ? ' · ' + r.dateLabel : '')];
+        if (r.text) lines.push(r.text);
+        const items = Array.isArray(r.items) ? r.items : [];
+        const rows = [];
+        items.forEach(function (it) {
+            if (!it || !it.text) return;
+            rows.push(it.ptsText ? it.text + ' ' + it.ptsText : it.text);
+        });
+        if (rows.length) { lines.push(''); lines.push.apply(lines, rows); }
+        return lines.join('\n');
+    }
     // 2.49.0: the 2026 Rewards streak is kept by one search or the Daily set
     // each Bing day. Show the streak and warn when the day is close to its end
     // and today has no search yet.
@@ -12067,6 +12081,65 @@
         }
         refs.todayPlan.title = plan.text || '';
     }
+    // 2.98.0: copy the report of the day to the clipboard. The clipboard API
+    // first, then a hidden textarea when the browser blocks it.
+    function copyFallback(text) {
+        try {
+            if (typeof document === 'undefined' || !document.body) return false;
+            const prev = document.activeElement;
+            const ta = document.createElement('textarea');
+            ta.value = String(text == null ? '' : text);
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            ta.style.top = '0';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); } catch (e) { /* optional */ }
+            let ok = false;
+            try { ok = !!document.execCommand('copy'); } catch (e) { ok = false; }
+            try { ta.remove(); } catch (e) { /* gone */ }
+            try { if (prev && typeof prev.focus === 'function') prev.focus({ preventScroll: true }); } catch (e) { /* optional */ }
+            return ok;
+        } catch (e) { return false; }
+    }
+    function copyText(text) {
+        const t = String(text == null ? '' : text);
+        return new Promise(function (resolve) {
+            let done = false;
+            const finish = function (ok) { if (!done) { done = true; resolve(!!ok); } };
+            try {
+                if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    const p = navigator.clipboard.writeText(t);
+                    if (p && typeof p.then === 'function') {
+                        p.then(function () { finish(true); }, function () { finish(copyFallback(t)); });
+                        return;
+                    }
+                }
+            } catch (e) { /* fall through */ }
+            finish(copyFallback(t));
+        });
+    }
+    let rcCopyFlashUntil = 0;
+    let rcCopyFlashText = '';
+    let rcCopyTimer = 0;
+    function copyReport() {
+        const rep = dayReport(stats, readActLog(), readRuns(), readClaims(), readPtsHistory(), todayKey());
+        const text = reportText(rep);
+        const flash = function (ok) {
+            rcCopyFlashUntil = Date.now() + 1800;
+            rcCopyFlashText = ok ? 'copied' : 'failed';
+            try { paintReportCard(); } catch (e) { /* optional */ }
+            if (rcCopyTimer) { try { clearTimeout(rcCopyTimer); } catch (e) { /* optional */ } }
+            rcCopyTimer = setTimeout(function () { rcCopyTimer = 0; try { paintReportCard(); } catch (e) { /* optional */ } }, 1900);
+        };
+        try {
+            const p = copyText(text);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
     // 2.97.0: the Simple report card of the day: what was done today, the
     // points earned and the time saved. Advanced hides it (the Today's log
     // has the full list).
@@ -12095,6 +12168,12 @@
             ));
         });
         refs.reportCard.title = rep.text || '';
+        const flashOn = Date.now() < rcCopyFlashUntil;
+        if (refs.rcCopy) {
+            refs.rcCopy.textContent = flashOn ? rcCopyFlashText : 'copy report';
+            refs.rcCopy.setAttribute('data-copied', flashOn ? (rcCopyFlashText === 'copied' ? 'yes' : 'no') : '');
+        }
+        if (refs.rcSay) refs.rcSay.textContent = flashOn ? (rcCopyFlashText === 'copied' ? 'Report copied' : 'Copy failed') : '';
     }
     function paintGoalSelect() {
         if (!refs.goalSelect) return;
@@ -12736,9 +12815,15 @@
         '.reportcard{margin:8px 14px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ok) 26%,var(--line));border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--ok) 9%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 55%,transparent) 60%);display:flex;flex-direction:column;gap:8px}',
         '.reportcard[hidden]{display:none}',
         '.card[data-ui="advanced"] .reportcard{display:none}',
-        '.rc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
+        '.rc-head{display:flex;align-items:center;gap:8px}',
         '.rc-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}',
-        '.rc-badge{font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.rc-badge{margin-left:auto;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.rc-copy{display:inline-flex;align-items:center;padding:2px 7px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);font-size:10px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '@media (hover:hover){.rc-copy:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.rc-copy:active{transform:scale(.96)}',
+        '.rc-copy[data-copied="yes"]{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}',
+        '.rc-copy[data-copied="no"]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}',
+        '.rc-say{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
         '.rc-stats{display:flex;gap:6px}',
         '.rc-stat{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:10px;border:1px solid var(--line-soft);background:color-mix(in srgb,var(--bg) 35%,transparent)}',
         '.rc-stat[hidden]{display:none}',
@@ -13422,17 +13507,19 @@
         // 2.97.0: Simple shows the report card of the day: what was done
         // today, the points earned and the time saved. Advanced hides it.
         const rcBadge = el('span', { class: 'rc-badge', text: '' });
+        const rcCopy = el('button', { class: 'rc-copy', type: 'button', text: 'copy report', title: 'Copy the report of the day', 'aria-label': 'Copy the report of the day', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyReport(); } } });
+        const rcSay = el('span', { class: 'rc-say', role: 'status', 'aria-live': 'polite', text: '' });
         const rcPts = el('b', { class: 'rc-val pts', text: '' });
         const rcPtsStat = el('div', { class: 'rc-stat', hidden: true }, rcPts, el('span', { class: 'rc-label', text: 'earned today' }));
         const rcDone = el('b', { class: 'rc-val done', text: '' });
         const rcSaved = el('b', { class: 'rc-val saved', text: '' });
         const rcList = el('div', { class: 'rc-list', role: 'list', 'aria-label': 'What was done today' });
         const reportCard = el('section', { class: 'reportcard', hidden: true, 'aria-label': "Today's report" },
-            el('div', { class: 'rc-head' }, el('span', { class: 'rc-title', text: "Today's report" }), rcBadge),
+            el('div', { class: 'rc-head' }, el('span', { class: 'rc-title', text: "Today's report" }), rcBadge, rcCopy, rcSay),
             el('div', { class: 'rc-stats' },
                 rcPtsStat,
                 el('div', { class: 'rc-stat' }, rcDone, el('span', { class: 'rc-label', text: 'tasks done' })),
-                el('div', { class: 'rc-stat' }, rcSaved, el('span', { class: 'rc-label', text: 'time saved' }))
+                el('div', { class: 'rc-stat', title: 'Rough estimate: how long each task takes by hand' }, rcSaved, el('span', { class: 'rc-label', text: 'time saved' }))
             ),
             rcList);
 
@@ -13509,6 +13596,8 @@
         refs.rcDone = rcDone;
         refs.rcSaved = rcSaved;
         refs.rcList = rcList;
+        refs.rcCopy = rcCopy;
+        refs.rcSay = rcSay;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {

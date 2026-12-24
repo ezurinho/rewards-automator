@@ -280,6 +280,6 @@ test('2.41.1: wiring, CI runs the tests on every push, and version pins', () => 
   const daily = tick.indexOf('tickDailySet(now)');
   assert.ok(hook > 0 && daily > 0 && hook < daily, 'rollover runs before the daily work');
   assert.match(workflow, /- name: Run tests\n\s+run: node --test tests\/\*\.test\.js/);
-  assert.match(source, /@version\s+2\.97\.0/);
-  assert.match(source, /const VERSION = '2.97.0';/);
+  assert.match(source, /@version\s+2\.98\.0/);
+  assert.match(source, /const VERSION = '2.98.0';/);
 });
