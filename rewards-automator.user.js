@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.87.0
+// @version      2.88.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.87.0';
+    const VERSION = '2.88.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -492,6 +492,16 @@
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
         return d.getFullYear() + '-' + m + '-' + day;
+    }
+    // 2.88.0: a long goal title is cut at a word, not in the middle of one.
+    function cutTitle(s, max) {
+        const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+        const n = max || 60;
+        if (t.length <= n) return t;
+        const cut = t.slice(0, n - 1);
+        const sp = cut.lastIndexOf(' ');
+        const head = sp > 20 ? cut.slice(0, sp) : cut;
+        return head.replace(/[\s\-–—:,.]+$/, '') + '…';
     }
     // 2.36.0: Bing rolls its Daily set over at midnight Pacific time (08:00 UTC
     // in winter, 07:00 UTC in summer). A tab left open across that boundary
@@ -10794,6 +10804,15 @@
                 refs.riskLine.hidden = !showRisk;
                 if (showRisk) refs.riskLine.textContent = info.text + ' · resets in ' + fmtResetIn(info.resetIn);
             }
+            // 2.88.0: Simple shows today's points and the streak in one small pill.
+            if (refs.simpleStat) {
+                const bits = [];
+                if (stats.today != null) bits.push(fmtPts(stats.today) + ' pts earned today');
+                if (info && !info.atRisk) bits.push(info.text);
+                const showStat = bits.length > 0 && !(info && info.atRisk);
+                refs.simpleStat.hidden = !showStat;
+                if (showStat) refs.simpleStat.textContent = bits.join(' · ');
+            }
         }
         if (refs.todayPts) {
             const left = signedOut ? null : pointsLeftToday(stats);
@@ -10908,6 +10927,9 @@
                         g.nextStep ? el('span', { class: 'gnext', text: 'next: ' + g.nextStep }) : null,
                         pct != null ? el('span', { class: 'gbar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })) : null
                     );
+                    // 2.88.0: a long title is cut at a word, not in the middle of one.
+                    const gt = row.querySelector('.gt');
+                    if (gt) gt.textContent = cutTitle(g.title, 59);
                     refs.goalItems.appendChild(row);
                 });
             }
@@ -11606,7 +11628,14 @@
         '.riskline[hidden]{display:none}',
         '.card[data-ui="advanced"] .riskline{display:none}',
         // Every transition and animation stops under reduced motion.
-        '@media (prefers-reduced-motion:reduce){.wrap *{transition:none!important;animation:none!important}}'
+        '@media (prefers-reduced-motion:reduce){.wrap *{transition:none!important;animation:none!important}}',
+
+        // ---- 2.88.0 Simple summary -------------------------------------------
+        // Simple shows one small pill under the status: today's points and the
+        // streak. When the streak is at risk the warn pill takes its place.
+        '.simplestat{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel2) 60%,transparent);font-size:11.5px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty}',
+        '.simplestat[hidden]{display:none}',
+        '.card[data-ui="advanced"] .simplestat{display:none}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -12237,6 +12266,8 @@
         const status = el('div', { class: 'status', role: 'status', text: 'Ready.' });
         // 2.87.0: Simple shows the streak warning when the day is close to its end.
         const riskLine = el('div', { class: 'riskline', hidden: true, text: '' });
+        // 2.88.0: Simple shows one small pill with today's points and the streak.
+        const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points and your daily streak from your Rewards account" });
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -12256,6 +12287,7 @@
             head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
         card.insertBefore(lastAct, goalBox);
         card.insertBefore(riskLine, lastAct);
+        card.insertBefore(simpleStat, lastAct);
         card.insertBefore(runNow, autoDay);
 
         // ---- floating ball ----
@@ -12274,6 +12306,7 @@
         refs.goalRedeem = goalRedeem;
         refs.runNow = runNow;
         refs.doneBtn = doneBtn;
+        refs.simpleStat = simpleStat;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
