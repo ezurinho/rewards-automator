@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.0 checks (no browser, no network):
+// 3.0.1 checks (no browser, no network):
 // 1) points history by day and by week (historyDays, historyWeeks,
 //    historySummary);
 // 2) the best value reward list (rewardDollars, bestValueRewards, valueTip,
@@ -39,7 +39,7 @@ const dayKeyOf = (back, today) => {
 
 const TODAY = '2026-12-24';
 
-test('3.0.0: historyDays lists the last days oldest first with earned points', () => {
+test('3.0.1: historyDays lists the last days oldest first with earned points', () => {
   const h = {};
   for (let b = 14; b >= 1; b -= 1) h[dayKeyOf(b, TODAY)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: b === 9 ? 180 : 120 };
   h[TODAY] = { points: 9346, lifetime: 50120, today: 120 };
@@ -57,7 +57,7 @@ test('3.0.0: historyDays lists the last days oldest first with earned points', (
   assert.equal(days.reduce((n, d) => n + d.earned, 0), 1740);
 });
 
-test('3.0.0: historyDays marks missing days and falls back to the lifetime gain', () => {
+test('3.0.1: historyDays marks missing days and falls back to the lifetime gain', () => {
   const h = {};
   h[dayKeyOf(3, TODAY)] = { points: 9000, lifetime: 50000, today: 0 };
   h[dayKeyOf(2, TODAY)] = { points: 9120, lifetime: 50120, today: 0 };
@@ -74,7 +74,7 @@ test('3.0.0: historyDays marks missing days and falls back to the lifetime gain'
   assert.deepEqual(fns.historyDays(h, 'not-a-day', 3), []);
 });
 
-test('3.0.0: historyWeeks groups the last four rolling weeks newest first', () => {
+test('3.0.1: historyWeeks groups the last four rolling weeks newest first', () => {
   const h = {};
   for (let b = 14; b >= 1; b -= 1) h[dayKeyOf(b, TODAY)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: b === 9 ? 180 : 120 };
   h[TODAY] = { points: 9346, lifetime: 50120, today: 120 };
@@ -88,7 +88,7 @@ test('3.0.0: historyWeeks groups the last four rolling weeks newest first', () =
   assert.deepEqual(fns.historyWeeks(null, TODAY, 2).map((w) => w.days), [0, 0]);
 });
 
-test('3.0.0: historySummary totals the recorded days, the average and the best day', () => {
+test('3.0.1: historySummary totals the recorded days, the average and the best day', () => {
   const h = {};
   for (let b = 14; b >= 1; b -= 1) h[dayKeyOf(b, TODAY)] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: b === 9 ? 180 : 120 };
   h[TODAY] = { points: 9346, lifetime: 50120, today: 120 };
@@ -108,7 +108,7 @@ test('3.0.0: historySummary totals the recorded days, the average and the best d
   assert.equal(fns.historySummary(null, TODAY, 14), null);
 });
 
-test('3.0.0: rewardDollars reads the dollar amount of a reward title', () => {
+test('3.0.1: rewardDollars reads the dollar amount of a reward title', () => {
   assert.deepEqual(fns.rewardDollars('$10 Amazon.com Gift Card'), { dollars: 10, symbol: '$' });
   assert.deepEqual(fns.rewardDollars('$1.25 Microsoft/XBOX Gift Card'), { dollars: 1.25, symbol: '$' });
   assert.deepEqual(fns.rewardDollars('Xbox gift card $5'), { dollars: 5, symbol: '$' });
@@ -124,7 +124,7 @@ test('3.0.0: rewardDollars reads the dollar amount of a reward title', () => {
   assert.equal(fns.rewardDollars(null), null);
 });
 
-test('3.0.0: bestValueRewards picks the fewest points per dollar, one per brand', () => {
+test('3.0.1: bestValueRewards picks the fewest points per dollar, one per brand', () => {
   const items = [
     { id: 'x1', title: '$1.25 Microsoft/XBOX Gift Card', points: 1465 },
     { id: 'x3', title: '$3 Microsoft/XBOX Gift Card', points: 3000 },
@@ -153,7 +153,7 @@ test('3.0.0: bestValueRewards picks the fewest points per dollar, one per brand'
   assert.deepEqual(fns.bestValueRewards([{ id: 'z', title: 'Roblox 1050 Robux', points: 16750 }], 3), []);
 });
 
-test('3.0.0: bestValueRewards breaks a points-per-dollar tie by the lower price', () => {
+test('3.0.1: bestValueRewards breaks a points-per-dollar tie by the lower price', () => {
   const rows = fns.bestValueRewards([
     { id: 'b', title: '$10 Xbox gift card', points: 10000 },
     { id: 'a', title: '$5 Xbox gift card', points: 5000 },
@@ -162,7 +162,7 @@ test('3.0.0: bestValueRewards breaks a points-per-dollar tie by the lower price'
   assert.deepEqual(rows.map((r) => r.id), ['a', 'c']);
 });
 
-test('3.0.0: valueTip names the best reward and the next different one', () => {
+test('3.0.1: valueTip names the best reward and the next different one', () => {
   const rows = [
     { title: '$10 Xbox gift card', perDollar: 1200, symbol: '$' },
     { title: '$5 gift card', perDollar: 1300, symbol: '$' },
@@ -175,7 +175,7 @@ test('3.0.0: valueTip names the best reward and the next different one', () => {
   assert.equal(fns.valueTip(null), '');
 });
 
-test('3.0.0: valueNote is data driven and always warns about sweepstakes', () => {
+test('3.0.1: valueNote is data driven and always warns about sweepstakes', () => {
   const xbox = [{ title: '$10 Xbox gift card', perDollar: 1200, symbol: '$' }];
   const amazon = [{ title: '$5 Amazon gift card', perDollar: 1300, symbol: '$' }];
   assert.equal(fns.valueNote(xbox, [{ title: '$10 Xbox gift card' }]), 'Xbox and Microsoft gift cards give the most value. Game Pass is not a direct reward now: buy a gift card first. Sweepstakes have no guaranteed value.');
@@ -185,7 +185,7 @@ test('3.0.0: valueNote is data driven and always warns about sweepstakes', () =>
   assert.equal(fns.valueNote(null), '');
 });
 
-test('3.0.0: the Simple lines and the Advanced blocks are wired', () => {
+test('3.0.1: the Simple lines and the Advanced blocks are wired', () => {
   assert.match(source, /const weekLine = el\('div', \{ class: 'weekline', hidden: true, text: '', title: 'Points earned on the days this script recorded in the last 7 days' \}\);/);
   assert.match(source, /const valueLine = el\('div', \{ class: 'valueline', hidden: true, text: '', title: 'The reward with the fewest points per dollar from your live catalog' \}\);/);
   assert.match(source, /const historyHead = el\('div', \{ class: 'section-label', text: 'Points history' \}\);/);
@@ -201,7 +201,7 @@ test('3.0.0: the Simple lines and the Advanced blocks are wired', () => {
   assert.match(source, /refs\.valueBox\.appendChild\(el\('div', \{ class: 'vtip', text: valueTip\(rows\) \+ ' ' \+ valueNote\(rows, catalog\) \}\)\);/);
 });
 
-test('3.0.0: the new blocks have their styles and stay in their own mode', () => {
+test('3.0.1: the new blocks have their styles and stay in their own mode', () => {
   assert.match(source, /'\.weekline,\.valueline\{display:flex;width:fit-content;max-width:calc\(100% - 28px\);align-items:center;margin:6px 14px 0;font-size:11px;font-weight:700;color:var\(--dim\);line-height:1\.35;text-wrap:pretty\}'/);
   assert.match(source, /'\.card\[data-ui="advanced"\] \.weekline,\.card\[data-ui="advanced"\] \.valueline\{display:none\}'/);
   assert.match(source, /'\.card\[data-ui="simple"\] \.history,\.card\[data-ui="simple"\] \.valuebox\{display:none\}'/);
@@ -211,12 +211,12 @@ test('3.0.0: the new blocks have their styles and stay in their own mode', () =>
   assert.match(source, /'\.vrate\{flex:0 0 auto;font-weight:700;color:var\(--brass\);font-variant-numeric:tabular-nums\}'/);
 });
 
-test('3.0.0: the daily reset clears the app numbers and follows the day key', () => {
+test('3.0.1: the daily reset clears the app numbers and follows the day key', () => {
   assert.match(source, /stats\.goals = \[\]; stats\.activities = \[\]; stats\.claimable = null;\s*\/\/ 2\.90\.0: the app numbers are day scoped too \(read to earn 30 a day\)\.\s*stats\.dapi = null;/);
   assert.match(source, /if \(!dailyDaySeen\) \{ rolloverDailySet\(t\); return false; \}\s*\/\/ 2\.90\.0: the day key itself also triggers the rollover, so a clock jump\s*\/\/ or a late timer never keeps yesterday's day alive\.\s*if \(t < dailyRolloverAt && dailyDayKey\(t\) === dailyDaySeen\) return false;/);
 });
 
-test('3.0.0: maybeDailyRollover fires when the day key changes even before the reset time', () => {
+test('3.0.1: maybeDailyRollover fires when the day key changes even before the reset time', () => {
   const code = [
     "const DAILY_RESET_TZ = 'America/Los_Angeles';",
     'var rscDaily = null;',
@@ -255,7 +255,7 @@ test('3.0.0: maybeDailyRollover fires when the day key changes even before the r
   assert.equal(s.maybeDailyRollover(Date.parse('2026-12-20T09:00:00Z') + 1000), false, 'the same new day does not roll twice');
 });
 
-test('3.0.0: the research doc covers the 2026 redemption values', () => {
+test('3.0.1: the research doc covers the 2026 redemption values', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.90.0.md'), 'utf8');
   for (const word of ['Xbox', 'Microsoft', 'Amazon', 'Game Pass', 'points per $1', 'gift card', 'history', 'reset']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
@@ -263,7 +263,7 @@ test('3.0.0: the research doc covers the 2026 redemption values', () => {
   assert.match(doc, /2\.90\.0/);
 });
 
-test('3.0.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.0/);
-  assert.match(source, /const VERSION = '3\.0\.0';/);
+test('3.0.1: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.1/);
+  assert.match(source, /const VERSION = '3\.0\.1';/);
 });

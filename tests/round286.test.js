@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.0.0 checks (no browser, no network):
+// 3.0.1 checks (no browser, no network):
 // 1) fetchFlightStats reads /dashboard directly: the flyout answer clears the
 //    Rewards session cookie (rn_S), and then / redirects to /about with no
 //    data and /dashboard redirects to the sign-in page;
@@ -28,7 +28,7 @@ const extractFn = (name) => {
   return m[0];
 };
 
-test('3.0.0: fetchFlightStats reads /dashboard directly', () => {
+test('3.0.1: fetchFlightStats reads /dashboard directly', () => {
   const code = [
     'let flightBusy = false; let flightTriedAt = 0;',
     'const stats = {};',
@@ -65,7 +65,7 @@ test('3.0.0: fetchFlightStats reads /dashboard directly', () => {
   assert.match(source, /fetch\(rewardsBase\(\) \+ '\/dashboard', \{ credentials: 'include', cache: 'no-store' \}\)/);
 });
 
-test('3.0.0: refreshStats reads the flight before the flyout fetch when lifetime is missing', () => {
+test('3.0.1: refreshStats reads the flight before the flyout fetch when lifetime is missing', () => {
   const code = [
     'const stats = deps.stats;',
     'const state = {};',
@@ -110,7 +110,7 @@ test('3.0.0: refreshStats reads the flight before the flyout fetch when lifetime
   assert.ok(flyoutAt > flightAt, 'the flight read is before the flyout fetch');
 });
 
-test('3.0.0: fetchFlyoutStats reads the flyout from www.bing.com on Rewards pages', async () => {
+test('3.0.1: fetchFlyoutStats reads the flyout from www.bing.com on Rewards pages', async () => {
   const code = [
     'let flyoutBusy = false; let flyoutTriedAt = 0;',
     'const FLYOUT_API = "/rewards/panelflyout/getuserinfo?channel=BingFlyout&partnerId=BingRewards";',
@@ -182,14 +182,14 @@ test('3.0.0: fetchFlyoutStats reads the flyout from www.bing.com on Rewards page
   assert.equal(keep.deps.picks.length, 0);
 });
 
-test('3.0.0: the goal row progress has thousands separators', () => {
+test('3.0.1: the goal row progress has thousands separators', () => {
   assert.ok(source.includes("meta.push(fmtPts(g.progress.done) + '/' + fmtPts(g.progress.max));"), 'the goal progress uses fmtPts');
   const fmtPts = new Function(extractFn('fmtPts') + '\nreturn fmtPts;')();
   assert.equal(fmtPts(50) + '/' + fmtPts(3500), '50/3,500', 'the Star bonus row reads 50/3,500');
   assert.equal(fmtPts(8) + '/' + fmtPts(12), '8/12', 'small rows stay the same');
 });
 
-test('3.0.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.0/);
-  assert.match(source, /const VERSION = '3\.0\.0';/);
+test('3.0.1: version pins', () => {
+  assert.match(source, /@version\s+3\.0\.1/);
+  assert.match(source, /const VERSION = '3\.0\.1';/);
 });
