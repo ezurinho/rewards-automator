@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.4
+// @version      3.0.5
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.4';
+    const VERSION = '3.0.5';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -164,9 +164,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.5', text: 'desktop app, mobile searches' },
         { v: '3.0.4', text: 'diagnose command, Edge help' },
-        { v: '3.0.3', text: 'month arrows, all browsers' },
-        { v: '3.0.2', text: 'streak calendar' }
+        { v: '3.0.3', text: 'month arrows, all browsers' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -1157,6 +1157,11 @@
     // CORS, so the whole search runs with no tab, no frame and no visible page.
     let httpRun = false;
     let httpStep = null;
+    // 3.0.5: mobile searches. Bing counts a search as mobile when the request
+    // carries a phone user agent (Edge Android here). The 2026 site shares one
+    // daily search cap between PC and mobile, so the plan splits the day
+    // between both passes and the mobile pass sends the phone user agent.
+    const MOBILE_SEARCH_UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36 EdgA/143.0.0.0';
     function canHttpSearch() {
         return typeof GM_xmlhttpRequest === 'function';
     }
@@ -1167,13 +1172,15 @@
         const m = String(html || '').match(/\bIG\s*:\s*"([^"]{8,64})"/);
         return m ? m[1] : '';
     }
-    function httpPost(url, body, cb) {
+    function httpPost(url, body, cb, extraHeaders) {
         let done = false;
         const finish = function (ok) { if (done) return; done = true; cb(ok); };
+        const headers = { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': '*/*' };
+        if (extraHeaders) { for (const k of Object.keys(extraHeaders)) headers[k] = extraHeaders[k]; }
         try {
             GM_xmlhttpRequest({
                 method: 'POST', url: url, timeout: 12000,
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': '*/*' },
+                headers: headers,
                 data: body,
                 onload: function (res) { finish(!!res && res.status >= 200 && res.status < 300); },
                 onerror: function () { finish(false); },
@@ -1181,9 +1188,10 @@
             });
         } catch (e) { finish(false); }
     }
-    function httpSearchCredit(query, ig, cb) {
+    function httpSearchCredit(query, ig, phase, cb) {
         const base = 'https://www.bing.com';
         const searchUrl = httpSearchUrl(query);
+        const extra = phase === 'mobile' ? { 'user-agent': MOBILE_SEARCH_UA } : null;
         let left = 2;
         let ok = true;
         const one = function (good) {
@@ -1191,21 +1199,23 @@
             left -= 1;
             if (left <= 0) cb(ok);
         };
-        httpPost(base + '/rewardsapp/ncheader?ver=78994489&IID=SERP.5050&IG=' + encodeURIComponent(ig) + '&ajaxreq=1', 'wb=1', one);
-        httpPost(base + '/rewardsapp/reportActivity?IG=' + encodeURIComponent(ig) + '&IID=SERP.5060&q=' + encodeURIComponent(query) + '&form=QBLH&ajaxreq=', 'url=' + encodeURIComponent(searchUrl), one);
+        httpPost(base + '/rewardsapp/ncheader?ver=78994489&IID=SERP.5050&IG=' + encodeURIComponent(ig) + '&ajaxreq=1', 'wb=1', one, extra);
+        httpPost(base + '/rewardsapp/reportActivity?IG=' + encodeURIComponent(ig) + '&IID=SERP.5060&q=' + encodeURIComponent(query) + '&form=QBLH&ajaxreq=', 'url=' + encodeURIComponent(searchUrl), one, extra);
     }
-    function httpSearchStep(query, cb) {
+    function httpSearchStep(query, phase, cb) {
         let done = false;
         const finish = function (ok) { if (done) return; done = true; cb(ok); };
+        const headers = { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' };
+        if (phase === 'mobile') headers['user-agent'] = MOBILE_SEARCH_UA;
         try {
             GM_xmlhttpRequest({
                 method: 'GET', url: httpSearchUrl(query), timeout: 15000,
-                headers: { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
+                headers: headers,
                 onload: function (res) {
                     if (!res || res.status < 200 || res.status >= 300) { finish(false); return; }
                     const ig = searchIgFromHtml(res.responseText);
                     if (!ig) { finish(false); return; }
-                    httpSearchCredit(query, ig, finish);
+                    httpSearchCredit(query, ig, phase, finish);
                 },
                 onerror: function () { finish(false); },
                 ontimeout: function () { finish(false); }
@@ -3810,12 +3820,25 @@
     function exploreTodo(doc, now) {
         const ex = readExplore();
         const t = now == null ? Date.now() : Number(now);
-        const cards = exploreCardsFrom(doc);
+        let cards = exploreCardsFrom(doc);
         // 2.59.0: the flyout knows which Explore cards are open today. A card
         // that is locked until tomorrow or already done is never work.
         // 2.61.0: the flyout report cards carry the same lock state.
         const fly = typeof stats !== 'undefined' && stats && Array.isArray(stats.exploreCards) ? stats.exploreCards : [];
         const repCards = typeof stats !== 'undefined' && stats && stats.exploreReport && Array.isArray(stats.exploreReport.cards) ? stats.exploreReport.cards : [];
+        // 3.0.5: the dashboard page has no Explore cards in the DOM. The flyout
+        // report has the same cards with their title, offer id and hash, so the
+        // quiet path can run from the dashboard tab too.
+        if (!cards.length) {
+            const seenFly = {};
+            repCards.concat(fly).forEach(function (f) {
+                if (!f || !f.title) return;
+                const id = String(f.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+                if (!id || seenFly[id]) return;
+                seenFly[id] = true;
+                cards.push({ id: id, title: String(f.title), desc: String(f.description || f.title), points: f.points != null ? Number(f.points) : null, href: String(f.destination || '') });
+            });
+        }
         const byTitle = {};
         fly.concat(repCards).forEach(function (f) {
             const k = String(f && f.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -4069,7 +4092,8 @@
     function maybeExploreQuiet(now) {
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         if (exploreQuietBusy) return true;
-        if (!onDashboardPage(document)) return true;
+        // 3.0.5: the Explore cards live on /earn; the quiet path works there too.
+        if (!onDashboardPage(document) && !/^\/earn\/?$/i.test(String(location.pathname || ''))) return true;
         if (!dailySetResting(now)) return true;
         // Wait for the live flyout numbers before picking a card, so a done or
         // locked card is never picked from the page alone.
@@ -4146,6 +4170,15 @@
         if (!state.workTab || state.running) return false;
         const ex = readExplore();
         const cur = ex.current;
+        // 3.0.5: the quiet path runs in the background (stage 'bg'); never
+        // navigate the worker away while it is working, or its calls die.
+        if (cur && cur.stage === 'bg') {
+            if (exploreQuietBusy) return true;
+            if (cur.at && now - cur.at < 60000) return true;
+            ex.current = null;
+            writeExplore(ex);
+            return false;
+        }
         if (cur && cur.stage === 'page') {
             const info = searchInfo();
             const waited = now - (Number(cur.at) || now);
@@ -4309,6 +4342,12 @@
             return true;
         }
         if (!dailySetResting(now)) return false;
+        // 3.0.5: wait for the flyout Explore data before picking a card. The
+        // page numbers arrive first and have no hash; picking a card then
+        // skips the flyout report and the card stays open.
+        if (!stats.exploreReport && !stats.exploreCards) {
+            if (!stats.at || (bootAt && now - bootAt < 12000)) return false;
+        }
         // 2.61.0: wait for the live flyout numbers before picking a card, so a
         // done or locked card is never picked from the page alone.
         if (typeof stats.at === 'number' && !stats.at && !stats.exploreReport && !stats.exploreCards) return false;
@@ -5620,8 +5659,8 @@
                 const p = state.pending;
                 const pAt = p.at;
                 const pQ = p.query;
-                httpStep = { at: now, query: query };
-                httpSearchStep(query, function (ok) {
+                httpStep = { at: now, query: query, phase: phase };
+                httpSearchStep(query, phase, function (ok) {
                     httpStep = null;
                     if (!httpRun || !state.running || state.paused) return;
                     pull();
@@ -7973,6 +8012,21 @@
         // punch card pass per Bing day before it closes.
         const extrasOpen = (s.bonusOpen != null && Number(s.bonusOpen) > 0) || (s.punchOpen != null && Number(s.punchOpen) > 0);
         if (extrasOpen && typeof dailyDayKey === 'function' && state.bonusDay !== dailyDayKey()) return false;
+        // 3.0.5: Explore cards and Visual Search are work left too. The hidden
+        // worker must stay open while they run: closing it here killed the
+        // Explore card in the middle of its calls.
+        try {
+            if (typeof readExplore === 'function') {
+                const ex = readExplore();
+                if (ex && ex.current) return false;
+                if (typeof exploreTodo === 'function' && exploreTodo(document).todo.length) return false;
+            }
+            if (typeof readVisual === 'function') {
+                const v = readVisual();
+                if (v && v.stage && !v.done && !v.tried) return false;
+            }
+            if (typeof visualSearchPending === 'function' && visualSearchPending(s)) return false;
+        } catch (e) { /* optional */ }
         if (s.dailySetDone != null && s.dailySetMax != null) return Number(s.dailySetDone) >= Number(s.dailySetMax);
         return !!(state.dailySet && state.dailySet.date === dailyDayKey() && state.dailySet.finished);
     }
@@ -9735,6 +9789,13 @@
         if (!Number.isFinite(mobileLeft) || mobileLeft < 0) mobileLeft = 0;
         let d = Math.min(Math.floor(desktopLeft), 100);
         let m = Math.min(Math.floor(mobileLeft), 100);
+        // 3.0.5: the 2026 account shares one daily search cap between PC and
+        // mobile (the mobile counter is 0/0). Split the plan so both passes
+        // run every day: half desktop, half mobile.
+        if (m <= 0 && d > 0) {
+            m = Math.floor(d / 2);
+            d = d - m;
+        }
         if (d + m <= 0) return null;
         return { searches: d + m, desktop: d, mobile: m };
     }
@@ -9752,7 +9813,7 @@
         if (dailyDoneToday()) return null;                     // today's run already finished
         if (!boot || now - boot < AUTO_FALLBACK_DELAY_MS) return null;
         if (st.fallbackDay === dailyDayKey()) return null;     // once per Bing day
-        return { searches: AUTO_FALLBACK_SEARCHES, desktop: AUTO_FALLBACK_SEARCHES, mobile: 0, fallback: true };
+        return { searches: AUTO_FALLBACK_SEARCHES, desktop: Math.ceil(AUTO_FALLBACK_SEARCHES / 2), mobile: Math.floor(AUTO_FALLBACK_SEARCHES / 2), fallback: true };
     }
     // 2.41.0: a verification pause never needs a manual click: after 10 minutes
     // the pause clears itself and the normal auto start retries once.
@@ -9789,6 +9850,49 @@
         const day = dailyDayKey();
         state.autoRuns = (state.autoRunsDay === day ? Number(state.autoRuns) || 0 : 0) + 1;
         state.autoRunsDay = day;
+        return true;
+    }
+    // 3.0.5: searches done (or none left) but the day still has work (Explore
+    // on Bing cards, Visual Search, Daily set, More activities, claims): auto
+    // opens the hidden daily worker by itself instead of waiting for a click.
+    function autoDailyDue(now, host) {
+        if (!state.autoDaily || state.autoPaused || state.workTab || state.running || state.paused) return false;
+        if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return false;
+        if (dailyDoneToday()) return false;
+        if (state.autoCooldownUntil && now < state.autoCooldownUntil) return false;
+        const live = livePlanFromStats(stats);
+        if (!live || !live.at) return false;
+        if (live.signedIn === false) return false;
+        if (!live.workLeft) return false;
+        const dLeft = Number(live.desktopLeft) || 0;
+        const mLeft = Number(live.mobileLeft) || 0;
+        if (dLeft + mLeft > 0) return false;
+        if (otherWorkerFresh(now)) return false;
+        const day = dailyDayKey();
+        const runs = state.autoRunsDay === day ? Number(state.autoRuns) || 0 : 0;
+        if (runs >= 6) return false;
+        return true;
+    }
+    function startDailyOnly() {
+        if (state.workTab || state.running || state.dailyOnly) return false;
+        const day = dailyDayKey();
+        state.autoRuns = (state.autoRunsDay === day ? Number(state.autoRuns) || 0 : 0) + 1;
+        state.autoRunsDay = day;
+        state.autoCooldownUntil = Date.now() + 120000;
+        state.dailyOnly = true;
+        state.dailyOnlyAt = Date.now();
+        state.workTabPing = Date.now();
+        try { if (typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing); } catch (e) { /* storage blocked */ }
+        save();
+        const opened = openWorkTab(true, DAILY_URL);
+        if (!opened) {
+            state.dailyOnly = false;
+            state.dailyOnlyAt = 0;
+            state.workTabPing = 0;
+            save();
+            return false;
+        }
+        render();
         return true;
     }
     // Put the live plan in force: only the missing searches, from zero progress.
@@ -15009,10 +15113,12 @@
         autoTimer = setInterval(function () {
             autoRetryPaused(Date.now());
             if (autoStartDue(Date.now())) startRun();
+            else if (typeof autoDailyDue === 'function' && autoDailyDue(Date.now())) startDailyOnly();
         }, 6000);
         setTimeout(function () {
             autoRetryPaused(Date.now());
             if (autoStartDue(Date.now())) startRun();
+            else if (typeof autoDailyDue === 'function' && autoDailyDue(Date.now())) startDailyOnly();
         }, 2500);
         tick();
         if (timer) clearInterval(timer);

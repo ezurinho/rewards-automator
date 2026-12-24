@@ -49,13 +49,20 @@ const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: '
 const status = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim();
 if (status && !dryRun) fail('working tree is not clean; commit first');
 
+const exePath = path.join(root, 'dist', 'RewardsAutomator.exe');
+const hasExe = fs.existsSync(exePath);
+const exeSha = hasExe ? createHash('sha256').update(fs.readFileSync(exePath)).digest('hex') : '';
+const assets = ['rewards-automator.user.js', 'SHA256SUMS.txt'];
+if (hasExe) assets.push('RewardsAutomator.exe');
+
 const plan = {
   version: version,
   tag: tag,
   title: title,
   commit: head,
-  assets: ['rewards-automator.user.js', 'SHA256SUMS.txt'],
+  assets: assets,
   sha256: sha,
+  exeSha256: exeSha,
   notes: notes.split('\n')[0],
   dryRun: dryRun
 };
@@ -80,7 +87,9 @@ execFileSync('git', ['push', 'origin', 'refs/tags/' + tag], { cwd: root, stdio: 
 const notesFile = path.join(root, '.release-notes.tmp.md');
 fs.writeFileSync(notesFile, notes);
 try {
-  execFileSync('gh', ['release', 'create', tag, 'rewards-automator.user.js', 'SHA256SUMS.txt', '--title', title, '--notes-file', notesFile, '--latest'], { cwd: root, stdio: 'inherit' });
+  const files = ['rewards-automator.user.js', 'SHA256SUMS.txt'];
+  if (hasExe) files.push('dist/RewardsAutomator.exe');
+  execFileSync('gh', ['release', 'create', tag, ...files, '--title', title, '--notes-file', notesFile, '--latest'], { cwd: root, stdio: 'inherit' });
 } finally {
   fs.rmSync(notesFile, { force: true });
 }

@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+3.0.4/);
-  assert.match(source, /const VERSION = '3.0.4';/);
+  assert.match(source, /@version\s+3.0.5/);
+  assert.match(source, /const VERSION = '3.0.5';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1664,9 +1664,9 @@ test('2.23.0: auto start accepts the Rewards dashboard host (bing.com, rewards.b
   const fresh = { autoDaily: true, workTab: false, running: false, paused: null, autoDailyStarted: '', autoCooldownUntil: 0, progress: { desktop: 0, mobile: 0 } };
   const due = make(fresh, () => false, () => '2026-12-22', () => '2026-12-22');
   const live = { at: Date.now(), left: 5, desktopLeft: 5, mobileLeft: 0 };
-  assert.deepEqual(due(Date.now(), 'rewards.microsoft.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
-  assert.deepEqual(due(Date.now(), 'rewards.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
-  assert.deepEqual(due(Date.now(), 'www.bing.com', live, fresh), { searches: 5, desktop: 5, mobile: 0 });
+  assert.deepEqual(due(Date.now(), 'rewards.microsoft.com', live, fresh), { searches: 5, desktop: 3, mobile: 2 });
+  assert.deepEqual(due(Date.now(), 'rewards.bing.com', live, fresh), { searches: 5, desktop: 3, mobile: 2 });
+  assert.deepEqual(due(Date.now(), 'www.bing.com', live, fresh), { searches: 5, desktop: 3, mobile: 2 });
   assert.equal(due(Date.now(), 'evil-bing.com', live, fresh), null, 'not a bing host');
   assert.equal(due(Date.now(), 'example.com', live, fresh), null, 'other host');
   assert.equal(due(Date.now(), 'rewards.microsoft.com', { at: 0, left: 5, desktopLeft: 5, mobileLeft: 0 }, fresh), null, 'no live numbers: waits for stats.at');
@@ -1690,7 +1690,7 @@ test('2.24.0: auto start uses the live counters and runs only the missing search
   const make = new Function('state', 'dailyDoneToday', 'todayKey', 'dailyDayKey', extractFn('autoStartPlan') + '\nreturn autoStartPlan;');
   const call = make(st, () => false, () => '2026-12-22', () => '2026-12-22');
   const live = { at: now - 1000, left: 9, desktopLeft: 9, mobileLeft: 0, claimable: 0 };
-  assert.deepEqual(call(now, 'rewards.microsoft.com', live, st), { searches: 9, desktop: 9, mobile: 0 }, 'only the 9 missing searches (Bing search 90/300)');
+  assert.deepEqual(call(now, 'rewards.microsoft.com', live, st), { searches: 9, desktop: 5, mobile: 4 }, 'only the 9 missing searches (Bing search 90/300)');
   assert.equal(call(now, 'rewards.microsoft.com', { at: now - 1000, left: 0, desktopLeft: 0, mobileLeft: 0 }, st), null, 'nothing left: no start');
   assert.equal(call(now, 'bing.com', { at: 0, left: 9, desktopLeft: 9, mobileLeft: 0 }, st), null, 'no live numbers yet: waits');
   assert.equal(call(now, 'evil-bing.com', live, st), null, 'other host');
@@ -1698,10 +1698,10 @@ test('2.24.0: auto start uses the live counters and runs only the missing search
   assert.equal(call(now, 'bing.com', live, Object.assign({}, st, { autoCooldownUntil: now + 5000 })), null, 'cooldown');
   assert.equal(call(now, 'bing.com', live, Object.assign({}, st, { paused: 'captcha' })), null, 'paused');
   assert.equal(typeof due, 'function');
-  const st2 = { mode: 'both', desktopCount: 5, mobileCount: 3, progress: { desktop: 4, mobile: 1 }, autoPlan: { searches: 9, desktop: 9, mobile: 0 } };
+  const st2 = { mode: 'both', desktopCount: 5, mobileCount: 3, progress: { desktop: 4, mobile: 1 }, autoPlan: { searches: 9, desktop: 5, mobile: 4 } };
   const apply = new Function('state', extractFn('applyAutoPlan') + '\nreturn applyAutoPlan;')(st2);
   assert.equal(apply(st2.autoPlan, st2), true);
-  assert.equal(st2.desktopCount, 9); assert.equal(st2.mobileCount, 0);
+  assert.equal(st2.desktopCount, 5); assert.equal(st2.mobileCount, 4);
   assert.deepEqual(st2.progress, { desktop: 0, mobile: 0 }); assert.equal(st2.autoPlan, null);
   assert.equal(apply({ searches: 0 }, st2), false, 'never plans zero searches');
   assert.match(source, /if \(state\.autoPlan\) applyAutoPlan\(state\.autoPlan\);/);

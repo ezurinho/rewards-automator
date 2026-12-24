@@ -368,8 +368,8 @@ test('3.0.3: a quest step title comes from the ariaLabel', () => {
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.4/);
-  assert.match(source, /const VERSION = '3\.0\.4';/);
+  assert.match(source, /@version\s+3\.0\.5/);
+  assert.match(source, /const VERSION = '3\.0\.5';/);
   assert.match(source, /const APP_QUEST_WAIT_KEY = 'ra_appquest_wait_v1';/);
   assert.match(source, /function readAppQuestWait\(day\)/);
   assert.match(source, /function writeAppQuestWait\(at, day\)/);
