@@ -473,6 +473,16 @@ async function metrics(page) {
       todayPlanGoalKind: sh.querySelector('.todayplan .tp-goal') && sh.querySelector('.todayplan .tp-goal').getAttribute('data-kind'),
       todayPlanGoalText: sh.querySelector('.todayplan .tp-goal-text') && sh.querySelector('.todayplan .tp-goal-text').textContent,
       todayPlanGoalSub: sh.querySelector('.todayplan .tp-goal-sub') && sh.querySelector('.todayplan .tp-goal-sub').textContent,
+      reportShown: shown(sh.querySelector('.reportcard')),
+      reportBadge: sh.querySelector('.reportcard .rc-badge') && sh.querySelector('.reportcard .rc-badge').textContent,
+      reportPtsShown: shown(sh.querySelector('.reportcard .rc-val.pts')),
+      reportPts: sh.querySelector('.reportcard .rc-val.pts') && sh.querySelector('.reportcard .rc-val.pts').textContent,
+      reportDone: sh.querySelector('.reportcard .rc-val.done') && sh.querySelector('.reportcard .rc-val.done').textContent,
+      reportSaved: sh.querySelector('.reportcard .rc-val.saved') && sh.querySelector('.reportcard .rc-val.saved').textContent,
+      reportItems: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.textContent),
+      reportItemPts: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.getAttribute('data-pts') || ''),
+      reportItemTitles: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.title),
+      reportTitle: sh.querySelector('.reportcard') && sh.querySelector('.reportcard').title,
       historyShown: shown(sh.querySelector('.history')),
       historyBars: sh.querySelectorAll('.history .hbar').length,
       historyHits: sh.querySelectorAll('.history .hbar.hit').length,
@@ -1241,7 +1251,7 @@ for (const kind of ['same', 'error']) {
     { at: now - 5 * 60000, text: 'Read to earn', pts: 3 },
     { at: now - 2 * 60000, text: 'Searches: 40 searches', pts: 200 }
   ] };
-  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 60</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p><section id="exploreonbing">'
+  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 656</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p><section id="exploreonbing">'
     + '<a class="group/ctrl cursor-pointer" href="/earn?rwAutoFlyout=exb"><h3 class="text-globalBody2Strong">Take off soon</h3><p class="text-metadata">10</p><div class="line-clamp-2 text-metadata">Unlocks tomorrow</div></a>'
     + '<a class="group/ctrl cursor-pointer" href="/earn?rwAutoFlyout=exb"><h3 class="text-globalBody2Strong">Park with ease</h3><p class="text-metadata">10</p><div class="line-clamp-2 text-metadata">Unlocks tomorrow</div></a>'
     + '</section></main></body></html>';
@@ -1254,7 +1264,14 @@ for (const kind of ['same', 'error']) {
     const la = sh.querySelector('.lastact');
     const al = sh.querySelector('.actlog');
     const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
-    return { lastAct: la ? la.textContent : '', lastActShown: shown(la), logShown: shown(al) };
+    return { lastAct: la ? la.textContent : '', lastActShown: shown(la), logShown: shown(al),
+      reportShown: shown(sh.querySelector('.reportcard')),
+      reportPts: sh.querySelector('.reportcard .rc-val.pts') && sh.querySelector('.reportcard .rc-val.pts').textContent,
+      reportDone: sh.querySelector('.reportcard .rc-val.done') && sh.querySelector('.reportcard .rc-val.done').textContent,
+      reportSaved: sh.querySelector('.reportcard .rc-val.saved') && sh.querySelector('.reportcard .rc-val.saved').textContent,
+      reportItems: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.textContent),
+      reportItemPts: Array.from(sh.querySelectorAll('.reportcard .rc-item')).map((n) => n.getAttribute('data-pts') || ''),
+      reportTitle: sh.querySelector('.reportcard') && sh.querySelector('.reportcard').title };
   });
   await page.screenshot({ path: path.join(outDir, 'panel-actlog-simple-1440x900.png') });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const u = sh.querySelector('.uimode'); if (u && u.textContent === 'advanced') u.click(); });
@@ -2050,6 +2067,44 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9z) 2.97.0: the report card of the day in Simple: what was done today, the
+// points earned and the time saved, built from today's log, the run and the
+// live numbers.
+{
+  const pac = (() => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); const g = (t) => (parts.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); })();
+  const now = Date.now();
+  const log = { day: pac, items: [
+    { at: now - 90 * 60000, text: 'Searches: 40 searches', pts: 200 },
+    { at: now - 85 * 60000, text: 'Daily set: This or that', pts: 10 },
+    { at: now - 80 * 60000, text: 'Daily set: Bing homepage quiz', pts: 30 },
+    { at: now - 75 * 60000, text: 'Daily set: Daily poll', pts: 10 },
+    { at: now - 70 * 60000, text: 'Explore: Take off soon', pts: 10 },
+    { at: now - 65 * 60000, text: 'Explore: Park with ease', pts: 10 },
+    { at: now - 60 * 60000, text: 'Explore: Send a smile', pts: 10 },
+    { at: now - 55 * 60000, text: 'Explore: Stream your favorites', pts: 10 },
+    { at: now - 50 * 60000, text: 'Keep earning: Quote of the day', pts: 15 },
+    { at: now - 45 * 60000, text: 'Keep earning: Ancient remedies', pts: 15 },
+    { at: now - 40 * 60000, text: 'Claim', pts: 423 },
+    { at: now - 35 * 60000, text: 'Read to earn', pts: 18 },
+    { at: now - 30 * 60000, text: 'App check-in', pts: 5 },
+    { at: now - 25 * 60000, text: 'More activity: Trending on Bing', pts: 5 },
+    { at: now - 20 * 60000, text: 'Explore: Park with ease failed, retry in 1 min', pts: 0, kind: 'retry' }
+  ] };
+  const html = '<!doctype html><html><head><title>Earn - Microsoft Rewards</title></head><body><main><h1>Earn rewards</h1><p>Today\'s points 771</p><p>Bing search 0/200 +60</p><p>Daily streak 108</p></main></body></html>';
+  const extra = { ra_actlog_v1: JSON.stringify(log) };
+  const { ctx, page } = await pageFor(1440, 900, { url: 'https://rewards.bing.com/earn', rewardsHtml: html, extra: extra, noClaim: true, wait: 2600 });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.ball'); if (b && sh.querySelector('.card') && sh.querySelector('.card').getAttribute('data-open') === 'false') b.click(); });
+  await page.waitForTimeout(200);
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-report-simple-1440x900.png') });
+  result.report = {
+    ui: m.ui, reportShown: m.reportShown, reportBadge: m.reportBadge, reportPtsShown: m.reportPtsShown, reportPts: m.reportPts,
+    reportDone: m.reportDone, reportSaved: m.reportSaved, reportItems: m.reportItems, reportItemPts: m.reportItemPts,
+    reportItemTitles: m.reportItemTitles, reportTitle: m.reportTitle, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2076,6 +2131,8 @@ const ok = result.errors.length === 0
       && v.simple.todayPlanPts.join('|') === '423|190|||||' && v.simple.todayPlanBadges.join('|') === '+423 pts|+190 pts'
       && v.simple.todayPlanTitles[0] === 'claim points · +423 pts' && v.simple.todayPlanTitles[1] === '38 searches · +190 pts' && v.simple.todayPlanTitles[2] === '3 daily set cards'
       && v.simple.todayPlanGoalShown === true && v.simple.todayPlanGoalKind === 'open' && v.simple.todayPlanGoalText === '5,654 pts to go' && v.simple.todayPlanGoalSub === '~48 days at 120/day'
+      && v.simple.reportShown === true && /^[A-Z][a-z]{2} \d{1,2}$/.test(v.simple.reportBadge || '') && v.simple.reportPtsShown === true && v.simple.reportPts === '+120 pts' && v.simple.reportDone === '5' && v.simple.reportSaved === '~2 min'
+      && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.guardShown === false
       && v.simple.goalForecastShown === true && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(v.simple.goalForecast || '') && /^15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.goalForecastDate || '') && v.simple.goalForecastDays === ' · 48 days to go' && /^At 120 pts a day, the goal is reached on .+ \(48 days from today\)$/.test(v.simple.goalForecastTitle || '') && /· on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(v.simple.ballTitle || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
@@ -2094,7 +2151,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
-      && v.advanced.todayPlanShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
+      && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
@@ -2229,6 +2286,9 @@ const ok = result.errors.length === 0
   && result.noCredit.text === 'Searches are not counting now.' && result.noCredit.tone === 'warn'
   && /^Searches are not counting now\. Auto tries again at \d\d:\d\d\.$/.test(result.noCredit.advanced.text) && result.noCredit.advanced.tone === 'warn'
   && result.actLog.simple.lastActShown === true && /^last: Searches: 40 searches \+200 · \d\d:\d\d$/.test(result.actLog.simple.lastAct) && result.actLog.simple.logShown === false
+  && result.actLog.simple.reportShown === true && result.actLog.simple.reportPts === '+656 pts' && result.actLog.simple.reportDone === '46' && result.actLog.simple.reportSaved === '~17 min'
+  && result.actLog.simple.reportItems.join('|') === 'claim +423 pts|40 searches +200 pts|1 daily set card +10 pts|1 explore card +10 pts|1 more activity +5 pts|app check-in +5 pts|read to earn +3 pts'
+  && result.actLog.simple.reportItemPts.join('|') === '423|200|10|10|5|5|3' && result.actLog.simple.reportTitle === '46 tasks done · +656 pts earned today · ~17 min saved'
   && result.actLog.adv.logShown === true && result.actLog.adv.lastActShown === false
   && result.actLog.adv.head === "Today's log7 actions · +656 pts"
   && result.actLog.adv.rows.length === 7 && /Searches: 40 searches\+200$/.test(result.actLog.adv.rows[0]) && /Daily set: Daily poll\+10$/.test(result.actLog.adv.rows[6])
@@ -2366,7 +2426,14 @@ const ok = result.errors.length === 0
   && result.csvExport.head === 'date,earned,points,lifetime,today' && result.csvExport.count === 16
   && /^\d{4}-\d{2}-\d{2},120,7666,48440,120$/.test(result.csvExport.first)
   && /^\d{4}-\d{2}-\d{2},120,9346,50120,120$/.test(result.csvExport.last)
-  && result.csvExport.inside && result.csvExport.overflow <= 1;
+  && result.csvExport.inside && result.csvExport.overflow <= 1
+  && result.report.ui === 'simple' && result.report.reportShown === true && /^[A-Z][a-z]{2} \d{1,2}$/.test(result.report.reportBadge || '')
+  && result.report.reportPtsShown === true && result.report.reportPts === '+771 pts' && result.report.reportDone === '53' && result.report.reportSaved === '~21 min'
+  && result.report.reportItems.join('|') === 'claim +423 pts|40 searches +200 pts|3 daily set cards +50 pts|4 explore cards +40 pts|2 keep earning cards +30 pts|read to earn +18 pts|1 more activity +5 pts|app check-in +5 pts'
+  && result.report.reportItemPts.join('|') === '423|200|50|40|30|18|5|5'
+  && result.report.reportItemTitles.join('|') === 'claim · +423 pts|40 searches · +200 pts|3 daily set cards · +50 pts|4 explore cards · +40 pts|2 keep earning cards · +30 pts|read to earn · +18 pts|1 more activity · +5 pts|app check-in · +5 pts'
+  && result.report.reportTitle === '53 tasks done · +771 pts earned today · ~21 min saved'
+  && result.report.inside && result.report.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

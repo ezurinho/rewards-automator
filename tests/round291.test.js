@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.96.0 checks (no browser, no network):
+// 2.97.0 checks (no browser, no network):
 // 1) the redeem goal: goalMath with the monthly coupon, the reached notice,
 //    the coupon line, the percent and the pick reward button in Simple;
 // 2) the 2026 redemption discount coupon from the flyout (Silver 100, Gold 200);
@@ -64,7 +64,7 @@ const flyoutWith = (levelInfo, benefitsRows) => ({
   }
 });
 
-test('2.96.0: goalMath marks a goal ready with the monthly coupon', () => {
+test('2.97.0: goalMath marks a goal ready with the monthly coupon', () => {
   const g = goalFns.goalMath(9346, 9500, 120, 200);
   assert.equal(g.missing, 154);
   assert.equal(g.reached, false);
@@ -86,7 +86,7 @@ test('2.96.0: goalMath marks a goal ready with the monthly coupon', () => {
   assert.equal(goalFns.goalMath(null, 9500, 120, 200), null);
 });
 
-test('2.96.0: flyoutCoupon reads the 2026 redemption discount coupon', () => {
+test('2.97.0: flyoutCoupon reads the 2026 redemption discount coupon', () => {
   const gold = flyoutFns.flyoutCoupon(flyoutWith({ last_month_level_estimate: 'newLevel3' }).userInfo.promotions);
   assert.deepEqual(gold, { points: 200, level: 'Gold' });
   const silver = flyoutFns.flyoutCoupon(flyoutWith({ last_month_level_estimate: 'newLevel2' }).userInfo.promotions);
@@ -106,7 +106,7 @@ test('2.96.0: flyoutCoupon reads the 2026 redemption discount coupon', () => {
   assert.equal(flyoutFns.flyoutCoupon(null), null);
 });
 
-test('2.96.0: flyoutStatsFrom stores the coupon next to the monthly bonuses', () => {
+test('2.97.0: flyoutStatsFrom stores the coupon next to the monthly bonuses', () => {
   const out = flyoutFns.flyoutStatsFrom(flyoutWith({ last_month_level_estimate: 'newLevel3' }), '12/24/2026');
   assert.equal(out.points, 9346);
   assert.deepEqual(out.coupon, { points: 200, level: 'Gold' });
@@ -115,7 +115,7 @@ test('2.96.0: flyoutStatsFrom stores the coupon next to the monthly bonuses', ()
   assert.equal(plain.coupon, undefined, 'no level data: no coupon key');
 });
 
-test('2.96.0: the goal box has the percent, the pick button, the notice and the coupon', () => {
+test('2.97.0: the goal box has the percent, the pick button, the notice and the coupon', () => {
   assert.match(source, /const TIER_COUPON = \{ 1: 0, 2: 100, 3: 200 \};/);
   assert.match(source, /function flyoutCoupon\(promos\) \{/);
   assert.match(source, /const coupon = flyoutCoupon\(promos\);\s*if \(coupon\) out\.coupon = coupon;/);
@@ -129,7 +129,7 @@ test('2.96.0: the goal box has the percent, the pick button, the notice and the 
   assert.match(source, /refs\.goalPct\.textContent = Math\.round\(reached\.percent\) \+ '%';/);
 });
 
-test('2.96.0: the new goal elements are built, inserted and wired', () => {
+test('2.97.0: the new goal elements are built, inserted and wired', () => {
   assert.match(source, /const goalPct = el\('span', \{ class: 'goal-pct', hidden: true, text: '', title: 'Progress toward the goal' \}\);/);
   assert.match(source, /const goalPick = el\('button', \{ class: 'goal-pick', type: 'button', text: 'pick reward', title: 'Pick the reward you want to redeem from your live catalog' \}\);/);
   assert.match(source, /const goalReady = el\('span', \{ class: 'goal-ready', hidden: true, role: 'status', text: '' \}\);/);
@@ -141,7 +141,7 @@ test('2.96.0: the new goal elements are built, inserted and wired', () => {
   assert.match(source, /goalPick\.addEventListener\('click', function \(\) \{ goalBtnEdit\.click\(\); \}\);/);
 });
 
-test('2.96.0: the new goal styles stay in their own mode', () => {
+test('2.97.0: the new goal styles stay in their own mode', () => {
   assert.match(source, /'\.goal-pct\{flex:0 0 auto;font-size:11px;font-weight:800;color:var\(--brass\);font-variant-numeric:tabular-nums\}'/);
   assert.match(source, /'\.goal-pick\{flex:0 0 auto;border:1px solid var\(--line\);/);
   assert.match(source, /'\.goal-ready\{display:inline-flex;align-items:center;gap:6px;margin-top:7px;margin-right:6px;padding:5px 10px;border-radius:999px;/);
@@ -153,14 +153,14 @@ test('2.96.0: the new goal styles stay in their own mode', () => {
   assert.match(source, /'\.card\[data-ui="simple"\] \.goal-coupon\{display:none\}'/);
 });
 
-test('2.96.0: the research doc covers the 2026 Rewards changes', () => {
+test('2.97.0: the research doc covers the 2026 Rewards changes', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.91.0.md'), 'utf8');
   for (const word of ['Member', 'Silver', 'Gold', 'coupon', 'STAR', 'search cap', 'stamps', 'streak protection', 'Xbox', 'Game Pass', '2.91.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('2.96.0: version pins', () => {
-  assert.match(source, /@version\s+2\.96\.0/);
-  assert.match(source, /const VERSION = '2\.96\.0';/);
+test('2.97.0: version pins', () => {
+  assert.match(source, /@version\s+2\.97\.0/);
+  assert.match(source, /const VERSION = '2\.97\.0';/);
 });
