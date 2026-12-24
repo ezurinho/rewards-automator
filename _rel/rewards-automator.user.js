@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.89.1
+// @version      2.90.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.89.1';
+    const VERSION = '2.90.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -2408,6 +2408,8 @@
             stats.exploreOffers = null; stats.visualActivation = null; stats.streaks = null;
             stats.checkIn = null;
             stats.goals = []; stats.activities = []; stats.claimable = null;
+            // 2.90.0: the app numbers are day scoped too (read to earn 30 a day).
+            stats.dapi = null;
         } catch (e) { /* optional */ }
         save();
         if (typeof render === 'function') render();
@@ -2424,7 +2426,9 @@
     function maybeDailyRollover(now) {
         const t = now == null ? Date.now() : now;
         if (!dailyDaySeen) { rolloverDailySet(t); return false; }
-        if (t < dailyRolloverAt) return false;
+        // 2.90.0: the day key itself also triggers the rollover, so a clock jump
+        // or a late timer never keeps yesterday's day alive.
+        if (t < dailyRolloverAt && dailyDayKey(t) === dailyDaySeen) return false;
         const rolled = rolloverDailySet(t);
         // 2.40.0: the new Bing day also opens a clean claim gate. Yesterday's
         // 10-minute "nothing to claim" backoff or a half-finished extra pass
@@ -6717,6 +6721,130 @@
         }
         return seen ? pts : null;
     }
+    // 2.90.0: the last n local days of the points history, oldest first. Each
+    // row has the day key, the short label (12/23), the points earned that day
+    // (same rule as dayEarned) and whether the day was recorded at all.
+    function historyDays(history, today, n) {
+        const h = history && typeof history === 'object' ? history : {};
+        const count = Math.max(1, Math.min(60, Number(n) || 14));
+        const dayKey = String(today || todayKey());
+        const base = new Date(dayKey + 'T12:00:00');
+        if (isNaN(base.getTime())) return [];
+        const out = [];
+        for (let back = count - 1; back >= 0; back -= 1) {
+            const d = new Date(base.getTime());
+            d.setDate(d.getDate() - back);
+            const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const row = h[key];
+            out.push({ key: key, label: String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0'), earned: row ? dayEarned(h, key) : 0, recorded: !!row, today: back === 0 });
+        }
+        return out;
+    }
+    // 2.90.0: the last n rolling weeks (7 days each, ending today), newest
+    // first. A week with no recorded day has days: 0 and pts: 0.
+    function historyWeeks(history, today, n) {
+        const h = history && typeof history === 'object' ? history : {};
+        const count = Math.max(1, Math.min(8, Number(n) || 4));
+        const dayKey = String(today || todayKey());
+        const base = new Date(dayKey + 'T12:00:00');
+        if (isNaN(base.getTime())) return [];
+        const labels = ['This week', 'Last week', '2 weeks ago', '3 weeks ago', '4 weeks ago', '5 weeks ago', '6 weeks ago', '7 weeks ago'];
+        const out = [];
+        for (let w = 0; w < count; w += 1) {
+            let pts = 0;
+            let days = 0;
+            for (let k = 0; k < 7; k += 1) {
+                const d = new Date(base.getTime());
+                d.setDate(d.getDate() - (w * 7 + k));
+                const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                if (!h[key]) continue;
+                days += 1;
+                pts += dayEarned(h, key);
+            }
+            out.push({ label: labels[w] || (w + ' weeks ago'), pts: pts, days: days });
+        }
+        return out;
+    }
+    // 2.90.0: one summary for the last n days: total, average per recorded day
+    // and the best day. Null when no day in the window was recorded.
+    function historySummary(history, today, n) {
+        const days = historyDays(history, today, n || 14);
+        let total = 0;
+        let seen = 0;
+        let best = null;
+        days.forEach(function (d) {
+            if (!d.recorded) return;
+            seen += 1;
+            total += d.earned;
+            if (d.earned > 0 && (!best || d.earned > best.earned)) best = { key: d.key, label: d.label, earned: d.earned };
+        });
+        if (!seen) return null;
+        return { total: total, days: seen, avg: Math.round(total / seen), best: best };
+    }
+    // 2.90.0: the dollar amount of one reward title ("$10 Amazon.com Gift Card"
+    // -> 10, "$1.25 XBOX Gift Card" -> 1.25). Null when the title has no dollar
+    // amount (sweepstakes, boosts, custom amounts with {0}).
+    function rewardDollars(title) {
+        const t = String(title == null ? '' : title).replace(/\s+/g, ' ').trim();
+        if (!t || /\{0\}/.test(t)) return null;
+        const m = t.match(/(\$|£|€)\s*([0-9]+(?:\.[0-9]{1,2})?)/) || t.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(usd|dollars?|gbp|eur)\b/i);
+        if (!m) return null;
+        let symbol = '$';
+        let dollars = 0;
+        if (m.length >= 3 && /^[0-9]/.test(m[1])) {
+            dollars = Number(m[1]);
+            symbol = /gbp/i.test(m[2]) ? '£' : (/eur/i.test(m[2]) ? '€' : '$');
+        } else {
+            symbol = m[1];
+            dollars = Number(m[2]);
+        }
+        if (!(dollars > 0)) return null;
+        return { dollars: dollars, symbol: symbol };
+    }
+    // 2.90.0: the rewards with the best value: the fewest points per $1 first.
+    // Only rewards with a dollar amount count; one row per brand (the cheapest
+    // card of each brand), so the list is not six Xbox cards in a row.
+    function bestValueRewards(items, n) {
+        const list = Array.isArray(items) ? items : [];
+        const byBrand = {};
+        for (let i = 0; i < list.length; i += 1) {
+            const it = list[i];
+            if (!it || !it.title || !(Number(it.points) > 0)) continue;
+            const d = rewardDollars(it.title);
+            if (!d) continue;
+            const perDollar = Number(it.points) / d.dollars;
+            if (!(perDollar > 0)) continue;
+            const brand = String(it.title).toLowerCase().replace(/\$\s*[0-9]+(?:\.[0-9]{1,2})?/g, ' ').replace(/[^a-z]+/g, ' ').trim() || String(it.title).toLowerCase();
+            const row = { id: it.id || brand, title: String(it.title), points: Math.round(Number(it.points)), dollars: d.dollars, symbol: d.symbol, perDollar: Math.round(perDollar) };
+            const prev = byBrand[brand];
+            if (!prev || row.perDollar < prev.perDollar || (row.perDollar === prev.perDollar && row.points < prev.points)) byBrand[brand] = row;
+        }
+        const out = Object.keys(byBrand).map(function (k) { return byBrand[k]; });
+        out.sort(function (a, b) { return a.perDollar - b.perDollar || a.points - b.points || a.title.localeCompare(b.title); });
+        return out.slice(0, n || 3);
+    }
+    // 2.90.0: one short tip from the live list: the best reward and the next
+    // different one, in points per $1.
+    function valueTip(rows) {
+        const list = Array.isArray(rows) ? rows : [];
+        if (!list.length) return '';
+        const best = list[0];
+        const other = list.find(function (r) { return r.perDollar > best.perDollar; });
+        let text = 'Best value: ' + best.title + ' (' + fmtPts(best.perDollar) + ' pts per ' + best.symbol + '1)';
+        if (other) text += '. Next: ' + other.title + ' (' + fmtPts(other.perDollar) + ' pts per ' + other.symbol + '1)';
+        return text + '.';
+    }
+    // 2.90.0: the short note under the best value list. Data driven: the best
+    // brand and whether the catalog has a Game Pass reward.
+    function valueNote(rows, items) {
+        const list = Array.isArray(rows) ? rows : [];
+        if (!list.length) return '';
+        const best = list[0];
+        const all = Array.isArray(items) ? items : list;
+        let text = /xbox|microsoft/i.test(best.title) ? 'Xbox and Microsoft gift cards give the most value.' : (best.title + ' gives the most value.');
+        if (!all.some(function (r) { return r && /game pass/i.test(String(r.title || '')); })) text += ' Game Pass is not a direct reward now: buy a gift card first.';
+        return text + ' Sweepstakes have no guaranteed value.';
+    }
     // Inline SVG polyline for the last two weeks of recorded balances. Null with
     // fewer than two days, so a fresh install shows no empty box.
     function ptsSeries(history, limit) {
@@ -10665,6 +10793,79 @@
         }
     }
 
+    // 2.90.0: points history and best value. Simple shows two small lines
+    // (this week's points and the best value reward); Advanced shows the
+    // 14-day bar chart, the summary, the last 4 weeks and the top 3 rewards.
+    function paintHistory() {
+        const signedOut = stats.signedIn === false;
+        const hist = readPtsHistory();
+        const today = todayKey();
+        const wk = signedOut ? null : weekPts(hist, today);
+        if (refs.weekLine) {
+            refs.weekLine.hidden = wk == null;
+            if (wk != null) {
+                refs.weekLine.textContent = 'this week +' + fmtPts(wk) + ' pts';
+                const sum = historySummary(hist, today, 7);
+                refs.weekLine.title = 'Points earned on the days this script recorded in the last 7 days' + (sum && sum.best ? ' · best day ' + fmtPts(sum.best.earned) + ' pts on ' + sum.best.label : '');
+            }
+        }
+        const rows = signedOut ? [] : bestValueRewards(catalog, 3);
+        if (refs.valueLine) {
+            refs.valueLine.hidden = !rows.length;
+            if (rows.length) {
+                const b = rows[0];
+                refs.valueLine.textContent = 'best value: ' + b.title + ' · ' + fmtPts(b.perDollar) + ' pts per ' + b.symbol + '1';
+                refs.valueLine.title = valueTip(rows) + ' ' + valueNote(rows, catalog);
+            }
+        }
+        if (refs.history) {
+            const days = signedOut ? [] : historyDays(hist, today, 14);
+            const sum = signedOut ? null : historySummary(hist, today, 14);
+            const weeks = signedOut ? [] : historyWeeks(hist, today, 4).filter(function (w) { return w.days > 0; });
+            const show = !!(sum && sum.days > 0);
+            refs.history.hidden = !show;
+            refs.history.textContent = '';
+            if (show) {
+                const max = days.reduce(function (m, d) { return Math.max(m, d.earned); }, 0) || 1;
+                const chart = el('div', { class: 'hchart', role: 'img', 'aria-label': 'Points earned on the last 14 days' });
+                days.forEach(function (d) {
+                    const bar = el('span', { class: 'hbar' + (d.today ? ' today' : '') + (d.earned > 0 ? ' hit' : ''), title: d.label + ': ' + (d.recorded ? '+' + fmtPts(d.earned) + ' pts' : 'no data') });
+                    const fill = el('i', {});
+                    fill.style.height = Math.max(4, Math.round((d.earned / max) * 100)) + '%';
+                    bar.appendChild(fill);
+                    chart.appendChild(bar);
+                });
+                refs.history.appendChild(chart);
+                refs.history.appendChild(el('div', { class: 'hsum', text: '14 days: +' + fmtPts(sum.total) + ' pts · avg +' + fmtPts(sum.avg) + '/day' + (sum.best ? ' · best ' + fmtPts(sum.best.earned) + ' on ' + sum.best.label : '') }));
+                const table = el('div', { class: 'hweeks', role: 'list' });
+                weeks.forEach(function (w) {
+                    table.appendChild(el('div', { class: 'hweek', role: 'listitem' },
+                        el('span', { class: 'hwlabel', text: w.label }),
+                        el('span', { class: 'hwpts', text: '+' + fmtPts(w.pts) + ' pts' }),
+                        el('span', { class: 'hwdays', text: w.days + (w.days === 1 ? ' day' : ' days') })
+                    ));
+                });
+                refs.history.appendChild(table);
+            }
+        }
+        if (refs.valueBox) {
+            refs.valueBox.hidden = !rows.length;
+            refs.valueBox.textContent = '';
+            if (rows.length) {
+                rows.forEach(function (r) {
+                    refs.valueBox.appendChild(el('div', { class: 'vrow', role: 'listitem' },
+                        el('div', { class: 'vtop' },
+                            el('span', { class: 'vtitle', text: r.title }),
+                            el('span', { class: 'vrate', text: fmtPts(r.perDollar) + ' pts per ' + r.symbol + '1' })
+                        ),
+                        el('span', { class: 'vsub', text: fmtPts(r.points) + ' pts' })
+                    ));
+                });
+                refs.valueBox.appendChild(el('div', { class: 'vtip', text: valueTip(rows) + ' ' + valueNote(rows, catalog) }));
+            }
+        }
+    }
+
     // 2.19.0: live numbers exactly as the Rewards dashboard shows them: a head
     // line (points, today, streak, ready to claim) and a breakdown line (search
     // progress, daily set, month, year, lifetime, pending activities). Nothing
@@ -11657,7 +11858,35 @@
         // takes its place when the streak is at risk.
         '.leftstat{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;padding:4px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));background:var(--panel);font-size:11.5px;font-weight:700;color:var(--brass);line-height:1.35;text-wrap:pretty}',
         '.leftstat[hidden]{display:none}',
-        '.card[data-ui="advanced"] .leftstat{display:none}'
+        '.card[data-ui="advanced"] .leftstat{display:none}',
+
+        // ---- 2.90.0 points history and best value -----------------------------
+        // Simple: two small lines under the pills (this week's points and the
+        // best value reward). Advanced hides them and shows the full blocks.
+        '.weekline,.valueline{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;font-size:11px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty}',
+        '.weekline[hidden],.valueline[hidden]{display:none}',
+        '.card[data-ui="advanced"] .weekline,.card[data-ui="advanced"] .valueline{display:none}',
+        '.card[data-ui="simple"] .history,.card[data-ui="simple"] .valuebox{display:none}',
+        '.history{margin:8px 14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel2) 55%,transparent)}',
+        '.history[hidden],.valuebox[hidden]{display:none}',
+        '.hchart{display:flex;align-items:flex-end;gap:3px;height:54px}',
+        '.hbar{flex:1 1 0;height:100%;display:flex;align-items:flex-end;border-radius:4px;background:color-mix(in srgb,var(--line) 45%,transparent)}',
+        '.hbar i{display:block;width:100%;border-radius:4px;background:color-mix(in srgb,var(--brass) 55%,transparent)}',
+        '.hbar.hit i{background:var(--brass)}',
+        '.hbar.today{outline:1px solid color-mix(in srgb,var(--brass) 70%,transparent);outline-offset:1px}',
+        '.hsum{margin-top:8px;font-size:11.5px;font-weight:700;color:var(--ink);line-height:1.35;text-wrap:pretty}',
+        '.hweeks{margin-top:6px;display:flex;flex-direction:column;gap:4px}',
+        '.hweek{display:flex;align-items:baseline;gap:8px;font-size:11px;color:var(--dim)}',
+        '.hwlabel{flex:1 1 auto;font-weight:700}',
+        '.hwpts{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}',
+        '.hwdays{flex:0 0 auto;font-size:10.5px;color:var(--dim)}',
+        '.valuebox{margin:8px 14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel2) 55%,transparent);display:flex;flex-direction:column;gap:6px}',
+        '.vrow{display:flex;flex-direction:column;gap:1px;font-size:11.5px;line-height:1.3}',
+        '.vtop{display:flex;align-items:baseline;gap:8px}',
+        '.vtitle{flex:1 1 auto;font-weight:700;color:var(--ink);overflow-wrap:anywhere}',
+        '.vrate{flex:0 0 auto;font-weight:700;color:var(--brass);font-variant-numeric:tabular-nums}',
+        '.vsub{font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}',
+        '.vtip{font-size:11px;color:var(--dim);line-height:1.35;text-wrap:pretty}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -12269,6 +12498,11 @@
         const weekHead = el('div', { class: 'section-label', text: 'Last 7 days' });
         const weekNode = el('div', { class: 'weekstrip', role: 'group', 'aria-label': 'Last 7 days' });
         const weekNoteNode = el('div', { class: 'weeknote' });
+        // 2.90.0: Advanced shows the points history and the best value rewards.
+        const historyHead = el('div', { class: 'section-label', text: 'Points history' });
+        const historyNode = el('div', { class: 'history', hidden: true, role: 'group', 'aria-label': 'Points history' });
+        const valueHead = el('div', { class: 'section-label', text: 'Best value' });
+        const valueNode = el('div', { class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
         const resetNode = el('div', { class: 'resetline', role: 'timer', 'aria-live': 'off', 'aria-label': 'Next daily set reset', title: 'Bing rolls the daily set over at midnight Pacific time (08:00 UTC in winter)' });
         const ptsLineNode = el('div', { class: 'ptsline', 'data-signed': 'in' });
@@ -12292,6 +12526,9 @@
         const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points and your daily streak from your Rewards account" });
         // 2.89.0: Simple shows the points left today in one more small pill.
         const leftStat = el('div', { class: 'leftstat', hidden: true, text: '', title: 'Points you can still get today: searches, Daily set, Explore on Bing, Keep earning cards, Read to earn and ready-to-claim points' });
+        // 2.90.0: Simple shows this week's points and the best value reward in two small lines.
+        const weekLine = el('div', { class: 'weekline', hidden: true, text: '', title: 'Points earned on the days this script recorded in the last 7 days' });
+        const valueLine = el('div', { class: 'valueline', hidden: true, text: '', title: 'The reward with the fewest points per dollar from your live catalog' });
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -12313,6 +12550,12 @@
         card.insertBefore(riskLine, lastAct);
         card.insertBefore(simpleStat, lastAct);
         card.insertBefore(leftStat, lastAct);
+        card.insertBefore(weekLine, lastAct);
+        card.insertBefore(valueLine, lastAct);
+        card.insertBefore(historyHead, dailyNode);
+        card.insertBefore(historyNode, dailyNode);
+        card.insertBefore(valueHead, settingsHead);
+        card.insertBefore(valueNode, settingsHead);
         card.insertBefore(runNow, autoDay);
 
         // ---- floating ball ----
@@ -12333,6 +12576,10 @@
         refs.doneBtn = doneBtn;
         refs.simpleStat = simpleStat;
         refs.leftStat = leftStat;
+        refs.weekLine = weekLine;
+        refs.valueLine = valueLine;
+        refs.history = historyNode;
+        refs.valueBox = valueNode;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -12818,6 +13065,7 @@
         paintUpdate();
         paintStats();
         paintWeek();
+        paintHistory();
         paintDaily();
         paintReset();
         paintDebug();
