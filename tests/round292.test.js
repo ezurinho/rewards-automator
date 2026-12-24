@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.96.0 checks (no browser, no network):
+// 2.97.0 checks (no browser, no network):
 // 1) retryWait and retryWaitText grow the wait: 1 min, 2 min, 5 min, 10 min;
 // 2) noteRetry writes a retry note in today's log, drops a repeat within five
 //    minutes and actLogSummary counts actions and retries apart;
@@ -55,7 +55,7 @@ const makeDoc = () => ({
   createTextNode: (t) => ({ text: t })
 });
 
-test('2.96.0: retryWait grows the wait and retryWaitText reads in minutes', () => {
+test('2.97.0: retryWait grows the wait and retryWaitText reads in minutes', () => {
   const code = [
     'const RETRY_WAIT_MS = [60000, 120000, 300000, 600000];',
     extractFn('retryWait'),
@@ -80,7 +80,7 @@ test('2.96.0: retryWait grows the wait and retryWaitText reads in minutes', () =
   assert.equal(fns.retryWaitText(0), '1s', 'never zero');
 });
 
-test('2.96.0: noteRetry writes a retry note, drops repeats and the summary counts retries apart', () => {
+test('2.97.0: noteRetry writes a retry note, drops repeats and the summary counts retries apart', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -135,7 +135,7 @@ test('2.96.0: noteRetry writes a retry note, drops repeats and the summary count
   assert.deepEqual(fns.readActLog().items, [], 'a new Bing day starts an empty log');
 });
 
-test('2.96.0: paintActLog shows retry rows with a tag and a warn last line', () => {
+test('2.97.0: paintActLog shows retry rows with a tag and a warn last line', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -195,7 +195,7 @@ test('2.96.0: paintActLog shows retry rows with a tag and a warn last line', () 
   assert.equal(deps.refs.actLog.hidden, false, 'the log shows the retry note');
 });
 
-test('2.96.0: exploreRetry notes a failed card and exploreTodo brings it back after the wait', () => {
+test('2.97.0: exploreRetry notes a failed card and exploreTodo brings it back after the wait', () => {
   const store = {};
   const notes = [];
   const code = [
@@ -247,7 +247,7 @@ test('2.96.0: exploreRetry notes a failed card and exploreTodo brings it back af
   assert.deepEqual(fns.readExplore().retry, {}, 'a new day clears the retry state');
 });
 
-test('2.96.0: todayPlan lists what is left today and how much is left for the goal', () => {
+test('2.97.0: todayPlan lists what is left today and how much is left for the goal', () => {
   const code = [
     'const fmtPts = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : String(Math.round(Number(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","));',
     'const searchesLeft = (st) => (st && st.desktop != null && st.desktopMax != null ? Math.max(0, Math.round((Number(st.desktopMax) - Number(st.desktop)) / 5)) : null);',
@@ -303,7 +303,7 @@ test('2.96.0: todayPlan lists what is left today and how much is left for the go
   assert.equal(reading.ready, false, 'no live numbers yet: not ready');
 });
 
-test('2.96.0: paintTodayPlan fills the Simple today plan and hides it when signed out', () => {
+test('2.97.0: paintTodayPlan fills the Simple today plan and hides it when signed out', () => {
   const doc = makeDoc();
   const refs = {
     todayPlan: doc.createElement('section'),
@@ -372,7 +372,7 @@ test('2.96.0: paintTodayPlan fills the Simple today plan and hides it when signe
   assert.equal(refs.todayPlan.hidden, true, 'no live numbers yet: the today plan hides');
 });
 
-test('2.96.0: tickDailySet notes a card that did not count, the rest and the retry', () => {
+test('2.97.0: tickDailySet notes a card that did not count, the rest and the retry', () => {
   const src = extractFn('dailySetToday') + '\n' + extractFn('tickDailySet');
   const world = {
     now: 1000,
@@ -475,7 +475,7 @@ test('2.96.0: tickDailySet notes a card that did not count, the rest and the ret
   assert.ok(world.visits.filter((v) => v === 'a-b-or-c').length > 3, 'the card is tried again after the rest');
 });
 
-test('2.96.0: tickExplore notes a failed card and schedules the retry', async () => {
+test('2.97.0: tickExplore notes a failed card and schedules the retry', async () => {
   const store = {};
   const notes = [];
   const loc = { href: 'https://rewards.bing.com/earn', pathname: '/earn', assign: (u) => { loc.last = u; } };
@@ -516,7 +516,7 @@ test('2.96.0: tickExplore notes a failed card and schedules the retry', async ()
   assert.deepEqual(fn.exploreTodo(doc, 100000).todo.map((c) => c.id), ['learn-song-lyrics'], 'after the wait the card is work again');
 });
 
-test('2.96.0: the retry notes and the today plan are wired', () => {
+test('2.97.0: the retry notes and the today plan are wired', () => {
   assert.match(source, /const RETRY_WAIT_MS = \[60000, 120000, 300000, 600000\];/);
   assert.match(source, /function retryWait\(tries\) \{/);
   assert.match(source, /function retryWaitText\(ms\) \{/);
@@ -562,7 +562,7 @@ test('2.96.0: the retry notes and the today plan are wired', () => {
   assert.match(source, /refs\.lastAct\.setAttribute\('data-kind', last\.kind === 'retry' \? 'retry' : ''\);/);
 });
 
-test('2.96.0: the retry notes and the today plan have their styles', () => {
+test('2.97.0: the retry notes and the today plan have their styles', () => {
   assert.match(source, /'\.actrow\.retry \.actx\{color:var\(--warn\)\}'/);
   assert.match(source, /'\.actrow \.actr\{[^']*color:var\(--warn\)/);
   assert.match(source, /'\.lastact\[data-kind="retry"\]\{color:var\(--warn\)\}'/);
@@ -575,14 +575,14 @@ test('2.96.0: the retry notes and the today plan have their styles', () => {
   assert.match(source, /'\.tp-goal\[data-kind="coupon"\] \.tp-goal-text\{color:var\(--brass\)\}'/);
 });
 
-test('2.96.0: the research doc covers the retries and the today plan', () => {
+test('2.97.0: the research doc covers the retries and the today plan', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'research', 'round-2.92.0.md'), 'utf8');
   for (const word of ['retry', 'backoff', 'Daily set', 'Explore', 'today plan', 'Simple', 'history', '2.92.0']) {
     assert.ok(doc.toLowerCase().includes(word.toLowerCase()), 'the research doc mentions ' + word);
   }
 });
 
-test('2.96.0: version pins', () => {
-  assert.match(source, /@version\s+2\.96\.0/);
-  assert.match(source, /const VERSION = '2\.96\.0';/);
+test('2.97.0: version pins', () => {
+  assert.match(source, /@version\s+2\.97\.0/);
+  assert.match(source, /const VERSION = '2\.97\.0';/);
 });

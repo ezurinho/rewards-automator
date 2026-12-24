@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.96.0
+// @version      2.97.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.96.0';
+    const VERSION = '2.97.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -9025,6 +9025,130 @@
         out.text = out.items.length ? out.items.map(function (it) { return it.text + (it.pts != null ? ' ' + it.ptsText : ''); }).join(' · ') : (out.ready ? 'all done for today' : '');
         return out;
     }
+    // 2.97.0: the Simple report card of the day: what the script did today,
+    // the points earned and the time saved. Time saved is a rough estimate:
+    // how long each task takes by hand (seconds per task).
+    const SAVED_SEC = { searches: 20, dailySet: 45, explore: 30, keep: 30, bonus: 45, punch: 45, claim: 15, read: 30, app: 30, appBonus: 30, discovery: 30, protection: 15, other: 30 };
+    function actKind(text) {
+        const t = String(text || '');
+        if (/^Searches:\s*\d+/i.test(t)) return 'searches';
+        if (/^Daily set( done)?:/i.test(t)) return 'dailySet';
+        if (/^Explore:/i.test(t)) return 'explore';
+        if (/^Keep earning( done)?:/i.test(t)) return 'keep';
+        if (/^More activity:/i.test(t)) return 'bonus';
+        if (/^(Punch card|Quest|App quest):/i.test(t)) return 'punch';
+        if (/^Claim$/i.test(t)) return 'claim';
+        if (/^Read to earn$/i.test(t)) return 'read';
+        if (/^App check-in$/i.test(t)) return 'app';
+        if (/^App bonus done:/i.test(t)) return 'appBonus';
+        if (/^Discovery$/i.test(t)) return 'discovery';
+        if (/^Streak protection on$/i.test(t)) return 'protection';
+        return 'other';
+    }
+    function savedTimeText(sec) {
+        const s = Math.max(0, Math.round(Number(sec) || 0));
+        if (s <= 0) return '';
+        if (s < 60) return '~' + s + 's';
+        const m = Math.round(s / 60);
+        if (m < 60) return '~' + m + ' min';
+        const h = Math.floor(m / 60);
+        const r = m % 60;
+        return '~' + h + ' h' + (r ? ' ' + r + ' min' : '');
+    }
+    function dayReport(st, log, runs, claims, history, today) {
+        const s = st || {};
+        const out = { ready: false, items: [], actions: 0, pts: null, savedSec: 0, savedText: '', dateLabel: '', text: '' };
+        if (s.signedIn === false) return out;
+        const day = String(today || todayKey());
+        const groups = {};
+        const add = function (key, count, pts) {
+            const g = groups[key] || (groups[key] = { key: key, count: 0, pts: 0, hasPts: false });
+            g.count += Math.max(0, Number(count) || 0);
+            const p = Number(pts);
+            if (Number.isFinite(p) && p > 0) { g.pts += p; g.hasPts = true; }
+        };
+        let logPts = 0;
+        (Array.isArray(log && log.items) ? log.items : []).forEach(function (it) {
+            if (!it || it.kind === 'retry' || !it.text) return;
+            const kind = actKind(it.text);
+            let count = 1;
+            if (kind === 'searches') {
+                const m = /^Searches:\s*(\d+)/i.exec(String(it.text));
+                count = m ? Math.max(1, Number(m[1])) : 1;
+            }
+            add(kind, count, it.pts);
+            logPts += Number(it.pts) || 0;
+        });
+        const runToday = runs && runs[day] ? runs[day] : null;
+        const runDone = runToday ? Math.max(0, Number(runToday.done) || 0) : 0;
+        if (runDone > 0) {
+            if (!groups.searches) add('searches', runDone, runToday.earned);
+            else if (runDone > groups.searches.count) groups.searches.count = runDone;
+        }
+        const dsDone = s.dailySetDone != null ? Math.max(0, Number(s.dailySetDone) || 0) : 0;
+        if (dsDone > 0) {
+            if (!groups.dailySet) add('dailySet', dsDone, null);
+            else if (dsDone > groups.dailySet.count) groups.dailySet.count = dsDone;
+        }
+        const claimToday = (Array.isArray(claims) ? claims : []).filter(function (c) {
+            if (!c || c.ok === false || !c.at) return false;
+            const d = new Date(Number(c.at));
+            if (isNaN(d.getTime())) return false;
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') === day;
+        });
+        if (claimToday.length) {
+            const cpts = claimToday.reduce(function (n, c) { return n + (Number(c.points) || 0); }, 0);
+            if (!groups.claim) add('claim', claimToday.length, cpts);
+            else if (claimToday.length > groups.claim.count) {
+                groups.claim.count = claimToday.length;
+                if (!groups.claim.hasPts && cpts > 0) { groups.claim.pts = cpts; groups.claim.hasPts = true; }
+            }
+        }
+        const labels = {
+            searches: function (n) { return n + (n === 1 ? ' search' : ' searches'); },
+            dailySet: function (n) { return n + (n === 1 ? ' daily set card' : ' daily set cards'); },
+            explore: function (n) { return n + (n === 1 ? ' explore card' : ' explore cards'); },
+            keep: function (n) { return n + (n === 1 ? ' keep earning card' : ' keep earning cards'); },
+            bonus: function (n) { return n + (n === 1 ? ' more activity' : ' more activities'); },
+            punch: function (n) { return n + (n === 1 ? ' punch card' : ' punch cards'); },
+            claim: function (n) { return n === 1 ? 'claim' : n + ' claims'; },
+            read: function (n) { return n === 1 ? 'read to earn' : n + ' read to earn'; },
+            app: function (n) { return n === 1 ? 'app check-in' : n + ' app check-ins'; },
+            appBonus: function (n) { return n === 1 ? 'app bonus' : n + ' app bonuses'; },
+            discovery: function (n) { return n === 1 ? 'discovery' : n + ' discoveries'; },
+            protection: function (n) { return n === 1 ? 'streak protection on' : n + ' streak protection'; },
+            other: function (n) { return n === 1 ? 'other task' : n + ' other tasks'; }
+        };
+        const order = ['searches', 'dailySet', 'explore', 'keep', 'bonus', 'punch', 'claim', 'read', 'app', 'appBonus', 'discovery', 'protection', 'other'];
+        let actions = 0;
+        let savedSec = 0;
+        order.forEach(function (key) {
+            const g = groups[key];
+            if (!g || g.count <= 0) return;
+            const pts = g.hasPts && g.pts > 0 ? Math.round(g.pts) : null;
+            out.items.push({ key: key, text: labels[key](g.count), count: g.count, pts: pts, ptsText: pts != null ? '+' + fmtPts(pts) + ' pts' : '' });
+            actions += g.count;
+            savedSec += g.count * (SAVED_SEC[key] || 30);
+        });
+        out.items = planByPoints(out.items);
+        out.actions = actions;
+        out.savedSec = savedSec;
+        out.savedText = savedTimeText(savedSec);
+        const live = s.today != null && Number.isFinite(Number(s.today)) ? Number(s.today) : null;
+        if (live != null && live > 0) out.pts = Math.round(live);
+        else if (logPts > 0) out.pts = Math.round(logPts);
+        else { const hist = dayEarned(history, day); if (hist > 0) out.pts = Math.round(hist); }
+        const d = new Date(day + 'T12:00:00');
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        out.dateLabel = isNaN(d.getTime()) ? '' : months[d.getMonth()] + ' ' + d.getDate();
+        out.ready = out.items.length > 0 || out.pts != null;
+        const bits = [];
+        if (out.actions > 0) bits.push(out.actions + (out.actions === 1 ? ' task done' : ' tasks done'));
+        if (out.pts != null) bits.push('+' + fmtPts(out.pts) + ' pts earned today');
+        if (out.savedText) bits.push(out.savedText + ' saved');
+        out.text = bits.join(' · ');
+        return out;
+    }
     // 2.49.0: the 2026 Rewards streak is kept by one search or the Daily set
     // each Bing day. Show the streak and warn when the day is close to its end
     // and today has no search yet.
@@ -11705,6 +11829,7 @@
             refs.ptsLine.setAttribute('data-signed', stats.signedIn === false ? 'out' : 'in');
         }
         paintLive();
+        paintReportCard();
     }
 
     // 2.15.0: inline points-toward-goal chart (last 14 recorded days) inside the
@@ -11941,6 +12066,35 @@
             refs.tpGoal.hidden = true;
         }
         refs.todayPlan.title = plan.text || '';
+    }
+    // 2.97.0: the Simple report card of the day: what was done today, the
+    // points earned and the time saved. Advanced hides it (the Today's log
+    // has the full list).
+    function paintReportCard() {
+        if (!refs.reportCard) return;
+        const signedOut = stats.signedIn === false;
+        const rep = signedOut ? null : dayReport(stats, readActLog(), readRuns(), readClaims(), readPtsHistory(), todayKey());
+        const show = !!rep && rep.ready;
+        refs.reportCard.hidden = !show;
+        if (!show) return;
+        refs.rcBadge.textContent = rep.dateLabel || '';
+        if (rep.pts != null) {
+            refs.rcPtsStat.hidden = false;
+            refs.rcPts.textContent = '+' + fmtPts(rep.pts) + ' pts';
+        } else {
+            refs.rcPtsStat.hidden = true;
+        }
+        refs.rcDone.textContent = String(rep.actions);
+        refs.rcSaved.textContent = rep.savedText || '—';
+        refs.rcList.textContent = '';
+        rep.items.forEach(function (it) {
+            refs.rcList.appendChild(el('span', { class: 'rc-item', role: 'listitem', title: it.pts != null ? it.text + ' · ' + it.ptsText : it.text, 'data-pts': it.pts != null ? String(it.pts) : null },
+                el('span', { text: it.text }),
+                it.pts != null ? ' ' : null,
+                it.pts != null ? el('b', { class: 'rc-pts', text: it.ptsText }) : null
+            ));
+        });
+        refs.reportCard.title = rep.text || '';
     }
     function paintGoalSelect() {
         if (!refs.goalSelect) return;
@@ -12573,7 +12727,29 @@
         // Every task shows how many points it gives, biggest points first. The
         // points are brass and the chip border warms up when the points are known.
         '.tp-pts{font:800 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);letter-spacing:.01em;font-variant-numeric:tabular-nums}',
-        '.tp-item[data-pts]{border-color:color-mix(in srgb,var(--brass) 30%,var(--line))}'
+        '.tp-item[data-pts]{border-color:color-mix(in srgb,var(--brass) 30%,var(--line))}',
+
+        // ---- 2.97.0 report card -----------------------------------------------
+        // Simple: the report card of the day. A soft green tint for the done
+        // work, three big numbers (points, tasks, time saved) and the done
+        // chips with a check mark. Advanced hides it.
+        '.reportcard{margin:8px 14px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ok) 26%,var(--line));border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--ok) 9%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 55%,transparent) 60%);display:flex;flex-direction:column;gap:8px}',
+        '.reportcard[hidden]{display:none}',
+        '.card[data-ui="advanced"] .reportcard{display:none}',
+        '.rc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
+        '.rc-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}',
+        '.rc-badge{font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.rc-stats{display:flex;gap:6px}',
+        '.rc-stat{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:10px;border:1px solid var(--line-soft);background:color-mix(in srgb,var(--bg) 35%,transparent)}',
+        '.rc-stat[hidden]{display:none}',
+        '.rc-val{font:800 15px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}',
+        '.rc-val.pts{color:var(--ok)}',
+        '.rc-val.saved{color:var(--brass)}',
+        '.rc-label{font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);line-height:1.25}',
+        '.rc-list{display:flex;flex-wrap:wrap;gap:4px}',
+        '.rc-item{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:99px;border:1px solid color-mix(in srgb,var(--ok) 28%,var(--line));background:color-mix(in srgb,var(--ok) 7%,transparent);font-size:11px;font-weight:700;color:var(--ink);line-height:1.35}',
+        '.rc-item::before{content:"\\2713";font-weight:800;font-size:10px;color:var(--ok);line-height:1}',
+        '.rc-pts{font:800 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);letter-spacing:.01em;font-variant-numeric:tabular-nums}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -13243,6 +13419,22 @@
         const todayPlanNode = el('section', { class: 'todayplan', hidden: true, 'aria-label': 'Today plan' },
             el('div', { class: 'tp-head' }, el('span', { class: 'tp-title', text: 'Today plan' }), tpSum),
             tpList, tpGoal);
+        // 2.97.0: Simple shows the report card of the day: what was done
+        // today, the points earned and the time saved. Advanced hides it.
+        const rcBadge = el('span', { class: 'rc-badge', text: '' });
+        const rcPts = el('b', { class: 'rc-val pts', text: '' });
+        const rcPtsStat = el('div', { class: 'rc-stat', hidden: true }, rcPts, el('span', { class: 'rc-label', text: 'earned today' }));
+        const rcDone = el('b', { class: 'rc-val done', text: '' });
+        const rcSaved = el('b', { class: 'rc-val saved', text: '' });
+        const rcList = el('div', { class: 'rc-list', role: 'list', 'aria-label': 'What was done today' });
+        const reportCard = el('section', { class: 'reportcard', hidden: true, 'aria-label': "Today's report" },
+            el('div', { class: 'rc-head' }, el('span', { class: 'rc-title', text: "Today's report" }), rcBadge),
+            el('div', { class: 'rc-stats' },
+                rcPtsStat,
+                el('div', { class: 'rc-stat' }, rcDone, el('span', { class: 'rc-label', text: 'tasks done' })),
+                el('div', { class: 'rc-stat' }, rcSaved, el('span', { class: 'rc-label', text: 'time saved' }))
+            ),
+            rcList);
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -13273,6 +13465,7 @@
         card.insertBefore(guardLine, riskLine);
         card.insertBefore(runNow, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
+        card.insertBefore(reportCard, todayBox);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -13309,6 +13502,13 @@
         refs.tpGoal = tpGoal;
         refs.tpGoalText = tpGoalText;
         refs.tpGoalSub = tpGoalSub;
+        refs.reportCard = reportCard;
+        refs.rcBadge = rcBadge;
+        refs.rcPtsStat = rcPtsStat;
+        refs.rcPts = rcPts;
+        refs.rcDone = rcDone;
+        refs.rcSaved = rcSaved;
+        refs.rcList = rcList;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
