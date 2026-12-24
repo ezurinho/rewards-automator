@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.94.0
+// @version      2.95.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.94.0';
+    const VERSION = '2.95.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -7077,6 +7077,30 @@
         if (cut < 0) return { main: s, sep: '', sub: '' };
         return { main: s.slice(0, cut), sep: ' · ', sub: s.slice(cut + 3) };
     }
+    // 2.95.0: the simple points forecast: at today's pace, the date the goal is
+    // reached and the days left. Null when the goal is reached, the coupon
+    // already covers it, or there is no daily pace yet.
+    function goalForecast(g, today) {
+        if (!g || g.reached || g.reachedWithCoupon) return null;
+        const days = Number(g.days);
+        if (!Number.isFinite(days) || days <= 0 || !(Number(g.pace) > 0)) return null;
+        const base = new Date(String(today || todayKey()) + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const d = new Date(base.getTime());
+        d.setDate(d.getDate() + days);
+        const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const sameYear = d.getFullYear() === base.getFullYear();
+        const label = months[d.getMonth()] + ' ' + d.getDate() + (sameYear ? '' : ', ' + d.getFullYear());
+        return {
+            key: key,
+            label: label,
+            days: days,
+            need: g.need,
+            pace: Number(g.pace),
+            text: 'at this pace: ' + fmtPts(g.need) + ' pts on ' + label + ' · ' + days + (days === 1 ? ' day' : ' days') + ' to go'
+        };
+    }
     // 2.51.0: what the points are worth in dollars, from the live catalog. The
     // cheapest dollar-priced reward gives the best rate (for example a $5 gift
     // card at 6,500 pts is 1,300 pts per dollar). Nothing is hardcoded: no
@@ -11721,6 +11745,20 @@
             refs.goalWorth.hidden = !bits.length;
             if (bits.length) refs.goalWorth.textContent = bits.join(' \u00b7 ');
         }
+        // 2.95.0: the simple points forecast: at this pace, the date the goal
+        // is reached and the days left. Hidden when reached, when the coupon
+        // already covers it, or when there is no daily pace yet.
+        if (refs.goalForecast) {
+            const fc = signedOut ? null : goalForecast(reached, todayKey());
+            refs.goalForecast.hidden = !fc;
+            refs.goalForecast.textContent = '';
+            if (fc) {
+                refs.goalForecast.appendChild(el('span', { class: 'gf-lead', text: 'at this pace: ' }));
+                refs.goalForecast.appendChild(el('b', { class: 'gf-date', text: fmtPts(fc.need) + ' pts on ' + fc.label }));
+                refs.goalForecast.appendChild(el('span', { class: 'gf-days', text: ' \u00b7 ' + fc.days + (fc.days === 1 ? ' day' : ' days') + ' to go' }));
+                refs.goalForecast.title = 'At ' + fmtPts(fc.pace) + ' pts a day, the goal is reached on ' + fc.label + ' (' + fc.days + (fc.days === 1 ? ' day' : ' days') + ' from today)';
+            }
+        }
         // 2.78.0: the goal is reached: show the link to the Rewards redeem page.
         if (refs.goalRedeem) {
             const showRedeem = !!(reached && reached.reached && !signedOut);
@@ -11803,7 +11841,10 @@
         paintGoalSelect();
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
-        if (refs.ball) refs.ball.title = reached && goal ? 'Open Rewards Automator · ' + goalLine(reached, goal.title) : 'Open Rewards Automator';
+        if (refs.ball) {
+            const fcBall = reached && goal && !signedOut ? goalForecast(reached, todayKey()) : null;
+            refs.ball.title = reached && goal ? 'Open Rewards Automator · ' + goalLine(reached, goal.title) + (fcBall ? ' · on ' + fcBall.label : '') : 'Open Rewards Automator';
+        }
         paintTodayPlan(reached, goal);
     }
     // 2.92.0: the Simple today plan: what is left to do today and how much is
@@ -12464,7 +12505,16 @@
         '.hdot{position:absolute;z-index:3;width:5px;height:5px;border-radius:50%;background:var(--brass);transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--panel) 80%,transparent)}',
         '.hdot.best{width:6px;height:6px;background:var(--ink)}',
         '.hdot.today{width:8px;height:8px;background:var(--ink);box-shadow:0 0 0 2px var(--brass)}',
-        '.haxis{display:flex;justify-content:space-between;margin-top:3px;font-size:10px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}'
+        '.haxis{display:flex;justify-content:space-between;margin-top:3px;font-size:10px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}',
+
+        // ---- 2.95.0 points forecast -------------------------------------------
+        // One small line under the goal: at this pace, the date the goal is
+        // reached and the days left. The date is brass; the rest is dim.
+        '.goal-forecast{margin-top:5px;font-size:11px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty;overflow-wrap:anywhere}',
+        '.goal-forecast[hidden]{display:none}',
+        '.goal-forecast .gf-date{font-weight:800;color:var(--brass);font-variant-numeric:tabular-nums}',
+        '.goal-forecast .gf-days{color:var(--dim);font-variant-numeric:tabular-nums}',
+        '.card[data-ui="simple"] .goal-forecast{margin-top:3px;font-size:10.5px;line-height:1.3}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -13033,6 +13083,9 @@
         const goalRail = el('div', { class: 'goal-rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Progress toward the goal', hidden: true }, goalFill);
         const goalText = el('div', { class: 'goal-text', text: 'reading live points…' });
         const goalWorth = el('div', { class: 'goal-worth', hidden: true, text: '' });
+        // 2.95.0: the simple points forecast: at this pace, the date the goal
+        // is reached and the days left.
+        const goalForecast = el('div', { class: 'goal-forecast', hidden: true, text: '' });
         const goalClaim = el('div', { class: 'goal-claim', hidden: true, text: '' });
         const goalRetry = el('button', { class: 'goal-retry', type: 'button', hidden: true, text: 'retry claim', title: 'Try the claim again now' });
         const goalDrop = el('div', { class: 'goal-drop', hidden: true, text: '' });
@@ -13058,6 +13111,7 @@
         goalBox.insertBefore(goalReady, goalRedeem);
         goalBox.insertBefore(goalRedeemCoupon, liveNode);
         goalBox.insertBefore(goalCoupon, goalReady);
+        goalBox.insertBefore(goalForecast, goalCoupon);
 
         const todayTitle = el('span', { class: 'today-title', text: 'Today' });
         // 2.58.0: the Goals button shows or hides the full goal list.
@@ -13180,6 +13234,7 @@
         refs.goalCoupon = goalCoupon;
         refs.goalPct = goalPct;
         refs.goalPick = goalPick;
+        refs.goalForecast = goalForecast;
         refs.runNow = runNow;
         refs.doneBtn = doneBtn;
         refs.simpleStat = simpleStat;

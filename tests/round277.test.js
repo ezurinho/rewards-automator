@@ -1,6 +1,6 @@
 'use strict';
 
-// 2.94.0 checks (no browser, no network):
+// 2.95.0 checks (no browser, no network):
 // 1) noteAct keeps today's actions with time, text and points, drops a repeat
 //    within a minute, trims to 40 lines and resets on a new Bing day;
 // 2) actLogSummary counts the actions and adds the points;
@@ -10,7 +10,7 @@
 // 5) overSearchWarning stays quiet when no searches are left today;
 // 6) paintActLog shows the newest 8 rows, the count and the last action line;
 // 7) the credit sites write the log, the panel has the log nodes, and the
-//    version pins are 2.94.0.
+//    version pins are 2.95.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -46,7 +46,7 @@ const makeDoc = () => ({
   createTextNode: (t) => ({ text: t })
 });
 
-test('2.94.0: noteAct keeps today\'s actions, drops repeats and resets on a new Bing day', () => {
+test('2.95.0: noteAct keeps today\'s actions, drops repeats and resets on a new Bing day', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -96,7 +96,7 @@ test('2.94.0: noteAct keeps today\'s actions, drops repeats and resets on a new 
   assert.equal(fns.actLogSummary({ items: null }).count, 0, 'no items: empty summary');
 });
 
-test('2.94.0: unlockNoteOf reads the unlock text of a locked card', () => {
+test('2.95.0: unlockNoteOf reads the unlock text of a locked card', () => {
   const fns = new Function(extractFn('unlockNoteOf') + '\nreturn { unlockNoteOf: unlockNoteOf };')();
   assert.equal(fns.unlockNoteOf('+10Unlocks tomorrow'), 'unlocks tomorrow');
   assert.equal(fns.unlockNoteOf('Unlocks in 2 days'), 'unlocks in 2 days');
@@ -105,7 +105,7 @@ test('2.94.0: unlockNoteOf reads the unlock text of a locked card', () => {
   assert.equal(fns.unlockNoteOf('Unlocks at Gold'), '', 'a level lock is not a date');
 });
 
-test('2.94.0: goalsForDisplay keeps the unlock note of a locked goal', () => {
+test('2.95.0: goalsForDisplay keeps the unlock note of a locked goal', () => {
   const code = [
     'const POINTS_PER_SEARCH = 5;',
     extractFn('fmtPts'),
@@ -130,7 +130,7 @@ test('2.94.0: goalsForDisplay keeps the unlock note of a locked goal', () => {
   assert.equal(park.unlockNote, undefined, 'a locked goal with no note stays plain');
 });
 
-test('2.94.0: overSearchWarning stays quiet when no searches are left', () => {
+test('2.95.0: overSearchWarning stays quiet when no searches are left', () => {
   const fns = new Function(extractFn('overSearchWarning') + '\nreturn { overSearchWarning: overSearchWarning };')();
   assert.equal(fns.overSearchWarning(40, 0, 0), '', '0 left: no warning');
   assert.equal(fns.overSearchWarning(40, 0, null), '', 'no counters: no warning');
@@ -139,7 +139,7 @@ test('2.94.0: overSearchWarning stays quiet when no searches are left', () => {
   assert.equal(fns.overSearchWarning(40, 36, 5), '', 'within one search: no warning');
 });
 
-test('2.94.0: paintActLog shows the newest 8 rows, the count and the last action', () => {
+test('2.95.0: paintActLog shows the newest 8 rows, the count and the last action', () => {
   const clock = makeClock(1798040000000);
   const store = {};
   const code = [
@@ -184,7 +184,7 @@ test('2.94.0: paintActLog shows the newest 8 rows, the count and the last action
   assert.match(deps.refs.lastAct.textContent, /^last: Action 9 \+25 · \d\d:\d\d$/, 'the last action line has the text, points and time');
 });
 
-test('2.94.0: the credit sites write the log and the panel has the log nodes', () => {
+test('2.95.0: the credit sites write the log and the panel has the log nodes', () => {
   assert.match(source, /const ACTLOG_KEY = 'ra_actlog_v1';/);
   assert.match(source, /function noteAct\(text, pts\)/);
   assert.match(source, /function readActLog\(\)/);
@@ -223,6 +223,6 @@ test('2.94.0: the credit sites write the log and the panel has the log nodes', (
   assert.match(source, /else if \(g\.status === 'locked' && g\.unlockNote\) meta\.push\(g\.unlockNote\);/);
   assert.match(source, /function overSearchWarning\(total, done, needNow\)/);
   assert.match(source, /if \(over\) over = overSearchWarning\(total, done, needNow\);/);
-  assert.match(source, /@version\s+2\.94\.0/);
-  assert.match(source, /const VERSION = '2\.94\.0';/);
+  assert.match(source, /@version\s+2\.95\.0/);
+  assert.match(source, /const VERSION = '2\.95\.0';/);
 });
