@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.91.0
+// @version      2.92.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.91.0';
+    const VERSION = '2.92.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -393,11 +393,39 @@
         writeActLog(log);
         try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
     }
+    // 2.92.0: daily task retries. A task that fails (network, slow page, a
+    // Microsoft page change) is noted in today's log and tried again by
+    // itself. The wait grows with each try: 1 min, 2 min, 5 min, then 10 min.
+    const RETRY_WAIT_MS = [60000, 120000, 300000, 600000];
+    function retryWait(tries) {
+        const n = Math.max(1, Math.floor(Number(tries) || 1));
+        return RETRY_WAIT_MS[Math.min(RETRY_WAIT_MS.length - 1, n - 1)];
+    }
+    function retryWaitText(ms) {
+        const s = Math.max(1, Math.round(Number(ms) / 1000));
+        if (s < 60) return s + 's';
+        return Math.round(s / 60) + ' min';
+    }
+    function noteRetry(text) {
+        const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 90);
+        if (!t) return;
+        const item = { at: Date.now(), text: t, pts: 0, kind: 'retry' };
+        const log = readActLog();
+        const last = log.items[log.items.length - 1];
+        if (last && last.kind === 'retry' && last.text === item.text && Math.abs(item.at - (Number(last.at) || 0)) < 300000) return;
+        log.items.push(item);
+        writeActLog(log);
+        try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
+    }
     function actLogSummary(log) {
         const items = Array.isArray(log && log.items) ? log.items : [];
         let pts = 0;
-        items.forEach(function (it) { pts += Number(it && it.pts) || 0; });
-        return { count: items.length, pts: pts, last: items.length ? items[items.length - 1] : null };
+        let retries = 0;
+        items.forEach(function (it) {
+            if (it && it.kind === 'retry') { retries += 1; return; }
+            pts += Number(it && it.pts) || 0;
+        });
+        return { count: items.length, actions: items.length - retries, retries: retries, pts: pts, last: items.length ? items[items.length - 1] : null };
     }
     // Pure: the last seven local days, oldest first, each with its result.
     function weekStrip(runs, today) {
@@ -3028,7 +3056,7 @@
             const picked = pickBonusOffers(offers, open, tried, todayKey());
             if (!picked.length) return false;
             let actionId = await discoverReportAction(w);
-            if (!actionId) return false;
+            if (!actionId) { try { noteRetry('More activity: page changed, retry in 45s'); } catch (e) { /* optional */ } return false; }
             const nowTried = tried.slice();
             let done = 0;
             for (let i = 0; i < picked.length; i += 1) {
@@ -3044,13 +3072,14 @@
                         ok = await reportBonusOfferAction(w, item, actionId);
                     }
                 }
-                if (!ok && reportActionStale) break;
+                if (!ok && reportActionStale) { try { noteRetry('More activity: page changed, retry in 45s'); } catch (e) { /* optional */ } break; }
                 // 2.60.0: the server answered false (a visit task, not a server
                 // action): mark it tried for the day, do not ask every 45 s.
                 if (!ok && reportActionAnswered) {
                     if (nowTried.indexOf(item.offerId) < 0) nowTried.push(item.offerId);
                     writeTriedIds(BONUS_TRIED_KEY, nowTried);
                 }
+                if (!ok && !reportActionAnswered) { try { noteRetry('More activity: ' + item.title + ' failed, retry in 45s'); } catch (e) { /* optional */ } }
                 // 2.54.0: only a credited card is marked tried. A network or
                 // server error keeps the card for the next pass.
                 if (ok) {
@@ -3248,7 +3277,7 @@
         punchBusy = true;
         try {
             let actionId = await discoverReportAction(w);
-            if (!actionId) return false;
+            if (!actionId) { try { noteRetry('Punch card: page changed, retry in 45s'); } catch (e) { /* optional */ } return false; }
             const tried = readTriedIds(PUNCH_TRIED_KEY);
             const nowTried = tried.slice();
             const waitAt = readPunchWait();
@@ -3307,6 +3336,7 @@
                         if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
                         writeTriedIds(PUNCH_TRIED_KEY, nowTried);
                     }
+                    if (!ok && !reportActionAnswered) { try { noteRetry('Punch card: ' + (child.title || card.title || 'step') + ' failed, retry in 45s'); } catch (e) { /* optional */ } }
                     // 2.54.0: only a credited step is marked tried.
                     if (ok) {
                         if (nowTried.indexOf(child.offerId) < 0) nowTried.push(child.offerId);
@@ -3746,19 +3776,39 @@
         let raw = null;
         try { raw = JSON.parse(String(GM_getValue(EXPLORE_KEY, '') || 'null')); } catch (e) { raw = null; }
         const day = dailyDayKey();
-        if (!raw || typeof raw !== 'object' || raw.day !== day) return { day: day, done: [], tried: [], current: null };
+        if (!raw || typeof raw !== 'object' || raw.day !== day) return { day: day, done: [], tried: [], retry: {}, current: null };
         return {
             day: day,
             done: Array.isArray(raw.done) ? raw.done.filter(function (x) { return typeof x === 'string'; }).slice(0, 20) : [],
             tried: Array.isArray(raw.tried) ? raw.tried.filter(function (x) { return typeof x === 'string'; }).slice(0, 20) : [],
+            retry: raw.retry && typeof raw.retry === 'object' && !Array.isArray(raw.retry) ? raw.retry : {},
             current: raw.current && typeof raw.current === 'object' && raw.current.id ? raw.current : null
         };
     }
     function writeExplore(ex) {
         try { GM_setValue(EXPLORE_KEY, JSON.stringify(ex)); } catch (e) { /* storage blocked */ }
     }
-    function exploreTodo(doc) {
+    // 2.92.0: a failed Explore card is noted in today's log and tried again by
+    // itself after a short wait (1 min, 2 min, 5 min). After 3 misses it rests
+    // for the day.
+    function exploreRetry(ex, id, title, now) {
+        if (!ex || !id) return;
+        if (ex.tried.indexOf(id) < 0) ex.tried.push(id);
+        if (!ex.retry || typeof ex.retry !== 'object') ex.retry = {};
+        const prev = ex.retry[id] && typeof ex.retry[id] === 'object' ? ex.retry[id] : null;
+        const tries = (prev ? Number(prev.tries) || 0 : 0) + 1;
+        const wait = [60000, 120000, 300000][Math.min(2, tries - 1)];
+        if (tries < 3) {
+            ex.retry[id] = { tries: tries, at: now + wait };
+            try { noteRetry('Explore: ' + (title || 'card') + ' failed, retry in ' + Math.round(wait / 60000) + ' min'); } catch (e) { /* optional */ }
+        } else {
+            ex.retry[id] = { tries: tries, at: 0 };
+            try { noteRetry('Explore: ' + (title || 'card') + ' failed ' + tries + ' times, skipped today'); } catch (e) { /* optional */ }
+        }
+    }
+    function exploreTodo(doc, now) {
         const ex = readExplore();
+        const t = now == null ? Date.now() : Number(now);
         const cards = exploreCardsFrom(doc);
         // 2.59.0: the flyout knows which Explore cards are open today. A card
         // that is locked until tomorrow or already done is never work.
@@ -3771,7 +3821,12 @@
             if (k && !byTitle[k]) byTitle[k] = f;
         });
         const todo = cards.filter(function (c) {
-            if (ex.done.indexOf(c.id) >= 0 || ex.tried.indexOf(c.id) >= 0) return false;
+            if (ex.done.indexOf(c.id) >= 0) return false;
+            if (ex.tried.indexOf(c.id) >= 0) {
+                // 2.92.0: a failed card comes back after its retry wait (max 3 tries).
+                const r = ex.retry && ex.retry[c.id];
+                if (!r || (Number(r.tries) || 0) >= 3 || t < (Number(r.at) || 0)) return false;
+            }
             const k = String(c.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
             const f = byTitle[k];
             if (f && (f.complete || f.unlocked === false)) return false;
@@ -4018,7 +4073,7 @@
         // Wait for the live flyout numbers before picking a card, so a done or
         // locked card is never picked from the page alone.
         if (!stats.exploreReport && !stats.exploreCards) return true;
-        const t = exploreTodo(document);
+        const t = exploreTodo(document, now);
         if (!t.todo.length) return true;
         const card = t.todo[0];
         const q = exploreQueryFor(card.title, card.desc);
@@ -4063,7 +4118,7 @@
                 state.workTabPing = 0;
                 const cur2 = readExplore();
                 if (cur2.current && cur2.current.id === card.id) {
-                    if (cur2.tried.indexOf(card.id) < 0) cur2.tried.push(card.id);
+                    try { exploreRetry(cur2, card.id, card.title, Date.now()); } catch (e) { if (cur2.tried.indexOf(card.id) < 0) cur2.tried.push(card.id); }
                     cur2.current = null;
                     writeExplore(cur2);
                 }
@@ -4101,7 +4156,7 @@
                 try { loading = !!(document && document.readyState && document.readyState !== 'complete'); } catch (e) { loading = false; }
                 if (loading && waited < 30000) return true;
                 if (waited > 30000) {
-                    if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
+                    try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); }
                     ex.current = null;
                     writeExplore(ex);
                     save();
@@ -4137,7 +4192,7 @@
                     render();
                     try { location.assign(exploreSearchUrl(cur.query, '', true)); } catch (e) { /* next tick */ }
                     return true;
-                } else if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
+                } else { try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
                 ex.current = null;
                 writeExplore(ex);
                 save();
@@ -4230,9 +4285,9 @@
                     }
                     return true;
                 }
-                else if (painted) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); }
+                else if (painted) { try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
                 else if (now - (Number(cur.at) || now) < 15000) return true;
-                else if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id);
+                else { try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
                 ex.current = null;
                 writeExplore(ex);
                 save();
@@ -4256,7 +4311,7 @@
         // 2.61.0: wait for the live flyout numbers before picking a card, so a
         // done or locked card is never picked from the page alone.
         if (typeof stats.at === 'number' && !stats.at && !stats.exploreReport && !stats.exploreCards) return false;
-        const t = exploreTodo(document);
+        const t = exploreTodo(document, now);
         if (!t.todo.length) return false;
         const card = t.todo[0];
         const q = exploreQueryFor(card.title, card.desc);
@@ -4299,7 +4354,7 @@
     function maybeExploreCards(now) {
         if (!state.autoDaily || state.autoPaused || state.running || state.workTab || state.paused) return false;
         if (!onDashboardPage(document)) return false;
-        const t = exploreTodo(document);
+        const t = exploreTodo(document, now);
         if (t.ex.current) {
             const curAt = Number(t.ex.current.at) || 0;
             // 2.76.0: a background attempt is short: drop it after 1 minute.
@@ -5225,7 +5280,7 @@
         if (onDashboardPage(document) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
         if (ds.finished) return false;
         if (ds.giveUpAt && now < ds.giveUpAt) return false;
-        if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; } // rest over: fresh round of tries
+        if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; try { noteRetry('Daily set: trying again now'); } catch (e) { /* optional */ } } // rest over: fresh round of tries
         const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
         if (ds.current) {
             const cur = ds.current;
@@ -5268,6 +5323,7 @@
                 } else {
                     const key = cur.id || '';
                     tries[key] = (tries[key] || 0) + 1;
+                    try { noteRetry('Daily set: ' + (cur.title || 'card') + ' did not count, retry #' + tries[key]); } catch (e) { /* optional */ }
                 }
                 if (credited) { try { noteAct('Daily set: ' + (cur.title || 'card'), cur.points); } catch (e) { /* optional */ } }
                 // Every card of today's page is verified done: the set is done
@@ -5326,6 +5382,7 @@
             if (now - ds.startedAt > 20000) {
                 ds.startedAt = 0;
                 ds.giveUpAt = now + 5 * 60 * 1000;
+                try { noteRetry('Daily set: cards not found, retry in 5 min'); } catch (e) { /* optional */ }
                 save();
                 render();
                 return false;
@@ -5350,6 +5407,7 @@
             ds.startedAt = 0;
             ds.giveUpAt = now + 5 * 60 * 1000;
             ds.nextClickAt = 0;
+            try { noteRetry('Daily set: resting 5 min, retry at ' + formatTime(ds.giveUpAt)); } catch (e) { /* optional */ }
             save();
             render();
             return false;
@@ -5439,7 +5497,7 @@
                     const vNow = readVisual();
                     if (vNow && vNow.stage && !vNow.done && !vNow.tried) keep = true;
                 }
-                if (!keep && typeof exploreTodo === 'function' && onDashboardPage(document) && exploreTodo(document).todo.length) keep = true;
+                if (!keep && typeof exploreTodo === 'function' && onDashboardPage(document) && exploreTodo(document, now).todo.length) keep = true;
             } catch (e) { keep = false; }
             if (!keep) {
                 state.dailyOnly = false;
@@ -5477,7 +5535,7 @@
             if (!onRewardsHost()) maybeClaimWorker(now);
             return;
         }
-        if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; ds.startedAt = 0; }
+        if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; ds.startedAt = 0; try { noteRetry('Daily set: trying again now'); } catch (e) { /* optional */ } }
         const prog = dailySetCount(document);
         if (prog && prog.done >= prog.max) {
             ds.finished = true;
@@ -5501,6 +5559,7 @@
             // minutes and try again. Never say finished without the real count.
             ds.giveUpAt = now + 5 * 60 * 1000;
             ds.startedAt = 0;
+            try { noteRetry('Daily set: resting 5 min, retry at ' + formatTime(ds.giveUpAt)); } catch (e) { /* optional */ }
             save();
             render();
             return;
@@ -5575,6 +5634,7 @@
                         state.lastRecovered = 'http retry #' + state.failStreak + ' at ' + formatTime(Date.now());
                         const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
                         state.nextAt = Date.now() + backoff;
+                        if (state.failStreak === 1 || state.failStreak % 10 === 0) { try { noteRetry('Searches: search did not finish, retry #' + state.failStreak + ' in ' + Math.max(1, Math.round(backoff / 1000)) + 's'); } catch (e) { /* optional */ } }
                         save();
                         render();
                         if (state.failStreak >= 2) fallbackFromHttp();
@@ -5607,6 +5667,7 @@
         if (state.failStreak > 0) {
             state.recovered = (state.recovered || 0) + 1;
             state.failStreak = 0;
+            try { noteRetry('Searches: retry worked'); } catch (e) { /* optional */ }
         }
         state.nextAt = 0;
         // 2.52.0: stop the run when Bing stops counting. Three credited
@@ -5970,6 +6031,7 @@
                 // is retried politely and the run never spins.
                 const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
                 state.nextAt = now + backoff;
+                if (state.failStreak === 1 || state.failStreak % 10 === 0) { try { noteRetry('Searches: search did not finish, retry #' + state.failStreak + ' in ' + Math.max(1, Math.round(backoff / 1000)) + 's'); } catch (e) { /* optional */ } }
                 save();
                 render();
                 return;
@@ -6012,6 +6074,7 @@
                 state.lastRecovered = 'step retry #' + state.failStreak + ' at ' + formatTime(now);
                 const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
                 state.nextAt = now + backoff;
+                if (state.failStreak === 1 || state.failStreak % 10 === 0) { try { noteRetry('Searches: search did not finish, retry #' + state.failStreak + ' in ' + Math.max(1, Math.round(backoff / 1000)) + 's'); } catch (e) { /* optional */ } }
                 save();
                 render();
                 if (state.failStreak >= 2 && typeof GM_openInTab === 'function') fallbackToWorkTab();
@@ -7844,6 +7907,9 @@
             claimBusy = false;
             claimNote = clicked > 0 ? 'claiming\u2026' : 'no claim button found';
             if (clicked <= 0 && pendingAtFinish) claimNote = 'claim pending\u2026';
+            // 2.92.0: a failed claim is noted in today's log and tried again.
+            if (clicked <= 0 && pendingAtFinish) { try { noteRetry('Claim: still pending, retry in 1 min'); } catch (e) { /* optional */ } }
+            else if (clicked <= 0 && !pendingAtFinish && readReadyFromPage() !== 0) { try { noteRetry('Claim: no button found, retry in 1 min'); } catch (e) { /* optional */ } }
             // 2.26.0: nothing was clicked on a page that says Ready to claim 0:
             // say nothing to claim once and do not try again for 10 minutes.
             if (clicked <= 0 && !pendingAtFinish && readReadyFromPage() === 0) { claimNote = 'nothing to claim'; claimTriedAt = Date.now() + 600000; }
@@ -7884,6 +7950,7 @@
                         }
                     }
                     if (ok) { try { noteAct('Claim', rec.points); } catch (e) { /* optional */ } }
+                    else { try { noteRetry('Claim: not confirmed, retry in 1 min'); } catch (e) { /* optional */ } }
                     // 2.28.0: every Ready to claim item: when the claim landed and
                     // the page still shows a positive amount ready (a second card),
                     // run another pass (max 3) instead of leaving it unclaimed.
@@ -8780,6 +8847,49 @@
         else if (out.steps.length) out.text = out.steps.join(' · ');
         else if (st.points == null) out.text = 'reading live numbers…';
         else out.text = 'all done for today';
+        return out;
+    }
+    // 2.92.0: the Simple today plan: what is left to do today and how much is
+    // left for the goal. Built from live numbers only. goalInfo is the goal
+    // math from paintGoal (missing, days, pace, percent, reached, coupon,
+    // reachedWithCoupon) or null when there is no goal.
+    function todayPlan(st, goalInfo) {
+        const s = st || {};
+        const out = { items: [], left: 0, goal: null, ready: false, text: '' };
+        if (s.signedIn === false) return out;
+        out.ready = s.points != null || Number(s.at) > 0;
+        const add = function (key, text) { out.items.push({ key: key, text: text }); };
+        const left = searchesLeft(s);
+        if (left != null && left > 0) add('searches', left + (left === 1 ? ' search' : ' searches'));
+        const dsd = s.dailySetDone != null ? Number(s.dailySetDone) : (s.dailySet != null ? Number(s.dailySet) : null);
+        if (s.dailySetMax != null && dsd != null) {
+            const n = Math.max(0, Number(s.dailySetMax) - dsd);
+            if (n > 0) add('dailySet', n + ' daily set ' + (n === 1 ? 'card' : 'cards'));
+        }
+        const bopen = s.bonusOpen != null ? Number(s.bonusOpen) : 0;
+        if (bopen > 0) add('bonus', bopen + ' more ' + (bopen === 1 ? 'activity' : 'activities'));
+        const popen = s.punchOpen != null ? Number(s.punchOpen) : 0;
+        if (popen > 0) add('punch', popen + ' punch ' + (popen === 1 ? 'card' : 'cards'));
+        const exOpen = Array.isArray(s.exploreCards) ? s.exploreCards.filter(function (c) { return c && !c.complete && c.unlocked !== false; }).length : 0;
+        if (exOpen > 0) add('explore', exOpen + ' explore ' + (exOpen === 1 ? 'card' : 'cards'));
+        const moreOpen = Array.isArray(s.moreOffers) ? s.moreOffers.filter(function (o) { return o && !o.complete; }).length : 0;
+        if (moreOpen > 0) add('keep', moreOpen + ' keep earning ' + (moreOpen === 1 ? 'card' : 'cards'));
+        if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'claim ' + fmtPts(Number(s.claimable)) + ' pts');
+        const pend = goalsForDisplay(s).filter(function (g) { return g.status === 'pending' && g.id !== 'daily-set' && g.id !== 'more-activities' && g.id !== 'punch-cards' && !g.group; });
+        pend.slice(0, 4).forEach(function (g) { add('goal-' + g.id, g.title); });
+        out.left = out.items.length;
+        if (goalInfo && goalInfo.name) {
+            if (goalInfo.reached) out.goal = { kind: 'reached', text: 'Goal reached', sub: 'you can redeem it now' };
+            else if (goalInfo.reachedWithCoupon) out.goal = { kind: 'coupon', text: fmtPts(goalInfo.missing) + ' pts to go', sub: 'ready with your ' + fmtPts(goalInfo.coupon) + ' pts coupon' };
+            else {
+                const bits = [];
+                if (goalInfo.days != null) bits.push('~' + goalInfo.days + (goalInfo.days === 1 ? ' day' : ' days') + (goalInfo.pace ? ' at ' + fmtPts(goalInfo.pace) + '/day' : ''));
+                else bits.push(goalInfo.percent + '%');
+                if (goalInfo.coupon > 0) bits.push(fmtPts(goalInfo.coupon) + ' pts coupon');
+                out.goal = { kind: 'open', text: fmtPts(goalInfo.missing) + ' pts to go', sub: bits.join(' · ') };
+            }
+        }
+        out.text = out.items.length ? out.items.map(function (it) { return it.text; }).join(' · ') : (out.ready ? 'all done for today' : '');
         return out;
     }
     // 2.49.0: the 2026 Rewards streak is kept by one search or the Daily set
@@ -10494,9 +10604,9 @@
         dapiTriedAt = now;
         try {
             const token = await dapiToken(false);
-            if (!token) { dapiOffUntil = now + 30 * 60000; return false; }
+            if (!token) { dapiOffUntil = now + 30 * 60000; try { noteRetry('Bing app: sign-in failed, retry in 30 min'); } catch (e) { /* optional */ } return false; }
             const me = await dapiMe(token);
-            if (!me) { dapiOffUntil = now + 5 * 60000; return false; }
+            if (!me) { dapiOffUntil = now + 5 * 60000; try { noteRetry('Bing app: list failed, retry in 5 min'); } catch (e) { /* optional */ } return false; }
             const promos = dapiPromos(me);
             const country = dapiCountry(me);
             const day = dailyDayKey();
@@ -10522,7 +10632,7 @@
             for (let i = 0; i < open.length && i < 16; i += 1) {
                 const o = open[i];
                 const r = await dapiClaim(token, o.offerId, 101, country);
-                if (!r) break;
+                if (!r) { try { noteRetry('Bing app: request failed, retry in 1 min'); } catch (e) { /* optional */ } break; }
                 if (r.p > 0) {
                     gained += r.p; did += 1;
                     try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
@@ -10654,7 +10764,7 @@
                 const r = await flyoutCardReport({ offerId: o.offerId, hash: o.hash, activityType: 'bingredirect' }, ctx);
                 if (nowTried.indexOf(o.offerId) < 0) nowTried.push(o.offerId);
                 writeTriedIds(FLYOUT_TRIED_KEY, nowTried);
-                if (!r) { flyoutMoreOffUntil = now + 5 * 60000; break; }
+                if (!r) { flyoutMoreOffUntil = now + 5 * 60000; try { noteRetry('Keep earning: report failed, retry in 5 min'); } catch (e) { /* optional */ } break; }
                 if (r.earned > 0) {
                     gained += r.earned; did += 1;
                     o.complete = true;
@@ -10986,14 +11096,15 @@
                 if (sum.count) {
                     refs.actLog.appendChild(el('div', { class: 'actlog-head' },
                         el('span', { text: "Today's log" }),
-                        el('span', { class: 'actlog-sum', text: sum.count + (sum.count === 1 ? ' action' : ' actions') + (sum.pts > 0 ? ' · +' + fmtPts(sum.pts) + ' pts' : '') })
+                        el('span', { class: 'actlog-sum', text: sum.actions + (sum.actions === 1 ? ' action' : ' actions') + (sum.pts > 0 ? ' · +' + fmtPts(sum.pts) + ' pts' : '') + (sum.retries > 0 ? ' · ' + sum.retries + (sum.retries === 1 ? ' retry' : ' retries') : '') })
                     ));
                     const items = (openAll ? log.items : log.items.slice(-8)).reverse();
                     items.forEach(function (it) {
-                        refs.actLog.appendChild(el('div', { class: 'actrow', role: 'listitem' },
+                        const retry = it.kind === 'retry';
+                        refs.actLog.appendChild(el('div', { class: 'actrow' + (retry ? ' retry' : ''), role: 'listitem' },
                             el('span', { class: 'actt', text: formatTime(it.at) }),
                             el('span', { class: 'actx', text: it.text, title: it.text }),
-                            it.pts > 0 ? el('span', { class: 'actp', text: '+' + fmtPts(it.pts) }) : null
+                            it.pts > 0 ? el('span', { class: 'actp', text: '+' + fmtPts(it.pts) }) : (retry ? el('span', { class: 'actr', text: 'retry' }) : null)
                         ));
                     });
                     if (sum.count > 8) {
@@ -11017,7 +11128,8 @@
             refs.lastAct.hidden = !last;
             if (last) {
                 refs.lastAct.textContent = 'last: ' + last.text + (last.pts > 0 ? ' +' + fmtPts(last.pts) : '') + ' · ' + formatTime(last.at);
-                refs.lastAct.title = 'The newest action the script did today';
+                refs.lastAct.title = last.kind === 'retry' ? 'The newest note: a task failed and will try again by itself' : 'The newest action the script did today';
+                refs.lastAct.setAttribute('data-kind', last.kind === 'retry' ? 'retry' : '');
             }
         }
     }
@@ -11439,6 +11551,49 @@
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
         if (refs.ball) refs.ball.title = reached && goal ? 'Open Rewards Automator · ' + goalLine(reached, goal.title) : 'Open Rewards Automator';
+        paintTodayPlan(reached, goal);
+    }
+    // 2.92.0: the Simple today plan: what is left to do today and how much is
+    // left for the goal. Advanced hides it (the Today block has the plan line).
+    function paintTodayPlan(reached, goal) {
+        if (!refs.todayPlan) return;
+        const signedOut = stats.signedIn === false;
+        const plan = signedOut ? null : todayPlan(stats, reached && goal ? {
+            name: goalTitleLive(goal),
+            missing: reached.missing,
+            days: reached.days,
+            pace: reached.pace,
+            percent: reached.percent,
+            reached: reached.reached,
+            coupon: reached.coupon,
+            reachedWithCoupon: reached.reachedWithCoupon
+        } : null);
+        const show = !!plan && !signedOut && (plan.items.length > 0 || !!plan.goal || plan.ready);
+        refs.todayPlan.hidden = !show;
+        if (!show) return;
+        const done = plan.items.length === 0;
+        refs.tpSum.textContent = done ? 'all done' : plan.items.length + ' left';
+        refs.tpSum.setAttribute('data-done', done ? 'true' : 'false');
+        refs.tpList.textContent = '';
+        if (done) {
+            refs.tpList.appendChild(el('div', { class: 'tp-done', role: 'listitem', text: 'all done for today' }));
+        } else {
+            plan.items.forEach(function (it) {
+                refs.tpList.appendChild(el('span', { class: 'tp-item', role: 'listitem', title: it.text },
+                    el('i', { class: 'tp-dot', 'aria-hidden': 'true' }),
+                    el('span', { text: it.text })
+                ));
+            });
+        }
+        if (plan.goal) {
+            refs.tpGoal.hidden = false;
+            refs.tpGoal.setAttribute('data-kind', plan.goal.kind);
+            refs.tpGoalText.textContent = plan.goal.text;
+            refs.tpGoalSub.textContent = plan.goal.sub;
+        } else {
+            refs.tpGoal.hidden = true;
+        }
+        refs.todayPlan.title = plan.text || '';
     }
     function paintGoalSelect() {
         if (!refs.goalSelect) return;
@@ -11984,7 +12139,32 @@
         '.goal-coupon[hidden]{display:none}',
         '.card[data-ui="advanced"] .goal-pct,.card[data-ui="advanced"] .goal-pick{display:none}',
         '.card[data-ui="simple"] .goal-coupon{display:none}',
-        '.card[data-ui="simple"] .goal-ready{margin-top:5px}'
+        '.card[data-ui="simple"] .goal-ready{margin-top:5px}',
+
+        // ---- 2.92.0 retry notes and the Simple today plan --------------------
+        '.actrow.retry .actx{color:var(--warn)}',
+        '.actrow.retry .actt{color:color-mix(in srgb,var(--warn) 70%,var(--dim))}',
+        '.actrow .actr{flex:0 0 auto;font:800 9.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));border-radius:6px;padding:0 4px}',
+        '.lastact[data-kind="retry"]{color:var(--warn)}',
+        '.todayplan{margin:8px 14px 0;padding:9px 11px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel2) 55%,transparent);display:flex;flex-direction:column;gap:6px}',
+        '.todayplan[hidden]{display:none}',
+        '.card[data-ui="advanced"] .todayplan{display:none}',
+        '.tp-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
+        '.tp-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}',
+        '.tp-sum{font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass)}',
+        '.tp-sum[data-done="true"]{color:var(--ok)}',
+        '.tp-list{display:flex;flex-wrap:wrap;gap:4px}',
+        '.tp-item{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);font-size:11px;font-weight:700;color:var(--ink);line-height:1.35}',
+        '.tp-dot{width:5px;height:5px;border-radius:50%;background:var(--brass);flex:0 0 auto}',
+        '.tp-done{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--ok)}',
+        '.tp-done::before{content:"\\2713";font-weight:800}',
+        '.tp-goal{display:flex;flex-direction:column;gap:1px;padding-top:6px;border-top:1px solid var(--line-soft)}',
+        '.tp-goal[hidden]{display:none}',
+        '.tp-goal-text{font-size:12px;font-weight:800;color:var(--ink);line-height:1.3}',
+        '.tp-goal-sub{font-size:10.5px;font-weight:700;color:var(--dim);line-height:1.3}',
+        '.tp-goal[data-kind="reached"] .tp-goal-text{color:var(--ok)}',
+        '.tp-goal[data-kind="coupon"] .tp-goal-text{color:var(--brass)}',
+        '.tp-goal[data-kind="coupon"] .tp-goal-sub{color:var(--brass)}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -12637,6 +12817,16 @@
         // 2.90.0: Simple shows this week's points and the best value reward in two small lines.
         const weekLine = el('div', { class: 'weekline', hidden: true, text: '', title: 'Points earned on the days this script recorded in the last 7 days' });
         const valueLine = el('div', { class: 'valueline', hidden: true, text: '', title: 'The reward with the fewest points per dollar from your live catalog' });
+        // 2.92.0: Simple shows the today plan: what is left to do today and
+        // how much is left for the goal. Advanced has the Today block.
+        const tpSum = el('span', { class: 'tp-sum', text: '' });
+        const tpList = el('div', { class: 'tp-list', role: 'list', 'aria-label': 'What is left today' });
+        const tpGoalText = el('span', { class: 'tp-goal-text', text: '' });
+        const tpGoalSub = el('span', { class: 'tp-goal-sub', text: '' });
+        const tpGoal = el('div', { class: 'tp-goal', hidden: true }, tpGoalText, tpGoalSub);
+        const todayPlanNode = el('section', { class: 'todayplan', hidden: true, 'aria-label': 'Today plan' },
+            el('div', { class: 'tp-head' }, el('span', { class: 'tp-title', text: 'Today plan' }), tpSum),
+            tpList, tpGoal);
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -12665,6 +12855,7 @@
         card.insertBefore(valueHead, settingsHead);
         card.insertBefore(valueNode, settingsHead);
         card.insertBefore(runNow, autoDay);
+        card.insertBefore(todayPlanNode, todayBox);
 
         // ---- floating ball ----
         const ballBadge = el('span', { class: 'badge', text: '0/0' });
@@ -12693,6 +12884,12 @@
         refs.valueLine = valueLine;
         refs.history = historyNode;
         refs.valueBox = valueNode;
+        refs.todayPlan = todayPlanNode;
+        refs.tpSum = tpSum;
+        refs.tpList = tpList;
+        refs.tpGoal = tpGoal;
+        refs.tpGoalText = tpGoalText;
+        refs.tpGoalSub = tpGoalSub;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -13340,6 +13537,7 @@
                         if (dsx.current && dsx.current.id) {
                             dsx.tries = dsx.tries && typeof dsx.tries === 'object' ? dsx.tries : {};
                             dsx.tries[dsx.current.id] = (dsx.tries[dsx.current.id] || 0) + 1;
+                            try { noteRetry('Daily set: ' + (dsx.current.title || 'card') + ' went silent, retry #' + dsx.tries[dsx.current.id]); } catch (e) { /* optional */ }
                         }
                         dsx.current = null;
                         dsx.nextClickAt = 0;
