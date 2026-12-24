@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      2.88.0
+// @version      2.89.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -39,7 +39,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '2.88.0';
+    const VERSION = '2.89.0';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -10813,6 +10813,13 @@
                 refs.simpleStat.hidden = !showStat;
                 if (showStat) refs.simpleStat.textContent = bits.join(' · ');
             }
+            // 2.89.0: Simple shows the points still on the table today.
+            if (refs.leftStat) {
+                const leftNow = signedOut ? null : pointsLeftToday(stats);
+                const showLeft = leftNow != null && leftNow > 0 && !(info && info.atRisk);
+                refs.leftStat.hidden = !showLeft;
+                if (showLeft) refs.leftStat.textContent = fmtPts(leftNow) + ' pts left today';
+            }
         }
         if (refs.todayPts) {
             const left = signedOut ? null : pointsLeftToday(stats);
@@ -11635,7 +11642,15 @@
         // streak. When the streak is at risk the warn pill takes its place.
         '.simplestat{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel2) 60%,transparent);font-size:11.5px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty}',
         '.simplestat[hidden]{display:none}',
-        '.card[data-ui="advanced"] .simplestat{display:none}'
+        '.card[data-ui="advanced"] .simplestat{display:none}',
+
+        // ---- 2.89.0 Simple left today ----------------------------------------
+        // Simple shows the points still open today in one more small pill.
+        // Advanced hides it (the Today block has the chip), and the warn pill
+        // takes its place when the streak is at risk.
+        '.leftstat{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;padding:4px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));background:var(--panel);font-size:11.5px;font-weight:700;color:var(--brass);line-height:1.35;text-wrap:pretty}',
+        '.leftstat[hidden]{display:none}',
+        '.card[data-ui="advanced"] .leftstat{display:none}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -12268,6 +12283,8 @@
         const riskLine = el('div', { class: 'riskline', hidden: true, text: '' });
         // 2.88.0: Simple shows one small pill with today's points and the streak.
         const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points and your daily streak from your Rewards account" });
+        // 2.89.0: Simple shows the points left today in one more small pill.
+        const leftStat = el('div', { class: 'leftstat', hidden: true, text: '', title: 'Points you can still get today: searches, Daily set, Explore on Bing, Keep earning cards, Read to earn and ready-to-claim points' });
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -12288,6 +12305,7 @@
         card.insertBefore(lastAct, goalBox);
         card.insertBefore(riskLine, lastAct);
         card.insertBefore(simpleStat, lastAct);
+        card.insertBefore(leftStat, lastAct);
         card.insertBefore(runNow, autoDay);
 
         // ---- floating ball ----
@@ -12307,6 +12325,7 @@
         refs.runNow = runNow;
         refs.doneBtn = doneBtn;
         refs.simpleStat = simpleStat;
+        refs.leftStat = leftStat;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {

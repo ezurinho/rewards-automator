@@ -1,4 +1,11 @@
 # Changelog
+## 2.89.0 - 2026-12-24
+
+- **Simple mode: points left today pill.** Simple hides the Today block, so the `~613 pts left today` chip only showed in Advanced. A second small pill under the status shows `613 pts left today` in brass, the same color as the Advanced chip. The pill reads the same live numbers (`pointsLeftToday`) and shows only when points are left and the streak is not at risk. Advanced hides it, because the Today block has the chip. When the day is done the pill is gone and Simple keeps the points and streak pill.
+- **Every 2026 way to earn points, checked one by one.** The research note lists all the 2026 ways to earn Microsoft Rewards points and what the script does for each: Bing search (200 pts today with the 2x cap), Daily set (30), Explore on Bing (10 a card, 4 a day), Keep earning cards, Read to earn (30 a day), Bing app check-in, punch cards and quests, streaks, stamps, streak bonus, level bonus and Star bonus are all done by the script. The points that are left need a real change on the PC (default search engine, Edge browsing, Bing Image Creator wallpaper) or a paid plan (Xbox Game Pass), and the script must not do those. The Today in History card is a hidden impression promo with no hash, and the new year wallpaper banner answers `IsRewardsUser: false`, so neither can be claimed. Live audit of the real account (11,468 pts, today 427, 35 goals 20 done, flyout JSON with 1,313,381 bytes, DAPI me with 45 promos) is in `docs/research/round-2.89.0.md`.
+- **Render tool.** New metrics `leftStatShown`, `leftStat` and `leftStatTitle`. The main views check `613 pts left today` in Simple and hidden in Advanced, the 65 of 200 case checks `558 pts left today`, and the streak risk case checks the pill is hidden.
+- **Tests:** 575 checks (6 new in `tests/round289.test.js`). Offline only. Research: `docs/research/round-2.89.0.md`.
+
 ## 2.88.0 - 2026-12-24
 
 - **Simple mode: today's points and the streak in one pill.** Simple hides the Today block, so today's points and the streak only showed in Advanced. A new small pill under the status shows `120 pts earned today · streak 105 days` (or `· kept today` when today is kept). When the streak is at risk the warn pill from 2.87.0 takes its place, so Simple always shows one pill. Advanced hides the pill, because the Today block already has both numbers.
