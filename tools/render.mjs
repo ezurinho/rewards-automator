@@ -164,7 +164,9 @@ async function pageFor(w, h, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi, extra, dashHtml }) => {
+  await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi, extra, dashHtml, clockOffset }) => {
+    // 2.87.0: shift Date.now so a scenario can sit close to the Bing day reset.
+    if (clockOffset) { const realNow = Date.now.bind(Date); Date.now = () => realNow() + clockOffset; }
     const store = {};
     if (extra) for (const k of Object.keys(extra)) store[k] = extra[k];
     const dk = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -259,7 +261,7 @@ async function pageFor(w, h, opts = {}) {
       if (String(u).includes('panelflyout') && window.__ra.flyout) return Promise.resolve({ ok: true, json: () => Promise.resolve(window.__ra.flyout) });
       return Promise.reject(new Error('offline in render'));
     };
-  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null, extra: opts.extra || null, dashHtml: opts.dashHtml || '' });
+  }, { seed: opts.state || null, goal: opts.goal || null, signedOut, collapsed: opts.collapsed === true, autoDaily: opts.autoDaily === true, noClaim: opts.noClaim === true, flyout: opts.flyout === true ? FLYOUT() : (opts.flyout && typeof opts.flyout === 'object' ? opts.flyout : null), siteGoalHtml: opts.siteGoalHtml || '', noApi: opts.noApi === true, dapi: opts.dapi || null, extra: opts.extra || null, dashHtml: opts.dashHtml || '', clockOffset: Number(opts.clockOffset) || 0 });
   await page.addScriptTag({ content: source });
   await page.waitForTimeout(opts.wait || 1800);
   return { ctx, page };
@@ -389,6 +391,15 @@ async function metrics(page) {
       streakChips: Array.from(sh.querySelectorAll('.streakrow .st')).map((n) => n.textContent),
       streakChipTitles: Array.from(sh.querySelectorAll('.streakrow .st')).map((n) => n.getAttribute('title') || ''),
       goalTitles: Array.from(sh.querySelectorAll('.goals-list .gitem')).map((n) => n.getAttribute('title') || ''),
+      gtTitles: Array.from(sh.querySelectorAll('.goals-list .gitem .gt')).map((n) => n.getAttribute('title') || ''),
+      goalNameTitle: sh.querySelector('.goal-name-text') && sh.querySelector('.goal-name-text').getAttribute('title'),
+      riskLineShown: shown(sh.querySelector('.riskline')),
+      riskLineText: sh.querySelector('.riskline') && sh.querySelector('.riskline').textContent,
+      statusRole: status && status.getAttribute('role'),
+      cardUserSelect: card && getComputedStyle(card).userSelect,
+      cardOverscroll: card && getComputedStyle(card).overscrollBehaviorY,
+      cardTabular: card && getComputedStyle(card).fontVariantNumeric,
+      ctaBg: sh.querySelector('.cta') && getComputedStyle(sh.querySelector('.cta')).backgroundImage,
       resetShown: shown(sh.querySelector('.resetline')),
       dailyItemsShown: shown(sh.querySelector('.daily-items')),
       heroLabel: sh.querySelector('.hero-label') && sh.querySelector('.hero-label').textContent,
@@ -1750,6 +1761,29 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 9t) 2.87.0: Simple mode shows the streak warning when the Bing day is close
+// to its end. The UI pass keeps text selectable, numbers lined up, the panel
+// scroll contained and the goal titles reachable in a tooltip.
+{
+  const pacKey = (ms) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)); const g = (t) => (p.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
+  const resetAt = (ms) => { let lo = ms; let hi = ms + 26 * 3600000; const k = pacKey(ms); while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (pacKey(mid) === k) lo = mid; else hi = mid; } return hi; };
+  const clockOffset = resetAt(Date.now()) - 30 * 60000 - Date.now();
+  const fly = FLYOUT();
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  ci.attributes.partner_bing_completed = 'False';
+  ci.attributes.partner_bing_currentStep = '108';
+  ci.attributes.partner_dset_completed = 'False';
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/', flyout: fly, clockOffset, wait: 2600 });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-simple-streak-risk-1440x900.png') });
+  result.streakRisk = {
+    ui: m.ui, riskShown: m.riskLineShown, riskText: m.riskLineText, todayMetaShown: m.todayMetaShown,
+    statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
+    goalNameTitle: m.goalNameTitle, gtTitles: m.gtTitles, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -1992,7 +2026,14 @@ const ok = result.errors.length === 0
   && result.earnLifetimeFix.goals.some((g) => /^Daily Set Streak5\/7 · 71% · 100 pts · pending · cards done$/.test(g))
   && result.earnLifetimeFix.goals.some((g) => /^Edge Browsing Streak0\/7 · 0% · 120 pts · off$/.test(g))
   && !result.earnLifetimeFix.goals.some((g) => /Outlook Streak|Visual Search Streak/.test(g))
-  && result.earnLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.earnLifetimeFix.inside && result.earnLifetimeFix.overflow <= 1;
+  && result.earnLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.earnLifetimeFix.inside && result.earnLifetimeFix.overflow <= 1
+  && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === true && /^streak \d+ days · at risk · resets in /.test(String(result.streakRisk.riskText || ''))
+  && result.streakRisk.todayMetaShown === false && result.streakRisk.statusRole === 'status'
+  && result.streakRisk.userSelect === 'auto' && result.streakRisk.overscroll === 'contain' && result.streakRisk.tabular === 'tabular-nums'
+  && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
+  && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
+  && result.streakRisk.inside && result.streakRisk.overflow <= 1;
 result.ok = ok;
+if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
 process.exit(ok ? 0 : 1);
