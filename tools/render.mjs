@@ -395,6 +395,8 @@ async function metrics(page) {
       goalNameTitle: sh.querySelector('.goal-name-text') && sh.querySelector('.goal-name-text').getAttribute('title'),
       riskLineShown: shown(sh.querySelector('.riskline')),
       riskLineText: sh.querySelector('.riskline') && sh.querySelector('.riskline').textContent,
+      simpleStatShown: shown(sh.querySelector('.simplestat')),
+      simpleStat: sh.querySelector('.simplestat') && sh.querySelector('.simplestat').textContent,
       statusRole: status && status.getAttribute('role'),
       cardUserSelect: card && getComputedStyle(card).userSelect,
       cardOverscroll: card && getComputedStyle(card).overscrollBehaviorY,
@@ -630,11 +632,11 @@ for (const kind of ['same', 'error']) {
   const state = JSON.stringify({ running: true, workTab: false, mode: 'desktop', desktopCount: 2, mobileCount: 0, minMs: 8000, maxMs: 16000, autoDaily: true, progress: { desktop: 0, mobile: 0 }, pending: null, nextAt: 0, breakUntil: 0, paused: '', used: { date: '', queries: [] }, collapsed: false });
   const { ctx, page } = await pageFor(1440, 900, { work: true, state: state, wait: 300, noClaim: true });
   let dailySnap = null;
-  for (let i = 0; i < 300; i += 1) {
+  for (let i = 0; i < 700; i += 1) {
     try {
       const snap = await page.evaluate(() => { try { const s = JSON.parse((window.__ra && window.__ra.store.ra_state_v1) || '{}'); return s.dailySet || null; } catch (e) { return null; } });
-      if (snap && snap.current) { dailySnap = snap; break; }
-      if (snap && (!dailySnap || snap.current)) dailySnap = snap;
+      if (snap && snap.current) dailySnap = snap;
+      else if (snap && !dailySnap) dailySnap = snap;
     } catch (e) { /* the page navigated to the card */ }
     if (/^https:\/\/www\.bing\.com\/search\?q=/.test(page.url()) || /^https:\/\/rewards\.bing\.com\/(quiz|poll|events)\//.test(page.url())) break;
     await page.waitForTimeout(40);
@@ -649,6 +651,11 @@ for (const kind of ['same', 'error']) {
 // records the points and the balance, then re-reads the balance (9,346 -> 9,769).
 {
   const { ctx, page } = await pageFor(1440, 900, { claim: true, goal: GOAL, wait: 2200 });
+  for (let i = 0; i < 240; i += 1) {
+    const c = await page.evaluate(() => (window.__ra && window.__ra.clicks) || 0).catch(() => 0);
+    if (c >= 1) break;
+    await page.waitForTimeout(50);
+  }
   const early = await page.evaluate(() => {
     const ra = window.__ra;
     let claims = [];
@@ -1778,6 +1785,7 @@ for (const kind of ['same', 'error']) {
   await page.screenshot({ path: path.join(outDir, 'panel-simple-streak-risk-1440x900.png') });
   result.streakRisk = {
     ui: m.ui, riskShown: m.riskLineShown, riskText: m.riskLineText, todayMetaShown: m.todayMetaShown,
+    simpleStatShown: m.simpleStatShown, simpleStat: m.simpleStat,
     statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
     goalNameTitle: m.goalNameTitle, gtTitles: m.gtTitles, inside: m.inside, overflow: m.overflow
   };
@@ -1797,7 +1805,8 @@ const ok = result.errors.length === 0
       && !v.simple.todayShown && !v.simple.goalsShown && !v.simple.dailyItemsShown && !v.simple.resetShown && !v.simple.lastRunShown && !v.simple.todayMetaShown && !v.simple.streakRowShown && !v.simple.planShown && !v.simple.goalsBtnShown
       && v.simple.labelsShown.length === 0 && v.simple.statusText === 'Not searching' && v.simple.statusTone === 'idle'
       && v.simple.dailyItems.length === 3 && v.simple.goals.length === 5 && v.simple.goals.some((g) => /Bing Star/.test(g))
-      && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false'))
+      && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false')
+      && v.simple.simpleStatShown === true && /^120 pts earned today/.test(v.simple.simpleStat || ''))
   && views.every((v) => v.advanced.inside && v.advanced.overflow <= 1 && v.advanced.ui === 'advanced' && v.advanced.uiBtn === 'simple' && v.advanced.gridShown && v.advanced.weekNoteShown && /best streak 3 days/.test(String(v.advanced.weekNote || ''))
       && v.advanced.ptsLineShown && /today 120/.test(v.advanced.ptsLine) && /month \d+ tracked/.test(v.advanced.ptsLine) && /lifetime 50,120/.test(v.advanced.ptsLine) && !v.advanced.goalClaimHidden && /^(claiming…|423 pts ready to claim)$/.test(v.advanced.goalClaim)
       && v.advanced.chartShown && v.advanced.goalDropShown && /price drop · \$5 gift card 7,000 → 6,500 pts/.test(v.advanced.goalDrop || '')
@@ -1805,7 +1814,8 @@ const ok = result.errors.length === 0
       && v.advanced.todayShown && v.advanced.dailyItemsShown && v.advanced.resetShown && v.advanced.changelogShown && v.advanced.goalSubShown && v.advanced.goalEditShown && v.advanced.goalLabelShown && v.advanced.pillShown && v.advanced.pctShown && v.advanced.planShown && v.advanced.goalsBtnShown
       && v.advanced.heroLabel === 'Points today' && v.advanced.meterNum === '10' && v.advanced.meterOf === 'of 200 pts' && v.advanced.meterPct === '5%'
       && v.advanced.goalMain === '5,654 pts to go' && !v.advanced.goalSepShown
-      && v.advanced.weekTitles.length === 7 && v.advanced.weekTitles.every((t) => /\+120 pts$/.test(t)))
+      && v.advanced.weekTitles.length === 7 && v.advanced.weekTitles.every((t) => /\+120 pts$/.test(t))
+      && v.advanced.simpleStatShown === false)
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -2029,6 +2039,7 @@ const ok = result.errors.length === 0
   && result.earnLifetimeFix.goalName === '$10 Amazon.com Gift Card' && result.earnLifetimeFix.inside && result.earnLifetimeFix.overflow <= 1
   && result.streakRisk.ui === 'simple' && result.streakRisk.riskShown === true && /^streak \d+ days · at risk · resets in /.test(String(result.streakRisk.riskText || ''))
   && result.streakRisk.todayMetaShown === false && result.streakRisk.statusRole === 'status'
+  && result.streakRisk.simpleStatShown === false
   && result.streakRisk.userSelect === 'auto' && result.streakRisk.overscroll === 'contain' && result.streakRisk.tabular === 'tabular-nums'
   && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)

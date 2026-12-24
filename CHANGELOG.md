@@ -1,4 +1,12 @@
 # Changelog
+## 2.88.0 - 2026-12-24
+
+- **Simple mode: today's points and the streak in one pill.** Simple hides the Today block, so today's points and the streak only showed in Advanced. A new small pill under the status shows `120 pts earned today · streak 105 days` (or `· kept today` when today is kept). When the streak is at risk the warn pill from 2.87.0 takes its place, so Simple always shows one pill. Advanced hides the pill, because the Today block already has both numbers.
+- **Long goal titles cut at a word.** The goal row title is cut at 60 chars, so a long title ended in the middle of a word (`...search the web, fin`). The row now cuts at the last whole word and adds `…` (`...search the web…`). The full text stays in the tooltip.
+- **Render tool waits for the page.** On a slow machine the render tool read the claim click and the Daily set tab too early, so the render failed with `clicks: 0` and the old tab URL. It now waits for the click and for the card tab before it reads the page.
+- **Research.** Live checks on the real account (dashboard, flyout JSON with 1.3 MB: 35 goals 20 done, 4 Explore cards locked `unlocks tomorrow`, the flyout fields the script does not read are empty on this account — daily surprise, claim card, Outlook Explore, goal card, onboarding, suggested searches), the web sources (TheNetsky/Microsoft-Rewards-Script v5.0.0, ScriptCat 8491 yehai/bing-rewards v1.4.3 with `reportClaimAllPoints` and the desktop app quest, User0332/rewards-farmer issue #25 comparing TheNetsky: trend query sources, webhooks, multi-account — not useful for one invisible account) and the design review of the Simple and Advanced panels are in `docs/research/round-2.88.0.md`.
+- **Tests:** 569 checks (5 new in `tests/round288.test.js`). Offline only. Research: `docs/research/round-2.88.0.md`.
+
 ## 2.87.0 - 2026-12-24
 
 - **UI pass: text you can select again.** The whole card had `user-select: none`, so no number or line in the panel could be copied. Now only the drag header keeps it; the rest of the card selects like normal text.
