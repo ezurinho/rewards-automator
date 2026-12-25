@@ -103,8 +103,8 @@ test('3.0.3: the Level up activities goal sits inside the Level up group', () =>
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.6\.0/);
-  assert.match(source, /const VERSION = '3\.6\.0';/);
+  assert.match(source, /@version\s+3\.7\.0/);
+  assert.match(source, /const VERSION = '3\.7\.0';/);
   assert.match(source, /if \(g\.group === 'Quests'\) return false;/);
   assert.match(source, /\{ key: 'flight', words: \[[^\]]*\], query: function \(\) \{ return 'affordable flights to new york'; \} \}/);
   assert.match(source, /const actGoal = \{ id: 'level-actions', title: 'Level up activities', points: null, progress: \{ done: ad, max: an \}, status: ad >= an \? 'done' : 'pending', group: 'Level up' \};/);

@@ -70,6 +70,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - Queries never repeat: the last 400 queries are remembered across days, and `weather today` and `weather today 2026` count as the same search. When the built-in list runs out, a natural variant is used (`weather today tips`).
 - The pauses are small (about 0.1 to 0.2 s between typed steps, about 1 s on the results page, about 1.5 s on an opened result) and stay inside the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches). Nothing new is sent to the account.
 
+## Monthly report, copy report and goal in dollars
+
+- The **Monthly report** is the same weekly report card flipped to the month: the `month ›` button in the panel and the popup shows this month vs last month points, the best day, the streak and the goal tracker; `‹ week` goes back. The choice is remembered (`ra_recap_view_v1` in the panel, `ra_week_view_v1` in the popup). It only reads the points history the script already saves (`ra_pts_v1`) and the week log (`ra_week_v1`, now kept for 62 days); it makes no new request and touches nothing on the account.
+- The **copy report** button (`copy week` / `copy month`) copies the report as plain text to the clipboard: the title and range, the points, the tasks done and the time saved, the dollars, the goal line and one line per day. Nothing is sent anywhere; the text stays on your computer.
+- The **goal in dollars** line shows the missing points at the live catalog rate (`5,654 pts to go ≈ $4.71 · ~48 days at 120/day`). It is only a reading of the same catalog the points value row uses; it never redeems or spends anything.
+- The new human search touches stay small: the scroll plan sometimes scrolls back up a bit, the hidden frame moves the mouse along a short path before it clicks the first result, the read pause grows with the number of results on the page (about 1 to 2 seconds) and the typing plan now and then types a wrong letter and fixes it. The same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

@@ -1,4 +1,4 @@
-// Rewards Automator 3.6.0 - Edge extension background (MV3 service worker).
+// Rewards Automator 3.7.0 - Edge extension background (MV3 service worker).
 // Injects the userscript on Bing pages, runs the GM_xmlhttpRequest calls with
 // the browser cookies, opens and closes the hidden work tabs, shows the
 // notifications and checks GitHub for a newer release.

@@ -41,7 +41,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.6.0';
+  window.__RA_EXT__ = '3.7.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -69,7 +69,7 @@ const init = ({ source }) => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject); else inject();
 };
 
-const runChecks = () => {
+const runChecks = async () => {
   const A = window.__RA_AGENT__;
   const out = [];
   const add = (name, ok, detail) => out.push({ name, ok: !!ok, detail: String(detail == null ? '' : detail).slice(0, 400) });
@@ -81,7 +81,7 @@ const runChecks = () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.6.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.7.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -356,7 +356,7 @@ const runChecks = () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.6.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.7.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -465,7 +465,7 @@ const runChecks = () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.6.0:dollar value, human searches, polish|3.5.0:weekly report, update card, polish|3.4.0:points forecast, streak risk, 1-click setup',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.7.0:monthly report, copy report, goal in dollars, polish|3.6.0:dollar value, human searches, polish|3.5.0:weekly report, update card, polish',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -523,6 +523,88 @@ const runChecks = () => {
   add('humanSearch', tChunks.join('|') === 'weath|weather t|weather today' && tChunks3.join('|') === 'how|how to|how to make|how to make pizza' && tDelays.join('|') === '150|150|150' && tDelays2.join('|') === '242|242' && rLink === 'https://www.example.com/guide?x=1&y=2' && rNone === '' && sLow === true && sHigh === false && oLow === true && oHigh === false && st2.join('|') === '50|100' && st3.join('|') === '33|67|100' && sUrl === 'https://www.bing.com/search?q=weather%20today&first=11&FORM=PERE' && qKey === 'weather today' && qSeen1 === true && qSeen2 === true && qSeen3 === false,
     JSON.stringify({ tChunks, tChunks3, tDelays, tDelays2, rLink, rNone, sLow, sHigh, oLow, oHigh, st2, st3, sUrl, qKey, qSeen1, qSeen2, qSeen3 }));
 
+  // 27. 3.7.0: the monthly report: this month vs last month, best day, month days and the goal in dollars
+  const moGoal = { title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1300, symbol: '$' } };
+  const moRec = A.monthRecap(wHist, wToday, { days: 111, atRisk: false }, moGoal);
+  const moSame = A.monthRecap({ '2026-11-20': { today: 100 }, '2026-12-24': { today: 50 }, '2026-12-25': { today: 50 } }, '2026-12-25', null, null);
+  const moNone = A.monthRecap({}, '2026-12-25', null, null);
+  add('monthRecap', !!moRec && moRec.thisMonth === 1600 && moRec.lastMonth === 0 && moRec.deltaKind === 'first' && moRec.deltaText === 'first month' && moRec.days === 14 && moRec.monthDays.length === 25 && !!moRec.best && moRec.best.earned === 180 && moRec.streakDays === 111 && moRec.range === 'Dec 1 – Dec 25' && !!moRec.goal && moRec.goal.moneyText === '≈ $9.08' && moRec.goal.line === '11,800 pts to go ≈ $9.08 · ~99 days at 120/day' && /^this month \+1,600 pts · first month · best day 180 pts on \d\d\/\d\d · streak 111 days$/.test(moRec.text) && !!moSame && moSame.thisMonth === 100 && moSame.lastMonth === 100 && moSame.delta === 0 && moSame.deltaKind === 'same' && moSame.deltaText === 'same as last month' && moNone === null,
+    JSON.stringify({ moRec: moRec && { thisMonth: moRec.thisMonth, lastMonth: moRec.lastMonth, deltaText: moRec.deltaText, days: moRec.days, monthDays: moRec.monthDays && moRec.monthDays.length, best: moRec.best, range: moRec.range, goal: moRec.goal, text: moRec.text }, moSame: moSame && moSame.deltaText, moNone }));
+
+  // 28. 3.7.0: the report card flips between the weekly and the monthly report
+  const keepMo = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const moCard = sh && sh.querySelector('.weekrecap');
+  const moViewBtn = moCard && moCard.querySelector('.wr-view');
+  const moCopyBtn = moCard && moCard.querySelector('.wr-copy');
+  const moWeekTitle = moCard && moCard.querySelector('.wr-title') ? moCard.querySelector('.wr-title').textContent : '';
+  const moWeekCopy = moCopyBtn ? moCopyBtn.textContent : '';
+  if (moViewBtn) moViewBtn.click();
+  const moTitle = moCard && moCard.querySelector('.wr-title') ? moCard.querySelector('.wr-title').textContent : '';
+  const moThisLabel = moCard && moCard.querySelector('.wr-stat:nth-child(1) .wr-label') ? moCard.querySelector('.wr-stat:nth-child(1) .wr-label').textContent : '';
+  const moPrevLabel = moCard && moCard.querySelector('.wr-stat:nth-child(2) .wr-label') ? moCard.querySelector('.wr-stat:nth-child(2) .wr-label').textContent : '';
+  const moThis = moCard && moCard.querySelector('.wr-val.pts') ? moCard.querySelector('.wr-val.pts').textContent : '';
+  const moPrev = moCard && moCard.querySelector('.wr-val.prev') ? moCard.querySelector('.wr-val.prev').textContent : '';
+  const moDelta = moCard && moCard.querySelector('.wr-delta') ? moCard.querySelector('.wr-delta').textContent : '';
+  const moViewTxt = moViewBtn ? moViewBtn.textContent : '';
+  const moCopyTxt = moCopyBtn ? moCopyBtn.textContent : '';
+  const moRange = moCard && moCard.querySelector('.wr-range') ? moCard.querySelector('.wr-range').textContent : '';
+  if (moViewBtn) moViewBtn.click();
+  const moBackTitle = moCard && moCard.querySelector('.wr-title') ? moCard.querySelector('.wr-title').textContent : '';
+  const moBackCopy = moCopyBtn ? moCopyBtn.textContent : '';
+  A.stats.points = keepMo.points; A.stats.streak = keepMo.streak; A.stats.today = keepMo.today;
+  window.GM_deleteValue('ra_pts_v1');
+  A.render();
+  add('monthCard', moWeekTitle === 'Weekly report' && moWeekCopy === 'copy week' && moTitle === 'Monthly report' && moThisLabel === 'this month' && moPrevLabel === 'last month' && moThis === '+1,600 pts' && moPrev === '+0 pts' && moDelta === 'first month' && moViewTxt === 'week' && moCopyTxt === 'copy month' && moRange === 'Dec 1 – Dec 25' && moBackTitle === 'Weekly report' && moBackCopy === 'copy week',
+    JSON.stringify({ moWeekTitle, moWeekCopy, moTitle, moThisLabel, moPrevLabel, moThis, moPrev, moDelta, moViewTxt, moCopyTxt, moRange, moBackTitle, moBackCopy }));
+
+  // 29. 3.7.0: the copy button copies the report as plain text
+  const keepC = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const cCard = sh && sh.querySelector('.weekrecap');
+  const cBtn = cCard && cCard.querySelector('.wr-copy');
+  const cSay = cCard && cCard.querySelector('.wr-say');
+  const cMoney = A.moneySummary(wHist, wToday, A.stats, null);
+  const cText = A.recapText(A.weekRecap(wHist, wToday, { days: 111, atRisk: false }, null), { days: {} }, cMoney, 'week');
+  const cMonthText = A.recapText(A.monthRecap(wHist, wToday, { days: 111, atRisk: false }, null), { days: {} }, cMoney, 'month');
+  if (cBtn) cBtn.click();
+  await new Promise((r) => setTimeout(r, 120));
+  const cFlash = cBtn ? cBtn.textContent : '';
+  const cCopied = cBtn ? cBtn.getAttribute('data-copied') : '';
+  const cLive = cSay ? cSay.textContent : '';
+  let cClip = '';
+  try { cClip = await navigator.clipboard.readText(); } catch (e) { cClip = ''; }
+  A.stats.points = keepC.points; A.stats.streak = keepC.streak; A.stats.today = keepC.today;
+  window.GM_deleteValue('ra_pts_v1');
+  A.render();
+  add('copyRecap', /^Weekly report · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}\n\+900 pts · ≈ \$0\.90\n/.test(cText) && /^Monthly report · Dec 1 – Dec 25\n\+1,600 pts · ≈ \$1\.60\n/.test(cMonthText) && cFlash === 'copied' && cCopied === 'yes' && cLive === 'Report copied' && cClip.replace(/\r\n/g, '\n') === cText,
+    JSON.stringify({ cFlash, cCopied, cLive, cClip: cClip.slice(0, 80), cText: cText.slice(0, 80), cMonthText: cMonthText.slice(0, 80) }));
+
+  // 30. 3.7.0: human search extras: scroll plan with an up step, mouse path, read delay, typing plan with a typo
+  const spLow = A.scrollPlan(() => 0.1);
+  const spHigh = A.scrollPlan(() => 0.9);
+  const mp = A.mousePath({ left: 100, top: 200, width: 200, height: 40 }, () => 0.5);
+  const rc = A.resultCount(rHtml);
+  const rd = A.readDelay(rHtml, () => 0.5);
+  const tpLow = A.typingPlan('weather today', () => 0.1);
+  const tpHigh = A.typingPlan('weather today', () => 0.9);
+  const ty = A.typoOf('weather t');
+  add('humanMouse', spLow.join('|') === '50|100|62' && spHigh.join('|') === '33|67|100' && mp.length === 4 && mp[3].x === 200 && mp[3].y === 222 && rc === 3 && rd === 1370 && tpLow.join('|') === 'weath|weather u|weather t|weather today' && tpHigh.join('|') === 'weath|weather t|weather today' && ty === 'weather u',
+    JSON.stringify({ spLow, spHigh, mp, rc, rd, tpLow, tpHigh, ty }));
+
+  // 31. 3.7.0: the goal line shows the missing points in dollars when the catalog has a rate
+  const gm = A.goalTracker({ title: '1 month Game Pass Ultimate', have: 9346, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1200, symbol: '$' } }, '2026-12-25');
+  const gmNo = A.goalTracker({ title: '1 month Game Pass Ultimate', have: 9346, need: 15000, pace: 120, coupon: 0 }, '2026-12-25');
+  const gmDone = A.goalTracker({ title: '1 month Game Pass Ultimate', have: 15000, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1200, symbol: '$' } }, '2026-12-25');
+  add('goalMoney', !!gm && gm.missing === 5654 && gm.moneyText === '≈ $4.71' && gm.line === '5,654 pts to go ≈ $4.71 · ~48 days at 120/day' && !!gmNo && gmNo.moneyText === '' && gmNo.line === '5,654 pts to go · ~48 days at 120/day' && !!gmDone && gmDone.moneyText === '' && gmDone.line === 'goal reached · 15,000 pts',
+    JSON.stringify({ gm, gmNo: gmNo && gmNo.line, gmDone: gmDone && gmDone.line }));
+
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };
 
@@ -530,6 +612,7 @@ const browser = await chromium.launch({ headless: true, executablePath: exe, arg
 const version = browser.version();
 const edgeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + version + ' Safari/537.36 Edg/' + version;
 const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 1000 }, userAgent: edgeUa });
+await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));

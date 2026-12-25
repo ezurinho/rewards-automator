@@ -14,7 +14,7 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.6.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.7.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
 
@@ -64,6 +64,11 @@
   <div class="rail" id="rail" hidden><span class="rail-fill" id="railFill"></span></div>
 
   <p class="status" id="status">Open bing.com to start.</p>
+  <div class="actions">
+    <button id="start" class="btn primary" type="button">Start</button>
+    <button id="stop" class="btn" type="button" hidden>Stop</button>
+    <button id="daily" class="btn" type="button">Daily tasks</button>
+  </div>
   <div class="meta" id="meta" hidden></div>
 
   <section class="risk" id="risk" hidden aria-label="Streak at risk">
@@ -87,10 +92,10 @@
   </section>
 
   <section class="week" id="week" hidden aria-label="Weekly report">
-    <div class="week-head"><span class="week-title">Weekly report</span><span class="week-range" id="weekRange"></span><span class="week-delta" id="weekDelta" data-kind="same"></span></div>
+    <div class="week-head"><span class="week-title" id="weekTitle">Weekly report</span><span class="week-range" id="weekRange"></span><span class="week-delta" id="weekDelta" data-kind="same"></span></div>
     <div class="week-stats">
-      <div class="week-stat"><b class="week-val pts" id="weekThis">–</b><span class="week-label">this week</span></div>
-      <div class="week-stat"><b class="week-val prev" id="weekPrev">–</b><span class="week-label">last week</span></div>
+      <div class="week-stat"><b class="week-val pts" id="weekThis">–</b><span class="week-label" id="weekThisLabel">this week</span></div>
+      <div class="week-stat"><b class="week-val prev" id="weekPrev">–</b><span class="week-label" id="weekPrevLabel">last week</span></div>
       <div class="week-stat"><b class="week-val best" id="weekBest">–</b><span class="week-label" id="weekBestLabel">best day</span></div>
       <div class="week-stat"><b class="week-val streak" id="weekStreak">–</b><span class="week-label">streak</span></div>
     </div>
@@ -99,6 +104,7 @@
       <div class="week-goal-bar"><span class="week-goal-fill" id="weekGoalFill"></span></div>
       <div class="week-goal-line" id="weekGoalLine"></div>
     </div>
+    <div class="week-foot"><button class="week-view" id="weekView" type="button" title="Show the monthly report" aria-label="Show the monthly report">month ›</button><button class="week-copy" id="weekCopy" type="button" title="Copy the weekly report" aria-label="Copy the weekly report">copy week</button><span class="week-say" id="weekSay" role="status" aria-live="polite"></span></div>
   </section>
 
   <section class="money" id="money" hidden aria-label="Points value">
@@ -123,12 +129,6 @@
     <div class="agent-last" id="agentLast">–</div>
   </section>
 
-  <div class="actions">
-    <button id="start" class="btn primary" type="button">Start</button>
-    <button id="stop" class="btn" type="button" hidden>Stop</button>
-    <button id="daily" class="btn" type="button">Daily tasks</button>
-  </div>
-
   <details class="more" id="more">
     <summary>More</summary>
     <div class="menu" id="menu"></div>
@@ -136,7 +136,7 @@
 
   <section class="update" id="update" hidden aria-label="Version and updates">
     <div class="update-head"><span class="update-title">Version &amp; updates</span><span class="update-state" id="updateState" data-state="idle">not checked yet</span></div>
-    <div class="update-line" id="updateLine">v3.6.0</div>
+    <div class="update-line" id="updateLine">v3.7.0</div>
     <div class="update-meta" id="updateMeta">auto-check every 6 h</div>
     <div class="update-actions">
       <button class="update-btn" id="updateNow" type="button" hidden>Update now →</button>
@@ -149,7 +149,7 @@
   </section>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.6.0</span>
+    <span class="upd" id="upd">v3.7.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>
