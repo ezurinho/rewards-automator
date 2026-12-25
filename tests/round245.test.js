@@ -84,8 +84,8 @@ const makeUpdate = (opts) => {
 
 test('2.45.0: header points Tampermonkey at the latest release asset and keeps the silent grants', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3.0.7';/);
+  assert.match(header, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3.0.8';/);
   assert.match(header, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(header, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.doesNotMatch(header, /@updateURL\s+https:\/\/raw\.githubusercontent\.com/);
@@ -354,18 +354,24 @@ test('2.45.0: release files match and tools/release.mjs --dry-run plans the rele
   const script = fs.readFileSync(path.join(root, 'rewards-automator.user.js'));
   const hash = createHash('sha256').update(script).digest('hex');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8').replace(/\r\n/g, '\n');
-  assert.equal(sums.trim(), hash + ' *rewards-automator.user.js');
+  const zipName = 'rewards-automator-extension-3.0.8.zip';
+  const zipPath = path.join(root, 'dist', zipName);
+  const zipBuf = fs.readFileSync(zipPath);
+  const zipHash = createHash('sha256').update(zipBuf).digest('hex');
+  assert.equal(sums.trim(), hash + ' *rewards-automator.user.js\n' + zipHash + ' *' + zipName);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), script.toString('utf8'));
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8').replace(/\r\n/g, '\n').trim(), sums.trim());
+  assert.ok(fs.readFileSync(path.join(root, '_rel', zipName)).equals(zipBuf), '_rel carries the same extension zip');
 
   const out = execFileSync(process.execPath, [path.join(root, 'tools', 'release.mjs'), '--dry-run'], { cwd: root, encoding: 'utf8' });
   const plan = JSON.parse(out);
-  assert.equal(plan.version, '3.0.7');
-  assert.equal(plan.tag, 'v3.0.7');
-  assert.equal(plan.title, 'rewards-automator 3.0.7');
+  assert.equal(plan.version, '3.0.8');
+  assert.equal(plan.tag, 'v3.0.8');
+  assert.equal(plan.title, 'rewards-automator 3.0.8');
   const hasExe = fs.existsSync(path.join(root, 'dist', 'RewardsAutomator.exe'));
-  assert.deepEqual(plan.assets, hasExe ? ['rewards-automator.user.js', 'SHA256SUMS.txt', 'RewardsAutomator.exe'] : ['rewards-automator.user.js', 'SHA256SUMS.txt']);
+  assert.deepEqual(plan.assets, hasExe ? ['rewards-automator.user.js', zipName, 'SHA256SUMS.txt', 'RewardsAutomator.exe'] : ['rewards-automator.user.js', zipName, 'SHA256SUMS.txt']);
   assert.equal(plan.sha256, hash);
-  assert.match(plan.notes, /^## 3\.0\.7 /);
+  assert.equal(plan.zipSha256, zipHash);
+  assert.match(plan.notes, /^## 3\.0\.8 /);
   assert.equal(plan.dryRun, true);
 });

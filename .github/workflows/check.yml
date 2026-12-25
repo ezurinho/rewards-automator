@@ -27,7 +27,7 @@ jobs:
       - name: Syntax check
         run: node --check rewards-automator.user.js
       - name: Verify SHA256SUMS.txt
-        run: sha256sum -c SHA256SUMS.txt
+        run: sha256sum -c --ignore-missing SHA256SUMS.txt
       - name: Verify release staging copies
         run: |
           cmp rewards-automator.user.js _rel/rewards-automator.user.js

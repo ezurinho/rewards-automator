@@ -1,0 +1,206 @@
+// Rewards Automator 3.0.8 - Edge extension background (MV3 service worker).
+// Injects the userscript on Bing pages, runs the GM_xmlhttpRequest calls with
+// the browser cookies, opens and closes the hidden work tabs, shows the
+// notifications and checks GitHub for a newer release.
+'use strict';
+
+const VERSION = chrome.runtime.getManifest().version;
+const RELEASE_API = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
+const RAW_SCRIPT = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js';
+const UPDATE_KEY = 'ra_update_v1';
+const UPDATE_ALARM = 'ra-update-check';
+const UA_RULE_ID = 9001;
+const injected = new Map();
+const tabHandles = new Map();
+let uaQueue = Promise.resolve();
+
+function log() {
+    try { console.log.apply(console, ['[ra]'].concat(Array.prototype.slice.call(arguments))); } catch (e) { /* ignore */ }
+}
+
+function compareVersions(a, b) {
+    const pa = String(a || '').replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+    const pb = String(b || '').replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+    for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d !== 0) return d > 0 ? 1 : -1;
+    }
+    return 0;
+}
+
+function injectTab(tabId, href) {
+    if (injected.get(tabId) === href) return Promise.resolve(false);
+    injected.set(tabId, href);
+    return chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [0] }, files: ['shim.js', 'rewards-automator.user.js'] })
+        .then(function () { return true; })
+        .catch(function (e) { injected.delete(tabId); log('inject failed', tabId, e && e.message); return false; });
+}
+
+function b64(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(bin);
+}
+
+function httpFetch(m) {
+    const headers = Object.assign({}, m.headers || {});
+    let ua = '';
+    for (const k of Object.keys(headers)) {
+        if (String(k).toLowerCase() === 'user-agent') { ua = String(headers[k] || ''); delete headers[k]; }
+    }
+    const run = function () {
+        const ctrl = new AbortController();
+        const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) { /* ignore */ } }, Math.max(1000, Number(m.timeout) || 20000));
+        const method = String(m.method || 'GET').toUpperCase();
+        const init = { method: method, credentials: 'include', redirect: 'follow', headers: headers, signal: ctrl.signal };
+        if (m.data != null && method !== 'GET' && method !== 'HEAD') init.body = m.data;
+        return fetch(m.url, init).then(function (r) {
+            const out = { status: r.status, statusText: r.statusText || '', finalUrl: r.url || m.url, responseHeaders: '' };
+            try {
+                const hs = [];
+                r.headers.forEach(function (v, k) { hs.push(k + ': ' + v); });
+                out.responseHeaders = hs.join('\r\n');
+            } catch (e) { /* ignore */ }
+            if (m.responseType === 'arraybuffer') {
+                return r.arrayBuffer().then(function (buf) { out.responseBase64 = b64(buf); return out; });
+            }
+            return r.text().then(function (t) { out.responseText = t; return out; });
+        }).then(function (out) { clearTimeout(timer); return out; }, function (e) { clearTimeout(timer); return { error: String(e && e.message || e) }; });
+    };
+    if (!ua) return run();
+    // A custom user agent (the mobile search pass): one request at a time with
+    // a session rule that sets the header for the extension's own requests.
+    const job = uaQueue.then(function () {
+        return chrome.declarativeNetRequest.updateSessionRules({
+            removeRuleIds: [UA_RULE_ID],
+            addRules: [{
+                id: UA_RULE_ID, priority: 1,
+                action: { type: 'modifyHeaders', requestHeaders: [{ header: 'user-agent', operation: 'set', value: ua }] },
+                condition: { urlFilter: '||bing.com/', resourceTypes: ['xmlhttprequest', 'other'], tabIds: [-1] }
+            }]
+        }).then(run).then(function (res) {
+            return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [UA_RULE_ID] }).then(function () { return res; }, function () { return res; });
+        }, function () { return run(); });
+    });
+    uaQueue = job.catch(function () { /* keep the queue alive */ });
+    return job;
+}
+
+function checkUpdate(manual) {
+    const now = Date.now();
+    const save = function (out) {
+        return chrome.storage.local.set({ [UPDATE_KEY]: out }).then(function () {
+            try {
+                if (out.state === 'newer') {
+                    chrome.action.setBadgeText({ text: '1' });
+                    chrome.action.setBadgeBackgroundColor({ color: '#e9b04a' });
+                } else {
+                    chrome.action.setBadgeText({ text: '' });
+                }
+            } catch (e) { /* ignore */ }
+            return out;
+        });
+    };
+    return fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then(function (j) {
+            const tag = String(j && j.tag_name || '').replace(/^v/i, '');
+            const assets = Array.isArray(j && j.assets) ? j.assets : [];
+            const zip = assets.find(function (a) { return /rewards-automator-extension-.*\.zip$/i.test(String(a && a.name || '')); });
+            const state = tag && compareVersions(tag, VERSION) > 0 ? 'newer' : 'latest';
+            return save({ state: state, latest: tag, url: String(j && j.html_url || ''), zip: zip ? String(zip.browser_download_url || '') : '', notes: String(j && j.body || '').slice(0, 800), at: now, manual: !!manual });
+        })
+        .catch(function () {
+            return fetch(RAW_SCRIPT, { cache: 'no-store' })
+                .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
+                .then(function (t) {
+                    const m = t.match(/@version\s+([0-9][0-9.]*)/);
+                    const tag = m ? m[1] : '';
+                    const state = tag && compareVersions(tag, VERSION) > 0 ? 'newer' : 'latest';
+                    return save({ state: state, latest: tag, url: 'https://github.com/ezurinho/rewards-automator/releases', zip: '', notes: '', at: now, manual: !!manual, via: 'raw' });
+                })
+                .catch(function (e) {
+                    return save({ state: 'error', latest: '', url: '', zip: '', notes: '', at: now, manual: !!manual, error: String(e && e.message || e) });
+                });
+        });
+}
+
+chrome.runtime.onMessage.addListener(function (m, sender, send) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'ra-inject') {
+        const tabId = sender.tab && sender.tab.id;
+        if (typeof tabId !== 'number') { send({ ok: false }); return true; }
+        injectTab(tabId, m.href || '').then(function (ok) { send({ ok: ok }); });
+        return true;
+    }
+    if (m.t === 'ra-inject-bridge') {
+        const tabId = Number(m.tabId);
+        if (!tabId) { send({ ok: false }); return true; }
+        chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [0] }, files: ['bridge.js'] })
+            .then(function () { send({ ok: true }); })
+            .catch(function (e) { send({ ok: false, error: String(e && e.message || e) }); });
+        return true;
+    }
+    if (m.t === 'ra-http') {
+        httpFetch(m).then(function (res) { send(res); });
+        return true;
+    }
+    if (m.t === 'ra-tab-open') {
+        chrome.tabs.create({ url: m.url, active: !!m.active }).then(function (tab) {
+            if (tab && typeof tab.id === 'number') tabHandles.set(Number(m.id), tab.id);
+            send({ ok: true });
+        }).catch(function (e) { send({ ok: false, error: String(e && e.message || e) }); });
+        return true;
+    }
+    if (m.t === 'ra-tab-close') {
+        const tabId = tabHandles.get(Number(m.id));
+        tabHandles.delete(Number(m.id));
+        if (typeof tabId === 'number') {
+            chrome.tabs.remove(tabId).then(function () { send({ ok: true }); }, function () { send({ ok: false }); });
+        } else send({ ok: false });
+        return true;
+    }
+    if (m.t === 'ra-notify') {
+        try {
+            chrome.notifications.create('ra-' + Date.now(), {
+                type: 'basic', iconUrl: 'icons/icon128.png',
+                title: String(m.title || 'Rewards Automator'), message: String(m.text || ''), silent: true
+            });
+        } catch (e) { /* ignore */ }
+        send({ ok: true });
+        return true;
+    }
+    if (m.t === 'ra-update-check') {
+        checkUpdate(true).then(function (out) { send(out); });
+        return true;
+    }
+    if (m.t === 'ra-version') {
+        send({ version: VERSION });
+        return true;
+    }
+});
+
+chrome.tabs.onRemoved.addListener(function (tabId) {
+    injected.delete(tabId);
+    for (const [k, v] of tabHandles) { if (v === tabId) tabHandles.delete(k); }
+});
+chrome.tabs.onUpdated.addListener(function (tabId, info) {
+    if (info && info.status === 'loading') injected.delete(tabId);
+});
+
+chrome.runtime.onInstalled.addListener(function (details) {
+    try { chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360 }); } catch (e) { /* ignore */ }
+    checkUpdate(false);
+    if (details && details.reason === 'install') {
+        try { chrome.tabs.create({ url: 'https://www.bing.com/' }); } catch (e) { /* ignore */ }
+    }
+});
+chrome.runtime.onStartup.addListener(function () {
+    try { chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360 }); } catch (e) { /* ignore */ }
+    checkUpdate(false);
+});
+chrome.alarms.onAlarm.addListener(function (alarm) {
+    if (alarm && alarm.name === UPDATE_ALARM) checkUpdate(false);
+});

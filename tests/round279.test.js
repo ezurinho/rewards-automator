@@ -207,6 +207,6 @@ test('3.0.3: run daily tasks now also clears the claim cooldown', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3\.0\.7';/);
+  assert.match(source, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3\.0\.8';/);
 });

@@ -61,6 +61,6 @@ test('3.0.3: the goal row shows the word-cut title and keeps the full text in th
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3\.0\.7';/);
+  assert.match(source, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3\.0\.8';/);
 });

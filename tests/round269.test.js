@@ -209,15 +209,15 @@ test('3.0.3: maybeDiscovery is throttled to 45 s', () => {
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3\.0\.7';/);
+  assert.match(source, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3\.0\.8';/);
   assert.match(source, /const DISCOVERY_TRIED_KEY = 'ra_discovery_tried_v1';/);
   assert.match(source, /function discoveryFromRsc\(html\) \{/);
   assert.match(source, /function discoveryButton\(doc, d\) \{/);
   assert.match(source, /function discoveryClaimed\(doc, d\) \{/);
   assert.match(source, /async function completeDiscovery\(win\) \{/);
   assert.match(source, /function maybeDiscovery\(now\) \{/);
-  const hooks = source.split("if (onDashboardPage(document) && typeof maybeDiscovery === 'function') maybeDiscovery(now);").length - 1;
+  const hooks = source.split("if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeDiscovery === 'function') maybeDiscovery(now);").length - 1;
   assert.equal(hooks, 2, 'tickDailySet and maybeDailySet run the discovery pass');
   assert.ok(source.includes('\n            discoveryTriedAt = 0;'), 'runDailyNow resets the throttle');
   assert.ok(source.includes('try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }'), 'runDailyNow runs the discovery pass');

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -45,6 +46,46 @@ namespace RewardsAutomator
         public object[] PreCookies;
         public bool Failed = false;
         public string TestResult = "";
+        private static int openCount = 0;
+        private int processFailedCount = 0;
+        private int navFails = 0;
+
+        // 3.0.8: a crashed app can leave msedgewebview2.exe running with the
+        // WebView2 folder locked. Close only the ones that use this app's
+        // folder before the window opens, so the next start works.
+        public static int KillStale(string udf, Action<string> note)
+        {
+            int killed = 0;
+            try
+            {
+                string needle = udf.ToLowerInvariant();
+                string query = "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedgewebview2.exe'";
+                using (System.Management.ManagementObjectSearcher searcher = new System.Management.ManagementObjectSearcher(query))
+                {
+                    foreach (System.Management.ManagementObject mo in searcher.Get())
+                    {
+                        string cmd = Convert.ToString(mo["CommandLine"] ?? "");
+                        if (cmd.Length == 0) continue;
+                        if (cmd.ToLowerInvariant().IndexOf(needle) < 0) continue;
+                        int pid = 0;
+                        try { pid = Convert.ToInt32(mo["ProcessId"]); } catch (Exception) { continue; }
+                        try
+                        {
+                            Process p = Process.GetProcessById(pid);
+                            if (!p.HasExited)
+                            {
+                                if (note != null) { try { note("INFO  closing stale WebView2 pid " + pid); } catch (Exception) { } }
+                                p.Kill();
+                                killed += 1;
+                            }
+                        }
+                        catch (Exception) { }
+                    }
+                }
+            }
+            catch (Exception e) { if (note != null) { try { note("WARN  WebView2 stale check failed: " + e.Message); } catch (Exception) { } } }
+            return killed;
+        }
 
         public WebWindow(string mode, string dataDir, string storePath, string userScript, string shimJs, bool testMode)
         {
@@ -89,9 +130,24 @@ namespace RewardsAutomator
             statusLabel.Text = mode == "panel" ? "The app runs the tasks in the background. Close this window when you are done." : "Sign in with your Microsoft account. This window closes by itself when you are signed in.";
             statusLabel.Font = new Font("Segoe UI", 9f);
             statusLabel.ForeColor = UiTheme.Dim;
-            statusLabel.AutoSize = true;
+            statusLabel.AutoSize = false;
+            statusLabel.AutoEllipsis = true;
             statusLabel.Location = new Point(300, 14);
+            statusLabel.Size = new Size(ClientSize.Width - 300 - 84, 20);
+            statusLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             top.Controls.Add(statusLabel);
+            // 3.0.8: a reload link in the top strip when a page gets stuck.
+            Label reloadLabel = new Label();
+            reloadLabel.Text = "reload";
+            reloadLabel.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            reloadLabel.ForeColor = UiTheme.Brass;
+            reloadLabel.BackColor = UiTheme.Card;
+            reloadLabel.AutoSize = true;
+            reloadLabel.Cursor = Cursors.Hand;
+            reloadLabel.Location = new Point(ClientSize.Width - 70, 14);
+            reloadLabel.Click += delegate(object s, EventArgs e) { ReloadPage(); };
+            top.Controls.Add(reloadLabel);
+            top.Layout += delegate(object s, LayoutEventArgs e) { reloadLabel.Location = new Point(Math.Max(0, top.Width - reloadLabel.Width - 14), 14); };
             Controls.Add(top);
             webView = new WebView2();
             webView.Dock = DockStyle.Fill;
@@ -116,6 +172,7 @@ namespace RewardsAutomator
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            openCount += 1;
             UiDraw.DarkTitleBar(this);
             Task ignored = InitAsync();
         }
@@ -126,6 +183,9 @@ namespace RewardsAutomator
             {
                 string udf = Path.Combine(dataDir, "webview");
                 Directory.CreateDirectory(udf);
+                // 3.0.8: close stale WebView2 processes from a crashed app when
+                // no other app window is open, so the folder is not locked.
+                if (openCount <= 1) KillStale(udf, new Action<string>(Note));
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, udf, null).ConfigureAwait(true);
                 await webView.EnsureCoreWebView2Async(env).ConfigureAwait(true);
                 CoreWebView2 core = webView.CoreWebView2;
@@ -135,6 +195,7 @@ namespace RewardsAutomator
                 core.WebMessageReceived += OnWebMessage;
                 core.NavigationCompleted += OnNavDone;
                 core.NewWindowRequested += OnNewWindow;
+                core.ProcessFailed += OnProcessFailed;
                 if (mode == "panel")
                 {
                     host = new GmHost(this, storePath);
@@ -183,7 +244,55 @@ namespace RewardsAutomator
 
         private void OnNavDone(object sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (mode == "panel" && !e.IsSuccess) Note("WARN  panel page did not load (" + e.WebErrorStatus + ")");
+            if (e.IsSuccess) { navFails = 0; return; }
+            navFails += 1;
+            Note("WARN  " + (mode == "panel" ? "panel" : "sign in") + " page did not load (" + e.WebErrorStatus + ")");
+            if (navFails > 3) return;
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+            t.Interval = 2000;
+            t.Tick += delegate(object s, EventArgs ev)
+            {
+                try { t.Stop(); t.Dispose(); } catch (Exception) { }
+                try { if (webView != null && webView.CoreWebView2 != null) webView.CoreWebView2.Navigate(startUrl); } catch (Exception) { }
+            };
+            t.Start();
+        }
+
+        // 3.0.8: a WebView2 crash reloads the panel; the sign in window closes
+        // and the app falls back to the browser sign in.
+        private void OnProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+        {
+            processFailedCount += 1;
+            Note("WARN  WebView2 process failed (" + e.ProcessFailedKind + ")");
+            if (mode == "signin")
+            {
+                Failed = true;
+                try { Close(); } catch (Exception) { }
+                return;
+            }
+            if (processFailedCount > 3) return;
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+            t.Interval = 1200;
+            t.Tick += delegate(object s, EventArgs ev)
+            {
+                try { t.Stop(); t.Dispose(); } catch (Exception) { }
+                try { if (webView != null && webView.CoreWebView2 != null) webView.CoreWebView2.Reload(); } catch (Exception) { }
+            };
+            t.Start();
+        }
+
+        private void ReloadPage()
+        {
+            try
+            {
+                if (webView != null && webView.CoreWebView2 != null)
+                {
+                    navFails = 0;
+                    Note("INFO  reload " + mode + " page");
+                    webView.CoreWebView2.Reload();
+                }
+            }
+            catch (Exception e) { Note("WARN  reload failed: " + e.Message); }
         }
 
         private void OnNewWindow(object sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -246,6 +355,7 @@ namespace RewardsAutomator
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (openCount > 0) openCount -= 1;
             try { if (host != null) { host.SaveStore(); } } catch (Exception) { }
             try { if (webView != null) webView.Dispose(); } catch (Exception) { }
             Action h = ClosedByUser;

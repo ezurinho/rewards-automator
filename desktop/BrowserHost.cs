@@ -243,7 +243,7 @@ namespace RewardsAutomator
             }
         }
 
-        private void KillProfileBrowsers(string profileDir)
+        public void KillProfileBrowsers(string profileDir)
         {
             try
             {
