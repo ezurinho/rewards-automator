@@ -144,11 +144,97 @@ namespace RewardsAutomator
         {
             Headless = headless;
             ProfileDir = profileDir;
-            BrowserPath = FindBrowser(prefer);
-            if (string.IsNullOrEmpty(BrowserPath)) throw new Exception("No Edge or Chrome was found on this PC.");
             Directory.CreateDirectory(profileDir);
             string portFile = Path.Combine(profileDir, "DevToolsActivePort");
+            // 3.0.6: a browser left over from a crashed run keeps this profile
+            // open. Reuse it when its debug port still answers; otherwise close
+            // only the processes that use this profile and start fresh.
+            if (await TryReuseAsync(portFile, startUrl).ConfigureAwait(false)) return;
+            KillProfileBrowsers(profileDir);
             try { if (File.Exists(portFile)) File.Delete(portFile); } catch (Exception) { }
+            string first = FindBrowser(prefer);
+            string other = string.Equals(prefer, "chrome", StringComparison.OrdinalIgnoreCase) ? FindEdge() : FindChrome();
+            List<string> candidates = new List<string>();
+            if (!string.IsNullOrEmpty(first)) candidates.Add(first);
+            if (!string.IsNullOrEmpty(other) && other != first) candidates.Add(other);
+            if (candidates.Count == 0) throw new Exception("No Edge or Chrome was found on this PC.");
+            Exception last = null;
+            foreach (string cand in candidates)
+            {
+                Exception err = null;
+                try
+                {
+                    await LaunchOneAsync(headless, profileDir, startUrl, cand).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception e) { err = e; last = e; }
+                Note("browser failed: " + cand + " -> " + err.Message);
+                try { CloseAsync().Wait(4000); } catch (Exception) { }
+                try { if (File.Exists(portFile)) File.Delete(portFile); } catch (Exception) { }
+            }
+            throw last ?? new Exception("No Edge or Chrome was found on this PC.");
+        }
+
+        private async Task<bool> TryReuseAsync(string portFile, string startUrl)
+        {
+            CdpClient probe = null;
+            try
+            {
+                if (!File.Exists(portFile)) return false;
+                string[] lines = File.ReadAllLines(portFile);
+                if (lines.Length < 2) return false;
+                int port = 0;
+                int.TryParse(lines[0].Trim(), out port);
+                string wsPath = lines[1].Trim();
+                if (port <= 0 || wsPath.Length == 0) return false;
+                probe = new CdpClient();
+                probe.Event += OnEvent;
+                await probe.ConnectAsync("ws://127.0.0.1:" + port + wsPath).ConfigureAwait(false);
+                Dictionary<string, object> ver = await probe.SendAsync("Browser.getVersion", null, null, 4000).ConfigureAwait(false);
+                if (ver == null || !ver.ContainsKey("product")) { probe.Dispose(); return false; }
+                Cdp = probe;
+                Note("reusing browser on port " + port + " (" + Convert.ToString(ver["product"]) + ")");
+                await AttachFirstPageAsync(startUrl).ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception)
+            {
+                try { if (probe != null) probe.Dispose(); } catch (Exception) { }
+                return false;
+            }
+        }
+
+        private void KillProfileBrowsers(string profileDir)
+        {
+            try
+            {
+                string needle = profileDir.ToLowerInvariant();
+                string query = "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedge.exe' OR Name = 'chrome.exe'";
+                using (System.Management.ManagementObjectSearcher searcher = new System.Management.ManagementObjectSearcher(query))
+                {
+                    foreach (System.Management.ManagementObject mo in searcher.Get())
+                    {
+                        string cmd = Convert.ToString(mo["CommandLine"] ?? "");
+                        if (cmd.Length == 0) continue;
+                        if (cmd.ToLowerInvariant().IndexOf(needle) < 0) continue;
+                        int pid = 0;
+                        try { pid = Convert.ToInt32(mo["ProcessId"]); } catch (Exception) { continue; }
+                        try
+                        {
+                            Process p = Process.GetProcessById(pid);
+                            if (!p.HasExited) { Note("closing stale browser pid " + pid); p.Kill(); }
+                        }
+                        catch (Exception) { }
+                    }
+                }
+            }
+            catch (Exception e) { Note("stale browser check failed: " + e.Message); }
+        }
+
+        private async Task LaunchOneAsync(bool headless, string profileDir, string startUrl, string browserPath)
+        {
+            BrowserPath = browserPath;
+            string portFile = Path.Combine(profileDir, "DevToolsActivePort");
             string args = "--remote-debugging-port=0 --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check --disable-features=msEdgeFirstRunExperience,msEdgeSidebarV2 --window-size=1280,900 --lang=en-US";
             if (headless) args += " --headless=new --disable-gpu";
             args += " about:blank";
@@ -183,6 +269,11 @@ namespace RewardsAutomator
             Cdp = new CdpClient();
             Cdp.Event += OnEvent;
             await Cdp.ConnectAsync("ws://127.0.0.1:" + port + wsPath).ConfigureAwait(false);
+            await AttachFirstPageAsync(startUrl).ConfigureAwait(false);
+        }
+
+        private async Task AttachFirstPageAsync(string startUrl)
+        {
             Dictionary<string, object> list = await Cdp.SendAsync("Target.getTargets", null, null).ConfigureAwait(false);
             string targetId = null;
             object[] infos = list.ContainsKey("targetInfos") ? list["targetInfos"] as object[] : null;
@@ -462,7 +553,8 @@ namespace RewardsAutomator
             catch (Exception) { return; }
             if (!IsInjectable(url)) return;
             string store = StoreJson != null ? StoreJson() : "{}";
-            string expr = "window.__RA_STORE__ = " + store + ";\n" + ShimJs + "\n" + UserScript + "\n//# sourceURL=rewards-automator.user.js";
+            string appVer = Program.AppVersion();
+            string expr = "window.__RA_APP__ = " + NewJson().Serialize(appVer) + ";\nwindow.__RA_STORE__ = " + store + ";\n" + ShimJs + "\n" + UserScript + "\n//# sourceURL=rewards-automator.user.js";
             try
             {
                 Dictionary<string, object> res = await Cdp.SendAsync("Runtime.evaluate", new Dictionary<string, object> {
