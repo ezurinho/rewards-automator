@@ -41,6 +41,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
+  window.__RA_EXT__ = '3.3.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -80,7 +81,7 @@ const runChecks = () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.2.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.3.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -263,6 +264,100 @@ const runChecks = () => {
   const due2 = A.agentSecondPassDue(NOW);
   add('secondPass', due === true && ran === true && due2 === false && A.state.secondPassDay.length === 10,
     JSON.stringify({ due, ran, due2, day: A.state.secondPassDay }));
+
+  // 14. 3.3.0: warm-up after a suspension: the 3-day plan, caps, gaps and blocks
+  A.writeJournal({ items: [] });
+  const w1 = A.warmupStart('gate', NOW);
+  const w1b = A.warmupNow(NOW);
+  const w2 = A.warmupNow(NOW + 86400000);
+  const w3 = A.warmupNow(NOW + 2 * 86400000);
+  const w4 = A.warmupNow(NOW + 3 * 86400000);
+  const cap1 = A.daySearchesLeft();
+  const d1 = A.delayForNext();
+  const b1 = A.breakDelay();
+  const blocks1 = ['extras', 'punch', 'quest', 'agent', 'secondPass'].map((k) => A.warmupBlocks(k));
+  A.warmupStart('gate', NOW - 86400000);
+  const blocks2 = ['extras', 'punch', 'quest', 'agent'].map((k) => A.warmupBlocks(k));
+  A.warmupStart('gate', NOW - 2 * 86400000);
+  const blocks3 = ['extras', 'punch', 'quest', 'agent'].map((k) => A.warmupBlocks(k));
+  A.warmupStart('gate', NOW);
+  add('warmup', !!w1 && w1.day === 1 && w1b.maxSearches === 10 && w1b.gapMin === 120000 && w1b.gapMax === 240000 && w1b.extras === 'none' && w2.maxSearches === 15 && w2.gapMin === 90000 && w3.maxSearches === 20 && w3.punch === true && w4 === null && cap1 === 10 && d1 >= 120000 && d1 <= 240000 && b1 >= 720000 && b1 <= 2160000 && blocks1.join(',') === 'true,true,true,true,true' && blocks2.join(',') === 'false,true,true,true' && blocks3.join(',') === 'false,false,true,true',
+    JSON.stringify({ w1: w1b, w2, w3, w4, cap1, d1, b1, blocks1, blocks2, blocks3 }));
+
+  // 15. 3.3.0: the agent skips rounds and the second pass during the warm-up
+  const wuRound = A.agentRunRound({ now: NOW, force: true });
+  const wuDue = A.agentRoundDue(NOW + 7 * 3600000);
+  A.writeCfg({ version: 1, via: {}, gapMs: 1200, earn: { keep: false, secondPass: new Date().getHours() } });
+  A.state.captchaStop = false; A.state.running = false; A.state.dailyOnly = false; A.state.workTab = false; A.state.paused = ''; A.state.autoDaily = true; A.state.autoPaused = false; A.state.secondPassDay = '';
+  const wuPass = A.agentSecondPassDue(NOW);
+  add('warmupSkip', !!wuRound && wuRound.skipped === 'warmup' && wuDue === false && wuPass === false, JSON.stringify({ wuRound, wuDue, wuPass }));
+
+  // 16. 3.3.0: the health score (gaps, fails, speed, hours)
+  const yAt = (h, m, s) => { const d = new Date(NOW); d.setDate(d.getDate() - 1); d.setHours(h, m || 0, s || 0, 0); return d.getTime(); };
+  const hGood = [];
+  for (let i = 0; i < 10; i += 1) hGood.push({ at: yAt(8 + i, 0), t: 'search', ok: true, pts: 5, via: 'http', err: '' });
+  const hFast = [];
+  for (let i = 0; i < 5; i += 1) { hFast.push({ at: yAt(9 + i, 0), t: 'search', ok: true, pts: 5, via: 'http', err: '' }); hFast.push({ at: yAt(9 + i, 0, 5), t: 'search', ok: true, pts: 5, via: 'http', err: '' }); }
+  const hMany = [];
+  for (let i = 0; i < 40; i += 1) hMany.push({ at: yAt(1, i), t: 'search', ok: true, pts: 5, via: 'http', err: '' });
+  const hFails = [];
+  for (let i = 0; i < 10; i += 1) hFails.push({ at: yAt(8 + i, 0), t: 'daily', ok: i < 2, pts: i < 2 ? 10 : 0, via: 'reportActivity', err: i < 2 ? '' : 'stale-action' });
+  const hg = A.healthScore({ items: hGood }, NOW, A.state);
+  const hf = A.healthScore({ items: hFast }, NOW, A.state);
+  const hm = A.healthScore({ items: hMany }, NOW, A.state);
+  const hx = A.healthScore({ items: hFails }, NOW, A.state);
+  const he = A.healthScore({ items: [] }, NOW, A.state);
+  add('health', hg.score === 100 && hg.level === 'good' && hg.warn === '' && hf.parts.gaps === 0 && hf.score === 75 && hf.level === 'ok' && /^too fast: searches 5 s apart/.test(hf.warn) && hm.parts.speed === 15 && /^too fast: 40 searches in one day/.test(hm.warn) && hx.parts.fails === 3 && he.score === 100 && he.runs === 0,
+    JSON.stringify({ hg: hg.score, hf: { score: hf.score, level: hf.level, gaps: hf.parts.gaps, warn: hf.warn }, hm: { score: hm.score, speed: hm.parts.speed, warn: hm.warn }, hx: { fails: hx.parts.fails }, he: he.score }));
+
+  // 17. 3.3.0: the warm-up card in Simple, the health card in Advanced
+  A.writeJournal({ items: hFast });
+  A.warmupStart('gate', NOW);
+  if (uiOf() !== 'simple') uiClick();
+  const wc = sh && sh.querySelector('.warmupcard');
+  const wcShown = shown(wc);
+  const wcDay = wc && wc.querySelector('.wu-day') ? wc.querySelector('.wu-day').textContent : '';
+  const wcLine = wc && wc.querySelector('.wu-line') ? wc.querySelector('.wu-line').textContent : '';
+  const wcPips = wc ? Array.from(wc.querySelectorAll('.wu-pip')).map((n) => n.textContent + ':' + n.className) : [];
+  const hcSimple = shown(sh && sh.querySelector('.healthcard'));
+  if (uiOf() !== 'advanced') uiClick();
+  const hc = sh && sh.querySelector('.healthcard');
+  const hcShown = shown(hc);
+  const hcScore = hc && hc.querySelector('.hl-score') ? hc.querySelector('.hl-score').textContent : '';
+  const hcLevel = hc && hc.querySelector('.hl-level') ? hc.querySelector('.hl-level').textContent : '';
+  const hcWarn = hc && hc.querySelector('.hl-warn') ? hc.querySelector('.hl-warn').textContent : '';
+  const hcWarnShown = hc && hc.querySelector('.hl-warn') ? shown(hc.querySelector('.hl-warn')) : false;
+  const hcParts = hc ? Array.from(hc.querySelectorAll('.hl-part')).map((n) => n.getAttribute('data-part') + ':' + n.querySelector('.hl-part-val').textContent) : [];
+  add('cards', wcShown === true && wcDay === 'day 1 of 3' && wcLine === '10 searches today · gaps 2–4 min · daily set and claim only' && wcPips.length === 3 && /^day 1:.*\bon\b/.test(wcPips[0]) && hcSimple === false && hcShown === true && hcScore === '75' && hcLevel === 'ok' && hcWarnShown === true && /^too fast: searches 5 s apart/.test(hcWarn) && hcParts.join('|') === 'gaps:0|fails:25|speed:25|hours:25',
+    JSON.stringify({ wcShown, wcDay, wcLine, wcPips, hcSimple, hcShown, hcScore, hcLevel, hcWarn, hcWarnShown, hcParts }));
+
+  // 18. 3.3.0: the I'm back button, the back detection and the hook status
+  A.warmupEnd();
+  window.GM_setValue('ra_suspended_v1', { at: NOW, where: 'gate' });
+  A.state.suspended = { at: NOW, where: 'gate' };
+  A.render();
+  const backBtn = sh && sh.querySelector('.suspbanner .susp-back');
+  const backTxt = backBtn ? backBtn.textContent : '';
+  const backShown = shown(backBtn);
+  window.GM_deleteValue('ra_suspended_v1');
+  const backOk = A.warmupDetectBack(NOW);
+  const backWarm = A.warmupNow(NOW);
+  const backBannerHidden = !shown(sh && sh.querySelector('.suspbanner'));
+  const ext = A.extStatus();
+  const hookBack = typeof window.__RA_EXT_HOOK__.back === 'function' && typeof window.__RA_EXT_HOOK__.endWarmup === 'function';
+  A.warmupEnd();
+  window.GM_setValue('ra_suspended_v1', { at: NOW, where: 'gate' });
+  A.state.suspended = { at: NOW, where: 'gate' };
+  A.stats.points = 9346; A.stats.signedIn = true;
+  const backAuto = A.agentBackCheck(NOW);
+  const backAutoCleared = !window.GM_getValue('ra_suspended_v1', null);
+  const backAutoWarm = A.warmupNow(NOW);
+  A.stats.points = 0;
+  A.warmupEnd();
+  A.state.suspended = null;
+  A.render();
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.3.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+    JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

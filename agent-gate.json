@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.2.0",
+ "version": "3.3.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.2.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.3.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -28,7 +28,7 @@
   {
    "name": "journal",
    "ok": true,
-   "detail": "{\"e1\":{\"at\":1798197187911,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798197187918,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+   "detail": "{\"e1\":{\"at\":1798200747954,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798200747965,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
   },
   {
    "name": "attribution",
@@ -63,12 +63,12 @@
   {
    "name": "journalDur",
    "ok": true,
-   "detail": "{\"at\":1798197187927,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
+   "detail": "{\"at\":1798200747982,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
   },
   {
    "name": "insights",
    "ok": true,
-   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 00:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
+   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 01:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
   },
   {
    "name": "reverseFix",
@@ -99,6 +99,31 @@
    "name": "secondPass",
    "ok": true,
    "detail": "{\"due\":true,\"ran\":true,\"due2\":false,\"day\":\"2026-12-25\"}"
+  },
+  {
+   "name": "warmup",
+   "ok": true,
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798200747876,\"until\":1798459947876},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798200747876,\"until\":1798459947876},\"w3\":"
+  },
+  {
+   "name": "warmupSkip",
+   "ok": true,
+   "detail": "{\"wuRound\":{\"skipped\":\"warmup\"},\"wuDue\":false,\"wuPass\":false}"
+  },
+  {
+   "name": "health",
+   "ok": true,
+   "detail": "{\"hg\":100,\"hf\":{\"score\":75,\"level\":\"ok\",\"gaps\":0,\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"hm\":{\"score\":65,\"speed\":15,\"warn\":\"too fast: 40 searches in one day (safe cap 30)\"},\"hx\":{\"fails\":3},\"he\":100}"
+  },
+  {
+   "name": "cards",
+   "ok": true,
+   "detail": "{\"wcShown\":true,\"wcDay\":\"day 1 of 3\",\"wcLine\":\"10 searches today · gaps 2–4 min · daily set and claim only\",\"wcPips\":[\"day 1:wu-pip on\",\"day 2:wu-pip\",\"day 3:wu-pip\"],\"hcSimple\":false,\"hcShown\":true,\"hcScore\":\"75\",\"hcLevel\":\"ok\",\"hcWarn\":\"too fast: searches 5 s apart (safe 45 s or more)\",\"hcWarnShown\":true,\"hcParts\":[\"gaps:0\",\"fails:25\",\"speed:25\",\"hours:25\"]}"
+  },
+  {
+   "name": "back",
+   "ok": true,
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.3.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
   }
  ],
  "errors": []

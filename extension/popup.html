@@ -14,20 +14,30 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.2.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.3.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
 
   <div class="suspbanner" id="susp" hidden role="alert">
     <div class="susp-title">Account suspended — automation stopped</div>
     <div class="susp-sub">Microsoft suspended this Rewards account. The automator is off and will not retry.</div>
-    <a class="susp-link" href="https://rewards.bing.com/support" target="_blank" rel="noopener">How to appeal →</a>
+    <div class="susp-actions">
+      <a class="susp-link" href="https://rewards.bing.com/support" target="_blank" rel="noopener">How to appeal →</a>
+      <button class="susp-back" id="suspBack" type="button">I'm back</button>
+    </div>
   </div>
 
   <section class="appeal" id="appeal" hidden aria-label="Appeal helper">
     <div class="appeal-head"><span class="appeal-title">Appeal helper</span><button class="appeal-copy" id="appealCopy" type="button">copy appeal text</button></div>
     <ol class="appeal-steps" id="appealSteps"></ol>
     <a class="appeal-link" href="https://rewards.bing.com/support" target="_blank" rel="noopener">open support page →</a>
+  </section>
+
+  <section class="warmup" id="warmup" hidden aria-label="Warm-up">
+    <div class="warmup-head"><span class="warmup-title">Warm-up</span><span class="warmup-day" id="warmupDay">day 1 of 3</span></div>
+    <div class="warmup-line" id="warmupLine">–</div>
+    <div class="warmup-rail" id="warmupRail"><span class="warmup-fill" id="warmupFill"></span></div>
+    <div class="warmup-days" id="warmupDays"></div>
   </section>
 
   <section class="hero" aria-label="Today">
@@ -46,6 +56,13 @@
 
   <p class="status" id="status">Open bing.com to start.</p>
   <div class="meta" id="meta" hidden></div>
+
+  <section class="health" id="health" hidden aria-label="Health score">
+    <div class="health-head"><span class="health-title">Health score</span><span class="health-level" id="healthLevel">good</span></div>
+    <div class="health-top"><span class="health-num"><b id="healthScore">100</b><span>/100</span></span><div class="health-bar"><span class="health-fill" id="healthFill"></span></div></div>
+    <div class="health-parts" id="healthParts"></div>
+    <div class="health-warn" id="healthWarn" hidden></div>
+  </section>
 
   <section class="agent" id="agent" hidden aria-label="AI agent">
     <div class="agent-head"><span class="agent-title">AI agent</span><span class="agent-round" id="agentRound">round 0</span></div>
@@ -66,7 +83,7 @@
   </details>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.2.0</span>
+    <span class="upd" id="upd">v3.3.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>
