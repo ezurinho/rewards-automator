@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.4.0';
+let version = '3.5.0';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
   '',
@@ -29,6 +29,22 @@ const APPEAL_STEPS = [
   'Paste the text below, fill the date, points and streak, then send.',
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
+const FALLBACK_WHATS_NEW = [
+  { v: '3.5.0', text: 'weekly report, update card, polish' },
+  { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' },
+  { v: '3.3.0', text: 'warm-up, health score, popup check' }
+];
+function agoText(at) {
+  const t = Number(at) || 0;
+  if (!t) return '';
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60);
+  if (h < 48) return h + ' h ago';
+  return Math.round(h / 24) + ' days ago';
+}
 
 function fmt(n) {
   if (n == null || !Number.isFinite(Number(n))) return '–';
@@ -245,6 +261,42 @@ function paint() {
       $('goalLine').textContent = gl.reached ? 'goal reached · ' + fmt(gl.need) + ' pts' : fmt(gl.missing) + ' pts to go · ' + fmt(gl.need) + ' pts' + (gl.forecast ? ' · ' + gl.forecast : '');
     }
   }
+  const wk = st && st.week ? st.week : null;
+  const wkBox = $('week');
+  if (wkBox) {
+    wkBox.hidden = !wk;
+    if (wk) {
+      $('weekRange').textContent = wk.range || '';
+      $('weekDelta').textContent = wk.deltaText || '';
+      $('weekDelta').setAttribute('data-kind', wk.deltaKind || 'same');
+      $('weekThis').textContent = '+' + fmt(wk.thisWeek) + ' pts';
+      $('weekPrev').textContent = '+' + fmt(wk.lastWeek) + ' pts';
+      $('weekBest').textContent = wk.best ? fmt(wk.best.earned) + ' pts' : '–';
+      $('weekBestLabel').textContent = wk.best ? 'best · ' + wk.best.label : 'best day';
+      $('weekStreak').textContent = wk.streakDays != null ? wk.streakDays + (wk.streakDays === 1 ? ' day' : ' days') : '–';
+      $('weekStreak').setAttribute('data-risk', wk.atRisk ? 'true' : 'false');
+      const wg = wk.goal;
+      const wgBox = $('weekGoal');
+      if (wgBox) {
+        if (wg) {
+          wgBox.setAttribute('data-kind', wg.reached ? 'reached' : (wg.reachedWithCoupon ? 'coupon' : 'open'));
+          $('weekGoalTitle').textContent = wg.title;
+          $('weekGoalPct').textContent = wg.pctText;
+          $('weekGoalFill').style.width = Math.max(0, Math.min(100, Math.round(wg.percent))) + '%';
+          $('weekGoalLine').textContent = wg.line;
+          $('weekGoalBtn').textContent = 'change goal';
+        } else {
+          wgBox.setAttribute('data-kind', 'none');
+          $('weekGoalTitle').textContent = 'no goal yet';
+          $('weekGoalPct').textContent = '';
+          $('weekGoalFill').style.width = '0%';
+          $('weekGoalLine').textContent = 'pick a reward to track it here';
+          $('weekGoalBtn').textContent = 'set goal';
+        }
+        $('weekGoalBtn').hidden = !(tab && injected);
+      }
+    }
+  }
 
   const line = $('status');
   let text = '';
@@ -285,6 +337,36 @@ function paint() {
     upd.textContent = 'v' + version + ' · up to date';
     upd.setAttribute('data-new', 'false');
     upd.title = '';
+  }
+  paintUpdate();
+}
+
+function paintUpdate() {
+  const box = $('update');
+  if (!box) return;
+  box.hidden = false;
+  const info = updateInfo;
+  const state = !info ? 'idle' : (info.state === 'newer' ? 'newer' : (info.state === 'error' ? 'error' : 'latest'));
+  const stEl = $('updateState');
+  stEl.setAttribute('data-state', state);
+  stEl.textContent = state === 'newer' ? 'update ready' : state === 'error' ? 'offline' : state === 'latest' ? 'up to date' : 'not checked yet';
+  const latest = info && info.latest ? String(info.latest) : '';
+  $('updateLine').textContent = state === 'newer' && latest ? 'v' + version + ' → v' + latest + ' ready' : 'v' + version + (latest ? ' · latest v' + latest : ' · latest unknown');
+  const when = info && info.at ? agoText(info.at) : '';
+  $('updateMeta').textContent = 'auto-check every 6 h' + (when ? ' · checked ' + when : ' · not checked yet');
+  $('updateNow').hidden = state !== 'newer';
+  const list = (status && Array.isArray(status.whatsNew) && status.whatsNew.length) ? status.whatsNew : FALLBACK_WHATS_NEW;
+  const ul = $('updateWhatsList');
+  if (ul) {
+    ul.textContent = '';
+    list.slice(0, 3).forEach(function (w) {
+      const li = document.createElement('li');
+      const b = document.createElement('b');
+      b.textContent = w.v;
+      li.appendChild(b);
+      li.appendChild(document.createTextNode(w.text));
+      ul.appendChild(li);
+    });
   }
 }
 
@@ -376,6 +458,25 @@ $('check').addEventListener('click', async function () {
 });
 $('upd').addEventListener('click', function () {
   if (updateInfo && updateInfo.state === 'newer') chrome.tabs.create({ url: chrome.runtime.getURL('update.html') });
+});
+$('updateCheck').addEventListener('click', async function () {
+  const btn = $('updateCheck');
+  btn.textContent = 'checking…';
+  $('updateState').textContent = 'checking…';
+  $('updateState').setAttribute('data-state', 'idle');
+  const res = await bg({ t: 'ra-update-check' });
+  if (res && res.state) updateInfo = res;
+  else await loadUpdate();
+  paint();
+  btn.textContent = 'Check now';
+});
+$('updateNow').addEventListener('click', function () {
+  chrome.tabs.create({ url: chrome.runtime.getURL('update.html') });
+});
+$('weekGoalBtn').addEventListener('click', async function () {
+  if (!tab || !injected) return;
+  await send(tab.id, { t: 'ra-cmd', cmd: 'goal' });
+  window.close();
 });
 $('suspBack').addEventListener('click', function () { command('back'); });
 $('obOpen').addEventListener('click', function () {

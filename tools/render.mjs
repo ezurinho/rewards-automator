@@ -440,8 +440,8 @@ async function metrics(page) {
       weekSumBest: sh.querySelector('.weekline .ws-best') && sh.querySelector('.weekline .ws-best').textContent,
       weekSumStreak: sh.querySelector('.weekline .ws-streak') && sh.querySelector('.weekline .ws-streak').textContent,
       weekSumRisk: sh.querySelector('.weekline .ws-streak') && sh.querySelector('.weekline .ws-streak').getAttribute('data-risk'),
-      csvSimpleShown: shown(sh.querySelector('.weekline .csvexport')),
-      csvSimpleText: sh.querySelector('.weekline .csvexport') && sh.querySelector('.weekline .csvexport').textContent,
+      csvSimpleShown: shown(sh.querySelector('.weekrecap .csvexport')),
+      csvSimpleText: sh.querySelector('.weekrecap .csvexport') && sh.querySelector('.weekrecap .csvexport').textContent,
       csvAdvShown: shown(sh.querySelector('.history .csvexport')),
       csvAdvText: sh.querySelector('.history .csvexport') && sh.querySelector('.history .csvexport').textContent,
       guardShown: shown(sh.querySelector('.guardline')),
@@ -509,6 +509,26 @@ async function metrics(page) {
       weekSavedShown: shown(sh.querySelector('.weekcard .rc-stat:nth-child(3)')),
       weekSaved: sh.querySelector('.weekcard .rc-val.saved') && sh.querySelector('.weekcard .rc-val.saved').textContent,
       weekTitle: sh.querySelector('.weekcard') && sh.querySelector('.weekcard').title,
+      weekRecapShown: shown(sh.querySelector('.weekrecap')),
+      weekRecapRange: sh.querySelector('.weekrecap .wr-range') && sh.querySelector('.weekrecap .wr-range').textContent,
+      weekRecapDelta: sh.querySelector('.weekrecap .wr-delta') && sh.querySelector('.weekrecap .wr-delta').textContent,
+      weekRecapDeltaKind: sh.querySelector('.weekrecap .wr-delta') && sh.querySelector('.weekrecap .wr-delta').getAttribute('data-kind'),
+      weekRecapThis: sh.querySelector('.weekrecap .wr-val.pts') && sh.querySelector('.weekrecap .wr-val.pts').textContent,
+      weekRecapPrev: sh.querySelector('.weekrecap .wr-val.prev') && sh.querySelector('.weekrecap .wr-val.prev').textContent,
+      weekRecapBest: sh.querySelector('.weekrecap .wr-val.best') && sh.querySelector('.weekrecap .wr-val.best').textContent,
+      weekRecapBestLabel: sh.querySelector('.weekrecap .wr-stat:nth-child(3) .wr-label') && sh.querySelector('.weekrecap .wr-stat:nth-child(3) .wr-label').textContent,
+      weekRecapStreak: sh.querySelector('.weekrecap .wr-val.streak') && sh.querySelector('.weekrecap .wr-val.streak').textContent,
+      weekRecapStreakRisk: sh.querySelector('.weekrecap .wr-val.streak') && sh.querySelector('.weekrecap .wr-val.streak').getAttribute('data-risk'),
+      weekRecapGoalKind: sh.querySelector('.weekrecap .wr-goal') && sh.querySelector('.weekrecap .wr-goal').getAttribute('data-kind'),
+      weekRecapGoalTitle: sh.querySelector('.weekrecap .wr-goal-title') && sh.querySelector('.weekrecap .wr-goal-title').textContent,
+      weekRecapGoalPct: sh.querySelector('.weekrecap .wr-goal-pct') && sh.querySelector('.weekrecap .wr-goal-pct').textContent,
+      weekRecapGoalFill: sh.querySelector('.weekrecap .wr-goal-fill') && sh.querySelector('.weekrecap .wr-goal-fill').style.width,
+      weekRecapGoalLine: sh.querySelector('.weekrecap .wr-goal-line') && sh.querySelector('.weekrecap .wr-goal-line').textContent,
+      weekRecapGoalBtn: sh.querySelector('.weekrecap .wr-goal-btn') && sh.querySelector('.weekrecap .wr-goal-btn').textContent,
+      weekRecapTasks: sh.querySelector('.weekrecap .wr-tasks') && sh.querySelector('.weekrecap .wr-tasks').textContent,
+      weekRecapCsv: sh.querySelector('.weekrecap .csvexport') && sh.querySelector('.weekrecap .csvexport').textContent,
+      weekRecapTitle: sh.querySelector('.weekrecap') && sh.querySelector('.weekrecap').title,
+      weekRecapH: sh.querySelector('.weekrecap') ? Math.round(sh.querySelector('.weekrecap').getBoundingClientRect().height) : 0,
       whatsNewShown: shown(sh.querySelector('.whatsnew')),
       whatsNewTitle: sh.querySelector('.whatsnew .wn-text b') && sh.querySelector('.whatsnew .wn-text b').textContent,
       whatsNewText: sh.querySelector('.whatsnew .wn-text') && sh.querySelector('.whatsnew .wn-text').textContent,
@@ -1525,16 +1545,16 @@ for (const kind of ['same', 'error']) {
 // the button in the weekly summary card, Advanced in the Points history block.
 {
   const { ctx, page } = await pageFor(1440, 900, { wait: 2200 });
-  const simpleBtn = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekline .csvexport'); return b ? { shown: !b.hidden && b.getClientRects().length > 0, text: b.textContent } : null; });
+  const simpleBtn = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekrecap .csvexport'); return b ? { shown: !b.hidden && b.getClientRects().length > 0, text: b.textContent } : null; });
   const [dl1] = await Promise.all([
     page.waitForEvent('download', { timeout: 8000 }),
-    page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.weekline .csvexport').click(); })
+    page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.weekrecap .csvexport').click(); })
   ]);
   const name1 = dl1.suggestedFilename();
   const p1 = await dl1.path();
   const csv1 = fs.readFileSync(p1, 'utf8');
   await page.waitForTimeout(300);
-  const simpleAfter = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekline .csvexport'); return b ? b.textContent : ''; });
+  const simpleAfter = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekrecap .csvexport'); return b ? b.textContent : ''; });
   await page.waitForTimeout(1900);
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
   await page.waitForTimeout(300);
@@ -2129,7 +2149,7 @@ for (const kind of ['same', 'error']) {
     leftStatShown: m.leftStatShown, leftStat: m.leftStat,
     streakBarShown: m.streakBarShown, streakBarText: m.streakBarText, streakBarTone: m.streakBarTone,
     statusRole: m.statusRole, userSelect: m.cardUserSelect, overscroll: m.cardOverscroll, tabular: m.cardTabular,
-    weekSumStreak: m.weekSumStreak, weekSumRisk: m.weekSumRisk, csvSimpleShown: m.csvSimpleShown,
+    weekSumStreak: m.weekSumStreak, weekSumRisk: m.weekSumRisk, weekRecapShown: m.weekRecapShown, weekRecapStreak: m.weekRecapStreak, weekRecapStreakRisk: m.weekRecapStreakRisk, csvSimpleShown: m.csvSimpleShown,
     guardShown: m.guardShown, guardLevel: m.guardLevel, guardTitle: m.guardTitle, guardTime: m.guardTime, guardSub: m.guardSub,
     guardCards: m.guardCards, guardProt: m.guardProt, guardProtWarn: m.guardProtWarn, guardText: m.guardText,
     goalNameTitle: m.goalNameTitle, gtTitles: m.gtTitles, inside: m.inside, overflow: m.overflow
@@ -2239,7 +2259,10 @@ for (const kind of ['same', 'error']) {
     copyShown: m.reportCopyShown, copyText: m.reportCopyText, copyLabel: copied.label, copyCopied: copied.copied, copySay: copied.say,
     copyClip: copied.clip, copyBack: back,
     weekShown: m.weekShown, weekPtsShown: m.weekPtsShown, weekPts: m.weekPts, weekDoneShown: m.weekDoneShown, weekDone: m.weekDone,
-    weekSavedShown: m.weekSavedShown, weekSaved: m.weekSaved, weekTitle: m.weekTitle
+    weekSavedShown: m.weekSavedShown, weekSaved: m.weekSaved, weekTitle: m.weekTitle,
+    weekRecapShown: m.weekRecapShown, weekRecapThis: m.weekRecapThis, weekRecapPrev: m.weekRecapPrev, weekRecapDelta: m.weekRecapDelta, weekRecapDeltaKind: m.weekRecapDeltaKind,
+    weekRecapBest: m.weekRecapBest, weekRecapBestLabel: m.weekRecapBestLabel, weekRecapStreak: m.weekRecapStreak, weekRecapGoalKind: m.weekRecapGoalKind,
+    weekRecapGoalTitle: m.weekRecapGoalTitle, weekRecapGoalBtn: m.weekRecapGoalBtn, weekRecapTasks: m.weekRecapTasks, weekRecapTitle: m.weekRecapTitle
   };
   await ctx.close();
 }
@@ -2255,7 +2278,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.4.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.5.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2733,6 +2756,62 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 3.5.0: the weekly report card: this week vs last week, best day, streak and
+// the goal tracker (percent and days left). The goal button opens the goal
+// picker, clear goal falls back to the auto-picked reward, and the card shows
+// in Simple and Advanced. Simple still fits 1440x900.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1800 });
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-weekrecap-simple-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekrecap .wr-goal-btn'); if (b) b.click(); });
+  await page.waitForTimeout(350);
+  const open = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const card = sh.querySelector('.card');
+    const form = sh.querySelector('.goal-form');
+    return { formShown: !!(form && !form.hidden && form.getClientRects().length > 0), goalOpen: !!(card && card.classList.contains('goal-open')), btn: sh.querySelector('.weekrecap .wr-goal-btn') ? sh.querySelector('.weekrecap .wr-goal-btn').textContent : '' };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-weekrecap-goal-open-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.goal-clear'); if (b) b.click(); });
+  await page.waitForTimeout(350);
+  const none = await metrics(page);
+  const cleared = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const card = sh.querySelector('.card');
+    const form = sh.querySelector('.goal-form');
+    return { formShown: !!(form && !form.hidden && form.getClientRects().length > 0), goalOpen: !!(card && card.classList.contains('goal-open')) };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-weekrecap-cleared-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekrecap .wr-goal-btn'); if (b) b.click(); });
+  await page.waitForTimeout(300);
+  const reopened = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const card = sh.querySelector('.card');
+    const form = sh.querySelector('.goal-form');
+    return { formShown: !!(form && !form.hidden && form.getClientRects().length > 0), goalOpen: !!(card && card.classList.contains('goal-open')) };
+  });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.goal-edit'); if (b) b.click(); });
+  await page.waitForTimeout(300);
+  const closed = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const card = sh.querySelector('.card');
+    const form = sh.querySelector('.goal-form');
+    return { formShown: !!(form && !form.hidden && form.getClientRects().length > 0), goalOpen: !!(card && card.classList.contains('goal-open')) };
+  });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  const advanced = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-weekrecap-advanced-1440x900.png') });
+  await ctx.close();
+  result.weekRecap = {
+    simple: { ui: simple.ui, shown: simple.weekRecapShown, range: simple.weekRecapRange, delta: simple.weekRecapDelta, deltaKind: simple.weekRecapDeltaKind, thisWeek: simple.weekRecapThis, prev: simple.weekRecapPrev, best: simple.weekRecapBest, bestLabel: simple.weekRecapBestLabel, streak: simple.weekRecapStreak, streakRisk: simple.weekRecapStreakRisk, goalKind: simple.weekRecapGoalKind, goalTitle: simple.weekRecapGoalTitle, goalPct: simple.weekRecapGoalPct, goalFill: simple.weekRecapGoalFill, goalLine: simple.weekRecapGoalLine, goalBtn: simple.weekRecapGoalBtn, tasks: simple.weekRecapTasks, csv: simple.weekRecapCsv, title: simple.weekRecapTitle, h: simple.weekRecapH, cardScroll: simple.cardScroll, inside: simple.inside, overflow: simple.overflow },
+    open: open, cleared: cleared, reopened: reopened, closed: closed,
+    advanced: { ui: advanced.ui, shown: advanced.weekRecapShown, thisWeek: advanced.weekRecapThis, goalKind: advanced.weekRecapGoalKind, goalBtn: advanced.weekRecapGoalBtn, inside: advanced.inside, overflow: advanced.overflow },
+    none: { ui: none.ui, shown: none.weekRecapShown, goalKind: none.weekRecapGoalKind, goalTitle: none.weekRecapGoalTitle, goalPct: none.weekRecapGoalPct, goalFill: none.weekRecapGoalFill, goalLine: none.weekRecapGoalLine, goalBtn: none.weekRecapGoalBtn, inside: none.inside, overflow: none.overflow }
+  };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2774,7 +2853,7 @@ const ok = result.errors.length === 0
       && v.simple.goalMain === '5,654 pts to go' && v.simple.modePressed.length === 3 && v.simple.modePressed.every((p) => p === 'true' || p === 'false')
       && v.simple.simpleStatShown === true && /^120 pts earned today/.test(v.simple.simpleStat || '')
       && v.simple.leftStatShown === true && v.simple.leftStat === '613 pts left today' && /^Points you can still get today/.test(v.simple.leftStatTitle || '')
-      && v.simple.weekLineShown === true && v.simple.weekSumPts === 'this week +840 pts' && /^best day 120 pts · \d\d\/\d\d$/.test(v.simple.weekSumBest || '') && v.simple.weekSumStreak == null && v.simple.csvSimpleShown === true && v.simple.csvSimpleText === 'export CSV' && /best day 120 pts on \d\d\/\d\d/.test(v.simple.weekLineTitle || '')
+      && v.simple.weekLineShown === false && v.simple.weekShown === false && v.simple.weekRecapShown === true && /^[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekRecapRange || '') && v.simple.weekRecapDelta === '-60 pts vs last week' && v.simple.weekRecapDeltaKind === 'down' && v.simple.weekRecapThis === '+840 pts' && v.simple.weekRecapPrev === '+900 pts' && v.simple.weekRecapBest === '120 pts' && /^best · \d\d\/\d\d$/.test(v.simple.weekRecapBestLabel || '') && v.simple.weekRecapStreak === '—' && v.simple.weekRecapStreakRisk === 'false' && v.simple.weekRecapGoalKind === 'open' && v.simple.weekRecapGoalTitle === '1 month Game Pass Ultimate' && v.simple.weekRecapGoalPct === '62%' && v.simple.weekRecapGoalFill === '62%' && v.simple.weekRecapGoalLine === '5,654 pts to go · ~48 days at 120/day' && v.simple.weekRecapGoalBtn === 'change goal' && v.simple.weekRecapTasks === '5 tasks done · ~2 min saved' && v.simple.weekRecapCsv === 'export CSV' && /^this week \+840 pts · last week \+900 pts · -60 pts vs last week · best day 120 pts on \d\d\/\d\d · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekRecapTitle || '') && v.simple.csvSimpleShown === true && v.simple.csvSimpleText === 'export CSV'
       && v.simple.valueLineShown === true && v.simple.valueLine === 'best value: $10 Xbox gift card · 1,200 pts per $1' && /^Best value: \$10 Xbox gift card \(1,200 pts per \$1\)\. Next: \$5 gift card \(1,300 pts per \$1\)\./.test(v.simple.valueLineTitle || '')
       && v.simple.historyShown === false && v.simple.valueBoxShown === false
       && v.simple.goalPctShown === true && v.simple.goalPct === '62%' && v.simple.goalPickShown === true && v.simple.goalPickText === 'pick reward'
@@ -2787,8 +2866,8 @@ const ok = result.errors.length === 0
       && v.simple.reportShown === true && /^[A-Z][a-z]{2} \d{1,2}$/.test(v.simple.reportBadge || '') && v.simple.reportPtsShown === true && v.simple.reportPts === '+120 pts' && v.simple.reportDone === '5' && v.simple.reportSaved === '~2 min'
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
-      && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.4.0' && v.simple.whatsNewText === 'New in 3.4.0: points forecast, streak risk, 1-click setup · warm-up, health score, popup check · appeal helper, smarter agent, popup polish' && v.simple.whatsNewClose === 'got it'
+      && v.simple.weekShown === false && v.simple.weekRecapShown === true && v.simple.weekRecapH > 90 && v.simple.weekRecapH < 150
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.5.0' && v.simple.whatsNewText === 'New in 3.5.0: weekly report, update card, polish · points forecast, streak risk, 1-click setup · warm-up, health score, popup check' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2812,8 +2891,8 @@ const ok = result.errors.length === 0
       && v.advanced.valueBoxShown === true && v.advanced.valueTitles.join('|') === '$10 Xbox gift card|$5 gift card' && v.advanced.valueRates.join('|') === '1,200 pts per $1|1,300 pts per $1' && v.advanced.valueSubs.join('|') === '12,000 pts|6,500 pts'
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
-      && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.4.0' && v.advanced.whatsNewText === 'New in 3.4.0: points forecast, streak risk, 1-click setup · warm-up, health score, popup check · appeal helper, smarter agent, popup polish' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.weekRecapShown === true && v.advanced.weekRecapThis === '+840 pts' && v.advanced.weekRecapGoalBtn === 'change goal' && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.5.0' && v.advanced.whatsNewText === 'New in 3.5.0: weekly report, update card, polish · points forecast, streak risk, 1-click setup · warm-up, health score, popup check' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -3069,7 +3148,7 @@ const ok = result.errors.length === 0
   && result.streakRisk.goalNameTitle === result.streakRisk.goalNameTitle && String(result.streakRisk.goalNameTitle || '').length > 0
   && result.streakRisk.gtTitles.length > 0 && result.streakRisk.gtTitles.every((t) => t.length > 0)
   && result.streakRisk.inside && result.streakRisk.overflow <= 1
-  && result.streakRisk.weekSumStreak === 'streak 105 days' && result.streakRisk.weekSumRisk === 'true' && result.streakRisk.csvSimpleShown === true
+  && result.streakRisk.weekRecapShown === true && result.streakRisk.weekRecapStreak === '105 days' && result.streakRisk.weekRecapStreakRisk === 'true' && result.streakRisk.csvSimpleShown === true
   && result.dsetGuard.ui === 'simple' && result.dsetGuard.guardShown === true && result.dsetGuard.guardLevel === 'dset' && result.dsetGuard.guardTitle === 'daily set not done' && /^resets in \d+m \d\ds$/.test(result.dsetGuard.guardTime || '') && result.dsetGuard.guardSub === 'finish the daily set for the points' && result.dsetGuard.guardCards === '2 cards left' && result.dsetGuard.guardProt === 'protection: 14 days left' && result.dsetGuard.guardProtWarn === false
   && result.dsetGuard.riskShown === false && result.dsetGuard.simpleStatShown === true && result.dsetGuard.simpleStat === '120 pts earned today' && result.dsetGuard.streakBarShown === true && /^streak 105 days · kept today · \d+ days? done this month$/.test(result.dsetGuard.streakBarText || '') && result.dsetGuard.streakBarTone === 'ok' && result.dsetGuard.leftStatShown === true && result.dsetGuard.leftStat === '240 pts left today' && result.dsetGuard.inside && result.dsetGuard.overflow <= 1
   && result.historySpark.ui === 'advanced' && result.historySpark.sparkShown === true && /^M4 [\d.]+( C[\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+){13}$/.test(result.historySpark.sparkLine || '') && / L96 96 L4 96 Z$/.test(result.historySpark.sparkArea || '') && result.historySpark.sparkBase === '96'
@@ -3105,10 +3184,10 @@ const ok = result.errors.length === 0
   && result.report.copyLabel === 'copied' && result.report.copyCopied === 'yes' && result.report.copySay === 'Report copied'
   && result.report.copyClip.replace(/\r\n/g, '\n') === "Today's report · " + result.report.reportBadge + '\n' + result.report.reportTitle + '\n\n' + result.report.reportItems.join('\n')
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
-  && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
+  && result.report.weekShown === false && result.report.weekRecapShown === true && result.report.weekRecapThis === '+1,491 pts' && result.report.weekRecapPrev === '+900 pts' && result.report.weekRecapDelta === '+591 pts vs last week' && result.report.weekRecapDeltaKind === 'up' && result.report.weekRecapBest === '771 pts' && /^best · \d\d\/\d\d$/.test(result.report.weekRecapBestLabel || '') && result.report.weekRecapStreak === '108 days' && result.report.weekRecapGoalKind === 'open' && result.report.weekRecapGoalTitle === '$10 Xbox gift card' && result.report.weekRecapGoalBtn === 'change goal' && result.report.weekRecapTasks === '53 tasks done · ~21 min saved' && /^this week \+1,491 pts · last week \+900 pts · \+591 pts vs last week · best day 771 pts on \d\d\/\d\d · streak 108 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekRecapTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.4.0' && result.whatsNew.first.text === 'New in 3.4.0: points forecast, streak risk, 1-click setup · warm-up, health score, popup check · appeal helper, smarter agent, popup polish' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.4.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.5.0' && result.whatsNew.first.text === 'New in 3.5.0: weekly report, update card, polish · points forecast, streak risk, 1-click setup · warm-up, health score, popup check' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.5.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -3144,7 +3223,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.4\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.5\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -3171,7 +3250,11 @@ const ok = result.errors.length === 0
   && result.forecast.simple.ui === 'simple' && result.forecast.simple.shown === true && result.forecast.simple.title === 'Points forecast' && result.forecast.simple.avg === '+124 pts/day' && result.forecast.simple.bars.length === 14 && result.forecast.simple.bars.every((b) => /^fc-bar( now)? hit\|/.test(b)) && /now/.test(result.forecast.simple.bars[13]) && !/now/.test(result.forecast.simple.bars[12]) && result.forecast.simple.bars[4] === 'fc-bar hit|100%' && result.forecast.simple.bars[13] === 'fc-bar now hit|67%' && result.forecast.simple.line === 'next gift card: $5 gift card (6,500 pts) — ready now' && result.forecast.simple.date === null && result.forecast.simple.ready === ' — ready now' && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(result.forecast.simple.lineTitle || '') && /^Points earned on the last 14 days, best 180 on \d\d\/\d\d, avg \+124 per day$/.test(result.forecast.simple.aria || '') && result.forecast.simple.h > 60 && result.forecast.simple.h < 90 && result.forecast.simple.cardScroll.sh <= result.forecast.simple.cardScroll.h + 1 && result.forecast.simple.inside && result.forecast.simple.overflow <= 1
   && result.forecast.advanced.ui === 'advanced' && result.forecast.advanced.shown === false && result.forecast.advanced.hforecastShown === true && result.forecast.advanced.hforecast === 'next gift card: $5 gift card (6,500 pts) — ready now' && result.forecast.advanced.inside && result.forecast.advanced.overflow <= 1
   && result.forecastLow.ui === 'simple' && result.forecastLow.shown === true && result.forecastLow.avg === '+124 pts/day' && result.forecastLow.bars.length === 14 && /^next gift card: \$5 gift card \(6,500 pts\) → (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 27 days at \+124\/day$/.test(result.forecastLow.line || '') && /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(result.forecastLow.date || '') && result.forecastLow.ready === null && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(result.forecastLow.lineTitle || '') && result.forecastLow.cardScroll.sh <= result.forecastLow.cardScroll.h + 1 && result.forecastLow.inside && result.forecastLow.overflow <= 1
-  && result.streakZero.ui === 'simple' && result.streakZero.guardShown === true && result.streakZero.guardLevel === 'risk' && result.streakZero.guardTitle === 'streak at risk' && /^resets in \d+m \d\ds$/.test(result.streakZero.guardTime || '') && result.streakZero.guardSub === 'today 0 pts — do the daily set first' && result.streakZero.guardCards === 'daily set: 2 cards left' && result.streakZero.guardProt === 'protection is off' && result.streakZero.guardCta === 'do daily set now' && result.streakZero.guardCtaShown === true && result.streakZero.fcShown === true && result.streakZero.fcLine === 'next gift card: Xbox gift card $5 (4,895 pts) — ready now' && result.streakZero.fcAvg === '+124 pts/day' && result.streakZero.clicked === true && result.streakZero.inside && result.streakZero.overflow <= 1;
+  && result.streakZero.ui === 'simple' && result.streakZero.guardShown === true && result.streakZero.guardLevel === 'risk' && result.streakZero.guardTitle === 'streak at risk' && /^resets in \d+m \d\ds$/.test(result.streakZero.guardTime || '') && result.streakZero.guardSub === 'today 0 pts — do the daily set first' && result.streakZero.guardCards === 'daily set: 2 cards left' && result.streakZero.guardProt === 'protection is off' && result.streakZero.guardCta === 'do daily set now' && result.streakZero.guardCtaShown === true && result.streakZero.fcShown === true && result.streakZero.fcLine === 'next gift card: Xbox gift card $5 (4,895 pts) — ready now' && result.streakZero.fcAvg === '+124 pts/day' && result.streakZero.clicked === true && result.streakZero.inside && result.streakZero.overflow <= 1
+  && result.weekRecap.simple.ui === 'simple' && result.weekRecap.simple.shown === true && /^[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.weekRecap.simple.range || '') && result.weekRecap.simple.delta === '-60 pts vs last week' && result.weekRecap.simple.deltaKind === 'down' && result.weekRecap.simple.thisWeek === '+840 pts' && result.weekRecap.simple.prev === '+900 pts' && result.weekRecap.simple.best === '120 pts' && /^best · \d\d\/\d\d$/.test(result.weekRecap.simple.bestLabel || '') && result.weekRecap.simple.streak === '—' && result.weekRecap.simple.streakRisk === 'false' && result.weekRecap.simple.goalKind === 'open' && result.weekRecap.simple.goalTitle === '1 month Game Pass Ultimate' && result.weekRecap.simple.goalPct === '62%' && result.weekRecap.simple.goalFill === '62%' && result.weekRecap.simple.goalLine === '5,654 pts to go · ~48 days at 120/day' && result.weekRecap.simple.goalBtn === 'change goal' && result.weekRecap.simple.tasks === '5 tasks done · ~2 min saved' && result.weekRecap.simple.csv === 'export CSV' && /^this week \+840 pts · last week \+900 pts · -60 pts vs last week · best day 120 pts on \d\d\/\d\d · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.weekRecap.simple.title || '') && result.weekRecap.simple.h > 90 && result.weekRecap.simple.h < 150 && result.weekRecap.simple.cardScroll.sh <= result.weekRecap.simple.cardScroll.h + 1 && result.weekRecap.simple.inside && result.weekRecap.simple.overflow <= 1
+  && result.weekRecap.open.formShown === true && result.weekRecap.open.goalOpen === true && result.weekRecap.open.btn === 'change goal' && result.weekRecap.cleared.formShown === false && result.weekRecap.cleared.goalOpen === false && result.weekRecap.reopened.formShown === true && result.weekRecap.reopened.goalOpen === true && result.weekRecap.closed.formShown === false && result.weekRecap.closed.goalOpen === false
+  && result.weekRecap.advanced.ui === 'advanced' && result.weekRecap.advanced.shown === true && result.weekRecap.advanced.thisWeek === '+840 pts' && result.weekRecap.advanced.goalKind === 'open' && result.weekRecap.advanced.goalBtn === 'change goal' && result.weekRecap.advanced.inside && result.weekRecap.advanced.overflow <= 1
+  && result.weekRecap.none.ui === 'simple' && result.weekRecap.none.shown === true && result.weekRecap.none.goalKind === 'open' && result.weekRecap.none.goalTitle === '$10 Xbox gift card' && result.weekRecap.none.goalPct === '78%' && result.weekRecap.none.goalFill === '78%' && result.weekRecap.none.goalLine === '2,654 pts to go · ~23 days at 120/day' && result.weekRecap.none.goalBtn === 'change goal' && result.weekRecap.none.inside && result.weekRecap.none.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

@@ -41,7 +41,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.4.0';
+  window.__RA_EXT__ = '3.5.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -81,7 +81,7 @@ const runChecks = () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.4.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.5.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -356,7 +356,7 @@ const runChecks = () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.4.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.5.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -415,6 +415,58 @@ const runChecks = () => {
   A.render();
   add('forecastCard', fShown === true && fAvg === '+120 pts/day' && fBars.length === 14 && fBars.every((b) => /hit\|/.test(b)) && /now/.test(fBars[13]) && /^next gift card: \$5 gift card \(6,500 pts\) → (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 28 days at \+120\/day$/.test(fLine) && /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(fDate) && fAdvHidden === true && /^next gift card: \$5 gift card \(6,500 pts\) → .+ · 28 days at \+120\/day$/.test(hFc),
     JSON.stringify({ fShown, fAvg, bars: fBars.length, today: fBars[13], fLine, fDate, fAdvHidden, hFc }));
+
+  // 22. 3.5.0: the weekly report: this week vs last week, best day, streak and goal tracker
+  const wHist = {};
+  for (let b = 13; b >= 0; b -= 1) {
+    const d = new Date(NOW); d.setDate(d.getDate() - b);
+    const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    wHist[k] = { points: 3200 - b * 100, lifetime: 40000 - b * 100, today: b >= 7 ? 100 : (b === 3 ? 180 : 120) };
+  }
+  const wToday = A.todayKey();
+  const wRec = A.weekRecap(wHist, wToday, { days: 111, atRisk: false }, { title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0 });
+  const wDown = A.weekRecap({ '2026-12-24': { today: 50 }, '2026-12-25': { today: 50 } }, '2026-12-25', null, null);
+  const wNone = A.weekRecap({}, '2026-12-25', null, null);
+  add('weekRecap', !!wRec && wRec.thisWeek === 900 && wRec.lastWeek === 700 && wRec.delta === 200 && wRec.deltaKind === 'up' && wRec.deltaText === '+200 pts vs last week' && wRec.deltaPct === 29 && !!wRec.best && wRec.best.earned === 180 && wRec.streakDays === 111 && !!wRec.goal && wRec.goal.title === '1 month Game Pass Ultimate' && wRec.goal.percent === 21.3 && wRec.goal.days === 99 && wRec.goal.pctText === '21%' && wRec.goal.line === '11,800 pts to go · ~99 days at 120/day' && wRec.range.length > 5 && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days$/.test(wRec.text) && !!wDown && wDown.deltaKind === 'first' && wDown.deltaText === 'first week' && wNone === null,
+    JSON.stringify({ wRec: wRec && { thisWeek: wRec.thisWeek, lastWeek: wRec.lastWeek, delta: wRec.delta, deltaText: wRec.deltaText, best: wRec.best, streak: wRec.streakDays, goal: wRec.goal, text: wRec.text }, wDown: wDown && wDown.deltaText, wNone }));
+
+  // 23. 3.5.0: the weekly report card in Simple and Advanced, the goal picker and the what's new list
+  const keepW = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const wCard = sh && sh.querySelector('.weekrecap');
+  const wShown = shown(wCard);
+  const wText = wCard ? wCard.textContent : '';
+  const wDelta = wCard && wCard.querySelector('.wr-delta') ? wCard.querySelector('.wr-delta').textContent : '';
+  const wDeltaKind = wCard && wCard.querySelector('.wr-delta') ? wCard.querySelector('.wr-delta').getAttribute('data-kind') : '';
+  const wThis = wCard && wCard.querySelector('.wr-val.pts') ? wCard.querySelector('.wr-val.pts').textContent : '';
+  const wPrev = wCard && wCard.querySelector('.wr-val.prev') ? wCard.querySelector('.wr-val.prev').textContent : '';
+  const wBest = wCard && wCard.querySelector('.wr-val.best') ? wCard.querySelector('.wr-val.best').textContent : '';
+  const wBestLabel = wCard && wCard.querySelector('.wr-stat:nth-child(3) .wr-label') ? wCard.querySelector('.wr-stat:nth-child(3) .wr-label').textContent : '';
+  const wStreak = wCard && wCard.querySelector('.wr-val.streak') ? wCard.querySelector('.wr-val.streak').textContent : '';
+  const wGoalTitle = wCard && wCard.querySelector('.wr-goal-title') ? wCard.querySelector('.wr-goal-title').textContent : '';
+  const wGoalBtn = wCard && wCard.querySelector('.wr-goal-btn') ? wCard.querySelector('.wr-goal-btn').textContent : '';
+  const wOldLine = shown(sh && sh.querySelector('.weekline'));
+  const wOldCard = shown(sh && sh.querySelector('.weekcard'));
+  const wCsv = wCard && wCard.querySelector('.csvexport') ? wCard.querySelector('.csvexport').textContent : '';
+  const wTitle = wCard ? wCard.title : '';
+  if (wCard && wCard.querySelector('.wr-goal-btn')) wCard.querySelector('.wr-goal-btn').click();
+  const wFormOpen = !!(sh && sh.querySelector('.goal-form') && !sh.querySelector('.goal-form').hidden);
+  const wGoalOpen = !!(sh && sh.querySelector('.card') && sh.querySelector('.card').classList.contains('goal-open'));
+  if (sh && sh.querySelector('.goal-edit')) sh.querySelector('.goal-edit').click();
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const wAdvShown = shown(sh && sh.querySelector('.weekrecap'));
+  const wAdvOld = shown(sh && sh.querySelector('.weekcard'));
+  const wWhats = A.extStatus() && Array.isArray(A.extStatus().whatsNew) ? A.extStatus().whatsNew.map((x) => x.v + ':' + x.text).join('|') : '';
+  A.stats.points = keepW.points; A.stats.streak = keepW.streak; A.stats.today = keepW.today;
+  window.GM_deleteValue('ra_pts_v1');
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.5.0:weekly report, update card, polish|3.4.0:points forecast, streak risk, 1-click setup|3.3.0:warm-up, health score, popup check',
+    JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

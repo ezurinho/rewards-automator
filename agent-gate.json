@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.4.0",
+ "version": "3.5.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.4.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.5.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -28,7 +28,7 @@
   {
    "name": "journal",
    "ok": true,
-   "detail": "{\"e1\":{\"at\":1798207667909,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798207667922,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+   "detail": "{\"e1\":{\"at\":1798213581217,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798213581229,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
   },
   {
    "name": "attribution",
@@ -63,12 +63,12 @@
   {
    "name": "journalDur",
    "ok": true,
-   "detail": "{\"at\":1798207667940,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
+   "detail": "{\"at\":1798213581247,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
   },
   {
    "name": "insights",
    "ok": true,
-   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 03:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
+   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 04:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
   },
   {
    "name": "reverseFix",
@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798207667829,\"until\":1798466867829},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798207667829,\"until\":1798466867829},\"w3\":"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798213581157,\"until\":1798472781157},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798213581157,\"until\":1798472781157},\"w3\":"
   },
   {
    "name": "warmupSkip",
@@ -123,7 +123,7 @@
   {
    "name": "back",
    "ok": true,
-   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.4.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.5.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
   },
   {
    "name": "forecast",
@@ -139,6 +139,16 @@
    "name": "forecastCard",
    "ok": true,
    "detail": "{\"fShown\":true,\"fAvg\":\"+120 pts/day\",\"bars\":14,\"today\":\"fc-bar now hit|100%\",\"fLine\":\"next gift card: $5 gift card (6,500 pts) → Jan 22, 2027 · 28 days at +120/day\",\"fDate\":\"Jan 22, 2027\",\"fAdvHidden\":true,\"hFc\":\"next gift card: $5 gift card (6,500 pts) → Jan 22, 2027 · 28 days at +120/day\"}"
+  },
+  {
+   "name": "weekRecap",
+   "ok": true,
+   "detail": "{\"wRec\":{\"thisWeek\":900,\"lastWeek\":700,\"delta\":200,\"deltaText\":\"+200 pts vs last week\",\"best\":{\"key\":\"2026-12-22\",\"label\":\"12/22\",\"earned\":180},\"streak\":111,\"goal\":{\"title\":\"1 month Game Pass Ultimate\",\"have\":3200,\"need\":15000,\"missing\":11800,\"percent\":21.3,\"days\":99,\"pace\":120,\"reached\":false,\"reachedWithCoupon\":false,\"coupon\":0,\"date\":\"Apr 3, 2027\",\"dateKey\":\"2027-04-03\",\"pctText\":\"21%\",\"line\":\""
+  },
+  {
+   "name": "weekCard",
+   "ok": true,
+   "detail": "{\"wShown\":true,\"wDelta\":\"+200 pts vs last week\",\"wDeltaKind\":\"up\",\"wThis\":\"+900 pts\",\"wPrev\":\"+700 pts\",\"wBest\":\"180 pts\",\"wBestLabel\":\"best day · 12/22\",\"wStreak\":\"111 days\",\"wGoalTitle\":\"no goal yet\",\"wGoalBtn\":\"set goal\",\"wOldLine\":false,\"wOldCard\":false,\"wCsv\":\"export CSV\",\"wFormOpen\":true,\"wGoalOpen\":true,\"wAdvShown\":true,\"wAdvOld\":false,\"wTitle\":\"this week +900 pts · last week +700 pts · +20"
   }
  ],
  "errors": []

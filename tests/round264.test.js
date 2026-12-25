@@ -344,8 +344,8 @@ test('3.0.3: goalsForDisplay shows the Daily Set Streak goal from the check-in p
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.4\.0/);
-  assert.match(source, /const VERSION = '3\.4\.0';/);
+  assert.match(source, /@version\s+3\.5\.0/);
+  assert.match(source, /const VERSION = '3\.5\.0';/);
   assert.equal(/function dapiUtcYmd\(\)/.test(source), false, 'dapiUtcYmd is gone');
   assert.match(source, /if \(dm && \(!today \|\| dm\[1\] >= today\)\) return;/);
   assert.match(source, /const todayYmd = day\.replace\(\/-\/g, ''\);/);

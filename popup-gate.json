@@ -3,12 +3,12 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.4.0",
+ "version": "3.5.0",
  "checks": [
   {
    "name": "payload",
    "ok": true,
-   "detail": "{\"version\":\"3.4.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798207670382,\"until\":1798466870382},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,\""
+   "detail": "{\"version\":\"3.5.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798213588973,\"until\":1798472788973},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,\""
   },
   {
    "name": "payloadForecast",
@@ -28,7 +28,7 @@
   {
    "name": "popup",
    "ok": true,
-   "detail": "{\"ver\":\"v3.4.0\",\"upd\":\"v3.4.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
+   "detail": "{\"ver\":\"v3.5.0\",\"upd\":\"v3.5.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
   },
   {
    "name": "popupWarmup",
@@ -51,6 +51,16 @@
    "detail": "{\"shown\":true,\"title\":\"1 month Game Pass Ultimate\",\"pct\":\"62%\",\"fill\":\"62%\",\"line\":\"5,654 pts to go · 15,000 pts · at this pace: 15,000 pts on Feb 11, 2027 · 48 days to go\"}"
   },
   {
+   "name": "popupWeek",
+   "ok": true,
+   "detail": "{\"shown\":true,\"range\":\"Dec 19 – Dec 25\",\"delta\":\"same as last week\",\"kind\":\"same\",\"thisWeek\":\"+840 pts\",\"prev\":\"+840 pts\",\"best\":\"120 pts\",\"bestLabel\":\"best day · 12/19\",\"streak\":\"111 days\",\"goal\":[\"open\",\"1 month Game Pass Ultimate\",\"62%\",\"62%\",\"5,654 pts to go · ~48 days at 120/day\",\"change goal\",true]}"
+  },
+  {
+   "name": "popupWeekGoal",
+   "ok": true,
+   "detail": "{\"cmds\":[{\"t\":\"ra-cmd\",\"cmd\":\"goal\"}],\"closed\":true}"
+  },
+  {
    "name": "popupAgent",
    "ok": true,
    "detail": "{\"shown\":true,\"round\":\"round 1 · v2\",\"learned\":\"learned: More activities: use the flyout report (max changes this round)\",\"insight\":\"Search pays most: 5 pts a task · http works 100% (10 runs) · best hour: 09:00\",\"last\":\"2 in · 2 learned · Search: use the hidden frame (entered) · Daily set: use the page cards (entered) · More activities: u\"}"
@@ -68,12 +78,37 @@
   {
    "name": "popupOnboard",
    "ok": true,
-   "detail": "{\"shown\":true,\"pill\":\"no bing tab\",\"sub\":\"1 click to go\",\"ob1\":\"onboard-step done\",\"ob2\":\"onboard-step now\",\"ob2Text\":\"Open bing.com (the Rewards dashboard runs there)\",\"ob3\":\"onboard-step\",\"btn\":\"Open bing.com\"}"
+   "detail": "{\"shown\":true,\"pill\":\"no bing tab\",\"sub\":\"1 click to go\",\"ob1\":\"onboard-step done\",\"ob2\":\"onboard-step now\",\"ob2Text\":\"Open bing.com (the Rewards dashboard runs there)\",\"ob3\":\"onboard-step\",\"btn\":\"Open bing.com\",\"week\":false}"
+  },
+  {
+   "name": "popupUpdateIdle",
+   "ok": true,
+   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.5.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.5.0weekly report, update card, polish\",\"3.4.0points forecast, streak risk, 1-click setup\",\"3.3.0warm-up, health score, popup check\"]}"
   },
   {
    "name": "popupOnboardOpen",
    "ok": true,
    "detail": "[{\"t\":\"tabs.create\",\"url\":\"https://www.bing.com/\"}]"
+  },
+  {
+   "name": "popupUpdate",
+   "ok": true,
+   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.5.0 · latest v3.5.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.5.0weekly report, update card, polish\",\"3.4.0points forecast, streak risk, 1-click setup\",\"3.3.0warm-up, health score, popup check\"],\"upd\":\"v3.5.0 · up to date\"}"
+  },
+  {
+   "name": "popupUpdateCheck",
+   "ok": true,
+   "detail": "{\"checks\":1,\"state\":\"up to date\",\"btn\":\"Check now\"}"
+  },
+  {
+   "name": "popupUpdateReady",
+   "ok": true,
+   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.5.0 → v3.6.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.6.0 ready\"}"
+  },
+  {
+   "name": "popupUpdateNow",
+   "ok": true,
+   "detail": "[{\"t\":\"tabs.create\",\"url\":\"chrome-extension://test/update.html\"}]"
   },
   {
    "name": "popupSuspended",

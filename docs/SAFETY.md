@@ -57,6 +57,12 @@ It also says repeated violations can suspend the account and invalidate the poin
 - With auto on, the script runs the Daily set first when that happens (at most once every 10 minutes), before the searches.
 - Streak protection gives 14 days a year. A missed day costs one of them, so do the Daily set before the searches when the day is almost over.
 
+## Weekly report and goal
+
+- The **Weekly report** card in the panel (Simple and Advanced) and the popup shows this week vs last week points, the best day, the streak and the goal tracker. It only reads the points history the script already saves (`ra_pts_v1`); it makes no new request and touches nothing on the account.
+- The goal tracker shows the percent, a bar and the days left at your real pace (`5,654 pts to go · ~48 days at 120/day`). The **change goal** / **set goal** button opens the goal picker; the goal is saved in `ra_goal_v1` and never redeems or spends anything.
+- The **Update** card in the popup shows the installed version, the latest version and when it was last checked. **Check now** reads the GitHub release page; **Update now →** opens the update page, which checks the sha256 before writing any file. Nothing installs by itself without that check.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

@@ -75,7 +75,7 @@ const init = ({ source }) => {
     ] }
   });
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.4.0';
+  window.__RA_EXT__ = '3.5.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -103,8 +103,9 @@ const init = ({ source }) => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject); else inject();
 };
 
-const chromeShim = ({ payload, version, suspended, noTab }) => {
+const chromeShim = ({ payload, version, suspended, noTab, update }) => {
   window.__popupLog = [];
+  window.close = () => { window.__popupLog.push({ t: 'close' }); };
   const answer = (msg, cb) => {
     window.__popupLog.push(msg);
     let res = null;
@@ -113,7 +114,7 @@ const chromeShim = ({ payload, version, suspended, noTab }) => {
     else if (msg.t === 'ra-suspend-check') res = { suspended: !!suspended, rec: null };
     else if (msg.t === 'ra-menu-list') res = { ok: true, list: [{ id: 1, name: 'Run daily tasks now' }, { id: 2, name: 'Run AI agent round now' }] };
     else if (msg.t === 'ra-cmd') res = { ok: true };
-    else if (msg.t === 'ra-update-check') res = { state: 'same' };
+    else if (msg.t === 'ra-update-check') res = update || { state: 'same' };
     if (typeof cb === 'function') setTimeout(() => cb(res), 0);
     return Promise.resolve(res);
   };
@@ -126,7 +127,7 @@ const chromeShim = ({ payload, version, suspended, noTab }) => {
       update: () => Promise.resolve({}),
       reload: () => Promise.resolve({})
     },
-    storage: { local: { get: (keys, cb) => { const all = {}; if (typeof cb === 'function') setTimeout(() => cb(all), 0); return Promise.resolve(all); } } }
+    storage: { local: { get: (keys, cb) => { const all = {}; if (update) all.ra_update_v1 = update; if (typeof cb === 'function') setTimeout(() => cb(all), 0); return Promise.resolve(all); } } }
   };
 };
 
@@ -146,6 +147,9 @@ const readPopup = () => {
     healthShown: shown('health'), healthScore: txt('healthScore'), healthLevel: txt('healthLevel'), healthFill: $('healthFill') ? $('healthFill').style.width : '', healthParts: parts, healthWarnShown: shown('healthWarn'), healthWarn: txt('healthWarn'),
     forecastShown: shown('forecast'), forecastAvg: txt('forecastAvg'), forecastLine: txt('forecastLine'), forecastBars: bars,
     goalShown: shown('goal'), goalTitle: txt('goalTitle'), goalPct: txt('goalPct'), goalFill: $('goalFill') ? $('goalFill').style.width : '', goalLine: txt('goalLine'),
+    weekShown: shown('week'), weekRange: txt('weekRange'), weekDelta: txt('weekDelta'), weekDeltaKind: $('weekDelta') ? $('weekDelta').getAttribute('data-kind') : '', weekThis: txt('weekThis'), weekPrev: txt('weekPrev'), weekBest: txt('weekBest'), weekBestLabel: txt('weekBestLabel'), weekStreak: txt('weekStreak'), weekStreakRisk: $('weekStreak') ? $('weekStreak').getAttribute('data-risk') : '',
+    weekGoalShown: shown('weekGoal'), weekGoalKind: $('weekGoal') ? $('weekGoal').getAttribute('data-kind') : '', weekGoalTitle: txt('weekGoalTitle'), weekGoalPct: txt('weekGoalPct'), weekGoalFill: $('weekGoalFill') ? $('weekGoalFill').style.width : '', weekGoalLine: txt('weekGoalLine'), weekGoalBtn: txt('weekGoalBtn'), weekGoalBtnShown: shown('weekGoalBtn'),
+    updateShown: shown('update'), updateState: txt('updateState'), updateStateKind: $('updateState') ? $('updateState').getAttribute('data-state') : '', updateLine: txt('updateLine'), updateMeta: txt('updateMeta'), updateNowShown: shown('updateNow'), updateNow: txt('updateNow'), updateCheck: txt('updateCheck'), updateWhats: Array.from(document.querySelectorAll('#updateWhatsList li')).map((n) => n.textContent),
     riskShown: shown('risk'), riskLevel: $('risk') ? $('risk').getAttribute('data-level') : '', riskTitle: txt('riskTitle'), riskTime: txt('riskTime'), riskSub: txt('riskSub'), riskNoteShown: shown('riskNote'), riskNote: txt('riskNote'), riskCta: txt('riskCta'),
     onboardShown: shown('onboard'), onboardSub: txt('onboardSub'), ob1: $('ob1') ? $('ob1').className : '', ob2: $('ob2') ? $('ob2').className : '', ob2Text: txt('ob2Text'), ob3: $('ob3') ? $('ob3').className : '', obOpen: txt('obOpen'),
     agentShown: shown('agent'), agentRound: txt('agentRound'), agentLearned: txt('agentLearned'), agentInsight: txt('agentInsight'), agentLast: txt('agentLast'),
@@ -181,8 +185,8 @@ const payload = await page.evaluate(() => {
   A.stats.claimable = 423; A.stats.dailySetDone = 1; A.stats.dailySetMax = 3; A.stats.streak = 111; A.stats.signedIn = true;
   return window.__RA_EXT_HOOK__.status();
 });
-add('payload', !!payload && payload.version === '3.4.0' && payload.today === 120 && payload.points === 9346 && payload.left === 32 && payload.leftPoints === 160 && payload.claimable === 423 && payload.dailySetDone === 1 && payload.dailySetMax === 3 && payload.streak === 111 && payload.suspended === false && !!payload.warmup && payload.warmup.day === 1 && payload.warmup.maxSearches === 10 && payload.daySearches === 0 && !!payload.health && payload.health.score === 75 && payload.health.level === 'ok' && /^too fast: searches 5 s apart/.test(payload.health.warn) && !!payload.agent && payload.agent.round === 1 && payload.agent.version === 2 && /^learned: More activities/.test(payload.agent.learnedLine) && /^Search pays most: 5 pts a task · http works 100% \(10 runs\) · best hour: 09:00$/.test(payload.agent.insightLine) && payload.guard === null && !!payload.forecast && payload.forecast.avg === 120 && payload.forecast.days.length === 14 && payload.forecast.gift.title === '$5 gift card' && payload.forecast.gift.points === 6500 && payload.forecast.gift.reached === true && payload.forecast.text === 'next gift card: $5 gift card (6,500 pts) — ready now' && !!payload.goal && payload.goal.title === '1 month Game Pass Ultimate' && payload.goal.missing === 5654 && payload.goal.need === 15000 && payload.goal.percent === 62.3 && payload.goal.reached === false && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(payload.goal.forecast),
-  JSON.stringify({ version: payload && payload.version, today: payload && payload.today, left: payload && payload.left, leftPoints: payload && payload.leftPoints, warmup: payload && payload.warmup, daySearches: payload && payload.daySearches, health: payload && payload.health && { score: payload.health.score, level: payload.health.level, warn: payload.health.warn }, guard: payload && payload.guard, forecast: payload && payload.forecast && { avg: payload.forecast.avg, gift: payload.forecast.gift, text: payload.forecast.text }, goal: payload && payload.goal, agent: payload && payload.agent && { round: payload.agent.round, learned: payload.agent.learnedLine, insight: payload.agent.insightLine } }));
+add('payload', !!payload && payload.version === '3.5.0' && payload.today === 120 && payload.points === 9346 && payload.left === 32 && payload.leftPoints === 160 && payload.claimable === 423 && payload.dailySetDone === 1 && payload.dailySetMax === 3 && payload.streak === 111 && payload.suspended === false && !!payload.warmup && payload.warmup.day === 1 && payload.warmup.maxSearches === 10 && payload.daySearches === 0 && !!payload.health && payload.health.score === 75 && payload.health.level === 'ok' && /^too fast: searches 5 s apart/.test(payload.health.warn) && !!payload.agent && payload.agent.round === 1 && payload.agent.version === 2 && /^learned: More activities/.test(payload.agent.learnedLine) && /^Search pays most: 5 pts a task · http works 100% \(10 runs\) · best hour: 09:00$/.test(payload.agent.insightLine) && payload.guard === null && !!payload.forecast && payload.forecast.avg === 120 && payload.forecast.days.length === 14 && payload.forecast.gift.title === '$5 gift card' && payload.forecast.gift.points === 6500 && payload.forecast.gift.reached === true && payload.forecast.text === 'next gift card: $5 gift card (6,500 pts) — ready now' && !!payload.goal && payload.goal.title === '1 month Game Pass Ultimate' && payload.goal.missing === 5654 && payload.goal.need === 15000 && payload.goal.percent === 62.3 && payload.goal.reached === false && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(payload.goal.forecast) && !!payload.week && payload.week.thisWeek === 840 && payload.week.lastWeek === 840 && payload.week.delta === 0 && payload.week.deltaKind === 'same' && payload.week.deltaText === 'same as last week' && payload.week.best.earned === 120 && payload.week.streakDays === 111 && !!payload.week.goal && payload.week.goal.title === '1 month Game Pass Ultimate' && payload.week.goal.percent === 62.3 && payload.week.goal.days === 48 && payload.week.goal.pctText === '62%' && payload.week.goal.line === '5,654 pts to go · ~48 days at 120/day' && Array.isArray(payload.whatsNew) && payload.whatsNew.length === 3 && payload.whatsNew[0].v === '3.5.0' && payload.whatsNew[0].text === 'weekly report, update card, polish' && payload.whatsNew[1].v === '3.4.0' && payload.whatsNew[2].v === '3.3.0',
+  JSON.stringify({ version: payload && payload.version, today: payload && payload.today, left: payload && payload.left, leftPoints: payload && payload.leftPoints, warmup: payload && payload.warmup, daySearches: payload && payload.daySearches, health: payload && payload.health && { score: payload.health.score, level: payload.health.level, warn: payload.health.warn }, guard: payload && payload.guard, forecast: payload && payload.forecast && { avg: payload.forecast.avg, gift: payload.forecast.gift, text: payload.forecast.text }, goal: payload && payload.goal, week: payload && payload.week && { thisWeek: payload.week.thisWeek, lastWeek: payload.week.lastWeek, deltaText: payload.week.deltaText, best: payload.week.best, streak: payload.week.streakDays, goal: payload.week.goal }, whatsNew: payload && payload.whatsNew, agent: payload && payload.agent && { round: payload.agent.round, learned: payload.agent.learnedLine, insight: payload.agent.insightLine } }));
 
 // the low balance payload: the forecast shows the date the next gift card is reached
 const payloadLow = await page.evaluate(() => {
@@ -237,21 +241,21 @@ add('payloadSuspended', !!suspendedPayload && suspendedPayload.suspended === tru
 await context.close();
 
 // 2. the popup with the real payload
-const openPopup = async (pl, sus, noTab) => {
+const openPopup = async (pl, sus, noTab, upd) => {
   const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 420, height: 760 }, userAgent: edgeUa });
   try { await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); } catch (e) { /* optional */ }
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push('popup: ' + String(e).slice(0, 200)));
-  await p.addInitScript(chromeShim, { payload: pl, version: '3.4.0', suspended: sus, noTab: !!noTab });
+  await p.addInitScript(chromeShim, { payload: pl, version: '3.5.0', suspended: sus, noTab: !!noTab, update: upd || null });
   await p.goto(popupUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await p.waitForFunction(() => document.getElementById('ver') && document.getElementById('ver').textContent === 'v3.4.0', null, { timeout: 15000 });
+  await p.waitForFunction(() => document.getElementById('ver') && document.getElementById('ver').textContent === 'v3.5.0', null, { timeout: 15000 });
   await p.waitForTimeout(400);
   return { ctx: ctx, page: p };
 };
 
 const a = await openPopup(payload, false);
 const pa = await a.page.evaluate(readPopup);
-add('popup', pa.ver === 'v3.4.0' && pa.upd === 'v3.4.0 · up to date' && pa.pill === 'idle' && pa.pillState === 'idle' && pa.today === '120' && pa.left === '160 pts' && pa.dset === '1/3' && pa.claim === '423 pts' && pa.railShown === true && pa.railWidth === '43%' && pa.railTitle === 'today 120 of 280 pts' && pa.metaShown === true && pa.meta === 'streak 111 days · 9,346 pts' && pa.suspShown === false && pa.appealShown === false && pa.suspBackShown === false && pa.onboardShown === false && pa.riskShown === false && pa.menuCount === 2,
+add('popup', pa.ver === 'v3.5.0' && pa.upd === 'v3.5.0 · up to date' && pa.pill === 'idle' && pa.pillState === 'idle' && pa.today === '120' && pa.left === '160 pts' && pa.dset === '1/3' && pa.claim === '423 pts' && pa.railShown === true && pa.railWidth === '43%' && pa.railTitle === 'today 120 of 280 pts' && pa.metaShown === true && pa.meta === 'streak 111 days · 9,346 pts' && pa.suspShown === false && pa.appealShown === false && pa.suspBackShown === false && pa.onboardShown === false && pa.riskShown === false && pa.menuCount === 2,
   JSON.stringify({ ver: pa.ver, upd: pa.upd, pill: pa.pill, today: pa.today, left: pa.left, dset: pa.dset, claim: pa.claim, rail: [pa.railShown, pa.railWidth, pa.railTitle], meta: pa.meta, onboard: pa.onboardShown, risk: pa.riskShown, menu: pa.menuCount }));
 add('popupWarmup', pa.warmupShown === true && pa.warmupDay === 'day 1 of 3' && pa.warmupLine === '10 searches today · gaps 2–4 min · daily set and claim only' && pa.warmupFill === '0%' && pa.warmupTitle === 'today 0 of 10 searches' && pa.warmupPips.length === 3 && /^day 1:.*\bon\b/.test(pa.warmupPips[0]) && /^day 2:/.test(pa.warmupPips[1]),
   JSON.stringify({ shown: pa.warmupShown, day: pa.warmupDay, line: pa.warmupLine, fill: pa.warmupFill, title: pa.warmupTitle, pips: pa.warmupPips }));
@@ -261,6 +265,12 @@ add('popupForecast', pa.forecastShown === true && pa.forecastAvg === '+120 pts/d
   JSON.stringify({ shown: pa.forecastShown, avg: pa.forecastAvg, bars: pa.forecastBars.length, today: pa.forecastBars[13], line: pa.forecastLine }));
 add('popupGoal', pa.goalShown === true && pa.goalTitle === '1 month Game Pass Ultimate' && pa.goalPct === '62%' && pa.goalFill === '62%' && /^5,654 pts to go · 15,000 pts · at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(pa.goalLine),
   JSON.stringify({ shown: pa.goalShown, title: pa.goalTitle, pct: pa.goalPct, fill: pa.goalFill, line: pa.goalLine }));
+add('popupWeek', pa.weekShown === true && /^[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(pa.weekRange || '') && pa.weekDelta === 'same as last week' && pa.weekDeltaKind === 'same' && pa.weekThis === '+840 pts' && pa.weekPrev === '+840 pts' && pa.weekBest === '120 pts' && /^best · \d\d\/\d\d$/.test(pa.weekBestLabel || '') && pa.weekStreak === '111 days' && pa.weekGoalShown === true && pa.weekGoalKind === 'open' && pa.weekGoalTitle === '1 month Game Pass Ultimate' && pa.weekGoalPct === '62%' && pa.weekGoalFill === '62%' && pa.weekGoalLine === '5,654 pts to go · ~48 days at 120/day' && pa.weekGoalBtn === 'change goal' && pa.weekGoalBtnShown === true,
+  JSON.stringify({ shown: pa.weekShown, range: pa.weekRange, delta: pa.weekDelta, kind: pa.weekDeltaKind, thisWeek: pa.weekThis, prev: pa.weekPrev, best: pa.weekBest, bestLabel: pa.weekBestLabel, streak: pa.weekStreak, goal: [pa.weekGoalKind, pa.weekGoalTitle, pa.weekGoalPct, pa.weekGoalFill, pa.weekGoalLine, pa.weekGoalBtn, pa.weekGoalBtnShown] }));
+await a.page.click('#weekGoalBtn');
+await a.page.waitForTimeout(300);
+const weekGoalLog = await a.page.evaluate(() => ({ cmds: (window.__popupLog || []).filter((m) => m && m.t === 'ra-cmd'), closed: (window.__popupLog || []).some((m) => m && m.t === 'close') }));
+add('popupWeekGoal', weekGoalLog.cmds.length === 1 && weekGoalLog.cmds[0].cmd === 'goal' && weekGoalLog.closed === true, JSON.stringify(weekGoalLog));
 add('popupAgent', pa.agentShown === true && pa.agentRound === 'round 1 · v2' && pa.agentLearned === 'learned: More activities: use the flyout report (max changes this round)' && pa.agentInsight === 'Search pays most: 5 pts a task · http works 100% (10 runs) · best hour: 09:00' && /^2 in · 2 learned · Search: use the hidden frame \(entered\)/.test(pa.agentLast),
   JSON.stringify({ shown: pa.agentShown, round: pa.agentRound, learned: pa.agentLearned, insight: pa.agentInsight, last: pa.agentLast.slice(0, 120) }));
 await a.ctx.close();
@@ -279,13 +289,36 @@ await r.ctx.close();
 // 4. the 1-click onboarding: no Bing tab yet
 const o = await openPopup(null, false, true);
 const po = await o.page.evaluate(readPopup);
-add('popupOnboard', po.onboardShown === true && po.pill === 'no bing tab' && po.pillState === 'off' && po.onboardSub === '1 click to go' && po.ob1 === 'onboard-step done' && po.ob2 === 'onboard-step now' && po.ob2Text === 'Open bing.com (the Rewards dashboard runs there)' && po.ob3 === 'onboard-step' && po.obOpen === 'Open bing.com' && po.forecastShown === false && po.riskShown === false && po.warmupShown === false,
-  JSON.stringify({ shown: po.onboardShown, pill: po.pill, sub: po.onboardSub, ob1: po.ob1, ob2: po.ob2, ob2Text: po.ob2Text, ob3: po.ob3, btn: po.obOpen }));
+add('popupOnboard', po.onboardShown === true && po.pill === 'no bing tab' && po.pillState === 'off' && po.onboardSub === '1 click to go' && po.ob1 === 'onboard-step done' && po.ob2 === 'onboard-step now' && po.ob2Text === 'Open bing.com (the Rewards dashboard runs there)' && po.ob3 === 'onboard-step' && po.obOpen === 'Open bing.com' && po.forecastShown === false && po.riskShown === false && po.warmupShown === false && po.weekShown === false,
+  JSON.stringify({ shown: po.onboardShown, pill: po.pill, sub: po.onboardSub, ob1: po.ob1, ob2: po.ob2, ob2Text: po.ob2Text, ob3: po.ob3, btn: po.obOpen, week: po.weekShown }));
+add('popupUpdateIdle', po.updateShown === true && po.updateState === 'not checked yet' && po.updateStateKind === 'idle' && po.updateLine === 'v3.5.0 · latest unknown' && po.updateMeta === 'auto-check every 6 h · not checked yet' && po.updateNowShown === false && po.updateWhats.length === 3 && po.updateWhats[0] === '3.5.0weekly report, update card, polish' && po.updateWhats[1] === '3.4.0points forecast, streak risk, 1-click setup' && po.updateWhats[2] === '3.3.0warm-up, health score, popup check',
+  JSON.stringify({ shown: po.updateShown, state: po.updateState, kind: po.updateStateKind, line: po.updateLine, meta: po.updateMeta, now: po.updateNowShown, whats: po.updateWhats }));
 await o.page.click('#obOpen');
 await o.page.waitForTimeout(300);
 const obLog = await o.page.evaluate(() => (window.__popupLog || []).filter((m) => m && m.t === 'tabs.create'));
 add('popupOnboardOpen', obLog.length === 1 && obLog[0].url === 'https://www.bing.com/', JSON.stringify(obLog));
 await o.ctx.close();
+
+// 4b. the version and update card: up to date, then a newer release ready
+const u1 = await openPopup(payload, false, false, { state: 'latest', latest: '3.5.0', url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v3.5.0', zip: '', notes: '', at: Date.now() - 300000 });
+const pu = await u1.page.evaluate(readPopup);
+add('popupUpdate', pu.updateShown === true && pu.updateState === 'up to date' && pu.updateStateKind === 'latest' && pu.updateLine === 'v3.5.0 · latest v3.5.0' && pu.updateMeta === 'auto-check every 6 h · checked 5 min ago' && pu.updateNowShown === false && pu.updateCheck === 'Check now' && pu.updateWhats.length === 3 && pu.updateWhats[0] === '3.5.0weekly report, update card, polish' && pu.updateWhats[1] === '3.4.0points forecast, streak risk, 1-click setup' && pu.updateWhats[2] === '3.3.0warm-up, health score, popup check' && pu.upd === 'v3.5.0 · up to date',
+  JSON.stringify({ shown: pu.updateShown, state: pu.updateState, kind: pu.updateStateKind, line: pu.updateLine, meta: pu.updateMeta, now: pu.updateNowShown, check: pu.updateCheck, whats: pu.updateWhats, upd: pu.upd }));
+await u1.page.click('#updateCheck');
+await u1.page.waitForTimeout(300);
+const u1Log = await u1.page.evaluate(() => ({ checks: (window.__popupLog || []).filter((m) => m && m.t === 'ra-update-check').length, state: document.getElementById('updateState').textContent, btn: document.getElementById('updateCheck').textContent }));
+add('popupUpdateCheck', u1Log.checks === 1 && u1Log.state === 'up to date' && u1Log.btn === 'Check now', JSON.stringify(u1Log));
+await u1.ctx.close();
+
+const u2 = await openPopup(payload, false, false, { state: 'newer', latest: '3.6.0', url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v3.6.0', zip: '', notes: '', at: Date.now() - 7200000 });
+const pn = await u2.page.evaluate(readPopup);
+add('popupUpdateReady', pn.updateShown === true && pn.updateState === 'update ready' && pn.updateStateKind === 'newer' && pn.updateLine === 'v3.5.0 → v3.6.0 ready' && pn.updateMeta === 'auto-check every 6 h · checked 2 h ago' && pn.updateNowShown === true && pn.updateNow === 'Update now →' && pn.upd === 'Update v3.6.0 ready',
+  JSON.stringify({ shown: pn.updateShown, state: pn.updateState, kind: pn.updateStateKind, line: pn.updateLine, meta: pn.updateMeta, now: pn.updateNowShown, nowTxt: pn.updateNow, upd: pn.upd }));
+await u2.page.click('#updateNow');
+await u2.page.waitForTimeout(300);
+const u2Log = await u2.page.evaluate(() => (window.__popupLog || []).filter((m) => m && m.t === 'tabs.create'));
+add('popupUpdateNow', u2Log.length === 1 && u2Log[0].url === 'chrome-extension://test/update.html', JSON.stringify(u2Log));
+await u2.ctx.close();
 
 // 5. the suspended popup: the appeal helper, the I'm back button and the copy button
 const b = await openPopup(suspendedPayload, true);
