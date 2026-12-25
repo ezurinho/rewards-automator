@@ -2241,7 +2241,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.2.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.3.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2520,6 +2520,8 @@ for (const kind of ['same', 'error']) {
       bannerSub: sb ? sb.querySelector('.susp-sub').textContent : '',
       bannerLink: sb ? sb.querySelector('.susp-link').textContent : '',
       bannerHref: sb ? sb.querySelector('.susp-link').getAttribute('href') : '',
+      backShown: shown(sb && sb.querySelector('.susp-back')),
+      backText: sb && sb.querySelector('.susp-back') ? sb.querySelector('.susp-back').textContent : '',
       appealShown: shown(ac),
       title: q('.ap-title') ? q('.ap-title').textContent : '',
       copyText: q('.ap-copy') ? q('.ap-copy').textContent : '',
@@ -2553,6 +2555,104 @@ for (const kind of ['same', 'error']) {
   });
   await ctx.close();
   result.appeal = { simple: simple, copied: copied, back: back };
+}
+
+// 3.3.0: the warm-up card after a suspension. Simple and Advanced show the
+// day, the cap, the slower gap, the rail and the 3 day chips; end warm-up
+// hides it.
+{
+  const now = Date.now();
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, extra: { ra_warmup_v1: JSON.stringify({ at: now, where: 'button' }) }, wait: 1800 });
+  const simple = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const card = sh.querySelector('.card');
+    const wc = sh.querySelector('.warmupcard');
+    const q = (s) => (wc ? wc.querySelector(s) : null);
+    const r = card.getBoundingClientRect();
+    return {
+      ui: card.getAttribute('data-ui'),
+      shown: shown(wc),
+      day: q('.wu-day') ? q('.wu-day').textContent : '',
+      line: q('.wu-line') ? q('.wu-line').textContent : '',
+      title: q('.wu-title') ? q('.wu-title').textContent : '',
+      endText: q('.wu-end') ? q('.wu-end').textContent : '',
+      pips: wc ? Array.from(wc.querySelectorAll('.wu-pip')).map((n) => n.textContent + ':' + n.className) : [],
+      fill: q('.wu-fill') ? q('.wu-fill').style.width : '',
+      railTitle: q('.wu-rail') ? q('.wu-rail').title : '',
+      overflow: card.scrollWidth - card.clientWidth,
+      inside: r.left >= 0 && r.right <= innerWidth + 1
+    };
+  });
+  await page.screenshot({ path: path.join(outDir, 'panel-warmup-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(400);
+  const advanced = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const wc = sh.querySelector('.warmupcard');
+    const card = sh.querySelector('.card');
+    return { ui: card.getAttribute('data-ui'), shown: shown(wc), day: wc && wc.querySelector('.wu-day') ? wc.querySelector('.wu-day').textContent : '', overflow: card.scrollWidth - card.clientWidth };
+  });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.warmupcard'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(outDir, 'panel-warmup-advanced-1440x900.png') });
+  await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.warmupcard .wu-end'); if (b) b.click(); });
+  await page.waitForTimeout(350);
+  const ended = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const wc = sh.querySelector('.warmupcard');
+    return { shown: !!wc && !wc.hidden && wc.getClientRects().length > 0, stored: window.__ra.store.ra_warmup_v1 || '' };
+  });
+  await ctx.close();
+  result.warmup = { simple: simple, advanced: advanced, ended: ended };
+}
+
+// 3.3.0: the health score card (Advanced). Fast gaps give a low gaps part and
+// the too fast warning; Simple hides the card.
+{
+  const now = Date.now();
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  y.setHours(9, 0, 0, 0);
+  const items = [];
+  for (let i = 0; i < 5; i += 1) {
+    items.push({ at: y.getTime() + i * 3600000, t: 'search', ok: true, pts: 5, via: 'http', err: '' });
+    items.push({ at: y.getTime() + i * 3600000 + 5000, t: 'search', ok: true, pts: 5, via: 'http', err: '' });
+  }
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, extra: { ra_journal_v1: JSON.stringify({ v: 1, items: items }) }, wait: 1800 });
+  const simple = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const hc = sh.querySelector('.healthcard');
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), shown: !!hc && !hc.hidden && hc.getClientRects().length > 0 };
+  });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(400);
+  const advanced = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const hc = sh.querySelector('.healthcard');
+    const card = sh.querySelector('.card');
+    const q = (s) => (hc ? hc.querySelector(s) : null);
+    return {
+      ui: card.getAttribute('data-ui'),
+      shown: shown(hc),
+      score: q('.hl-score') ? q('.hl-score').textContent : '',
+      level: q('.hl-level') ? q('.hl-level').textContent : '',
+      levelAttr: q('.hl-level') ? q('.hl-level').getAttribute('data-level') : '',
+      fill: q('.hl-fill') ? q('.hl-fill').style.width : '',
+      parts: hc ? Array.from(hc.querySelectorAll('.hl-part')).map((n) => n.getAttribute('data-part') + ':' + n.querySelector('.hl-part-val').textContent) : [],
+      warn: q('.hl-warn') ? q('.hl-warn').textContent : '',
+      warnShown: shown(q('.hl-warn')),
+      tips: q('.hl-tips') ? q('.hl-tips').textContent : '',
+      overflow: card.scrollWidth - card.clientWidth
+    };
+  });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.healthcard'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, 'panel-health-1440x900.png') });
+  await ctx.close();
+  result.health = { simple: simple, advanced: advanced };
 }
 
 await browser.close();
@@ -2610,7 +2710,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.2.0' && v.simple.whatsNewText === 'New in 3.2.0: appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes · safer searches, account stop, Edge notice' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.3.0' && v.simple.whatsNewText === 'New in 3.3.0: warm-up, health score, popup check · appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2635,7 +2735,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.2.0' && v.advanced.whatsNewText === 'New in 3.2.0: appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes · safer searches, account stop, Edge notice' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.3.0' && v.advanced.whatsNewText === 'New in 3.3.0: warm-up, health score, popup check · appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -2929,8 +3029,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.2.0' && result.whatsNew.first.text === 'New in 3.2.0: appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes · safer searches, account stop, Edge notice' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.2.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.3.0' && result.whatsNew.first.text === 'New in 3.3.0: warm-up, health score, popup check · appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.3.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -2966,7 +3066,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.2\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.3\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -2983,7 +3083,13 @@ const ok = result.errors.length === 0
   && result.appeal.simple.link === 'open support page →' && result.appeal.simple.href === 'https://rewards.bing.com/support' && result.appeal.simple.ctaShown === false
   && result.appeal.simple.overflow <= 1 && result.appeal.simple.inside === true
   && result.appeal.copied.label === 'copy appeal text' && result.appeal.copied.say === 'copied' && result.appeal.copied.clip.replace(/\r\n/g, '\n') === result.appeal.simple.text
-  && result.appeal.back.say === '';
+  && result.appeal.back.say === ''
+  && result.appeal.simple.backShown === true && result.appeal.simple.backText === "I'm back"
+  && result.warmup.simple.ui === 'simple' && result.warmup.simple.shown === true && result.warmup.simple.day === 'day 1 of 3' && result.warmup.simple.line === '10 searches today · gaps 2–4 min · daily set and claim only' && result.warmup.simple.title === 'Warm-up' && result.warmup.simple.endText === 'end warm-up' && result.warmup.simple.pips.length === 3 && /^day 1:.*\bon\b/.test(result.warmup.simple.pips[0]) && result.warmup.simple.fill === '0%' && result.warmup.simple.railTitle === 'today 0 of 10 searches' && result.warmup.simple.overflow <= 1 && result.warmup.simple.inside === true
+  && result.warmup.advanced.ui === 'advanced' && result.warmup.advanced.shown === true && result.warmup.advanced.day === 'day 1 of 3' && result.warmup.advanced.overflow <= 1
+  && result.warmup.ended.shown === false && result.warmup.ended.stored === ''
+  && result.health.simple.ui === 'simple' && result.health.simple.shown === false
+  && result.health.advanced.ui === 'advanced' && result.health.advanced.shown === true && result.health.advanced.score === '75' && result.health.advanced.level === 'ok' && result.health.advanced.levelAttr === 'ok' && result.health.advanced.fill === '75%' && result.health.advanced.parts.join('|') === 'gaps:0|fails:25|speed:25|hours:25' && result.health.advanced.warnShown === true && result.health.advanced.warn === 'too fast: searches 5 s apart (safe 45 s or more)' && result.health.advanced.tips === 'slow the search gap' && result.health.advanced.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

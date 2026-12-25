@@ -52,5 +52,12 @@ It also says repeated violations can suspend the account and invalidate the poin
 
 ## After the account is back
 
-- The suspension flag stays in storage until you clear it. Remove the `ra_suspended_v1` key (Tampermonkey storage or the extension storage) or reinstall the script, then sign in again.
+- Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:
+  - Day 1: 10 searches, gaps of 2 to 4 minutes, Daily set and claim only.
+  - Day 2: 15 searches, gaps of 1.5 to 3 minutes, plus Explore and More activities.
+  - Day 3: 20 searches, gaps of 1 to 2.5 minutes, plus punch cards.
+  - Day 4: back to the normal pace (30 searches, 45 to 150 seconds, all tasks).
+- The agent can also notice the account is back by itself (the dashboard shows points and no suspension text) and start the warm-up.
+- The **Warm-up** card in the panel and the popup shows the day, the cap and the slower gap. **end warm-up** goes back to the normal pace at once.
+- The **health score** (0 to 100) in the panel (Advanced) and the popup shows how healthy the pace is: gaps, failures, speed and hours. A warning shows when the pace is too fast.
 - Keep the safe defaults. If you want to be extra careful, run the Daily set and the claims by hand for a while and let the script do only the searches with the slow gap.

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Rewards Automator",
   "short_name": "Rewards Automator",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Full-auto Microsoft Rewards in Edge: searches, Daily set, Explore, claims and the Bing app offers. No visible tabs.",
   "author": "ezurinho",
   "minimum_chrome_version": "120",

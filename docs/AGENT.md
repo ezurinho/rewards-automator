@@ -108,3 +108,29 @@ The panel shows the **AI agent** card in Advanced (Simple stays clean). It shows
 The extension popup shows the same card in a small form: the round and version, the learned line, the insight line and the last round result with the proposal titles.
 
 The card is hidden until the agent has run at least once.
+
+## Health score (3.3.0)
+
+`healthScore(journal, now, state)` is a pure function over the last 3 days of the journal. It returns a score from 0 to 100 in four parts of 25:
+
+- **gaps**: the median gap between searches. 45 seconds or more is 25; 30 to 45 seconds is 16; 15 to 30 seconds is 8; faster is 0.
+- **fails**: the ok rate. 95% or more is 25; 85% is 18; 70% is 10; lower is 3.
+- **speed**: searches per day. 30 or less is 25; up to 40 is 15; up to 60 is 6; more is 0. More than 30 today caps the part at 10.
+- **hours**: night activity (before 6 in the morning) and spread across the day. All activity in one hour with 4 or more runs costs 8.
+
+The result has `score`, `level` (`good` 85+, `ok` 70+, `warn` 50+, `bad`), `parts`, `warn` (for example `too fast: 40 searches today (safe cap 30)` or `too fast: searches 5 s apart (safe 45 s or more)`) and short `tips`. The **Health score** card in Advanced shows the number, the level, a bar, the four parts and the warning. The popup shows the same in a small form. `agentStatus()` and the extension status payload carry `health`.
+
+## Warm-up after a suspension (3.3.0)
+
+When the account is back, `warmupStart(where, now)` clears `ra_suspended_v1`, sets `ra_warmup_v1` (`{ at, where }`), turns auto back on and starts the 3-day plan:
+
+| Day | Searches | Gap | Tasks |
+| --- | --- | --- | --- |
+| 1 | 10 | 2 to 4 min | Daily set and claim only |
+| 2 | 15 | 1.5 to 3 min | plus Explore and More activities |
+| 3 | 20 | 1 to 2.5 min | plus punch cards |
+| 4+ | 30 | 45 to 150 s | everything |
+
+`warmupNow(now)` returns `{ day, days, maxSearches, gapMin, gapMax, extras, punch, quest, label, at, until }` or `null`. `warmupBlocks(kind)` gates the tasks: `extras` on day 1, `punch` on days 1 and 2, `quest` on all 3 days, and the agent rounds and the second pass on all 3 days. `daySearchesLeft()` uses the warm-up cap, `delayForNext()` uses the warm-up gap, and `breakDelay()` doubles the break. `warmupEnd()` clears the warm-up.
+
+The **I'm back** button in the red banner (panel and popup) calls `warmupStart('button')` or `warmupStart('popup')`. The agent also notices the account is back: `warmupDetectBack(now)` starts the warm-up when the flag is gone but the session still thinks it is suspended, and `agentBackCheck(now)` starts it when the dashboard shows points and no suspension text (the suspended page checks every 5 minutes). The **Warm-up** card in the panel (Simple and Advanced) and the popup shows the day, the cap, the gap, a progress rail and the 3 day chips.

@@ -1,0 +1,55 @@
+{
+ "ok": true,
+ "edge": "159.0.4402.78",
+ "at": "2026-12-25",
+ "browser": "159.0.4402.78",
+ "version": "3.3.0",
+ "checks": [
+  {
+   "name": "payload",
+   "ok": true,
+   "detail": "{\"version\":\"3.3.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798200751098,\"until\":1798459951098},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"agent\":{\"round\":1,\"learned\":\"learne"
+  },
+  {
+   "name": "payloadSuspended",
+   "ok": true,
+   "detail": "{\"suspended\":true,\"warmup\":null,\"health\":75}"
+  },
+  {
+   "name": "popup",
+   "ok": true,
+   "detail": "{\"ver\":\"v3.3.0\",\"upd\":\"v3.3.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"menu\":2}"
+  },
+  {
+   "name": "popupWarmup",
+   "ok": true,
+   "detail": "{\"shown\":true,\"day\":\"day 1 of 3\",\"line\":\"10 searches today · gaps 2–4 min · daily set and claim only\",\"fill\":\"0%\",\"title\":\"today 0 of 10 searches\",\"pips\":[\"day 1:warmup-pip on\",\"day 2:warmup-pip\",\"day 3:warmup-pip\"]}"
+  },
+  {
+   "name": "popupHealth",
+   "ok": true,
+   "detail": "{\"shown\":true,\"score\":\"75\",\"level\":\"ok\",\"fill\":\"75%\",\"parts\":[\"gaps:0\",\"fails:25\",\"speed:25\",\"hours:25\"],\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"}"
+  },
+  {
+   "name": "popupAgent",
+   "ok": true,
+   "detail": "{\"shown\":true,\"round\":\"round 1 · v2\",\"learned\":\"learned: More activities: use the flyout report (max changes this round)\",\"insight\":\"Search pays most: 5 pts a task · http works 100% (10 runs) · best hour: 09:00\",\"last\":\"2 in · 2 learned · Search: use the hidden frame (entered) · Daily set: use the page cards (entered) · More activities: u\"}"
+  },
+  {
+   "name": "popupSuspended",
+   "ok": true,
+   "detail": "{\"pill\":\"suspended\",\"susp\":true,\"appeal\":true,\"back\":true,\"warmup\":false,\"status\":\"Account suspended — automation stopped\"}"
+  },
+  {
+   "name": "popupAppealCopy",
+   "ok": true,
+   "detail": "{\"label\":\"copied ✓\",\"clip\":\"Hello Microsoft Rewards Support,\\r\\n\\r\\nMy M\"}"
+  },
+  {
+   "name": "popupBack",
+   "ok": true,
+   "detail": "[{\"t\":\"ra-cmd\",\"cmd\":\"back\"}]"
+  }
+ ],
+ "errors": []
+}

@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const REPO = 'https://github.com/ezurinho/rewards-automator/releases/download/';
 let info = null;
 let dirHandle = null;
-let version = '3.2.0';
+let version = '3.3.0';
 
 function log(text, cls) {
   const box = $('log');

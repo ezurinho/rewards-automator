@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.2.0';
+let version = '3.3.0';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
   '',
@@ -92,6 +92,7 @@ function paint() {
   mode.hidden = !(st && st.edge && !blocked && !suspended);
   $('susp').hidden = !suspended;
   $('appeal').hidden = !suspended;
+  $('suspBack').hidden = !suspended;
 
   $('today').textContent = st && st.today != null ? fmt(st.today) : '–';
   $('left').textContent = st && st.leftPoints != null ? fmt(st.leftPoints) + ' pts' : (st && st.left != null ? st.left + ' left' : '–');
@@ -120,6 +121,68 @@ function paint() {
     if (st && st.points != null) parts.push(fmt(st.points) + ' pts');
     meta.hidden = parts.length === 0;
     meta.textContent = parts.join(' · ');
+  }
+
+  const wu = st && st.warmup ? st.warmup : null;
+  const wuBox = $('warmup');
+  if (wuBox) {
+    wuBox.hidden = !wu;
+    if (wu) {
+      $('warmupDay').textContent = 'day ' + wu.day + ' of ' + wu.days;
+      $('warmupLine').textContent = wu.maxSearches + ' searches today · gaps ' + Math.round(wu.gapMin / 60000) + '–' + Math.round(wu.gapMax / 60000) + ' min · ' + wu.label;
+      const done = st && st.daySearches != null ? Number(st.daySearches) : 0;
+      const pct = Math.max(0, Math.min(100, Math.round(done / Math.max(1, wu.maxSearches) * 100)));
+      $('warmupFill').style.width = pct + '%';
+      $('warmupRail').title = 'today ' + fmt(done) + ' of ' + wu.maxSearches + ' searches';
+      const days = $('warmupDays');
+      days.textContent = '';
+      for (let d = 1; d <= wu.days; d += 1) {
+        const pip = document.createElement('span');
+        pip.className = 'warmup-pip' + (d === wu.day ? ' on' : d < wu.day ? ' done' : '');
+        pip.textContent = 'day ' + d;
+        days.appendChild(pip);
+      }
+    }
+  }
+  const hl = st && st.health ? st.health : null;
+  const hlBox = $('health');
+  if (hlBox) {
+    hlBox.hidden = !hl;
+    if (hl) {
+      $('healthScore').textContent = String(hl.score);
+      $('healthLevel').textContent = hl.level;
+      $('healthLevel').setAttribute('data-level', hl.level);
+      hlBox.setAttribute('data-level', hl.level);
+      $('healthFill').style.width = hl.score + '%';
+      const parts = $('healthParts');
+      parts.textContent = '';
+      ['gaps', 'fails', 'speed', 'hours'].forEach(function (k) {
+        const v = hl.parts && hl.parts[k] != null ? Number(hl.parts[k]) : 0;
+        const row = document.createElement('span');
+        row.className = 'health-part';
+        row.setAttribute('data-part', k);
+        if (v < 18) row.setAttribute('data-low', 'true');
+        const kk = document.createElement('span');
+        kk.className = 'health-part-k';
+        kk.textContent = k;
+        const bar = document.createElement('span');
+        bar.className = 'health-part-bar';
+        const fill = document.createElement('i');
+        fill.className = 'health-part-fill';
+        fill.style.width = Math.round(v / 25 * 100) + '%';
+        bar.appendChild(fill);
+        const val = document.createElement('b');
+        val.className = 'health-part-val';
+        val.textContent = String(v);
+        row.appendChild(kk);
+        row.appendChild(bar);
+        row.appendChild(val);
+        parts.appendChild(row);
+      });
+      const warn = $('healthWarn');
+      warn.textContent = hl.warn || '';
+      warn.hidden = !hl.warn;
+    }
   }
 
   const line = $('status');
@@ -253,6 +316,7 @@ $('check').addEventListener('click', async function () {
 $('upd').addEventListener('click', function () {
   if (updateInfo && updateInfo.state === 'newer') chrome.tabs.create({ url: chrome.runtime.getURL('update.html') });
 });
+$('suspBack').addEventListener('click', function () { command('back'); });
 $('appealCopy').addEventListener('click', async function () {
   const btn = $('appealCopy');
   let ok = false;

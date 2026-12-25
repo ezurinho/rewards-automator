@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.2.0
+// @version      3.3.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.2.0';
+    const VERSION = '3.3.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -201,9 +201,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.3.0', text: 'warm-up, health score, popup check' },
         { v: '3.2.0', text: 'appeal helper, smarter agent, popup polish' },
-        { v: '3.1.0', text: 'AI agent, task journal, safer fixes' },
-        { v: '3.0.9', text: 'safer searches, account stop, Edge notice' }
+        { v: '3.1.0', text: 'AI agent, task journal, safer fixes' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -540,6 +540,21 @@
         'earn.keep': [true, false],
         'earn.secondPass': [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
     };
+
+    // 3.3.0: warm-up after a suspension. When the account is back, the first 3
+    // days run soft (fewer searches, slower gaps, no odd tasks) and ramp up.
+    const WARMUP_KEY = 'ra_warmup_v1';
+    const WARMUP_DAYS = 3;
+    const WARMUP_DAY_MS = 24 * 3600 * 1000;
+    const WARMUP_PLAN = [
+        { day: 1, maxSearches: 10, gapMin: 120000, gapMax: 240000, extras: 'none', punch: false, quest: false, label: 'daily set and claim only' },
+        { day: 2, maxSearches: 15, gapMin: 90000, gapMax: 180000, extras: 'light', punch: false, quest: false, label: 'plus explore and more activities' },
+        { day: 3, maxSearches: 20, gapMin: 60000, gapMax: 150000, extras: 'light', punch: true, quest: false, label: 'plus punch cards' }
+    ];
+    // 3.3.0: the health score: 0-100 in four parts of 25 (gaps, fails, speed, hours).
+    const HEALTH_SAFE_GAP_MS = 45000;
+    const HEALTH_SAFE_PER_DAY = 30;
+    const HEALTH_NIGHT_END_H = 6;
     const AGENT_FORBIDDEN = /redeem|spend|points|balance|account|password|email|suspend|captcha|daySearches|autoDaily|autoPaused|minDelay|safe/i;
 
     function journalTypeOf(t) {
@@ -687,6 +702,55 @@
         if (bestHours.length) insights.push('best hour: ' + String(bestHours[0].h).padStart(2, '0') + ':00');
         if (bestWeekday) insights.push('best day: ' + bestWeekday.label);
         return { total: total, types: list, top: top, failing: failing, byHour: byHour, bestHours: bestHours, byDay: byDay, bestDays: bestDays, byVia: byVia, byWeekday: byWeekday, bestWeekday: bestWeekday, trend: trend, lost: lost, recovered: recovered, insights: insights };
+    }
+    // 3.3.0: the health score: 0-100 in four parts of 25 (gaps, fails, speed,
+    // hours). It reads the journal of the last 3 days and warns when the pace
+    // is too fast.
+    function healthScore(journal, now, st) {
+        const t = now == null ? Date.now() : Number(now);
+        const items = (journal && Array.isArray(journal.items) ? journal.items : []).filter(function (it) { return it && Number(it.at) > 0 && Number(it.at) >= t - 3 * 86400000 && Number(it.at) <= t + 60000; });
+        const runs = items.length;
+        const okN = items.filter(function (it) { return it.ok === true; }).length;
+        const searches = items.filter(function (it) { return it.t === 'search'; }).sort(function (a, b) { return a.at - b.at; });
+        const gaps = [];
+        for (let i = 1; i < searches.length; i += 1) gaps.push(Math.max(0, searches[i].at - searches[i - 1].at));
+        gaps.sort(function (a, b) { return a - b; });
+        const medianGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
+        let gapPart = 25;
+        if (medianGap != null) gapPart = medianGap >= HEALTH_SAFE_GAP_MS ? 25 : medianGap >= 30000 ? 16 : medianGap >= 15000 ? 8 : 0;
+        const okRate = runs ? okN / runs : 1;
+        const failPart = runs === 0 ? 25 : okRate >= 0.95 ? 25 : okRate >= 0.85 ? 18 : okRate >= 0.7 ? 10 : 3;
+        const dayCount = {};
+        items.forEach(function (it) { const k = agentDayKey(it.at); dayCount[k] = (dayCount[k] || 0) + 1; });
+        const todayKey = agentDayKey(t);
+        const todayN = dayCount[todayKey] || 0;
+        const maxDay = Object.keys(dayCount).reduce(function (m, k) { return Math.max(m, dayCount[k]); }, 0);
+        let speedPart = 25;
+        if (maxDay > 60) speedPart = 0; else if (maxDay > 40) speedPart = 6; else if (maxDay > HEALTH_SAFE_PER_DAY) speedPart = 15;
+        if (todayN > HEALTH_SAFE_PER_DAY) speedPart = Math.min(speedPart, 10);
+        const hours = {};
+        let night = 0;
+        items.forEach(function (it) { const h = new Date(it.at).getHours(); hours[h] = true; if (h < HEALTH_NIGHT_END_H) night += 1; });
+        const hourCount = Object.keys(hours).length;
+        const nightShare = runs ? night / runs : 0;
+        let hourPart = 25 - Math.round(nightShare * 25) - (hourCount <= 1 && runs >= 4 ? 8 : 0);
+        hourPart = Math.max(0, Math.min(25, hourPart));
+        const score = Math.max(0, Math.min(100, gapPart + failPart + speedPart + hourPart));
+        const level = score >= 85 ? 'good' : score >= 70 ? 'ok' : score >= 50 ? 'warn' : 'bad';
+        let warn = '';
+        if (todayN > HEALTH_SAFE_PER_DAY) warn = 'too fast: ' + todayN + ' searches today (safe cap ' + HEALTH_SAFE_PER_DAY + ')';
+        else if (medianGap != null && medianGap < 30000) warn = 'too fast: searches ' + Math.round(medianGap / 1000) + ' s apart (safe ' + Math.round(HEALTH_SAFE_GAP_MS / 1000) + ' s or more)';
+        else if (maxDay > HEALTH_SAFE_PER_DAY) warn = 'too fast: ' + maxDay + ' searches in one day (safe cap ' + HEALTH_SAFE_PER_DAY + ')';
+        const tips = [];
+        if (runs === 0) tips.push('no tasks yet: the score starts at 100');
+        else {
+            if (gapPart < 25) tips.push('slow the search gap');
+            if (failPart < 18) tips.push('failures are high: read the journal');
+            if (speedPart < 25) tips.push('fewer searches a day');
+            if (hourPart < 18) tips.push('keep the activity in the day');
+            if (!tips.length) tips.push('the pace looks normal');
+        }
+        return { score: score, level: level, parts: { gaps: gapPart, fails: failPart, speed: speedPart, hours: hourPart }, warn: warn, tips: tips, runs: runs, okRate: Math.round(okRate * 100), medianGap: medianGap, today: todayN, maxDay: maxDay };
     }
     function agentCfgDefault() {
         return { v: 1, version: 0, via: {}, gapMs: AGENT_GAP_DEFAULT, earn: { keep: false, secondPass: -1 } };
@@ -1030,6 +1094,7 @@
         const now = o.now == null ? Date.now() : Number(o.now);
         const force = o.force === true;
         if (typeof suspendedNow === 'function' && suspendedNow()) return { skipped: 'suspended' };
+        if (typeof warmupNow === 'function' && warmupNow()) return { skipped: 'warmup' };
         if (state.captchaStop) return { skipped: 'captcha' };
         const mem = readAgentMem();
         if (!force && mem.at && now - mem.at < AGENT_ROUND_MS) return { skipped: 'wait' };
@@ -1069,6 +1134,7 @@
     function agentRoundDue(now) {
         const t = now == null ? Date.now() : Number(now);
         if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (typeof warmupNow === 'function' && warmupNow()) return false;
         if (state.captchaStop) return false;
         const mem = readAgentMem();
         if (mem.at && t - mem.at < AGENT_ROUND_MS) return false;
@@ -1093,6 +1159,8 @@
             learned: learned.slice(-3).map(function (x) { return { id: x.id, title: x.title || x.id, why: x.why || '' }; }),
             learnedLine: learnedLine,
             insightLine: insightLine,
+            health: healthScore(readJournal(), Date.now(), state),
+            warmup: warmupNow(),
             insights: insights.slice(0, 4),
             trend: att.trend || null,
             lost: att.lost || null,
@@ -1114,6 +1182,7 @@
     function agentSecondPassDue(now) {
         const t = now == null ? Date.now() : Number(now);
         if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (typeof warmupNow === 'function' && warmupNow()) return false;
         if (state.captchaStop || state.running || state.dailyOnly || state.workTab || state.paused) return false;
         if (!state.autoDaily || state.autoPaused) return false;
         const h = agentEarn('secondPass');
@@ -1141,6 +1210,85 @@
             return true;
         }
         return runDailyNow();
+    }
+    // 3.3.0: warm-up after a suspension. The account is back: the first 3 days
+    // run soft (fewer searches, slower gaps, no odd tasks) and ramp up.
+    function readWarmup() {
+        const raw = readJsonKey(WARMUP_KEY, null);
+        if (!raw || typeof raw !== 'object' || !Number(raw.at)) return null;
+        return { at: Number(raw.at) || 0, where: String(raw.where || '') };
+    }
+    function writeWarmup(rec) {
+        const out = { at: Number(rec && rec.at) || Date.now(), where: String(rec && rec.where || 'back') };
+        writeJsonKey(WARMUP_KEY, out);
+        return out;
+    }
+    function warmupDay(now) {
+        const w = readWarmup();
+        if (!w) return 0;
+        const t = now == null ? Date.now() : Number(now);
+        if (t < w.at) return 1;
+        const day = Math.floor((t - w.at) / WARMUP_DAY_MS) + 1;
+        return day > WARMUP_DAYS ? 0 : day;
+    }
+    function warmupNow(now) {
+        const w = readWarmup();
+        if (!w) return null;
+        const day = warmupDay(now);
+        if (!day) return null;
+        const p = WARMUP_PLAN[day - 1];
+        return { day: day, days: WARMUP_DAYS, maxSearches: p.maxSearches, gapMin: p.gapMin, gapMax: p.gapMax, extras: p.extras, punch: p.punch, quest: p.quest, label: p.label, at: w.at, until: w.at + WARMUP_DAYS * WARMUP_DAY_MS };
+    }
+    function warmupStart(where, now) {
+        const t = now == null ? Date.now() : Number(now);
+        writeWarmup({ at: t, where: where || 'back' });
+        try { if (typeof GM_deleteValue === 'function') GM_deleteValue(SUSPEND_KEY); } catch (e) { /* storage blocked */ }
+        state.suspended = null;
+        state.paused = '';
+        state.pausedAt = 0;
+        state.autoPaused = false;
+        state.autoDaily = true;
+        state.running = false;
+        state.dailyOnly = false;
+        state.workTab = false;
+        state.pending = null;
+        state.nextAt = 0;
+        state.breakUntil = 0;
+        if (typeof stopBackTimer === 'function') stopBackTimer();
+        if (typeof startWarmupTimer === 'function') startWarmupTimer();
+        try { save(); } catch (e) { /* optional */ }
+        try { render(); } catch (e) { /* optional */ }
+        try { flashStatus('Warm-up day 1 of 3: ' + WARMUP_PLAN[0].maxSearches + ' searches, slow gaps'); } catch (e) { /* optional */ }
+        return warmupNow(t);
+    }
+    function warmupEnd(now) {
+        try { if (typeof GM_deleteValue === 'function') GM_deleteValue(WARMUP_KEY); } catch (e) { /* storage blocked */ }
+        try { save(); } catch (e) { /* optional */ }
+        try { render(); } catch (e) { /* optional */ }
+        return true;
+    }
+    function warmupDetectBack(now) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (state.suspended || state.paused === 'suspended') { warmupStart('agent', now); return true; }
+        return false;
+    }
+    function agentBackCheck(now) {
+        if (typeof suspendedNow !== 'function' || !suspendedNow()) return warmupDetectBack(now);
+        if (!state.suspended) return false;
+        if (stats.signedIn === false) return false;
+        if (!(Number(stats.points) > 0)) return false;
+        try { if (suspendTextHit(document.body ? document.body.innerText : '')) return false; } catch (e) { return false; }
+        warmupStart('agent', now);
+        return true;
+    }
+    function warmupBlocks(kind) {
+        const w = warmupNow();
+        if (!w) return false;
+        if (kind === 'extras') return w.extras === 'none';
+        if (kind === 'punch') return !w.punch;
+        if (kind === 'quest') return !w.quest;
+        if (kind === 'secondPass' || kind === 'agent') return true;
+        return false;
     }
     // Pure: the last seven local days, oldest first, each with its result.
     function weekStrip(runs, today) {
@@ -2186,6 +2334,8 @@
     let wdOpenTimer = null;
     let autoTimer = null;
     let agentTimer = null;
+    let backTimer = null;
+    let warmupTimer = null;
     function clearEngineTimers() {
         activityToken += 1;
         try { if (timer) clearInterval(timer); } catch (e) { /* ignore */ }
@@ -2338,10 +2488,13 @@
     // 2.52.0: long-tail human delay: most waits are short, some are long, all
     // stay inside the Min/Max range.
     function delayForNext() {
-        const span = Math.max(0, state.maxMs - state.minMs);
+        const wu = (typeof warmupNow === 'function') ? warmupNow() : null;
+        const minMs = wu ? Math.max(state.minMs, wu.gapMin) : state.minMs;
+        const maxMs = wu ? Math.max(state.maxMs, wu.gapMax) : state.maxMs;
+        const span = Math.max(0, maxMs - minMs);
         const u = Math.random();
         const skew = u < 0.8 ? (u / 0.8) * 0.6 : 0.6 + ((u - 0.8) / 0.2) * 0.4;
-        return Math.round(state.minMs + skew * span);
+        return Math.round(minMs + skew * span);
     }
 
     function markDailyDone() {
@@ -2560,7 +2713,8 @@
     // already spent on the page); the cooldown break happens only where the
     // schedule says so (every BREAK_EVERY searches), through breakUntil.
     function breakDelay() {
-        return randInt(BREAK_MIN_MS, BREAK_MAX_MS);
+        const wu = (typeof warmupNow === 'function') ? warmupNow() : null;
+        return wu ? randInt(BREAK_MIN_MS * 2, BREAK_MAX_MS * 2) : randInt(BREAK_MIN_MS, BREAK_MAX_MS);
     }
     // 3.0.9: searches credited today, across runs. Safe mode stops at 30.
     function daySearches() {
@@ -2569,7 +2723,9 @@
         return Math.max(0, Number(d.n) || 0);
     }
     function daySearchesLeft() {
-        return Math.max(0, SAFE_SEARCHES_PER_DAY - daySearches());
+        const wu = (typeof warmupNow === 'function') ? warmupNow() : null;
+        const cap = wu ? Math.min(SAFE_SEARCHES_PER_DAY, wu.maxSearches) : SAFE_SEARCHES_PER_DAY;
+        return Math.max(0, cap - daySearches());
     }
     function bumpDaySearches() {
         state.daySearches = { day: dailyDayKey(), n: daySearches() + 1 };
@@ -3945,6 +4101,7 @@
         const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
+        if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return false;
         if (bonusBusy) return false;
         // 2.54.0: an empty API list is "no data": use the RSC fallback.
         let apiList = Array.isArray(stats.bonusOffers) && stats.bonusOffers.length ? stats.bonusOffers : null;
@@ -4170,6 +4327,7 @@
         const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
+        if (typeof warmupBlocks === 'function' && warmupBlocks('punch')) return false;
         if (punchBusy) return false;
         // 2.54.0: an empty API list is "no data": use the RSC fallback.
         let cardList = Array.isArray(stats.punchCards) && stats.punchCards.length ? stats.punchCards : null;
@@ -4466,6 +4624,7 @@
     async function completeAppQuest(win) {
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
+        if (typeof warmupBlocks === 'function' && warmupBlocks('quest')) return false;
         if (appQuestBusy) return false;
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         const now = Date.now();
@@ -5028,6 +5187,7 @@
     }
     function maybeExploreQuiet(now) {
         if (typeof GM_xmlhttpRequest !== 'function') return false;
+        if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return true;
         if (exploreQuietBusy) return true;
         // 3.0.5: the Explore cards live on /earn; the quiet path works there too.
         if (!(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && !/^\/earn\/?$/i.test(String(location.pathname || ''))) return true;
@@ -5631,6 +5791,7 @@
     function maybeCompleteExtrasRsc(now) {
         const t = now == null ? Date.now() : now;
         if (extrasBusy) return;
+        if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return;
         if (t - extrasTriedAt < 45000) return;
         extrasTriedAt = t;
         // 2.51.0: the 2026-11 API is gone (401): do not wait for its lists.
@@ -5653,8 +5814,8 @@
                 ? completeFlyoutMoreOffers(true).catch(function () { /* optional */ })
                 : completeBonusOffersRsc(window).catch(function () { /* optional */ });
             morePass
-                .then(function () { return completePunchCardsRsc(window); })
-                .then(function () { return completeAppQuest(window); })
+                .then(function () { return (typeof warmupBlocks === 'function' && warmupBlocks('punch')) ? false : completePunchCardsRsc(window); })
+                .then(function () { return (typeof warmupBlocks === 'function' && warmupBlocks('quest')) ? false : completeAppQuest(window); })
                 .then(function () { return (typeof agentEarn === 'function' && agentEarn('keep') && typeof completeFlyoutMoreOffers === 'function') ? completeFlyoutMoreOffers(false).catch(function () { /* optional */ }) : false; })
                 .then(finish, finish);
         } catch (e) { finish(); }
@@ -5788,6 +5949,7 @@
     function maybeDiscovery(now) {
         const t = now == null ? Date.now() : now;
         if (discoveryBusy) return;
+        if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return;
         if (t - discoveryTriedAt < 45000) return;
         discoveryTriedAt = t;
         try {
@@ -12638,6 +12800,7 @@
     }
     async function completeFlyoutMoreOffers(force) {
         const now = Date.now();
+        if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return false;
         if (flyoutMoreBusy) return false;
         if (!force && now - flyoutMoreTriedAt < 60000) return false;
         if (now < flyoutMoreOffUntil) return false;
@@ -13804,6 +13967,79 @@
         refs.agList.hidden = props.length === 0;
         refs.agResult.textContent = st.result;
     }
+    // 3.3.0: the warm-up card: day, cap, slower gap and the day rail.
+    let warmupSig = '';
+    function paintWarmup() {
+        if (!refs.warmupCard) return;
+        const w = (typeof warmupNow === 'function') ? warmupNow() : null;
+        refs.warmupCard.hidden = !w;
+        if (!w) { warmupSig = ''; return; }
+        const done = (typeof daySearches === 'function') ? daySearches() : 0;
+        const pct = Math.max(0, Math.min(100, Math.round(done / Math.max(1, w.maxSearches) * 100)));
+        const sig = JSON.stringify([w.day, w.maxSearches, w.gapMin, w.gapMax, w.extras, w.punch, done]);
+        if (sig === warmupSig) return;
+        warmupSig = sig;
+        refs.wuDay.textContent = 'day ' + w.day + ' of ' + w.days;
+        refs.wuLine.textContent = w.maxSearches + ' searches today · gaps ' + Math.round(w.gapMin / 60000) + '–' + Math.round(w.gapMax / 60000) + ' min · ' + w.label;
+        refs.wuFill.style.width = pct + '%';
+        refs.wuRail.setAttribute('aria-valuenow', String(pct));
+        refs.wuRail.title = 'today ' + done + ' of ' + w.maxSearches + ' searches';
+        const pips = refs.wuDays.querySelectorAll('.wu-pip');
+        for (let i = 0; i < pips.length; i += 1) {
+            const d = Number(pips[i].getAttribute('data-day'));
+            pips[i].classList.toggle('on', d === w.day);
+            pips[i].classList.toggle('done', d < w.day);
+        }
+    }
+    // 3.3.0: the health score card (Advanced): 0-100, four parts and a warning
+    // when the pace is too fast.
+    let healthSig = '';
+    function paintHealth() {
+        if (!refs.healthCard) return;
+        const h = (typeof healthScore === 'function') ? healthScore(readJournal(), Date.now(), state) : null;
+        const show = !!h && uiMode === 'advanced';
+        refs.healthCard.hidden = !show;
+        if (!show) { healthSig = ''; return; }
+        const sig = JSON.stringify([h.score, h.level, h.parts, h.warn, h.tips, h.runs]);
+        if (sig === healthSig) return;
+        healthSig = sig;
+        refs.hlScore.textContent = String(h.score);
+        refs.hlLevel.textContent = h.level;
+        refs.hlLevel.setAttribute('data-level', h.level);
+        refs.healthCard.setAttribute('data-level', h.level);
+        refs.hlFill.style.width = h.score + '%';
+        refs.hlBar.setAttribute('aria-valuenow', String(h.score));
+        refs.hlBar.title = 'health ' + h.score + ' of 100 (' + h.level + ')';
+        ['gaps', 'fails', 'speed', 'hours'].forEach(function (k) {
+            const node = refs.hlParts && refs.hlParts[k];
+            if (!node) return;
+            const v = h.parts[k];
+            node.val.textContent = String(v);
+            node.fill.style.width = Math.round(v / 25 * 100) + '%';
+            node.row.setAttribute('data-low', v < 18 ? 'true' : 'false');
+        });
+        refs.hlWarn.textContent = h.warn || '';
+        refs.hlWarn.hidden = !h.warn;
+        refs.hlTips.textContent = (h.tips || []).join(' · ');
+    }
+    // 3.3.0: while the account is suspended, look again every 5 minutes: if the
+    // account is back (points show and no suspension text), start the warm-up.
+    function startBackTimer() {
+        if (backTimer) return;
+        backTimer = setInterval(function () {
+            try { refreshStats(false); } catch (e) { /* optional */ }
+            try { agentBackCheck(Date.now()); } catch (e) { /* optional */ }
+        }, 300000);
+    }
+    function stopBackTimer() {
+        if (backTimer) { try { clearInterval(backTimer); } catch (e) { /* optional */ } backTimer = null; }
+    }
+    function startWarmupTimer() {
+        if (warmupTimer) return;
+        warmupTimer = setInterval(function () {
+            try { if (typeof warmupDetectBack === 'function') warmupDetectBack(Date.now()); } catch (e) { /* optional */ }
+        }, 60000);
+    }
 
     // 2.98.0: copy the report of the day to the clipboard. The clipboard API
     // first, then a hidden textarea when the browser blocks it.
@@ -14020,7 +14256,9 @@
         spark: 'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2zm0 4.6L10.9 10 7.6 12l3.3 2L12 17.4 13.1 14l3.3-2-3.3-2L12 6.6z',
         sun: 'M12 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm0 2a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM11 1h2v3.2h-2V1zm0 18.8h2V23h-2v-3.2zM1 11h3.2v2H1v-2zm18.8 0H23v2h-3.2v-2zM4.6 3.2l1.4-1.4 2.3 2.3-1.4 1.4-2.3-2.3zm11.1 13.9l1.4-1.4 2.3 2.3-1.4 1.4-2.3-2.3zm2.3-15.3l1.4 1.4-2.3 2.3-1.4-1.4 2.3-2.3zM5.9 16.9l1.4 1.4-2.3 2.3-1.4-1.4 2.3-2.3z',
         moon: 'M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z',
-        flame: 'M12 2c.6 3 2.9 4.6 4.3 6.6 1 1.4 1.7 3 1.7 4.9A6 6 0 0 1 12 19.5a6 6 0 0 1-6-6c0-1.9.7-3.5 1.7-4.9C9.1 6.6 11.4 5 12 2zm0 2.9c-.9 1.7-2.2 2.9-3.1 4.2-.7 1-1.1 2-1.1 3.2a4.2 4.2 0 0 0 8.4 0c0-1.2-.4-2.2-1.1-3.2-.9-1.3-2.2-2.5-3.1-4.2z'
+        flame: 'M12 2c.6 3 2.9 4.6 4.3 6.6 1 1.4 1.7 3 1.7 4.9A6 6 0 0 1 12 19.5a6 6 0 0 1-6-6c0-1.9.7-3.5 1.7-4.9C9.1 6.6 11.4 5 12 2zm0 2.9c-.9 1.7-2.2 2.9-3.1 4.2-.7 1-1.1 2-1.1 3.2a4.2 4.2 0 0 0 8.4 0c0-1.2-.4-2.2-1.1-3.2-.9-1.3-2.2-2.5-3.1-4.2z',
+        leaf: 'M5 21c0-8 5-14 14-16-1 9-6 14-14 16zm2-2c4-1 7-4 9-9-4 1-7 4-9 9z',
+        heart: 'M12 21s-7.5-4.6-9.7-9.2C.7 8.4 2.6 5 6 5c2 0 3.4 1 4.5 2.4L12 9l1.5-1.6C14.6 6 16 5 18 5c3.4 0 5.3 3.4 3.7 6.8C19.5 16.4 12 21 12 21z'
     };
 
     function icon(name, size) {
@@ -14989,6 +15227,54 @@
         '.ap-link{display:inline-block;margin-top:7px;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
         '.ap-link:hover{text-decoration:underline}',
         '.card[data-ui="simple"] .whatsnew{margin-top:4px;padding:3px 8px 3px 9px}',
+        '.susp-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+        '.susp-back{font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
+        '.susp-back:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
+        '.susp-back:focus-visible,.wu-end:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        '.warmupcard{margin:8px 14px 0;padding:9px 10px 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ok) 34%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--ok) 9%,var(--panel)) 0%,var(--panel) 62%)}',
+        '.warmupcard[hidden]{display:none}',
+        '.wu-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}',
+        '.wu-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}',
+        '.wu-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}',
+        '.wu-day{font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}',
+        '.wu-end{margin-left:auto;font-size:10px;font-weight:700;color:var(--dim);background:transparent;border:1px solid var(--line);border-radius:8px;padding:2px 7px;cursor:pointer}',
+        '.wu-end:hover{color:var(--ink);border-color:var(--dim)}',
+        '.wu-line{font-size:11px;line-height:1.4;color:var(--dim)}',
+        '.wu-rail{height:4px;margin:6px 0 5px;border-radius:999px;background:var(--line);overflow:hidden}',
+        '.wu-fill{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 70%,var(--brass)) 0%,var(--ok) 100%);transition:width .3s ease}',
+        '.wu-days{display:flex;gap:5px}',
+        '.wu-pip{flex:1;text-align:center;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line);border-radius:7px;padding:2px 0}',
+        '.wu-pip.done{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}',
+        '.wu-pip.on{color:var(--brass-ink);background:var(--ok);border-color:var(--ok)}',
+        '.healthcard{margin:8px 14px 0;padding:9px 10px 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 8%,var(--panel)) 0%,var(--panel) 62%)}',
+        '.healthcard[hidden]{display:none}',
+        '.card[data-ui="simple"] .healthcard{display:none}',
+        '.hl-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}',
+        '.hl-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}',
+        '.hl-level{margin-left:auto;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--ok)}',
+        '.hl-level[data-level="ok"]{color:var(--brass)}',
+        '.hl-level[data-level="warn"]{color:var(--warn)}',
+        '.hl-level[data-level="bad"]{color:var(--bad)}',
+        '.hl-top{display:flex;align-items:center;gap:9px}',
+        '.hl-num{display:inline-flex;align-items:baseline;gap:2px;min-width:62px}',
+        '.hl-score{font-size:24px;font-weight:800;line-height:1;color:var(--ink);letter-spacing:-.5px}',
+        '.hl-of{font-size:10.5px;font-weight:700;color:var(--dim)}',
+        '.hl-bar{flex:1;height:6px;border-radius:999px;background:var(--line);overflow:hidden}',
+        '.hl-fill{display:block;height:100%;width:0;border-radius:999px;background:var(--ok);transition:width .3s ease}',
+        '.healthcard[data-level="ok"] .hl-fill{background:var(--brass)}',
+        '.healthcard[data-level="warn"] .hl-fill{background:var(--warn)}',
+        '.healthcard[data-level="bad"] .hl-fill{background:var(--bad)}',
+        '.hl-parts{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:7px}',
+        '.hl-part{display:flex;flex-direction:column;gap:3px;padding:4px 5px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 45%,transparent)}',
+        '.hl-part[data-low="true"]{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}',
+        '.hl-part-k{font-size:9px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}',
+        '.hl-part-bar{height:3px;border-radius:999px;background:var(--line);overflow:hidden}',
+        '.hl-part-fill{display:block;height:100%;width:0;border-radius:999px;background:var(--ok)}',
+        '.hl-part[data-low="true"] .hl-part-fill{background:var(--warn)}',
+        '.hl-part-val{font:700 10.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}',
+        '.hl-warn{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 12%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--bad)}',
+        '.hl-warn[hidden]{display:none}',
+        '.hl-tips{margin-top:5px;font-size:10.5px;line-height:1.4;color:var(--dim)}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -15522,7 +15808,10 @@
         const suspBanner = el('div', { class: 'suspbanner', hidden: true, role: 'alert' },
             el('div', { class: 'susp-title', text: 'Account suspended — automation stopped' }),
             el('div', { class: 'susp-sub', text: 'Microsoft suspended this Rewards account. The automator is off and will not retry.' }),
-            el('a', { class: 'susp-link', href: 'https://rewards.bing.com/support', target: '_blank', rel: 'noopener', text: 'How to appeal →' })
+            el('div', { class: 'susp-actions' },
+                el('a', { class: 'susp-link', href: 'https://rewards.bing.com/support', target: '_blank', rel: 'noopener', text: 'How to appeal →' }),
+                el('button', { class: 'susp-back', type: 'button', text: "I'm back", title: 'The account is back: start the 3-day warm-up', 'aria-label': 'The account is back: start the 3-day warm-up', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); warmupStart('button'); } } })
+            )
         );
         // 3.2.0: the appeal helper: the steps, the ready-to-copy text and the
         // support link. Shown only when the account is suspended.
@@ -15535,6 +15824,37 @@
             el('pre', { class: 'ap-text', text: APPEAL_TEXT }),
             el('a', { class: 'ap-link', href: APPEAL_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
         );
+        // 3.3.0: the warm-up card after a suspension: day 1-3, the cap, the
+        // slower gap and the day rail. Shown in Simple and Advanced.
+        const wuDay = el('span', { class: 'wu-day', text: 'day 1 of 3' });
+        const wuEnd = el('button', { class: 'wu-end', type: 'button', text: 'end warm-up', title: 'End the warm-up and go back to the normal pace', 'aria-label': 'End the warm-up and go back to the normal pace', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); warmupEnd(); } } });
+        const wuLine = el('div', { class: 'wu-line', text: '' });
+        const wuFill = el('i', { class: 'wu-fill' });
+        const wuRail = el('div', { class: 'wu-rail', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Warm-up day progress' }, wuFill);
+        const wuDays = el('div', { class: 'wu-days', 'aria-hidden': 'true' }, WARMUP_PLAN.map(function (p) { return el('span', { class: 'wu-pip', 'data-day': String(p.day), text: 'day ' + p.day }); }));
+        const warmupCard = el('section', { class: 'warmupcard', hidden: true, 'aria-label': 'Warm-up' },
+            el('div', { class: 'wu-head' }, el('span', { class: 'wu-ico', 'aria-hidden': 'true' }, icon('leaf', 12)), el('span', { class: 'wu-title', text: 'Warm-up' }), wuDay, wuEnd),
+            wuLine, wuRail, wuDays);
+        // 3.3.0: the health score card (Advanced): 0-100, four parts and a
+        // warning when the pace is too fast.
+        const hlScore = el('b', { class: 'hl-score', text: '100' });
+        const hlLevel = el('span', { class: 'hl-level', text: 'good' });
+        const hlFill = el('i', { class: 'hl-fill' });
+        const hlBar = el('div', { class: 'hl-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '100', 'aria-label': 'Health score' }, hlFill);
+        const hlPartNodes = {};
+        const hlParts = el('div', { class: 'hl-parts' }, ['gaps', 'fails', 'speed', 'hours'].map(function (k) {
+            const val = el('b', { class: 'hl-part-val', text: '25' });
+            const fill = el('i', { class: 'hl-part-fill' });
+            const row = el('div', { class: 'hl-part', 'data-part': k }, el('span', { class: 'hl-part-k', text: k }), el('span', { class: 'hl-part-bar' }, fill), val);
+            hlPartNodes[k] = { row: row, val: val, fill: fill };
+            return row;
+        }));
+        const hlWarn = el('div', { class: 'hl-warn', hidden: true, role: 'status', text: '' });
+        const hlTips = el('div', { class: 'hl-tips', text: '' });
+        const healthCard = el('section', { class: 'healthcard', hidden: true, 'aria-label': 'Health score' },
+            el('div', { class: 'hl-head' }, el('span', { class: 'hl-title', text: 'Health score' }), hlLevel),
+            el('div', { class: 'hl-top' }, el('span', { class: 'hl-num' }, hlScore, el('span', { class: 'hl-of', text: '/100' })), hlBar),
+            hlParts, hlWarn, hlTips);
         // 3.0.0: the what's new note: the last rounds in plain words, shown
         // once per version until the user clicks "got it".
         const wnText = el('span', { class: 'wn-text' }, el('b', { text: 'New in ' + VERSION }), el('span', { text: ': ' + WHATS_NEW.map(function (it) { return it.text; }).join(' · ') }));
@@ -15845,6 +16165,8 @@
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(agentCard, resetNode);
+        card.insertBefore(healthCard, agentCard);
+        card.insertBefore(warmupCard, suspBanner);
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
         card.insertBefore(installHelp, foot);
@@ -15870,6 +16192,7 @@
         shadow.appendChild(wrap);
 
         refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        Object.assign(refs, { warmupCard: warmupCard, wuDay: wuDay, wuLine: wuLine, wuRail: wuRail, wuFill: wuFill, wuDays: wuDays, wuEnd: wuEnd, healthCard: healthCard, hlScore: hlScore, hlLevel: hlLevel, hlBar: hlBar, hlFill: hlFill, hlWarn: hlWarn, hlTips: hlTips, hlParts: hlPartNodes });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -16385,6 +16708,8 @@
         if (refs.suspBanner) refs.suspBanner.hidden = !suspNow;
         if (refs.cta) refs.cta.hidden = suspNow;
         if (refs.appealCard) refs.appealCard.hidden = !suspNow;
+        if (refs.warmupCard) refs.warmupCard.hidden = !(typeof warmupNow === 'function' && warmupNow());
+        if (suspNow) startBackTimer(); else stopBackTimer();
         refs.card.setAttribute('data-suspended', suspNow ? 'true' : 'false');
         if (refs.ball) refs.ball.setAttribute('data-suspended', suspNow ? 'true' : 'false');
 
@@ -16452,6 +16777,8 @@
         paintDiag();
         paintEarnMore();
         paintAgent();
+        paintWarmup();
+        paintHealth();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -16580,6 +16907,9 @@
                     edge: !!(typeof EDGE_API !== 'undefined' && EDGE_API),
                     edgeBlocked: (typeof edgeBlockedNow === 'function' ? edgeBlockedNow() : false),
                     suspended: !!(typeof suspendedNow === 'function' && suspendedNow()),
+                    warmup: (typeof warmupNow === 'function' ? warmupNow() : null),
+                    daySearches: (typeof daySearches === 'function' ? daySearches() : null),
+                    health: (typeof healthScore === 'function' ? healthScore(readJournal(), Date.now(), state) : null),
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
@@ -16591,7 +16921,9 @@
                 return true;
             },
             stop: function () { stopRun(); return true; },
-            daily: function () { runDailyNow(); return true; }
+            daily: function () { runDailyNow(); return true; },
+            back: function () { warmupStart('popup'); return true; },
+            endWarmup: function () { warmupEnd(); return true; }
         };
     }
     function boot() {
@@ -16611,6 +16943,7 @@
             else if (typeof suspendTextHit === 'function' && suspendTextHit(document.body ? document.body.innerText : '')) { markSuspended('page'); }
             if (state.suspended) { render(); installExtHook(); return; }
         }
+        if (typeof startWarmupTimer === 'function') startWarmupTimer();
         if (!APP_VIEWER) { resumeFrameRun(); resumeHttpRun(); }
         applyPos();
         render();
@@ -16747,6 +17080,7 @@
                 agentAttribution: agentAttribution,
                 agentProbe: agentProbe,
                 agentGuard: agentGuard,
+                agentRoundDue: agentRoundDue,
                 agentSecondPassDue: agentSecondPassDue,
                 agentSecondPass: agentSecondPass,
                 journalNote: journalNote,
@@ -16759,6 +17093,18 @@
                 via: agentVia,
                 earn: agentEarn,
                 gap: agentGap,
+                warmupNow: warmupNow,
+                warmupStart: warmupStart,
+                warmupEnd: warmupEnd,
+                warmupDetectBack: warmupDetectBack,
+                agentBackCheck: agentBackCheck,
+                warmupBlocks: warmupBlocks,
+                healthScore: healthScore,
+                daySearchesLeft: daySearchesLeft,
+                delayForNext: delayForNext,
+                breakDelay: breakDelay,
+                statusText: statusText,
+                extStatus: function () { return (typeof window !== 'undefined' && window.__RA_EXT_HOOK__ && typeof window.__RA_EXT_HOOK__.status === 'function') ? window.__RA_EXT_HOOK__.status() : null; },
                 state: state,
                 stats: stats
             };
