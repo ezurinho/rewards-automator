@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.5.0';
+let version = '3.6.0';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
   '',
@@ -30,9 +30,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.6.0', text: 'dollar value, human searches, polish' },
   { v: '3.5.0', text: 'weekly report, update card, polish' },
-  { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' },
-  { v: '3.3.0', text: 'warm-up, health score, popup check' }
+  { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -295,6 +295,17 @@ function paint() {
         }
         $('weekGoalBtn').hidden = !(tab && injected);
       }
+    }
+  }
+  const mn = st && st.money ? st.money : null;
+  const mnBox = $('money');
+  if (mnBox) {
+    mnBox.hidden = !mn;
+    if (mn) {
+      $('moneyRate').textContent = mn.rate ? mn.rate.text : '';
+      $('moneyMonth').textContent = mn.month ? mn.month.text : '–';
+      $('moneyWeek').textContent = mn.week ? mn.week.text : '–';
+      $('moneyTotal').textContent = mn.total ? mn.total.text : '–';
     }
   }
 

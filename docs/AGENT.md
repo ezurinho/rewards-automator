@@ -109,6 +109,30 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Points value and human searches (3.6.0)
+
+`moneySummary(history, today, stats, rate)` is a pure function that shows the points as money. `rate` is `catalogDollarRate(catalog)` (`{ perDollar, symbol }`) or `null`. It returns `null` when there is nothing to show, else `{ rate, month, week, total, text }`:
+
+- `rate`: `{ perDollar, symbol, live, text }`. The live catalog rate wins; with no rate it uses the default 1,000 pts per $1 (`live: false`). `text` is `1,300 pts ≈ $1` or `1,000 pts ≈ $1`.
+- `month`: `{ points, text }` from `stats.month` (the dashboard month) or `periodTotals(history, today).month`; `text` is `≈ $1.43`.
+- `week`: `{ points, text }` from `weekPts(history, today)`.
+- `total`: `{ points, text }` from `stats.lifetime`, else `stats.points`.
+- `text`: `this month ≈ $1.43 · this week ≈ $0.69 · total ≈ $38.55 · 1,300 pts ≈ $1`.
+
+`moneyRate(rate)` and `moneyRateText(rate)` build the rate line. The panel shows the row in the weekly report card (`.wr-money`, Simple and Advanced) and the popup shows the **Points value** card (`.money`). `window.__RA_EXT_HOOK__.status()` adds `money`.
+
+Human search helpers (all pure):
+
+- `typingChunks(query)`: the growing prefixes a person types (`weather today` → `weath`, `weather t`, `weather today`; `how to make pizza` → `how`, `how to`, `how to make`, `how to make pizza`).
+- `typingDelays(count, rnd)`: the small pauses between typed steps (90 to 210 ms, sometimes 140 ms more).
+- `pickResultLink(html)`: the first organic result link in a Bing results page (skips Bing and Microsoft links).
+- `shouldScroll(rnd)` (45%) and `shouldOpenResult(rnd)` (22%): whether this search scrolls down and opens the first result.
+- `scrollSteps(rnd)`: 2 or 3 scroll positions down the page (50, 100 or 33, 67, 100).
+- `httpScrollUrl(query)`: the next results page (`first=11&FORM=PERE`), the same request Bing makes when a person scrolls to the bottom.
+- `queryKey(text)` and `querySeen(query, list)`: a query is a repeat when it is the same words or the same words plus a year or a number. `state.recentQueries` keeps the last 400 queries across days; `queryVariant(base, seen)` builds a natural variant when the corpus runs out.
+
+The HTTP runner (`httpSearchStep`) types the query with `humanType` (autosuggest requests for each prefix, small pauses, a 2.6 s guard so a stuck request never blocks the search), then sends the search, then `humanAfterSearch` waits a read pause, scrolls down on some searches and opens the first result on some searches, then sends the two report calls. The hidden frame runner (`tickFrame`) scrolls the results with `frameScroll` before the credit and clicks the first result with `frameOpenResult` after it.
+
 ## Weekly report and update card (3.5.0)
 
 `weekRecap(history, today, streak, goal)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day in the last two weeks was recorded and there is no streak. Otherwise it returns `{ range, thisWeek, lastWeek, days, prevDays, delta, deltaKind, deltaText, deltaPct, best, streakDays, atRisk, days7, goal, text }`:

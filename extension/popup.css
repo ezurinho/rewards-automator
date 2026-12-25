@@ -306,6 +306,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .week-goal[data-kind="reached"] .week-goal-fill { background: var(--ok); }
 .week-goal-line { font-size: 10.5px; font-weight: 700; line-height: 1.35; color: var(--dim); }
 .week-goal[data-kind="reached"] .week-goal-line { color: var(--ok); }
+.money { margin: 8px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba(103, 211, 145, .3); background: linear-gradient(160deg, rgba(103, 211, 145, .08) 0%, var(--panel) 62%); }
+.money[hidden] { display: none; }
+.money-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.money-title { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--ok); white-space: nowrap; }
+.money-rate { margin-left: auto; font: 700 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--dim); white-space: nowrap; }
+.money-stats { display: flex; gap: 5px; }
+.money-stat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; border-radius: 9px; border: 1px solid var(--line-soft); background: rgba(15, 18, 24, .45); }
+.money-val { font: 800 12px/1.15 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ok); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money-label { font-size: 8px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--dim); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .update { margin: 10px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid var(--line); background: rgba(15, 18, 24, .35); }
 .update[hidden] { display: none; }
 .update-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }

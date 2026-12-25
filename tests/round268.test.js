@@ -179,8 +179,8 @@ test('3.0.3: readEarnGoals reads status labels that follow a number with no spac
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.5\.0/);
-  assert.match(source, /const VERSION = '3\.5\.0';/);
+  assert.match(source, /@version\s+3\.6\.0/);
+  assert.match(source, /const VERSION = '3\.6\.0';/);
   assert.match(source, /const starDone = !!\(mb && mb\.star && mb\.star\.done === true\);/);
   assert.match(source, /status: \(sd >= sm \|\| starDone\) \? 'done' : 'pending'/);
   assert.match(source, /const starDone = !!\(s\.monthlyBonuses && s\.monthlyBonuses\.star && s\.monthlyBonuses\.star\.done === true\);/);

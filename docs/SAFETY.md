@@ -63,6 +63,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The goal tracker shows the percent, a bar and the days left at your real pace (`5,654 pts to go · ~48 days at 120/day`). The **change goal** / **set goal** button opens the goal picker; the goal is saved in `ra_goal_v1` and never redeems or spends anything.
 - The **Update** card in the popup shows the installed version, the latest version and when it was last checked. **Check now** reads the GitHub release page; **Update now →** opens the update page, which checks the sha256 before writing any file. Nothing installs by itself without that check.
 
+## Points value and human searches
+
+- The **Points value** row in the weekly report card (panel) and the **Points value** card in the popup show the points as money: this month, this week and total. The rate is the live catalog rate (for example 1,300 pts ≈ $1 from the $5 gift card); with no catalog yet it uses 1,000 pts ≈ $1 and says so. It only reads the points history the script already saves (`ra_pts_v1`) and the live numbers; it makes no new request and touches nothing on the account.
+- Searches look more like a person: the query is typed in small steps with small pauses (Bing's own autosuggest requests for growing prefixes), the script waits a short read pause on the results page, scrolls down on some searches (the next results page, like a person scrolling to the bottom) and sometimes opens the first organic result. The hidden frame scrolls the results in 2 or 3 steps and sometimes opens the first result.
+- Queries never repeat: the last 400 queries are remembered across days, and `weather today` and `weather today 2026` count as the same search. When the built-in list runs out, a natural variant is used (`weather today tips`).
+- The pauses are small (about 0.1 to 0.2 s between typed steps, about 1 s on the results page, about 1.5 s on an opened result) and stay inside the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches). Nothing new is sent to the account.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

@@ -41,7 +41,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.5.0';
+  window.__RA_EXT__ = '3.6.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -81,7 +81,7 @@ const runChecks = () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.5.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.6.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -356,7 +356,7 @@ const runChecks = () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.5.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.6.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -465,8 +465,63 @@ const runChecks = () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.5.0:weekly report, update card, polish|3.4.0:points forecast, streak risk, 1-click setup|3.3.0:warm-up, health score, popup check',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.6.0:dollar value, human searches, polish|3.5.0:weekly report, update card, polish|3.4.0:points forecast, streak risk, 1-click setup',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
+
+  // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
+  const mRate = { perDollar: 1300, symbol: '$' };
+  const mSt = { month: 1860, lifetime: 50120, points: 9346 };
+  const mSum = A.moneySummary(wHist, wToday, mSt, mRate);
+  const mDefault = A.moneySummary(wHist, wToday, mSt, null);
+  const mNone = A.moneySummary({}, '2026-12-25', {}, null);
+  const mFallback = A.moneySummary({}, '2026-12-25', { points: 2500 }, null);
+  add('money', !!mSum && mSum.rate.perDollar === 1300 && mSum.rate.live === true && mSum.rate.text === '1,300 pts ≈ $1' && mSum.month.points === 1860 && mSum.month.text === '≈ $1.43' && mSum.week.points === 900 && mSum.week.text === '≈ $0.69' && mSum.total.points === 50120 && mSum.total.text === '≈ $38.55' && mSum.text === 'this month ≈ $1.43 · this week ≈ $0.69 · total ≈ $38.55 · 1,300 pts ≈ $1' && !!mDefault && mDefault.rate.perDollar === 1000 && mDefault.rate.live === false && mDefault.rate.text === '1,000 pts ≈ $1' && mDefault.month.text === '≈ $1.86' && mDefault.week.text === '≈ $0.90' && mDefault.total.text === '≈ $50.12' && mNone === null && !!mFallback && mFallback.month === null && mFallback.week === null && mFallback.total.points === 2500 && mFallback.total.text === '≈ $2.50' && mFallback.text === 'total ≈ $2.50 · 1,000 pts ≈ $1',
+    JSON.stringify({ sum: mSum, def: mDefault && mDefault.text, none: mNone, fb: mFallback && mFallback.text }));
+
+  // 25. 3.6.0: the money row in the weekly report card (Simple and Advanced)
+  const keepM = { points: A.stats.points, lifetime: A.stats.lifetime, month: A.stats.month, streak: A.stats.streak, today: A.stats.today };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
+  A.stats.points = 3200; A.stats.lifetime = 50120; A.stats.month = 1860; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const mCard = sh && sh.querySelector('.weekrecap .wr-money');
+  const mShown = shown(mCard);
+  const mVals = mCard ? Array.from(mCard.querySelectorAll('.wr-money-v')).map((n) => n.textContent) : [];
+  const mRateTxt = mCard && mCard.querySelector('.wr-money-rate') ? mCard.querySelector('.wr-money-rate').textContent : '';
+  const mTitle = mCard ? mCard.title : '';
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const mAdv = sh && sh.querySelector('.weekrecap .wr-money');
+  const mAdvShown = shown(mAdv);
+  const mAdvVals = mAdv ? Array.from(mAdv.querySelectorAll('.wr-money-v')).map((n) => n.textContent) : [];
+  A.stats.points = keepM.points; A.stats.lifetime = keepM.lifetime; A.stats.month = keepM.month; A.stats.streak = keepM.streak; A.stats.today = keepM.today;
+  window.GM_deleteValue('ra_pts_v1');
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  add('moneyCard', mShown === true && mVals.join('|') === '≈ $1.86|≈ $0.90|≈ $50.12' && mRateTxt === '1,000 pts ≈ $1' && mTitle === 'this month ≈ $1.86 · this week ≈ $0.90 · total ≈ $50.12 · 1,000 pts ≈ $1' && mAdvShown === true && mAdvVals.join('|') === '≈ $1.86|≈ $0.90|≈ $50.12',
+    JSON.stringify({ mShown, mVals, mRateTxt, mTitle, mAdvShown, mAdvVals }));
+
+  // 26. 3.6.0: human searches: typing steps, pauses, scroll, result pick, no repeats
+  const tChunks = A.typingChunks('weather today');
+  const tChunks3 = A.typingChunks('how to make pizza');
+  const tDelays = A.typingDelays(3, () => 0.5);
+  const tDelays2 = A.typingDelays(2, () => 0.1);
+  const rHtml = '<ol id="b_results"><li class="b_algo"><h2><a href="https://www.bing.com/ck/a?u=x">ad</a></h2></li><li class="b_algo"><h2><a href="https://www.example.com/guide?x=1&amp;y=2">Example guide</a></h2></li><li class="b_algo"><h2><a href="https://second.example.org/page">Second</a></h2></li></ol>';
+  const rLink = A.pickResultLink(rHtml);
+  const rNone = A.pickResultLink('<html><body>no results</body></html>');
+  const sLow = A.shouldScroll(() => 0.1);
+  const sHigh = A.shouldScroll(() => 0.9);
+  const oLow = A.shouldOpenResult(() => 0.1);
+  const oHigh = A.shouldOpenResult(() => 0.9);
+  const st2 = A.scrollSteps(() => 0.1);
+  const st3 = A.scrollSteps(() => 0.9);
+  const sUrl = A.httpScrollUrl('weather today');
+  const qKey = A.queryKey('Weather, today!');
+  const qSeen1 = A.querySeen('weather today', ['Weather Today!']);
+  const qSeen2 = A.querySeen('weather today 2026', ['weather today']);
+  const qSeen3 = A.querySeen('news today', ['weather today']);
+  add('humanSearch', tChunks.join('|') === 'weath|weather t|weather today' && tChunks3.join('|') === 'how|how to|how to make|how to make pizza' && tDelays.join('|') === '150|150|150' && tDelays2.join('|') === '242|242' && rLink === 'https://www.example.com/guide?x=1&y=2' && rNone === '' && sLow === true && sHigh === false && oLow === true && oHigh === false && st2.join('|') === '50|100' && st3.join('|') === '33|67|100' && sUrl === 'https://www.bing.com/search?q=weather%20today&first=11&FORM=PERE' && qKey === 'weather today' && qSeen1 === true && qSeen2 === true && qSeen3 === false,
+    JSON.stringify({ tChunks, tChunks3, tDelays, tDelays2, rLink, rNone, sLow, sHigh, oLow, oHigh, st2, st3, sUrl, qKey, qSeen1, qSeen2, qSeen3 }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

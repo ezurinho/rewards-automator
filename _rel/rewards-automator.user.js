@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.5.0
+// @version      3.6.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.5.0';
+    const VERSION = '3.6.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -201,9 +201,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.6.0', text: 'dollar value, human searches, polish' },
         { v: '3.5.0', text: 'weekly report, update card, polish' },
-        { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' },
-        { v: '3.3.0', text: 'warm-up, health score, popup check' }
+        { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -1592,6 +1592,58 @@
         return String(text || '').replace(/\s+/g, ' ').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80);
     }
 
+    // 3.6.0: a query is a repeat when it is the same words (case and
+    // punctuation ignored) or when it is the same words plus a year or a
+    // number ("weather today" and "weather today 2026" are the same search).
+    // The recent list keeps the last 400 queries across days, so the same
+    // search never comes back.
+    function queryKey(text) {
+        return String(text || '').toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ').trim();
+    }
+    function querySeen(query, list) {
+        const key = queryKey(query);
+        if (!key) return true;
+        const arr = Array.isArray(list) ? list : [];
+        for (let i = 0; i < arr.length; i += 1) {
+            const k = queryKey(arr[i]);
+            if (!k) continue;
+            if (k === key) return true;
+            if (k.length >= 6 && key.length >= 6) {
+                const short = k.length <= key.length ? k : key;
+                const long = k.length <= key.length ? key : k;
+                if (long.indexOf(short) === 0) {
+                    const rest = long.slice(short.length).trim();
+                    if (!rest || /^(20\d\d|\d+)$/.test(rest)) return true;
+                }
+            }
+        }
+        return false;
+    }
+    function recentQueries() {
+        const out = [];
+        const recent = state && Array.isArray(state.recentQueries) ? state.recentQueries : [];
+        const used = state && state.used && Array.isArray(state.used.queries) ? state.used.queries : [];
+        recent.forEach(function (q) { out.push(q); });
+        used.forEach(function (q) { out.push(q); });
+        return out;
+    }
+    function rememberQuery(query) {
+        const q = cleanQuery(query);
+        if (!q) return;
+        if (!Array.isArray(state.recentQueries)) state.recentQueries = [];
+        state.recentQueries.push(q);
+        if (state.recentQueries.length > 400) state.recentQueries = state.recentQueries.slice(-300);
+    }
+    function queryVariant(base, seen) {
+        const year = new Date().getFullYear();
+        const mods = [' ' + year, ' tips', ' for beginners', ' near me', ' review', ' ideas', ' guide', ' ' + year + ' guide'];
+        const b = cleanQuery(base);
+        for (let i = 0; i < mods.length; i += 1) {
+            const v = cleanQuery(b + mods[i]);
+            if (v && !querySeen(v, seen)) return v;
+        }
+        return '';
+    }
     function rotateUsed() {
         const key = todayKey();
         if (state.used.date !== key) {
@@ -1600,16 +1652,25 @@
         if (state.used.queries.length > 400) {
             state.used.queries = state.used.queries.slice(-250);
         }
+        if (Array.isArray(state.recentQueries) && state.recentQueries.length > 400) {
+            state.recentQueries = state.recentQueries.slice(-300);
+        }
     }
 
     function corpusPick() {
         rotateUsed();
-        const used = new Set(state.used.queries.map(q => q.toLowerCase()));
+        const seen = typeof recentQueries === 'function' ? recentQueries() : state.used.queries.map(q => q.toLowerCase());
         const hour = new Date().getHours();
         const list = corpusFor(queryLang());
         const pool = (hour < 8 || hour > 18) ? list.corpus.concat(list.hints) : list.corpus;
-        const fresh = pool.filter(q => !used.has(q.toLowerCase()));
+        const fresh = pool.filter(q => (typeof querySeen === 'function' ? !querySeen(q, seen) : !seen.includes(q.toLowerCase())));
         if (fresh.length > 0) return fresh[randInt(0, fresh.length - 1)];
+        if (typeof queryVariant === 'function') {
+            for (let i = 0; i < 12; i += 1) {
+                const v = queryVariant(pool[randInt(0, pool.length - 1)], seen);
+                if (v) return v;
+            }
+        }
         const hint = pool[randInt(0, pool.length - 1)];
         const year = new Date().getFullYear();
         return cleanQuery(hint + ' ' + year + ' guide');
@@ -1651,8 +1712,7 @@
     }
     function queueSuggestions(list) {
         if (!Array.isArray(list) || !list.length) return 0;
-        const used = {};
-        (Array.isArray(state.used.queries) ? state.used.queries : []).forEach(function (q) { used[String(q).toLowerCase()] = true; });
+        const seen = typeof recentQueries === 'function' ? recentQueries() : (Array.isArray(state.used.queries) ? state.used.queries : []);
         const queue = Array.isArray(state.suggestQueue) ? state.suggestQueue.slice() : [];
         const have = {};
         queue.forEach(function (q) { have[String(q).toLowerCase()] = true; });
@@ -1660,8 +1720,9 @@
         list.forEach(function (raw) {
             const s = cleanSuggestion(raw);
             if (!s) return;
-            const key = s.toLowerCase();
-            if (used[key] || have[key]) return;
+            const key = String(s).toLowerCase();
+            if (have[key]) return;
+            if (typeof querySeen === 'function' ? querySeen(s, seen) : seen.some(function (q) { return String(q).toLowerCase() === key; })) return;
             have[key] = true;
             queue.push(s);
             added += 1;
@@ -1673,12 +1734,11 @@
     function takeSuggestion() {
         const queue = Array.isArray(state.suggestQueue) ? state.suggestQueue.slice() : [];
         if (!queue.length) return '';
-        const used = {};
-        (Array.isArray(state.used.queries) ? state.used.queries : []).forEach(function (q) { used[String(q).toLowerCase()] = true; });
+        const seen = typeof recentQueries === 'function' ? recentQueries() : (Array.isArray(state.used.queries) ? state.used.queries : []);
         while (queue.length) {
             const s = cleanSuggestion(queue.shift());
             if (!s) continue;
-            if (used[s.toLowerCase()]) continue;
+            if (typeof querySeen === 'function' ? querySeen(s, seen) : seen.some(function (q) { return String(q).toLowerCase() === s.toLowerCase(); })) continue;
             state.suggestQueue = queue;
             return s;
         }
@@ -1726,6 +1786,7 @@
         let query = takeSuggestion();
         if (!query) query = corpusPick();
         state.used.queries.push(query);
+        if (typeof rememberQuery === 'function') rememberQuery(query);
         try { prefetchSuggestions(query); } catch (e) { /* optional */ }
         return query;
     }
@@ -2132,28 +2193,160 @@
         httpPost(base + '/rewardsapp/ncheader?ver=78994489&IID=SERP.5050&IG=' + encodeURIComponent(ig) + '&ajaxreq=1', 'wb=1', one, extra);
         httpPost(base + '/rewardsapp/reportActivity?IG=' + encodeURIComponent(ig) + '&IID=SERP.5060&q=' + encodeURIComponent(query) + '&form=QBLH&ajaxreq=', 'url=' + encodeURIComponent(searchUrl), one, extra);
     }
+    // ---- 3.6.0: human search behavior --------------------------------------
+    // A person does not jump straight to the results page: they type the query
+    // in small steps (Bing's search box asks for suggestions as they type),
+    // pause to read the results, scroll down now and then and sometimes open a
+    // result. The plan helpers are pure so the tests can check them; the
+    // runners add small real pauses.
+    const HUMAN_TYPE_GAP_MS = 90;      // pause between typed steps
+    const HUMAN_READ_MS = 900;         // pause on the results page
+    const HUMAN_SCROLL_MS = 700;       // pause between scroll steps
+    const HUMAN_RESULT_MS = 1500;      // pause on an opened result
+    const HUMAN_SCROLL_CHANCE = 0.45;  // scroll down on some searches
+    const HUMAN_OPEN_CHANCE = 0.22;    // open the first result on some searches
+    function typingChunks(query) {
+        const q = cleanQuery(query);
+        if (!q) return [];
+        const words = q.split(' ');
+        const out = [];
+        const push = function (s) { const t = String(s || '').trim(); if (t && out[out.length - 1] !== t) out.push(t); };
+        if (words.length >= 3) {
+            const step = Math.max(1, Math.floor(words.length / 3));
+            for (let i = step; i < words.length; i += step) push(words.slice(0, i).join(' '));
+            push(q);
+        } else {
+            const n = q.length;
+            const cuts = [Math.max(2, Math.round(n * 0.35)), Math.max(3, Math.round(n * 0.7)), n];
+            cuts.forEach(function (c) { push(q.slice(0, Math.min(n, c))); });
+        }
+        return out;
+    }
+    function typingDelays(count, rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        const out = [];
+        const n = Math.max(0, Math.floor(Number(count) || 0));
+        for (let i = 0; i < n; i += 1) out.push(HUMAN_TYPE_GAP_MS + Math.round(r() * 120) + (r() < 0.2 ? 140 : 0));
+        return out;
+    }
+    function resultHost(url) {
+        return String(url || '').replace(/^https?:\/\//i, '').split(/[\/?#]/)[0].toLowerCase();
+    }
+    function pickResultLink(html) {
+        const s = String(html || '');
+        const re = /<li[^>]*class="[^"]*\bb_algo\b[^"]*"[^>]*>[\s\S]{0,1200}?<h2[^>]*>\s*<a[^>]*href="([^"]+)"/gi;
+        let m;
+        while ((m = re.exec(s))) {
+            const href = String(m[1]).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+            if (!/^https?:\/\//i.test(href)) continue;
+            const host = resultHost(href);
+            if (!host || /(^|\.)bing\.com$/i.test(host) || /(^|\.)microsoft\.com$/i.test(host)) continue;
+            return href;
+        }
+        return '';
+    }
+    function shouldScroll(rnd) { const r = typeof rnd === 'function' ? rnd : Math.random; return r() < HUMAN_SCROLL_CHANCE; }
+    function shouldOpenResult(rnd) { const r = typeof rnd === 'function' ? rnd : Math.random; return r() < HUMAN_OPEN_CHANCE; }
+    function scrollSteps(rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        const n = r() < 0.5 ? 2 : 3;
+        const out = [];
+        for (let i = 1; i <= n; i += 1) out.push(Math.round(i / n * 100));
+        return out;
+    }
+    function httpScrollUrl(query) {
+        return 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&first=11&FORM=PERE';
+    }
+    function humanGet(url, phase, headers, cb) {
+        let done = false;
+        const finish = function () { if (done) return; done = true; cb(); };
+        try {
+            GM_xmlhttpRequest({
+                method: 'GET', url: url, timeout: 8000, headers: headers,
+                onload: finish, onerror: finish, ontimeout: finish
+            });
+        } catch (e) { finish(); }
+    }
+    function humanType(query, phase, cb) {
+        const chunks = typingChunks(query);
+        if (!chunks.length || typeof GM_xmlhttpRequest !== 'function') { cb(); return; }
+        const delays = typingDelays(chunks.length);
+        const headers = { 'Accept': 'application/json,text/javascript,*/*' };
+        if (phase === 'mobile') headers['user-agent'] = MOBILE_SEARCH_UA;
+        let i = 0;
+        let done = false;
+        const finish = function () { if (done) return; done = true; clearTimeout(guard); cb(); };
+        const guard = setTimeout(finish, 2600);
+        const next = function () {
+            if (done) return;
+            if (i >= chunks.length) { finish(); return; }
+            const chunk = chunks[i];
+            const wait = delays[i] || HUMAN_TYPE_GAP_MS;
+            i += 1;
+            const after = function () { if (done) return; setTimeout(next, wait); };
+            try {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: suggestUrl(chunk), timeout: 4000, headers: headers,
+                    onload: after, onerror: after, ontimeout: after
+                });
+            } catch (e) { after(); }
+        };
+        next();
+    }
+    function humanAfterSearch(query, phase, body, cb) {
+        let finished = false;
+        const done = function () { if (finished) return; finished = true; clearTimeout(guard); cb(); };
+        const guard = setTimeout(done, 7000);
+        const headers = { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' };
+        if (phase === 'mobile') headers['user-agent'] = MOBILE_SEARCH_UA;
+        const read = HUMAN_READ_MS + Math.round(Math.random() * 700);
+        const afterRead = function () {
+            const link = pickResultLink(body);
+            const steps = [];
+            if (shouldScroll()) steps.push(function (next) { humanGet(httpScrollUrl(query), phase, headers, function () { setTimeout(next, HUMAN_SCROLL_MS); }); });
+            if (link && shouldOpenResult()) steps.push(function (next) { humanGet(link, phase, headers, function () { setTimeout(next, HUMAN_RESULT_MS + Math.round(Math.random() * 800)); }); });
+            let i = 0;
+            const next = function () {
+                if (finished) return;
+                if (i >= steps.length) { done(); return; }
+                const step = steps[i];
+                i += 1;
+                step(next);
+            };
+            next();
+        };
+        setTimeout(afterRead, read);
+    }
     function httpSearchStep(query, phase, cb) {
         let done = false;
         const finish = function (ok) { if (done) return; done = true; cb(ok); };
         const headers = { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' };
         if (phase === 'mobile') headers['user-agent'] = MOBILE_SEARCH_UA;
-        try {
-            GM_xmlhttpRequest({
-                method: 'GET', url: httpSearchUrl(query), timeout: 15000,
-                headers: headers,
-                onload: function (res) {
-                    if (!res || res.status < 200 || res.status >= 300) { finish(false); return; }
-                    const body = String(res.responseText || '');
-                    if (typeof suspendTextHit === 'function' && suspendTextHit(body)) { markSuspended('search'); finish(false); return; }
-                    if (typeof challengeTextHit === 'function' && challengeTextHit(body)) { stopForChallenge(); finish(false); return; }
-                    const ig = searchIgFromHtml(body);
-                    if (!ig) { finish(false); return; }
-                    httpSearchCredit(query, ig, phase, finish);
-                },
-                onerror: function () { finish(false); },
-                ontimeout: function () { finish(false); }
-            });
-        } catch (e) { finish(false); }
+        const run = function () {
+            try {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: httpSearchUrl(query), timeout: 15000,
+                    headers: headers,
+                    onload: function (res) {
+                        if (!res || res.status < 200 || res.status >= 300) { finish(false); return; }
+                        const body = String(res.responseText || '');
+                        if (typeof suspendTextHit === 'function' && suspendTextHit(body)) { markSuspended('search'); finish(false); return; }
+                        if (typeof challengeTextHit === 'function' && challengeTextHit(body)) { stopForChallenge(); finish(false); return; }
+                        const ig = searchIgFromHtml(body);
+                        if (!ig) { finish(false); return; }
+                        if (typeof humanAfterSearch === 'function') {
+                            humanAfterSearch(query, phase, body, function () { httpSearchCredit(query, ig, phase, finish); });
+                            return;
+                        }
+                        httpSearchCredit(query, ig, phase, finish);
+                    },
+                    onerror: function () { finish(false); },
+                    ontimeout: function () { finish(false); }
+                });
+            } catch (e) { finish(false); }
+        };
+        if (typeof humanType === 'function') humanType(query, phase, run);
+        else run();
     }
     function startHttpRun() {
         if (httpRun || !canHttpSearch()) return false;
@@ -7035,6 +7228,42 @@
         } catch (e) { /* optional */ }
     }
 
+    // 3.6.0: the hidden frame reads the results like a person: it scrolls down
+    // in small steps (2 or 3, with a short pause between them) before the
+    // search is credited, and after the credit it sometimes opens the first
+    // organic result. frameScroll returns true while the steps are running.
+    let frameScrollQ = '';
+    let frameScrollDone = false;
+    function frameScroll(doc, query) {
+        if (frameScrollQ === query) return !frameScrollDone;
+        frameScrollQ = query;
+        frameScrollDone = false;
+        const w = searchFrame && searchFrame.contentWindow;
+        if (!w || !doc) { frameScrollDone = true; return false; }
+        const steps = scrollSteps();
+        let i = 0;
+        const next = function () {
+            if (!iframeRun || !searchFrame) { frameScrollDone = true; return; }
+            if (i >= steps.length) { frameScrollDone = true; return; }
+            try {
+                const h = (doc.documentElement && doc.documentElement.scrollHeight) || 900;
+                w.scrollTo(0, Math.round(h * steps[i] / 100));
+            } catch (e) { /* optional */ }
+            i += 1;
+            setTimeout(next, HUMAN_SCROLL_MS);
+        };
+        next();
+        return true;
+    }
+    function frameOpenResult(doc) {
+        if (!doc || !shouldOpenResult()) return false;
+        try {
+            const a = doc.querySelector('li.b_algo h2 a');
+            if (a && typeof a.click === 'function') { a.click(); return true; }
+        } catch (e) { /* optional */ }
+        return false;
+    }
+
     // 2.43.0: search loop for the hidden frame. The pending search is
     // credited from the frame document (results or accept timeout). A
     // challenge pauses the run. The next search loads in the same frame.
@@ -7057,8 +7286,10 @@
                 const ready = hasResults(doc) || now - p.at > SEARCH_ACCEPT_MS;
                 if (ready) {
                     if (hasResults(doc)) {
+                        if (typeof frameScroll === 'function' && frameScroll(doc, p.query)) return;
                         creditPending(p, 'results');
                         if (typeof creditSearchReport === 'function') creditSearchReport(doc, p.query);
+                        if (typeof frameOpenResult === 'function') frameOpenResult(doc);
                     } else {
                         creditPending(p, 'timeout');
                         if (typeof creditSearchReport === 'function') creditSearchReport(doc, p.query);
@@ -8604,6 +8835,41 @@
         if (!Number.isFinite(v) || v < 0) return '';
         const sym = rate.symbol || '$';
         return '\u2248 ' + sym + (/[A-Za-z]$/.test(sym) ? ' ' : '') + v.toFixed(2);
+    }
+    // 3.6.0: the points as money. The live catalog rate wins (for example
+    // 1,300 pts per $1 from the $5 gift card); with no catalog yet the default
+    // 1,000 pts per $1 is used and the rate line says so. Month comes from the
+    // dashboard (stats.month) or the recorded days, week from the last 7
+    // recorded days and total from lifetime points (else the balance). Null
+    // when there is nothing to show.
+    const DEFAULT_PTS_PER_DOLLAR = 1000;
+    function moneyRate(rate) {
+        const live = !!(rate && Number(rate.perDollar) > 0);
+        return live ? { perDollar: Number(rate.perDollar), symbol: rate.symbol || '$', live: true } : { perDollar: DEFAULT_PTS_PER_DOLLAR, symbol: '$', live: false };
+    }
+    function moneyRateText(rate) {
+        const r = moneyRate(rate);
+        return fmtPts(r.perDollar) + ' pts \u2248 ' + r.symbol + '1';
+    }
+    function moneySummary(history, today, stats, rate) {
+        const st = stats && typeof stats === 'object' ? stats : {};
+        const h = history && typeof history === 'object' ? history : {};
+        const day = String(today || todayKey());
+        const r = moneyRate(rate);
+        const tot = periodTotals(h, day);
+        const monthPts = st.month != null && Number.isFinite(Number(st.month)) ? Math.max(0, Number(st.month)) : (tot.month != null ? tot.month : null);
+        const weekPtsV = weekPts(h, day);
+        const totalPts = st.lifetime != null && Number.isFinite(Number(st.lifetime)) ? Math.max(0, Number(st.lifetime)) : (st.points != null && Number.isFinite(Number(st.points)) ? Math.max(0, Number(st.points)) : null);
+        if (monthPts == null && weekPtsV == null && totalPts == null) return null;
+        const month = monthPts != null ? { points: monthPts, text: worthText(monthPts, r) } : null;
+        const week = weekPtsV != null ? { points: weekPtsV, text: worthText(weekPtsV, r) } : null;
+        const total = totalPts != null ? { points: totalPts, text: worthText(totalPts, r) } : null;
+        const rateText = moneyRateText(r);
+        const bits = [];
+        if (month) bits.push('this month ' + month.text);
+        if (week) bits.push('this week ' + week.text);
+        if (total) bits.push('total ' + total.text);
+        return { rate: { perDollar: r.perDollar, symbol: r.symbol, live: r.live, text: rateText }, month: month, week: week, total: total, text: bits.join(' \u00b7 ') + ' \u00b7 ' + rateText };
     }
     // 2.82.0: the /redeem page cards use the full href as the id
     // ("/redeem/sku/000800000064?section=shop") while the flyout catalog uses
@@ -14356,12 +14622,13 @@
         const couponPts = !signedOut && stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
         const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(hist, stats.today, today), coupon: couponPts } : null;
         const rec = signedOut ? null : weekRecap(hist, today, info, goalIn);
+        const money = signedOut ? null : moneySummary(hist, today, stats, catalogDollarRate(catalog));
         const show = !!rec;
         refs.weekRecap.hidden = !show;
         if (!show) { weekRecapSig = ''; return; }
         const rep = dayReport(stats, readActLog(), readRuns(), readClaims(), hist, today);
         const wk = weekReport(readWeekLog(), hist, today, rep);
-        const sig = JSON.stringify([rec.range, rec.thisWeek, rec.lastWeek, rec.deltaText, rec.best, rec.streakDays, rec.atRisk, rec.days7.map(function (d) { return d.earned; }), rec.goal, wk && wk.actions, wk && wk.savedText, Date.now() < csvFlashUntil ? csvFlashText : '']);
+        const sig = JSON.stringify([rec.range, rec.thisWeek, rec.lastWeek, rec.deltaText, rec.best, rec.streakDays, rec.atRisk, rec.days7.map(function (d) { return d.earned; }), rec.goal, money, wk && wk.actions, wk && wk.savedText, Date.now() < csvFlashUntil ? csvFlashText : '']);
         if (sig === weekRecapSig) return;
         weekRecapSig = sig;
         refs.wrRange.textContent = rec.range;
@@ -14392,6 +14659,16 @@
         refs.wrTasks.hidden = !tasksOn;
         refs.wrTasks.textContent = tasksOn ? wk.actions + (wk.actions === 1 ? ' task done' : ' tasks done') + (wk.savedText ? ' · ' + wk.savedText + ' saved' : '') : '';
         refs.wrCsv.textContent = Date.now() < csvFlashUntil ? csvFlashText : 'export CSV';
+        if (refs.wrMoney) {
+            refs.wrMoney.hidden = !money;
+            if (money) {
+                refs.wrMoneyMonth.textContent = money.month ? money.month.text : '—';
+                refs.wrMoneyWeek.textContent = money.week ? money.week.text : '—';
+                refs.wrMoneyTotal.textContent = money.total ? money.total.text : '—';
+                refs.wrMoneyRate.textContent = money.rate.text;
+                refs.wrMoney.title = money.text;
+            }
+        }
         refs.weekRecap.title = rec.text + ' · ' + rec.range;
     }
     // 2.97.0: the Simple report card of the day: what was done today, the
@@ -15570,6 +15847,13 @@
         '.wr-val.best{color:var(--brass)}',
         '.wr-val.streak[data-risk="true"]{color:var(--warn)}',
         '.wr-label{font-size:8px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--dim);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        // 3.6.0: the points as money: month, week and total in dollars, plus the rate used.
+        '.wr-money{display:flex;align-items:center;gap:5px;min-width:0;padding:2px 7px;border-radius:9px;border:1px solid color-mix(in srgb,var(--ok) 22%,var(--line-soft));background:color-mix(in srgb,var(--ok) 6%,transparent)}',
+        '.wr-money[hidden]{display:none}',
+        '.wr-money-item{display:inline-flex;align-items:baseline;gap:2px;min-width:0;white-space:nowrap}',
+        '.wr-money-k{font-size:8.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}',
+        '.wr-money-v{font:800 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ok);font-variant-numeric:tabular-nums}',
+        '.wr-money-rate{margin-left:auto;font:700 9px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}',
         '.wr-goal{display:flex;flex-direction:column;gap:2px}',
         '.wr-goal-head{display:flex;align-items:center;gap:6px;min-width:0}',
         '.wr-goal-title{flex:1;min-width:0;font-size:11px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -15591,17 +15875,18 @@
         '.card[data-ui="simple"] .weekline{display:none}',
         '.card[data-ui="simple"] .weekcard{display:none}',
         '.card[data-ui="simple"] .weekrecap{margin-top:3px;padding:4px 10px 3px;border-radius:14px;gap:2px}',
-        '.card[data-ui="simple"] .reportcard{padding:4px 11px;gap:2px}',
-        '.card[data-ui="simple"] .todayplan{padding:3px 10px;gap:2px}',
-        '.card[data-ui="simple"] .goal{padding:6px 11px}',
+        '.card[data-ui="simple"] .wr-money{padding:0 6px;gap:5px}',
+        '.card[data-ui="simple"] .reportcard{padding:3px 11px;gap:1px}',
+        '.card[data-ui="simple"] .todayplan{padding:2px 10px;gap:1px}',
+        '.card[data-ui="simple"] .goal{padding:5px 11px}',
         '.card[data-ui="simple"] .goal-rail{margin:3px 0 2px}',
         '.card[data-ui="simple"] .whatsnew{padding:3px 8px 3px 9px}',
-        '.card[data-ui="simple"] .forecastcard{padding:3px 10px 2px}',
-        '.card[data-ui="simple"] .head{padding:6px 10px 5px 12px}',
-        '.card[data-ui="simple"] .meter{padding:4px 14px 0}',
-        '.card[data-ui="simple"] .cta{margin-top:3px}',
-        '.card[data-ui="simple"] .pills{margin-top:3px}',
-        '.card[data-ui="simple"] .streakbar{margin-top:3px}',
+        '.card[data-ui="simple"] .forecastcard{padding:2px 10px 1px}',
+        '.card[data-ui="simple"] .head{padding:5px 10px 4px 12px}',
+        '.card[data-ui="simple"] .meter{padding:3px 14px 0}',
+        '.card[data-ui="simple"] .cta{margin-top:2px}',
+        '.card[data-ui="simple"] .pills{margin-top:2px}',
+        '.card[data-ui="simple"] .streakbar{margin-top:2px}',
         '.card[data-ui="simple"] .foot{margin-top:1px}',
         '.card[data-ui="simple"].goal-open .goal{display:block}',
         '@media (prefers-reduced-motion:reduce){.wr-goal-fill,.wr-goal-btn{transition:none}}',
@@ -16457,6 +16742,17 @@
             wrGoalLine);
         const wrTasks = el('span', { class: 'wr-tasks', text: '' });
         const wrCsv = el('button', { class: 'csvexport wr-csv', type: 'button', text: 'export CSV', title: 'Download the points history as a CSV file', 'aria-label': 'Export the points history to CSV', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); exportHistoryCsv(); } } });
+        // 3.6.0: the points as money: this month, this week and total in
+        // dollars, with the rate used (live catalog rate or 1,000 pts = $1).
+        const wrMoneyMonth = el('b', { class: 'wr-money-v', text: '—' });
+        const wrMoneyWeek = el('b', { class: 'wr-money-v', text: '—' });
+        const wrMoneyTotal = el('b', { class: 'wr-money-v', text: '—' });
+        const wrMoneyRate = el('span', { class: 'wr-money-rate', text: '' });
+        const wrMoney = el('div', { class: 'wr-money', title: '' },
+            el('span', { class: 'wr-money-item' }, el('span', { class: 'wr-money-k', text: 'month' }), wrMoneyMonth),
+            el('span', { class: 'wr-money-item' }, el('span', { class: 'wr-money-k', text: 'week' }), wrMoneyWeek),
+            el('span', { class: 'wr-money-item' }, el('span', { class: 'wr-money-k', text: 'total' }), wrMoneyTotal),
+            wrMoneyRate);
         const weekRecapCard = el('section', { class: 'weekrecap', hidden: true, 'aria-label': 'Weekly report' },
             el('div', { class: 'wr-head' }, el('span', { class: 'wr-title', text: 'Weekly report' }), wrRange, wrDelta),
             el('div', { class: 'wr-stats' },
@@ -16464,6 +16760,7 @@
                 el('div', { class: 'wr-stat' }, wrPrev, el('span', { class: 'wr-label', text: 'last week' })),
                 el('div', { class: 'wr-stat' }, wrBest, wrBestLabel),
                 el('div', { class: 'wr-stat' }, wrStreak, el('span', { class: 'wr-label', text: 'streak' }))),
+            wrMoney,
             wrGoal,
             el('div', { class: 'wr-foot' }, wrTasks, wrCsv));
 
@@ -16625,6 +16922,11 @@
         refs.wrGoalLine = wrGoalLine;
         refs.wrTasks = wrTasks;
         refs.wrCsv = wrCsv;
+        refs.wrMoney = wrMoney;
+        refs.wrMoneyMonth = wrMoneyMonth;
+        refs.wrMoneyWeek = wrMoneyWeek;
+        refs.wrMoneyTotal = wrMoneyTotal;
+        refs.wrMoneyRate = wrMoneyRate;
         refs.whatsNew = whatsNew;
         refs.wnText = wnText;
         refs.wnClose = wnClose;
@@ -17317,6 +17619,7 @@
                         const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(readPtsHistory(), stats.today, todayKey()), coupon: couponPts } : null;
                         return weekRecap(readPtsHistory(), todayKey(), info, goalIn);
                     })() : null,
+                    money: (typeof moneySummary === 'function' && stats.signedIn !== false) ? moneySummary(readPtsHistory(), todayKey(), stats, catalogDollarRate(catalog)) : null,
                     whatsNew: WHATS_NEW.map(function (w) { return { v: w.v, text: w.text }; }),
                     goal: (function () {
                         const g = (typeof goalState !== 'undefined' && goalState) ? goalState : null;
@@ -17542,6 +17845,17 @@
                 historyWeeks: historyWeeks,
                 historySummary: historySummary,
                 catalogDollarRate: catalogDollarRate,
+                moneySummary: moneySummary,
+                moneyRateText: moneyRateText,
+                typingChunks: typingChunks,
+                typingDelays: typingDelays,
+                pickResultLink: pickResultLink,
+                shouldScroll: shouldScroll,
+                shouldOpenResult: shouldOpenResult,
+                scrollSteps: scrollSteps,
+                httpScrollUrl: httpScrollUrl,
+                queryKey: queryKey,
+                querySeen: querySeen,
                 openGoalPicker: openGoalPicker,
                 daySearchesLeft: daySearchesLeft,
                 delayForNext: delayForNext,
