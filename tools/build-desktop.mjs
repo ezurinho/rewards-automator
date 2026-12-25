@@ -41,6 +41,23 @@ const shim = path.join(root, 'desktop', 'Shim.js');
 const manifest = path.join(root, 'desktop', 'app.manifest');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 
+// 3.0.6: the exe version follows the userscript version, so the window and
+// the log show the same number as the script.
+const scriptText = fs.readFileSync(script, 'utf8');
+const verMatch = scriptText.match(/@version\s+([0-9][0-9.]*)/);
+const version = verMatch ? verMatch[1] : '0.0.0';
+const verParts = version.split('.').map((n) => parseInt(n, 10) || 0);
+while (verParts.length < 4) verParts.push(0);
+const assemblyInfo = path.join(path.dirname(out), 'AssemblyInfo.g.cs');
+fs.writeFileSync(assemblyInfo, [
+  'using System.Reflection;',
+  '[assembly: AssemblyTitle("Rewards Automator")]',
+  '[assembly: AssemblyProduct("Rewards Automator")]',
+  '[assembly: AssemblyVersion("' + verParts.slice(0, 4).join('.') + '")]',
+  '[assembly: AssemblyFileVersion("' + verParts.slice(0, 4).join('.') + '")]',
+  ''
+].join('\n'), 'utf8');
+
 const cscArgs = [
   '/nologo',
   '/target:winexe',
@@ -53,9 +70,10 @@ const cscArgs = [
   '/r:System.Drawing.dll',
   '/r:System.Net.Http.dll',
   '/r:System.Web.Extensions.dll',
+  '/r:System.Management.dll',
   '/resource:' + script + ',RewardsAutomator.user.js',
   '/resource:' + shim + ',RewardsAutomator.shim.js'
-].concat(sources);
+].concat(sources).concat([assemblyInfo]);
 
 try {
   execFileSync(csc, cscArgs, { cwd: root, stdio: 'inherit' });

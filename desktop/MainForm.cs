@@ -28,10 +28,13 @@ namespace RewardsAutomator
         private bool autoRun = true;
         private bool trayHintShown = false;
         private DateTime lastAutoTry = DateTime.MinValue;
+        private string scriptVersion = "";
+        private string scriptSource = "embedded";
         private Label titleLabel;
         private Label subLabel;
         private Label statusLabel;
         private Label detailLabel;
+        private Label versionLabel;
         private Button startBtn;
         private Button signInBtn;
         private Button panelBtn;
@@ -95,7 +98,7 @@ namespace RewardsAutomator
             Controls.Add(titleLabel);
 
             subLabel = new Label();
-            subLabel.Text = "Desktop app for Microsoft Rewards. No Tampermonkey needed.";
+            subLabel.Text = "Desktop app for Microsoft Rewards. No Tampermonkey needed. The panel opens in the app's own browser window (Open panel).";
             subLabel.Font = new Font("Segoe UI", 9f);
             subLabel.ForeColor = Dim;
             subLabel.AutoSize = true;
@@ -162,6 +165,20 @@ namespace RewardsAutomator
             logBox.Location = new Point(18, 254);
             logBox.Size = new Size(564, 248);
             Controls.Add(logBox);
+
+            versionLabel = new Label();
+            versionLabel.Text = "app " + Program.AppVersion() + " · script " + scriptVersion;
+            versionLabel.Font = new Font("Segoe UI", 8.5f);
+            versionLabel.ForeColor = Dim;
+            versionLabel.AutoSize = true;
+            versionLabel.Location = new Point(420, 202);
+            Controls.Add(versionLabel);
+        }
+
+        private void SetVersionLabel()
+        {
+            if (InvokeRequired) { try { BeginInvoke(new Action(SetVersionLabel)); } catch (Exception) { } return; }
+            try { versionLabel.Text = "app " + Program.AppVersion() + " · script " + (scriptVersion.Length > 0 ? scriptVersion : "?") + (scriptSource == "cached" ? " (new)" : ""); } catch (Exception) { }
         }
 
         private Button MakeButton(string text, int x, int y, int w, bool primary)
@@ -200,6 +217,14 @@ namespace RewardsAutomator
             Show();
             WindowState = FormWindowState.Normal;
             Activate();
+            try { BringToFront(); } catch (Exception) { }
+        }
+
+        // 3.0.6: a second launch of the exe asks this copy to show its window.
+        public void ShowFromTray()
+        {
+            if (InvokeRequired) { try { BeginInvoke(new Action(ShowFromTray)); } catch (Exception) { } return; }
+            ShowWindow();
         }
 
         protected override void OnShown(EventArgs e)
@@ -230,7 +255,7 @@ namespace RewardsAutomator
         protected override async void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            AppendLog("Rewards Automator desktop " + Application.ProductVersion);
+            AppendLog("Rewards Automator desktop " + Program.AppVersion());
             await InitAsync();
         }
 
@@ -317,6 +342,19 @@ namespace RewardsAutomator
                 logLines.Add(text);
                 if (logLines.Count > 300) logLines.RemoveAt(0);
             }
+            try
+            {
+                string logPath = Path.Combine(dataDir, "app.log");
+                FileInfo fi = new FileInfo(logPath);
+                if (fi.Exists && fi.Length > 300000)
+                {
+                    string old = Path.Combine(dataDir, "app.old.log");
+                    if (File.Exists(old)) File.Delete(old);
+                    File.Move(logPath, old);
+                }
+                File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + "\r\n", Encoding.UTF8);
+            }
+            catch (Exception) { }
             if (InvokeRequired) { try { BeginInvoke(new Action<string>(AppendLog), line); } catch (Exception) { } return; }
             try
             {
@@ -332,7 +370,10 @@ namespace RewardsAutomator
             BrowserHost h = new BrowserHost();
             h.Log = new Action<string>(AppendLog);
             h.ShimJs = Program.ReadResource("RewardsAutomator.shim.js");
-            h.UserScript = Program.ReadResource("RewardsAutomator.user.js");
+            string src = "embedded";
+            h.UserScript = Program.LoadUserScript(dataDir, out src);
+            scriptSource = src;
+            scriptVersion = Program.ScriptVersion(h.UserScript);
             return h;
         }
 
@@ -359,6 +400,20 @@ namespace RewardsAutomator
 
         private async Task InitAsync()
         {
+            RefreshStartupPath();
+            SetStatus("Checking for script updates...");
+            try
+            {
+                Dictionary<string, object> up = await Program.UpdateUserScriptAsync(dataDir).ConfigureAwait(false);
+                string before = up.ContainsKey("before") ? Convert.ToString(up["before"]) : "";
+                string ver = up.ContainsKey("version") ? Convert.ToString(up["version"]) : "";
+                bool saved = up.ContainsKey("saved") && up["saved"] is bool && (bool)up["saved"];
+                if (saved) AppendLog("Script updated to " + ver + " (was " + before + ")");
+                else if (ver.Length > 0) AppendLog("Script " + ver + " is the latest");
+                else AppendLog("Script update check failed; using the built-in script");
+            }
+            catch (Exception e) { AppendLog("Script update check failed: " + e.Message); }
+            SetVersionLabel();
             SetStatus("Checking sign in...");
             signedIn = await CheckSignedInAsync();
             if (signedIn)
@@ -366,6 +421,10 @@ namespace RewardsAutomator
                 SetStatus("Signed in");
                 AppendLog("Signed in");
                 UpdateDetailFromDisk();
+                if (trayMode)
+                {
+                    try { tray.ShowBalloonTip(4000, "Rewards Automator", "Running in the tray. Double-click the icon to open the window.", ToolTipIcon.Info); } catch (Exception) { }
+                }
                 await MaybeAutoRunAsync();
             }
             else
@@ -373,8 +432,37 @@ namespace RewardsAutomator
                 SetStatus("Sign in needed");
                 SetDetail("Click Sign in and sign in to Microsoft Rewards in the browser window.");
                 AppendLog("Not signed in yet");
+                if (trayMode)
+                {
+                    // 3.0.6: a tray start with no sign in shows the window, so
+                    // the user sees the app and the Sign in button.
+                    ShowWindow();
+                    try { tray.ShowBalloonTip(4000, "Rewards Automator", "Sign in needed. Click Sign in in the window.", ToolTipIcon.Info); } catch (Exception) { }
+                }
             }
             UpdateButtons();
+        }
+
+        // 3.0.6: if the exe was moved after Start with Windows was turned on,
+        // point the Run key at the new path.
+        private void RefreshStartupPath()
+        {
+            try
+            {
+                if (!IsStartupOn()) return;
+                string want = "\"" + Application.ExecutablePath + "\" --tray";
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (k == null) return;
+                    string cur = Convert.ToString(k.GetValue(runKeyName) ?? "");
+                    if (cur != want)
+                    {
+                        k.SetValue(runKeyName, want);
+                        AppendLog("Start with Windows path updated");
+                    }
+                }
+            }
+            catch (Exception) { }
         }
 
         private Dictionary<string, object> ReadStateFromDisk()
@@ -560,10 +648,11 @@ namespace RewardsAutomator
             {
                 await h.LaunchAsync(false, profileDir, "https://rewards.bing.com/dashboard", browserPref).ConfigureAwait(false);
                 Stopwatch watch = Stopwatch.StartNew();
-                while (watch.ElapsedMilliseconds < 5 * 60 * 1000)
+                while (watch.ElapsedMilliseconds < 15 * 60 * 1000)
                 {
                     await Task.Delay(2000).ConfigureAwait(false);
                     if (h.Cdp == null || h.Cdp.Closed) break;
+                    if (h.Proc != null && h.Proc.HasExited) break;
                     object[] cookies = await h.GetCookiesAsync(h.InitialSessionId).ConfigureAwait(false);
                     if (Program.IsSignedIn(cookies)) { ok = true; await Task.Delay(2000).ConfigureAwait(false); break; }
                 }
@@ -581,7 +670,10 @@ namespace RewardsAutomator
                 signedIn = true;
                 SetStatus("Signed in");
                 AppendLog("Signed in");
-                await RunHeadlessAsync();
+                // 3.0.6: show the panel window right after sign in, so the user
+                // sees the UI and the run working. The script auto-runs there.
+                AppendLog("Opening the panel window");
+                await OpenPanelAsync();
             }
             else
             {

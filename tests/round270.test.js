@@ -148,8 +148,8 @@ test('3.0.3: a failed Explore search retries once with the second term', async (
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.5/);
-  assert.match(source, /const VERSION = '3\.0\.5';/);
+  assert.match(source, /@version\s+3\.0\.6/);
+  assert.match(source, /const VERSION = '3\.0\.6';/);
   assert.match(source, /\{ key: 'rental', words: \['rental', 'rental car', 'rental cars', 'rent a car', 'book rental', 'drive your way'\], query: function \(\) \{ return 'rental cars near me'; \} \},/);
   assert.match(source, /\{ key: 'show', words: \['concert', 'show', 'tickets', 'events', 'happening', 'tickets for concerts', 'catch the show'\], query: function \(\) \{ return 'shows near me'; \} \},/);
   assert.match(source, /\{ key: 'lyrics', words: \['lyrics', 'song', 'music'\], query: function \(\) \{ return 'lyrics of Shape of You'; \} \},/);
@@ -160,5 +160,5 @@ test('3.0.3: version pins and wiring', () => {
   assert.ok(source.includes('function exploreAltFor(key) {'), 'exploreAltFor is in the userscript');
   assert.ok(source.includes('else if (painted && cur.alt && !cur.retried && typeof reportFlyoutActivity === \'function\') {'), 'the verify step retries with the second term');
   assert.ok(source.includes('cur.query = cur.alt;'), 'the retry swaps the query');
-  assert.ok(source.includes("alt: (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false,"), 'a new card keeps its second term');
+  assert.ok(source.includes("alt: (entry && entry.hint ? entry.hint : '') || (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false,"), 'a new card keeps its second term');
 });

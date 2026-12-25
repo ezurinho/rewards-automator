@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.5
+// @version      3.0.6
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.5';
+    const VERSION = '3.0.6';
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -164,9 +164,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.6', text: 'app fixes, mobile fallback' },
         { v: '3.0.5', text: 'desktop app, mobile searches' },
-        { v: '3.0.4', text: 'diagnose command, Edge help' },
-        { v: '3.0.3', text: 'month arrows, all browsers' }
+        { v: '3.0.4', text: 'diagnose command, Edge help' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -183,6 +183,7 @@
         autoPaused: false,   // 2.41.0: the user paused automatic mode from the panel
         pausedAt: 0,         // 2.41.0: when the run paused (drives the captcha auto-retry)
         fallbackDay: '',     // 2.41.0: the day the counter-free default plan was used
+        mobileFallbackDay: '', // 3.0.6: the day mobile searches did not count and the plan ran as desktop
         runStartedAt: 0,     // 2.43.0: run start time (frame reload marker)
         runStartPoints: 0,   // 2.51.0: balance when the run started (earned points summary)
         runStartDesktop: null, // 2.52.0: search counter when the run started (no-credit check)
@@ -279,6 +280,7 @@
         out.autoPaused = s && typeof s === 'object' ? s.autoPaused === true : false;
         out.pausedAt = s && typeof s === 'object' ? Number(s.pausedAt) || 0 : 0;
         out.fallbackDay = s && typeof s === 'object' && s.fallbackDay ? String(s.fallbackDay) : '';
+        out.mobileFallbackDay = s && typeof s === 'object' && s.mobileFallbackDay ? String(s.mobileFallbackDay) : '';
         out.runStartedAt = s && typeof s === 'object' ? Number(s.runStartedAt) || 0 : 0;
         out.runStartPoints = s && typeof s === 'object' ? Number(s.runStartPoints) || 0 : 0;
         // 2.48.0: panelOpen replaces panelHidden. null means auto: the panel opens
@@ -4071,23 +4073,42 @@
     let explorePageCheck = null;
     async function exploreQuietCard(cur, entry, rep) {
         const before = cur.beforePoints != null ? Number(cur.beforePoints) : null;
-        if (entry && entry.hash && typeof reportFlyoutActivity === 'function') {
-            try { await reportFlyoutActivity(window, entry, rep); } catch (e) { /* optional */ }
-        } else if (typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined') {
-            const offer = typeof exploreOfferFor === 'function' ? exploreOfferFor(cur.title, stats.exploreOffers) : null;
-            if (offer && offer.hash) {
-                try {
-                    const actionId = await discoverReportAction(window);
-                    if (actionId) await reportBonusOfferAction(window, { offerId: offer.offerId, hash: offer.hash, activityType: offer.activityType || 11, isPromotional: false }, actionId);
-                } catch (e) { /* optional */ }
+        const activate = async function () {
+            if (entry && entry.hash && typeof reportFlyoutActivity === 'function') {
+                try { await reportFlyoutActivity(window, entry, rep); } catch (e) { /* optional */ }
+            } else if (typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined') {
+                const offer = typeof exploreOfferFor === 'function' ? exploreOfferFor(cur.title, stats.exploreOffers) : null;
+                if (offer && offer.hash) {
+                    try {
+                        const actionId = await discoverReportAction(window);
+                        if (actionId) await reportBonusOfferAction(window, { offerId: offer.offerId, hash: offer.hash, activityType: offer.activityType || 11, isPromotional: false }, actionId);
+                    } catch (e) { /* optional */ }
+                }
             }
-        }
+        };
+        await activate();
         await exploreWait(1200);
         const sent = await exploreBgSearch(cur.query);
         await exploreWait(2500);
         if (exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before)) return { ok: true, ig: sent.ig };
         await exploreWait(2000);
-        return { ok: exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before), ig: sent.ig };
+        if (exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before)) return { ok: true, ig: sent.ig };
+        // 3.0.6: the card is still open: report it again and try the second
+        // term (the flyout search hint) once before the worker tab opens.
+        if (cur.alt && !cur.retried) {
+            cur.retried = true;
+            cur.query = cur.alt;
+            const ex = readExplore();
+            if (ex.current && ex.current.id === cur.id) { ex.current.retried = true; ex.current.query = cur.alt; writeExplore(ex); }
+            await activate();
+            await exploreWait(1200);
+            const sent2 = await exploreBgSearch(cur.query);
+            await exploreWait(2500);
+            if (exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before)) return { ok: true, ig: sent2.ig || sent.ig };
+            await exploreWait(2000);
+            return { ok: exploreCardCredited(exploreFlyoutState(await fetchFlyoutJson(), cur), before), ig: sent2.ig || sent.ig };
+        }
+        return { ok: false, ig: sent.ig };
     }
     function maybeExploreQuiet(now) {
         if (typeof GM_xmlhttpRequest !== 'function') return false;
@@ -4105,7 +4126,7 @@
         const rep = stats.exploreReport && Array.isArray(stats.exploreReport.cards) ? stats.exploreReport : null;
         const entry = rep && typeof exploreReportFor === 'function' ? exploreReportFor(card.title, rep.cards) : null;
         const ex = t.ex;
-        ex.current = { id: card.id, title: card.title, offerId: entry && entry.offerId ? entry.offerId : '', query: q.query, key: q.key, alt: (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false, ig: '', at: now, stage: 'bg', beforePoints: stats.points != null ? Number(stats.points) : null };
+        ex.current = { id: card.id, title: card.title, offerId: entry && entry.offerId ? entry.offerId : '', query: q.query, key: q.key, alt: (entry && entry.hint ? entry.hint : '') || (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false, ig: '', at: now, stage: 'bg', beforePoints: stats.points != null ? Number(stats.points) : null };
         writeExplore(ex);
         save();
         render();
@@ -4364,7 +4385,7 @@
         const offer = canFly ? null : (typeof exploreOfferFor === 'function' ? exploreOfferFor(card.title, stats.exploreOffers) : null);
         const canReport = canFly || !!(offer && offer.hash && typeof reportBonusOfferAction === 'function' && typeof discoverReportAction === 'function' && typeof window !== 'undefined');
         const dest = card.href || (entry && entry.destination) || 'https://www.bing.com/?rwAutoFlyout=exb';
-        ex.current = { id: card.id, title: card.title, query: q.query, key: q.key, alt: (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false, href: dest, at: now, stage: canReport ? 'activate' : 'open', beforePoints: stats.points != null ? Number(stats.points) : null };
+        ex.current = { id: card.id, title: card.title, query: q.query, key: q.key, alt: (entry && entry.hint ? entry.hint : '') || (typeof exploreAltFor === 'function' ? exploreAltFor(q.key) : ''), retried: false, href: dest, at: now, stage: canReport ? 'activate' : 'open', beforePoints: stats.points != null ? Number(stats.points) : null };
         writeExplore(ex);
         save();
         render();
@@ -5778,10 +5799,42 @@
         save();
         render();
     }
+    // 3.0.6: when the mobile pass does not count (three credited mobile
+    // searches in a row with no points move), run the rest of the plan as
+    // desktop searches instead of stopping the run. Pure: changes st only.
+    function fallbackMobilePlan(st) {
+        st = st || state;
+        if (st.mode !== 'both') return false;
+        const dTotal = Number(st.desktopCount) || 0;
+        const mTotal = Number(st.mobileCount) || 0;
+        const dDone = Number(st.progress && st.progress.desktop) || 0;
+        const mDone = Number(st.progress && st.progress.mobile) || 0;
+        if (mTotal <= 0 || mDone <= 0) return false;
+        if (dDone < dTotal) return false;
+        const left = mTotal - mDone;
+        if (left <= 0) return false;
+        st.desktopCount = dTotal + left;
+        st.mobileCount = mDone;
+        return true;
+    }
     // 2.52.0: Bing stopped counting searches (cap reached, a cooldown or a
     // bot check). Stop the run, keep the day open and let auto try again
     // after 30 minutes instead of spending the rest of the plan.
     function stopNoCredit() {
+        // 3.0.6: mobile searches did not count: finish the plan as desktop.
+        if (fallbackMobilePlan(state)) {
+            state.mobileFallbackDay = dailyDayKey();
+            state.stagnant = 0;
+            state.creditCheck = null;
+            state.pending = null;
+            state.pendingSince = 0;
+            state.nextAt = Date.now() + 4000;
+            state.breakUntil = 0;
+            save();
+            render();
+            try { noteRetry('Mobile searches did not count. Running the rest as desktop searches.'); } catch (e) { /* optional */ }
+            return;
+        }
         const workerHere = !!state.workTab;
         state.running = false;
         state.workTab = false;
@@ -9792,7 +9845,8 @@
         // 3.0.5: the 2026 account shares one daily search cap between PC and
         // mobile (the mobile counter is 0/0). Split the plan so both passes
         // run every day: half desktop, half mobile.
-        if (m <= 0 && d > 0) {
+        // 3.0.6: if mobile searches did not count today, plan all desktop.
+        if (m <= 0 && d > 0 && st.mobileFallbackDay !== day) {
             m = Math.floor(d / 2);
             d = d - m;
         }
@@ -10486,6 +10540,7 @@
                 offerId: String(p.name),
                 title: title,
                 description: String(a.description || p.description || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+                hint: String(a.searchHintCategory || '').replace(/\s+/g, ' ').trim().slice(0, 60),
                 activityType: String(p.activityType || 'bingredirect'),
                 hash: String(p.hash || ''),
                 isRewardable: p.isRewardable !== false,
@@ -14012,6 +14067,12 @@
         if (!show) return;
         const shortNote = shortNoteOf(updateState.notes);
         if (shortNote) refs.changelog.appendChild(el('span', { class: 'changelog-note', text: shortNote }));
+        // 3.0.6: in the desktop app the app updates the script by itself on
+        // the next start, so the note says that instead of a download link.
+        if (typeof window !== 'undefined' && window.__RA_APP__) {
+            refs.changelog.appendChild(el('span', { class: 'changelog-note', text: 'restart the app to update' }));
+            return;
+        }
         const dl = updateDownload;
         if (dl.state === 'checking') {
             refs.changelog.appendChild(el('span', { class: 'changelog-dl', text: 'checking sha256…' }));

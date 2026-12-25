@@ -13,6 +13,10 @@ namespace RewardsAutomator
 {
     public class GmHost
     {
+        // 3.0.6: the script sends its own user agent only on the mobile pass.
+        // The desktop pass and the update check need a real browser user agent:
+        // GitHub API answers 403 without one and Bing expects a browser.
+        public const string DesktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
         private readonly object storeLock = new object();
         private readonly object syncLock = new object();
         private readonly object logLock = new object();
@@ -168,6 +172,7 @@ namespace RewardsAutomator
             {
                 HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Get, url);
                 req.Headers.TryAddWithoutValidation("Accept", "application/json");
+                req.Headers.TryAddWithoutValidation("User-Agent", DesktopUserAgent);
                 HttpResponseMessage resp = await http.SendAsync(req).ConfigureAwait(false);
                 string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 res["status"] = (int)resp.StatusCode;
@@ -316,6 +321,7 @@ namespace RewardsAutomator
                     else if (method == "POST") content.Headers.TryAddWithoutValidation("Content-Type", "application/x-www-form-urlencoded");
                     req.Content = content;
                 }
+                bool hasUserAgent = false;
                 if (headers != null)
                 {
                     foreach (KeyValuePair<string, object> kv in headers)
@@ -324,10 +330,11 @@ namespace RewardsAutomator
                         string v = Convert.ToString(kv.Value);
                         string lk = k.ToLowerInvariant();
                         if (lk == "content-type" || lk == "content-length" || lk == "host" || lk == "cookie" || lk == "connection" || lk == "accept-encoding") continue;
-                        if (lk == "user-agent") { req.Headers.TryAddWithoutValidation("User-Agent", v); continue; }
+                        if (lk == "user-agent") { req.Headers.TryAddWithoutValidation("User-Agent", v); hasUserAgent = true; continue; }
                         req.Headers.TryAddWithoutValidation(k, v);
                     }
                 }
+                if (!hasUserAgent) req.Headers.TryAddWithoutValidation("User-Agent", DesktopUserAgent);
                 CancellationTokenSource cts = new CancellationTokenSource(timeout);
                 HttpResponseMessage resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
                 string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);

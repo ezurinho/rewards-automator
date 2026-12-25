@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -25,6 +27,134 @@ namespace RewardsAutomator
                     return r.ReadToEnd();
                 }
             }
+        }
+
+        public static string AppVersion()
+        {
+            try
+            {
+                Version v = Assembly.GetExecutingAssembly().GetName().Version;
+                if (v != null) return v.Major + "." + v.Minor + "." + v.Build;
+            }
+            catch (Exception) { }
+            return "0.0.0";
+        }
+
+        public static string ScriptVersion(string text)
+        {
+            try
+            {
+                Match m = Regex.Match(text ?? "", @"@version\s+([0-9][0-9.]*)");
+                return m.Success ? m.Groups[1].Value : "";
+            }
+            catch (Exception) { return ""; }
+        }
+
+        public static int CompareVersions(string a, string b)
+        {
+            string[] pa = (a ?? "").TrimStart('v', 'V').Split('.');
+            string[] pb = (b ?? "").TrimStart('v', 'V').Split('.');
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int x = 0, y = 0;
+                if (i < pa.Length) int.TryParse(pa[i], out x);
+                if (i < pb.Length) int.TryParse(pb[i], out y);
+                if (x != y) return x < y ? -1 : 1;
+            }
+            return 0;
+        }
+
+        // 3.0.6: the exe embeds the script, but the app also keeps a newer
+        // script it downloaded from GitHub in its data folder. That way a
+        // script update reaches the laptop without downloading the exe again.
+        public static string LoadUserScript(string dataDir, out string source)
+        {
+            string embedded = ReadResource("RewardsAutomator.user.js");
+            source = "embedded";
+            try
+            {
+                string cachedPath = Path.Combine(dataDir, "userscript.js");
+                if (File.Exists(cachedPath))
+                {
+                    string cached = File.ReadAllText(cachedPath, Encoding.UTF8);
+                    string cv = ScriptVersion(cached);
+                    if (cv.Length > 0 && CompareVersions(cv, ScriptVersion(embedded)) > 0)
+                    {
+                        source = "cached";
+                        return cached;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return embedded;
+        }
+
+        public static async Task<Dictionary<string, object>> UpdateUserScriptAsync(string dataDir)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            string embedded = ReadResource("RewardsAutomator.user.js");
+            string best = embedded;
+            string bestSource = "embedded";
+            string cachedPath = Path.Combine(dataDir, "userscript.js");
+            try
+            {
+                if (File.Exists(cachedPath))
+                {
+                    string cached = File.ReadAllText(cachedPath, Encoding.UTF8);
+                    string cv = ScriptVersion(cached);
+                    if (cv.Length > 0 && CompareVersions(cv, ScriptVersion(best)) > 0) { best = cached; bestSource = "cached"; }
+                }
+            }
+            catch (Exception) { }
+            res["before"] = ScriptVersion(best);
+            res["source"] = bestSource;
+            string[] urls = new string[] {
+                "https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js",
+                "https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js"
+            };
+            string fetched = "";
+            string fetchedFrom = "";
+            foreach (string url in urls)
+            {
+                try
+                {
+                    using (HttpClient c = new HttpClient())
+                    {
+                        c.Timeout = TimeSpan.FromSeconds(12);
+                        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", GmHost.DesktopUserAgent);
+                        string text = await c.GetStringAsync(url).ConfigureAwait(false);
+                        if (ScriptVersion(text).Length > 0) { fetched = text; fetchedFrom = url; break; }
+                    }
+                }
+                catch (Exception e) { res["error"] = e.Message; }
+            }
+            if (fetched.Length == 0)
+            {
+                res["ok"] = false;
+                res["version"] = ScriptVersion(best);
+                return res;
+            }
+            string fv = ScriptVersion(fetched);
+            res["latest"] = fv;
+            res["from"] = fetchedFrom;
+            if (CompareVersions(fv, ScriptVersion(best)) > 0)
+            {
+                try
+                {
+                    Directory.CreateDirectory(dataDir);
+                    File.WriteAllText(cachedPath, fetched, new UTF8Encoding(false));
+                    res["saved"] = true;
+                    res["version"] = fv;
+                    res["ok"] = true;
+                    return res;
+                }
+                catch (Exception e) { res["error"] = e.Message; }
+            }
+            res["saved"] = false;
+            res["version"] = ScriptVersion(best);
+            res["ok"] = true;
+            return res;
         }
 
         public static string BingDayKey()
@@ -96,7 +226,49 @@ namespace RewardsAutomator
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(args));
+            // 3.0.6: one copy at a time. A second copy would fight over the
+            // same browser profile and debug port. The second launch asks the
+            // first copy to show its window, so double-clicking the exe always
+            // brings the app back from the tray.
+            bool createdNew = false;
+            Mutex single = null;
+            EventWaitHandle showEvent = null;
+            try
+            {
+                single = new Mutex(true, "Local\\RewardsAutomator", out createdNew);
+                showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\RewardsAutomatorShow");
+            }
+            catch (Exception) { createdNew = true; }
+            if (!createdNew)
+            {
+                try { if (showEvent != null) showEvent.Set(); } catch (Exception) { }
+                return;
+            }
+            MainForm form = new MainForm(args);
+            if (showEvent != null)
+            {
+                Thread watcher = new Thread(new ThreadStart(delegate
+                {
+                    try
+                    {
+                        while (true)
+                        {
+                            if (!showEvent.WaitOne()) continue;
+                            try { if (form != null && !form.IsDisposed) form.BeginInvoke(new Action(form.ShowFromTray)); } catch (Exception) { }
+                        }
+                    }
+                    catch (Exception) { }
+                }));
+                watcher.IsBackground = true;
+                watcher.Start();
+            }
+            try { Application.Run(form); }
+            finally
+            {
+                try { if (single != null) single.ReleaseMutex(); } catch (Exception) { }
+                try { if (single != null) single.Dispose(); } catch (Exception) { }
+                try { if (showEvent != null) showEvent.Dispose(); } catch (Exception) { }
+            }
         }
     }
 
@@ -120,7 +292,7 @@ namespace RewardsAutomator
                 string a = args[i];
                 if (a.StartsWith("--"))
                 {
-                    bool takesValue = a == "--cookies" || a == "--out" || a == "--browser" || a == "--url" || a == "--seconds" || a == "--profile" || a == "--headless" || a == "--ui" || a == "--fresh" || a == "--no-auto";
+                    bool takesValue = a == "--cookies" || a == "--out" || a == "--browser" || a == "--url" || a == "--seconds" || a == "--profile" || a == "--headless" || a == "--ui" || a == "--fresh" || a == "--no-auto" || a == "--probe" || a == "--script-dir" || a == "--update-script";
                     if (takesValue && i + 1 < args.Length) i++;
                     continue;
                 }
@@ -186,7 +358,17 @@ namespace RewardsAutomator
                 }
             };
             host.ShimJs = Program.ReadResource("RewardsAutomator.shim.js");
-            host.UserScript = Program.ReadResource("RewardsAutomator.user.js");
+            string scriptDir = ArgValue(args, "--script-dir") ?? profileDir;
+            string scriptSource = "embedded";
+            if (ArgValue(args, "--update-script") == "true")
+            {
+                try { report["update"] = Program.UpdateUserScriptAsync(scriptDir).GetAwaiter().GetResult(); }
+                catch (Exception e) { report["update"] = "error: " + e.Message; }
+            }
+            host.UserScript = Program.LoadUserScript(scriptDir, out scriptSource);
+            report["appVersion"] = Program.AppVersion();
+            report["scriptVersion"] = Program.ScriptVersion(host.UserScript);
+            report["scriptSource"] = scriptSource;
             GmHost gm = new GmHost(host, storePath);
             gm.Log = host.Log;
             host.StoreJson = new Func<string>(gm.StoreJson);

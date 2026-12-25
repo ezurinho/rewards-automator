@@ -245,9 +245,9 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
   let closed = 0;
   let saved = 0;
   let refreshed = 0;
-  const fn = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS',
+  const fn = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS', 'fallbackMobilePlan', 'dailyDayKey',
     extractFn('creditMoved') + '\n' + extractFn('creditPending') + '\n' + extractFn('checkCreditFresh') + '\n' + extractFn('stopNoCredit') + '\nreturn { creditPending: creditPending, checkCreditFresh: checkCreditFresh, stopNoCredit: stopNoCredit };'
-  )(state, stats, 3, 30 * 60000, () => 20, () => {}, () => { saved += 1; }, () => {}, () => {}, (d, p, ex) => runs.push({ d: d, p: p, ex: ex }), () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => { closed += 1; }, () => {}, () => { refreshed += 1; });
+  )(state, stats, 3, 30 * 60000, () => 20, () => {}, () => { saved += 1; }, () => {}, () => {}, (d, p, ex) => runs.push({ d: d, p: p, ex: ex }), () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => { closed += 1; }, () => {}, () => { refreshed += 1; }, 2500, () => false, () => '2026-12-24');
 
   fn.creditPending({ phase: 'desktop', credited: false, at: 19000 }, 'results');
   assert.equal(state.stagnant, 1, 'first credited search with fresh numbers and no move');
@@ -280,9 +280,9 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
   // waits for the next fresh read (checkCreditFresh) and then counts it.
   const state3 = { running: true, workTab: false, progress: { desktop: 0, mobile: 0 }, runStartedAt: 1000, runStartPoints: 9000, runStartDesktop: 20, runStartToday: 60, stagnant: 2, failStreak: 0, creditCheck: null };
   const stats3 = { points: 9000, desktop: 20, today: 60, at: 5000, liveAt: 5000 };
-  const fn3 = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS',
+  const fn3 = new Function('state', 'stats', 'NO_CREDIT_STOP', 'NO_CREDIT_COOLDOWN_MS', 'phaseTotal', 'planAfterCredit', 'save', 'render', 'simulateActivity', 'recordRun', 'totalDone', 'totalPlanned', 'runExtra', 'closeWorkTab', 'shutdownWorker', 'refreshStats', 'CREDIT_GRACE_MS', 'fallbackMobilePlan', 'dailyDayKey',
     extractFn('creditMoved') + '\n' + extractFn('creditPending') + '\n' + extractFn('checkCreditFresh') + '\n' + extractFn('stopNoCredit') + '\nreturn { creditPending: creditPending, checkCreditFresh: checkCreditFresh };'
-  )(state3, stats3, 3, 30 * 60000, () => 20, () => {}, () => {}, () => {}, () => {}, () => {}, () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => {}, () => {}, () => { refreshed += 1; }, 2500);
+  )(state3, stats3, 3, 30 * 60000, () => 20, () => {}, () => {}, () => {}, () => {}, () => {}, () => 2, () => 5, () => ({ earned: 0, ms: 1000, at: 30000 }), () => {}, () => {}, () => { refreshed += 1; }, 2500, () => false, () => '2026-12-24');
   fn3.creditPending({ phase: 'desktop', credited: false, at: 6000 }, 'results');
   assert.equal(state3.stagnant, 2, 'stale numbers (older than the pending search) do not count');
   assert.equal(state3.running, true);
@@ -399,8 +399,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.5/);
-  assert.match(source, /const VERSION = '3\.0\.5';/);
+  assert.match(source, /@version\s+3\.0\.6/);
+  assert.match(source, /const VERSION = '3\.0\.6';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });

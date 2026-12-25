@@ -150,6 +150,8 @@ const creditCode = [
   'const simulateActivity = () => {};',
   'const refreshStats = () => { refreshed += 1; };',
   'const setTimeout = (fn) => { fn(); return 1; };',
+  "const dailyDayKey = () => '2026-12-24';",
+  extractFn('fallbackMobilePlan'),
   extractFn('creditMoved'),
   extractFn('creditPending'),
   extractFn('checkCreditFresh'),
@@ -675,7 +677,7 @@ test('2.58.0: goals are optional: the Goals button hides and shows the list', ()
 });
 
 test('2.58.0: version pins and the Bing connect grant', () => {
-  assert.match(source, /@version\s+3\.0\.5/);
-  assert.match(source, /const VERSION = '3\.0\.5';/);
+  assert.match(source, /@version\s+3\.0\.6/);
+  assert.match(source, /const VERSION = '3\.0\.6';/);
   assert.match(source, /@connect\s+www\.bing\.com/);
 });
