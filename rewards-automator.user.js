@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.9
+// @version      3.1.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.9';
+    const VERSION = '3.1.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -179,9 +179,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.1.0', text: 'AI agent, task journal, safer fixes' },
         { v: '3.0.9', text: 'safer searches, account stop, Edge notice' },
-        { v: '3.0.8', text: 'more ways to earn' },
-        { v: '3.0.7', text: 'new app window, start button' }
+        { v: '3.0.8', text: 'more ways to earn' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -199,6 +199,7 @@
         pausedAt: 0,         // 2.41.0: when the run paused (drives the captcha auto-retry)
         captchaStop: false,  // 3.0.9: a verification page stops the run; nothing retries by itself
         daySearches: null,   // 3.0.9: { day, n } searches credited today (safe mode cap)
+        secondPassDay: '',   // 3.1.0: Bing day of the agent's second daily pass
         fallbackDay: '',     // 2.41.0: the day the counter-free default plan was used
         mobileFallbackDay: '', // 3.0.6: the day mobile searches did not count and the plan ran as desktop
         runStartedAt: 0,     // 2.43.0: run start time (frame reload marker)
@@ -463,6 +464,585 @@
             pts += Number(it && it.pts) || 0;
         });
         return { count: items.length, actions: items.length - retries, retries: retries, pts: pts, last: items.length ? items[items.length - 1] : null };
+    }
+    // ---- 3.1.0: the AI agent ------------------------------------------------
+    // The agent is native: it runs inside the script, offline, with no outside
+    // AI service. It reads the task journal, finds what pays and what fails,
+    // proposes small changes and keeps only what passes the gate. Every change
+    // is versioned and can be rolled back. It never redeems, never spends and
+    // never touches the account.
+    const JOURNAL_KEY = 'ra_journal_v1';
+    const JOURNAL_MAX = 400;
+    const AGENT_MEM_KEY = 'ra_agent_mem_v1';
+    const AGENT_CFG_KEY = 'ra_agent_cfg_v1';
+    const AGENT_MAX_CHANGES = 2;             // max changes entered in one round
+    const AGENT_MAX_PROPOSALS = 4;           // proposals shown per round
+    const AGENT_ROUND_MS = 6 * 3600 * 1000;  // one round every 6 hours
+    const AGENT_ROLLBACK_MS = 2 * 24 * 3600 * 1000; // a change that does not help is rolled back after 2 days
+    const AGENT_MIN_FAILS = 2;               // a task needs this many fails before a fix
+    const AGENT_SAFE_MIN_MS = 45000;
+    const AGENT_SAFE_MAX_MS = 300000;
+    const AGENT_GAP_DEFAULT = 1200;
+    const AGENT_GAP_SLOW = 2500;
+    const AGENT_TYPES = ['daily', 'more', 'explore', 'punch', 'quest', 'search', 'claim', 'keep', 'read', 'checkin', 'discovery'];
+    const AGENT_LABELS = { daily: 'Daily set', more: 'More activities', explore: 'Explore', punch: 'Punch card', quest: 'Quest', search: 'Search', claim: 'Claim', keep: 'Keep earning', read: 'Read to earn', checkin: 'App check-in', discovery: 'Discovery' };
+    const AGENT_ERR_WHY = {
+        'selector-miss': 'the page selector did not match',
+        'stale-action': 'the server action id was old',
+        'no-action-id': 'the page did not give an action id',
+        'http-fail': 'the search request failed',
+        'timeout': 'the page took too long',
+        'no-credit': 'Bing did not count the search',
+        'captcha': 'Bing asked for verification',
+        'server-false': 'the server said no',
+        'not-claimed': 'the claim did not credit',
+        'no-rsc': 'the page data was not found',
+        'not-credited': 'the card did not credit',
+        'no-kids': 'the quest steps were not found',
+        'network': 'the network call failed'
+    };
+    // 3.1.0: the real Edge headless gate. tools/agent-gate.mjs runs the agent
+    // in Edge 159 and checks every proposal kind before it can enter. Only the
+    // kinds listed here are entered; the rest become learned.
+    const AGENT_GATE = { edge: '159.0.4402.78', at: '2026-12-25', kinds: ['fix', 'timing', 'earn'], ok: true };
+    // The only keys the agent may change. Anything else (points, redeem, spend,
+    // account, suspension, captcha, daily cap) is refused by the guard.
+    const AGENT_ALLOW = {
+        'timing': ['minMs', 'maxMs'],
+        'gap': [AGENT_GAP_DEFAULT, AGENT_GAP_SLOW],
+        'via.search': ['http', 'frame', 'tab'],
+        'via.daily': ['rsc', 'dom'],
+        'via.more': ['rsc', 'flyout'],
+        'via.explore': ['flyout', 'page'],
+        'via.claim': ['cta', 'edge'],
+        'earn.keep': [true, false],
+        'earn.secondPass': [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    };
+    const AGENT_FORBIDDEN = /redeem|spend|points|balance|account|password|email|suspend|captcha|daySearches|autoDaily|autoPaused|minDelay|safe/i;
+
+    function journalTypeOf(t) {
+        const k = String(t == null ? '' : t).toLowerCase();
+        return AGENT_TYPES.indexOf(k) >= 0 ? k : '';
+    }
+    function readJournal() {
+        const raw = readJsonKey(JOURNAL_KEY, null);
+        const items = raw && Array.isArray(raw.items) ? raw.items.filter(function (it) { return it && it.t && Number(it.at) > 0; }).slice(-JOURNAL_MAX) : [];
+        return { v: 1, items: items };
+    }
+    function writeJournal(j) {
+        const out = { v: 1, items: (Array.isArray(j && j.items) ? j.items : []).slice(-JOURNAL_MAX) };
+        writeJsonKey(JOURNAL_KEY, out);
+        return out;
+    }
+    // One task attempt: type, result, points, time, the endpoint or selector it
+    // used and the error when it failed.
+    function journalNote(type, ok, pts, via, err) {
+        const t = journalTypeOf(type);
+        if (!t) return null;
+        const good = ok === true;
+        const p = Math.max(0, Math.round(Number(pts) || 0));
+        const entry = { at: Date.now(), t: t, ok: good, pts: good ? p : 0, via: String(via == null ? '' : via).slice(0, 32), err: good ? '' : String(err || 'failed').slice(0, 40) };
+        const j = readJournal();
+        const last = j.items[j.items.length - 1];
+        if (last && last.t === entry.t && last.ok === entry.ok && last.pts === entry.pts && last.via === entry.via && last.err === entry.err && Math.abs(entry.at - (Number(last.at) || 0)) < 1200) return last;
+        j.items.push(entry);
+        writeJournal(j);
+        try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
+        return entry;
+    }
+    function agentDayKey(ts) {
+        const d = new Date(Number(ts) || 0);
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    // Deterministic attribution: which tasks pay most, which fail and why, by
+    // hour and by day. Pure over the journal items.
+    function agentAttribution(journal, now) {
+        const items = (Array.isArray(journal) ? journal : (journal && Array.isArray(journal.items) ? journal.items : [])).filter(function (it) { return it && it.t && Number(it.at) > 0; });
+        const types = {};
+        const hourPts = new Array(24).fill(0);
+        const hourRuns = new Array(24).fill(0);
+        const hourOk = new Array(24).fill(0);
+        const dayMap = {};
+        const total = { runs: 0, ok: 0, fail: 0, pts: 0 };
+        items.forEach(function (it) {
+            const type = String(it.t);
+            const ok = it.ok === true;
+            const pts = ok ? Math.max(0, Number(it.pts) || 0) : 0;
+            const at = Number(it.at) || 0;
+            const d = new Date(at);
+            const h = d.getHours();
+            const day = agentDayKey(at);
+            const rec = types[type] || (types[type] = { t: type, label: AGENT_LABELS[type] || type, runs: 0, ok: 0, fail: 0, pts: 0, lastAt: 0, lastOk: false, errs: {}, hours: new Array(24).fill(0), days: {} });
+            rec.runs += 1;
+            if (ok) { rec.ok += 1; rec.pts += pts; rec.hours[h] += pts; rec.days[day] = (rec.days[day] || 0) + pts; }
+            else { rec.fail += 1; const e = String(it.err || 'failed'); rec.errs[e] = (rec.errs[e] || 0) + 1; }
+            if (at >= rec.lastAt) { rec.lastAt = at; rec.lastOk = ok; }
+            total.runs += 1; if (ok) total.ok += 1; else total.fail += 1; total.pts += pts;
+            hourRuns[h] += 1; if (ok) hourOk[h] += 1; hourPts[h] += pts;
+            const dm = dayMap[day] || (dayMap[day] = { day: day, pts: 0, runs: 0, ok: 0 });
+            dm.runs += 1; if (ok) { dm.ok += 1; dm.pts += pts; }
+        });
+        const list = Object.keys(types).map(function (k) {
+            const r = types[k];
+            const errKeys = Object.keys(r.errs).sort(function (a, b) { return (r.errs[b] - r.errs[a]) || (a < b ? -1 : 1); });
+            return {
+                t: r.t, label: r.label, runs: r.runs, ok: r.ok, fail: r.fail, pts: r.pts,
+                avg: r.ok ? Math.round(r.pts / r.ok) : 0,
+                okRate: r.runs ? Math.round(r.ok / r.runs * 100) : 0,
+                lastAt: r.lastAt, lastOk: r.lastOk,
+                topErr: errKeys.length ? errKeys[0] : '',
+                errs: errKeys.map(function (e) { return { err: e, n: r.errs[e], why: AGENT_ERR_WHY[e] || 'the task failed' }; }),
+                hours: r.hours, days: r.days
+            };
+        });
+        list.sort(function (a, b) { return (b.pts - a.pts) || (b.runs - a.runs) || (a.t < b.t ? -1 : 1); });
+        const top = list.filter(function (x) { return x.pts > 0; }).slice(0, 3).map(function (x) { return { t: x.t, label: x.label, pts: x.pts, avg: x.avg, runs: x.runs }; });
+        const failing = list.filter(function (x) { return x.fail >= 1 && (x.fail >= 2 || x.okRate < 50); })
+            .sort(function (a, b) { return (b.fail - a.fail) || (a.okRate - b.okRate) || (a.t < b.t ? -1 : 1); })
+            .map(function (x) { return { t: x.t, label: x.label, fail: x.fail, runs: x.runs, okRate: x.okRate, err: x.topErr, why: AGENT_ERR_WHY[x.topErr] || 'the task failed' }; });
+        const byHour = hourPts.map(function (pts, h) { return { h: h, pts: pts, runs: hourRuns[h], ok: hourOk[h] }; });
+        const bestHours = byHour.filter(function (x) { return x.pts > 0; }).sort(function (a, b) { return (b.pts - a.pts) || (a.h - b.h); }).slice(0, 3).map(function (x) { return { h: x.h, pts: x.pts }; });
+        const dayKeys = Object.keys(dayMap).sort();
+        const byDay = dayKeys.slice(-14).map(function (k) { return dayMap[k]; });
+        const bestDays = byDay.slice().sort(function (a, b) { return (b.pts - a.pts) || (a.day < b.day ? 1 : -1); }).slice(0, 3).filter(function (x) { return x.pts > 0; }).map(function (x) { return { day: x.day, pts: x.pts }; });
+        return { total: total, types: list, top: top, failing: failing, byHour: byHour, bestHours: bestHours, byDay: byDay, bestDays: bestDays };
+    }
+    function agentCfgDefault() {
+        return { v: 1, version: 0, via: {}, gapMs: AGENT_GAP_DEFAULT, earn: { keep: false, secondPass: -1 } };
+    }
+    function readAgentCfg() {
+        const raw = readJsonKey(AGENT_CFG_KEY, null);
+        const out = agentCfgDefault();
+        if (!raw || typeof raw !== 'object') return out;
+        out.version = Math.max(0, Number(raw.version) || 0);
+        if (raw.via && typeof raw.via === 'object') {
+            Object.keys(raw.via).forEach(function (k) {
+                const v = raw.via[k];
+                if (AGENT_ALLOW['via.' + k] && AGENT_ALLOW['via.' + k].indexOf(v) >= 0) out.via[k] = v;
+            });
+        }
+        if (Number(raw.gapMs) === AGENT_GAP_SLOW) out.gapMs = AGENT_GAP_SLOW;
+        if (raw.earn && typeof raw.earn === 'object') {
+            out.earn.keep = raw.earn.keep === true;
+            const sp = Number(raw.earn.secondPass);
+            if (Number.isInteger(sp) && sp >= 0 && sp <= 23) out.earn.secondPass = sp;
+        }
+        return out;
+    }
+    function writeAgentCfg(cfg) {
+        const out = agentCfgDefault();
+        if (cfg && typeof cfg === 'object') {
+            out.version = Math.max(0, Number(cfg.version) || 0);
+            out.via = cfg.via && typeof cfg.via === 'object' ? cfg.via : {};
+            out.gapMs = Number(cfg.gapMs) === AGENT_GAP_SLOW ? AGENT_GAP_SLOW : AGENT_GAP_DEFAULT;
+            const sp = cfg.earn ? Number(cfg.earn.secondPass) : -1;
+            out.earn = { keep: !!(cfg.earn && cfg.earn.keep), secondPass: Number.isInteger(sp) && sp >= 0 && sp <= 23 ? sp : -1 };
+        }
+        writeJsonKey(AGENT_CFG_KEY, out);
+        return out;
+    }
+    function agentVia(type) {
+        const cfg = readAgentCfg();
+        return cfg.via && cfg.via[type] ? String(cfg.via[type]) : '';
+    }
+    function agentEarn(key) {
+        const cfg = readAgentCfg();
+        if (key === 'keep') return cfg.earn.keep === true;
+        if (key === 'secondPass') return cfg.earn.secondPass;
+        return false;
+    }
+    function agentGap() {
+        return readAgentCfg().gapMs === AGENT_GAP_SLOW ? AGENT_GAP_SLOW : AGENT_GAP_DEFAULT;
+    }
+    function readAgentMem() {
+        const raw = readJsonKey(AGENT_MEM_KEY, null);
+        const out = { v: 1, round: 0, at: 0, version: 0, attempts: [], learned: [], applied: [], history: [], last: null };
+        if (raw && typeof raw === 'object') {
+            out.round = Math.max(0, Number(raw.round) || 0);
+            out.at = Math.max(0, Number(raw.at) || 0);
+            out.version = Math.max(0, Number(raw.version) || 0);
+            out.attempts = Array.isArray(raw.attempts) ? raw.attempts.filter(function (a) { return a && a.id; }).slice(-60) : [];
+            out.learned = Array.isArray(raw.learned) ? raw.learned.filter(function (a) { return a && a.id; }).slice(-60) : [];
+            out.applied = Array.isArray(raw.applied) ? raw.applied.filter(function (a) { return a && a.id; }).slice(-20) : [];
+            out.history = Array.isArray(raw.history) ? raw.history.filter(function (a) { return a && a.id; }).slice(-60) : [];
+            out.last = raw.last && typeof raw.last === 'object' ? raw.last : null;
+        }
+        return out;
+    }
+    function writeAgentMem(mem) {
+        const out = { v: 1, round: Math.max(0, Number(mem && mem.round) || 0), at: Math.max(0, Number(mem && mem.at) || 0), version: Math.max(0, Number(mem && mem.version) || 0), attempts: (Array.isArray(mem && mem.attempts) ? mem.attempts : []).slice(-60), learned: (Array.isArray(mem && mem.learned) ? mem.learned : []).slice(-60), applied: (Array.isArray(mem && mem.applied) ? mem.applied : []).slice(-20), history: (Array.isArray(mem && mem.history) ? mem.history : []).slice(-60), last: mem && mem.last && typeof mem.last === 'object' ? mem.last : null };
+        writeJsonKey(AGENT_MEM_KEY, out);
+        return out;
+    }
+    // Guardrails: the agent never redeems, never spends and never touches the
+    // account. Only the keys in AGENT_ALLOW can change, inside safe bounds.
+    function agentGuard(proposal) {
+        const p = proposal && typeof proposal === 'object' ? proposal : null;
+        if (!p || !p.id || !p.change || typeof p.change !== 'object') return { ok: false, why: 'bad proposal' };
+        if (['fix', 'timing', 'earn'].indexOf(p.kind) < 0) return { ok: false, why: 'bad kind' };
+        const key = String(p.change.key || '');
+        if (!key) return { ok: false, why: 'no change key' };
+        if (AGENT_FORBIDDEN.test(key)) return { ok: false, why: 'guard: the agent never touches points, redeem, spend or the account' };
+        if (!Object.prototype.hasOwnProperty.call(AGENT_ALLOW, key)) return { ok: false, why: 'guard: key not allowed' };
+        const to = p.change.to;
+        if (key === 'timing') {
+            if (!to || typeof to !== 'object') return { ok: false, why: 'guard: bad timing' };
+            const lo = Number(to.minMs);
+            const hi = Number(to.maxMs);
+            if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { ok: false, why: 'guard: bad timing' };
+            if (lo < AGENT_SAFE_MIN_MS || hi > AGENT_SAFE_MAX_MS || hi < lo + 15000) return { ok: false, why: 'guard: timing outside the safe range' };
+            return { ok: true, why: '' };
+        }
+        if (AGENT_ALLOW[key].indexOf(to) < 0) return { ok: false, why: 'guard: value not allowed' };
+        return { ok: true, why: '' };
+    }
+    // The gate: every proposal is checked before it enters. It must pass the
+    // guard, the safe bounds, the probe of the real page (the path it wants
+    // exists), the "does not break what works" rule, the max changes per round
+    // and the real Edge headless gate (AGENT_GATE.kinds).
+    function agentGate(proposal, ctx) {
+        const c = ctx || {};
+        const g = agentGuard(proposal);
+        if (!g.ok) return g;
+        const p = proposal;
+        const mem = c.mem || {};
+        const learned = Array.isArray(mem.learned) ? mem.learned : [];
+        if (learned.some(function (x) { return x && x.id === p.id; })) return { ok: false, why: 'learned: this did not work before' };
+        const applied = Array.isArray(mem.applied) ? mem.applied : [];
+        if (applied.some(function (x) { return x && x.id === p.id; })) return { ok: false, why: 'already in' };
+        if (typeof c.entered === 'number' && c.entered >= AGENT_MAX_CHANGES) return { ok: false, why: 'max changes this round' };
+        if (AGENT_GATE.kinds.indexOf(p.kind) < 0) return { ok: false, why: 'not tested in Edge yet' };
+        const key = p.change.key;
+        const to = p.change.to;
+        const att = c.attribution || null;
+        const probe = c.probe || {};
+        // Does not break what works: a task that pays and works is left alone.
+        if (p.kind === 'fix' && att && Array.isArray(att.types)) {
+            const type = String(p.type || '');
+            const rec = att.types.find(function (x) { return x.t === type; });
+            if (rec && rec.okRate >= 80 && rec.pts > 0) return { ok: false, why: 'works: this task already works' };
+        }
+        // Probe: the path the proposal wants must exist right now.
+        if (key === 'via.search') {
+            if (to === 'frame' && !probe.canFrame) return { ok: false, why: 'probe: the hidden frame is not available' };
+            if (to === 'http' && !probe.canHttp) return { ok: false, why: 'probe: the HTTP search is not available' };
+        } else if (key === 'via.daily') {
+            if (to === 'dom' && !probe.dailyDom) return { ok: false, why: 'probe: no Daily set cards on the page' };
+        } else if (key === 'via.more') {
+            if (to === 'flyout' && !probe.flyoutMore) return { ok: false, why: 'probe: no flyout offers' };
+        } else if (key === 'via.explore') {
+            if (to === 'page' && !probe.explorePage) return { ok: false, why: 'probe: the Explore page is not available' };
+        } else if (key === 'via.claim') {
+            if (to === 'cta' && !probe.claimCta) return { ok: false, why: 'probe: no claim button on the page' };
+            if (to === 'edge' && !probe.claimEdge) return { ok: false, why: 'probe: the server claim is not available' };
+        } else if (key === 'earn.keep') {
+            if (to === true && !probe.flyoutMore) return { ok: false, why: 'probe: no flyout offers' };
+        }
+        return { ok: true, why: '' };
+    }
+    // One agent round: read the journal, the account state and the attempts
+    // memory, then propose small changes. Pure: no storage, no page.
+    function agentRound(ctx) {
+        const c = ctx || {};
+        const now = c.now == null ? Date.now() : Number(c.now);
+        const att = c.attribution || agentAttribution(c.journal, now);
+        const mem = c.mem || {};
+        const cfg = c.cfg || agentCfgDefault();
+        const st = c.state || {};
+        const statsObj = c.stats || {};
+        const items = Array.isArray(c.journal) ? c.journal : (c.journal && Array.isArray(c.journal.items) ? c.journal.items : []);
+        const learned = {};
+        (Array.isArray(mem.learned) ? mem.learned : []).forEach(function (x) { if (x && x.id) learned[x.id] = true; });
+        const applied = {};
+        (Array.isArray(mem.applied) ? mem.applied : []).forEach(function (x) { if (x && x.id) applied[x.id] = true; });
+        const out = [];
+        const add = function (p) {
+            if (!p || !p.id || learned[p.id] || applied[p.id]) return;
+            if (out.some(function (x) { return x.id === p.id; })) return;
+            out.push(p);
+        };
+        const via = cfg.via || {};
+        const cut = now - 3 * 24 * 3600 * 1000;
+        const rec = {};
+        items.forEach(function (it) {
+            if (!it || !it.t || (Number(it.at) || 0) < cut) return;
+            const r = rec[it.t] || (rec[it.t] = { ok: 0, fail: 0, errs: {}, pts: 0 });
+            if (it.ok === true) { r.ok += 1; r.pts += Math.max(0, Number(it.pts) || 0); }
+            else { r.fail += 1; const e = String(it.err || 'failed'); r.errs[e] = (r.errs[e] || 0) + 1; }
+        });
+        const topErrOf = function (r) {
+            const ks = Object.keys(r.errs).sort(function (a, b) { return (r.errs[b] - r.errs[a]) || (a < b ? -1 : 1); });
+            return ks.length ? ks[0] : '';
+        };
+        const labelOf = function (t) { return AGENT_LABELS[t] || t; };
+        const whyOf = function (e) { return AGENT_ERR_WHY[e] || 'the task failed'; };
+        // ---- fixes for failing tasks: a new endpoint or selector ----
+        const fix = function (type, errs, id, to, title, detail) {
+            const r = rec[type];
+            if (!r || r.fail < AGENT_MIN_FAILS) return;
+            const err = topErrOf(r);
+            if (errs.indexOf(err) < 0) return;
+            const key = 'via.' + type;
+            const from = via[type] || (type === 'daily' ? 'rsc' : type === 'more' ? 'rsc' : type === 'explore' ? 'flyout' : type === 'claim' ? 'cta' : 'http');
+            if (from === to) return;
+            add({ id: id, kind: 'fix', type: type, err: err, title: title, detail: detail, why: labelOf(type) + ' failed ' + r.fail + ' of ' + (r.ok + r.fail) + ' times: ' + whyOf(err) + '.', change: { key: key, from: from, to: to } });
+        };
+        fix('search', ['http-fail'], 'fix:search:frame', 'frame', 'Search: use the hidden frame', 'The HTTP search request failed. The hidden frame runs the real Bing page instead.');
+        if (rec.search && rec.search.fail >= AGENT_MIN_FAILS && topErrOf(rec.search) === 'timeout') {
+            const to = via.search === 'frame' ? 'http' : 'frame';
+            add({ id: 'fix:search:' + to, kind: 'fix', type: 'search', err: 'timeout', title: to === 'http' ? 'Search: use the HTTP search' : 'Search: use the hidden frame', detail: 'The search page took too long. Try the other search path.', why: 'Search failed ' + rec.search.fail + ' of ' + (rec.search.ok + rec.search.fail) + ' times: ' + whyOf('timeout') + '.', change: { key: 'via.search', from: via.search || 'http', to: to } });
+        }
+        fix('daily', ['stale-action', 'server-false', 'no-action-id', 'no-rsc'], 'fix:daily:dom', 'dom', 'Daily set: use the page cards', 'The server action failed. The page cards are clicked on the page instead.');
+        fix('more', ['stale-action', 'server-false', 'no-action-id'], 'fix:more:flyout', 'flyout', 'More activities: use the flyout report', 'The server action failed. The flyout report endpoint is tried instead.');
+        fix('explore', ['not-credited'], 'fix:explore:page', 'page', 'Explore: open the search page', 'The background report did not credit the card. The search page is opened instead.');
+        if (rec.claim && rec.claim.fail >= AGENT_MIN_FAILS && topErrOf(rec.claim) === 'not-claimed') {
+            const to = via.claim === 'edge' ? 'cta' : 'edge';
+            add({ id: 'fix:claim:' + to, kind: 'fix', type: 'claim', err: 'not-claimed', title: to === 'edge' ? 'Claim: use the server action' : 'Claim: use the claim button', detail: to === 'edge' ? 'The claim button did not credit. The server claim action is tried instead.' : 'The server claim did not credit. The claim button on the page is tried instead.', why: 'Claim failed ' + rec.claim.fail + ' of ' + (rec.claim.ok + rec.claim.fail) + ' times: ' + whyOf('not-claimed') + '.', change: { key: 'via.claim', from: via.claim || 'cta', to: to } });
+        }
+        const slowErrs = ['stale-action', 'server-false', 'no-action-id'];
+        const slowType = (rec.punch && rec.punch.fail >= AGENT_MIN_FAILS && slowErrs.indexOf(topErrOf(rec.punch)) >= 0) ? 'punch' : ((rec.quest && rec.quest.fail >= AGENT_MIN_FAILS && slowErrs.indexOf(topErrOf(rec.quest)) >= 0) ? 'quest' : '');
+        if (slowType && cfg.gapMs !== AGENT_GAP_SLOW) {
+            const r = rec[slowType];
+            add({ id: 'fix:gap:slow', kind: 'fix', type: slowType, err: topErrOf(r), title: 'Reports: slow down', detail: 'Wait 2.5 s between report calls instead of 1.2 s.', why: labelOf(slowType) + ' failed ' + r.fail + ' of ' + (r.ok + r.fail) + ' times: ' + whyOf(topErrOf(r)) + '.', change: { key: 'gap', from: cfg.gapMs || AGENT_GAP_DEFAULT, to: AGENT_GAP_SLOW } });
+        }
+        // ---- better timing: wider gaps after searches that did not count or a captcha ----
+        const sr = rec.search;
+        const badSearch = sr ? (sr.errs['no-credit'] || 0) + (sr.errs['captcha'] || 0) : 0;
+        const curMin = Number(st.minMs) || 45000;
+        const curMax = Number(st.maxMs) || 150000;
+        if (badSearch >= AGENT_MIN_FAILS && curMax < 240000) {
+            const toMin = Math.min(120000, curMin + 15000);
+            const toMax = Math.min(AGENT_SAFE_MAX_MS, Math.max(curMax + 30000, toMin + 15000));
+            add({ id: 'timing:widen', kind: 'timing', type: 'search', title: 'Searches: wait longer', detail: 'Wait ' + Math.round(toMin / 1000) + ' to ' + Math.round(toMax / 1000) + ' s between searches (was ' + Math.round(curMin / 1000) + ' to ' + Math.round(curMax / 1000) + ' s).', why: 'Bing did not count ' + badSearch + ' searches or asked for verification in the last 3 days.', change: { key: 'timing', from: { minMs: curMin, maxMs: curMax }, to: { minMs: toMin, maxMs: toMax } } });
+        }
+        const widened = (Array.isArray(mem.applied) ? mem.applied : []).some(function (a) { return a && a.id === 'timing:widen'; });
+        if (widened && sr && sr.fail === 0 && sr.ok >= 5 && curMax > 150000) {
+            add({ id: 'timing:reset', kind: 'timing', type: 'search', title: 'Searches: back to the normal gap', detail: 'Wait 45 to 150 s again: the last searches all counted.', why: 'No search failed in the last 3 days.', change: { key: 'timing', from: { minMs: curMin, maxMs: curMax }, to: { minMs: 45000, maxMs: 150000 } } });
+        }
+        // ---- new ways to earn: keep earning cards and a second pass at the best hour ----
+        const moreOffers = Array.isArray(statsObj.moreOffers) ? statsObj.moreOffers : [];
+        const openKeep = moreOffers.filter(function (o) { return o && !o.complete && Number(o.points) > 0; });
+        const keepRecent = items.some(function (it) { return it && it.t === 'keep' && it.ok === true && (Number(it.at) || 0) >= now - 48 * 3600 * 1000; });
+        if (!cfg.earn.keep && openKeep.length > 0 && !keepRecent) {
+            const keepPts = openKeep.reduce(function (s, o) { return s + Number(o.points || 0); }, 0);
+            add({ id: 'earn:keep', kind: 'earn', type: 'keep', title: 'Keep earning: claim in the daily pass', detail: openKeep.length + ' Keep earning ' + (openKeep.length === 1 ? 'card is' : 'cards are') + ' open. Claim them in the daily pass.', why: 'Keep earning cards pay ' + keepPts + ' pts and none was claimed in the last 2 days.', change: { key: 'earn.keep', from: false, to: true } });
+        }
+        const extraTypes = ['more', 'explore', 'punch', 'keep', 'quest'];
+        const exHours = new Array(24).fill(0);
+        const exDays = {};
+        items.forEach(function (it) {
+            if (!it || it.ok !== true || extraTypes.indexOf(it.t) < 0) return;
+            const at = Number(it.at) || 0;
+            if (at < now - 14 * 24 * 3600 * 1000) return;
+            exHours[new Date(at).getHours()] += Math.max(0, Number(it.pts) || 0);
+            exDays[agentDayKey(at)] = true;
+        });
+        let bestH = -1;
+        let bestPts = 0;
+        for (let h = 0; h < 24; h += 1) { if (exHours[h] > bestPts) { bestPts = exHours[h]; bestH = h; } }
+        if (cfg.earn.secondPass < 0 && bestH >= 12 && bestPts > 0 && Object.keys(exDays).length >= 2) {
+            const hh = String(bestH).padStart(2, '0') + ':00';
+            add({ id: 'earn:secondpass', kind: 'earn', type: 'more', title: 'Extra tasks: second pass at ' + hh, detail: 'Most extra tasks paid around ' + hh + '. A second daily pass at that hour catches new offers.', why: 'Extra tasks paid ' + bestPts + ' pts around ' + hh + ' in the last 14 days.', change: { key: 'earn.secondPass', from: -1, to: bestH } });
+        }
+        return { at: now, attribution: att, proposals: out.slice(0, AGENT_MAX_PROPOSALS) };
+    }
+    // Apply one proposal: the gate decides. A pass enters the change with a new
+    // version and a rollback record; a fail becomes learned.
+    function agentApply(proposal, ctx) {
+        const c = ctx || {};
+        const now = c.now == null ? Date.now() : Number(c.now);
+        const mem = c.mem || readAgentMem();
+        const cfg = c.cfg || readAgentCfg();
+        const st = c.state || state;
+        const gate = agentGate(proposal, Object.assign({}, c, { mem: mem, cfg: cfg }));
+        if (!gate.ok) {
+            if (proposal && proposal.id) {
+                mem.learned.push({ id: proposal.id, kind: proposal.kind || '', title: proposal.title || '', why: gate.why, at: now });
+                mem.attempts.push({ id: proposal.id, kind: proposal.kind || '', title: proposal.title || '', change: proposal.change || null, at: now, result: 'learned', why: gate.why });
+            }
+            writeAgentMem(mem);
+            return { ok: false, why: gate.why, learned: true };
+        }
+        const key = proposal.change.key;
+        const to = proposal.change.to;
+        const from = proposal.change.from;
+        const version = Math.max(0, Number(cfg.version) || 0) + 1;
+        if (key === 'timing') { st.minMs = Number(to.minMs); st.maxMs = Number(to.maxMs); }
+        else if (key === 'gap') { cfg.gapMs = Number(to) === AGENT_GAP_SLOW ? AGENT_GAP_SLOW : AGENT_GAP_DEFAULT; }
+        else if (key === 'via.search' || key === 'via.daily' || key === 'via.more' || key === 'via.explore' || key === 'via.claim') { cfg.via[String(key).slice(4)] = to; }
+        else if (key === 'earn.keep') { cfg.earn.keep = to === true; }
+        else if (key === 'earn.secondPass') { cfg.earn.secondPass = Number(to); }
+        cfg.version = version;
+        writeAgentCfg(cfg);
+        mem.version = version;
+        mem.applied.push({ id: proposal.id, kind: proposal.kind, type: proposal.type || '', err: proposal.err || '', key: key, from: from, to: to, at: now, version: version });
+        mem.history.push({ version: version, at: now, id: proposal.id, kind: proposal.kind, title: proposal.title || '', key: key, from: from, to: to, result: 'entered' });
+        mem.attempts.push({ id: proposal.id, kind: proposal.kind, title: proposal.title || '', change: proposal.change, at: now, result: 'entered', why: '' });
+        writeAgentMem(mem);
+        try { if (typeof save === 'function') save(); } catch (e) { /* optional */ }
+        return { ok: true, version: version };
+    }
+    // Rollback: restore the value a change replaced and mark it learned, so the
+    // agent does not try it again.
+    function agentRollback(version, ctx) {
+        const c = ctx || {};
+        const now = c.now == null ? Date.now() : Number(c.now);
+        const mem = c.mem || readAgentMem();
+        const cfg = c.cfg || readAgentCfg();
+        const st = c.state || state;
+        const hist = Array.isArray(mem.history) ? mem.history : [];
+        let idx = -1;
+        for (let i = hist.length - 1; i >= 0; i -= 1) {
+            if (hist[i] && hist[i].result === 'entered' && (version == null || Number(hist[i].version) === Number(version))) { idx = i; break; }
+        }
+        if (idx < 0) return { ok: false, why: 'nothing to roll back' };
+        const h = hist[idx];
+        const key = String(h.key || '');
+        const from = h.from;
+        if (key === 'timing' && from && typeof from === 'object') { st.minMs = Number(from.minMs) || 45000; st.maxMs = Number(from.maxMs) || 150000; }
+        else if (key === 'gap') { cfg.gapMs = Number(from) === AGENT_GAP_SLOW ? AGENT_GAP_SLOW : AGENT_GAP_DEFAULT; }
+        else if (key === 'via.search' || key === 'via.daily' || key === 'via.more' || key === 'via.explore' || key === 'via.claim') { if (from) cfg.via[String(key).slice(4)] = from; else delete cfg.via[String(key).slice(4)]; }
+        else if (key === 'earn.keep') { cfg.earn.keep = from === true; }
+        else if (key === 'earn.secondPass') { cfg.earn.secondPass = Number(from); }
+        const nextVersion = Math.max(0, Number(cfg.version) || 0) + 1;
+        cfg.version = nextVersion;
+        writeAgentCfg(cfg);
+        hist[idx].result = 'rolled';
+        hist[idx].rolledAt = now;
+        mem.history = hist;
+        mem.applied = (Array.isArray(mem.applied) ? mem.applied : []).filter(function (a) { return a && a.id !== h.id; });
+        mem.learned.push({ id: h.id, kind: h.kind || '', title: h.title || h.id, why: 'rolled back', at: now });
+        mem.history.push({ version: nextVersion, at: now, id: h.id, kind: h.kind || '', title: h.title || '', key: key, from: h.to, to: from, result: 'rolled' });
+        mem.version = nextVersion;
+        mem.attempts.push({ id: h.id, kind: h.kind || '', title: h.title || h.id, change: { key: key, from: h.to, to: from }, at: now, result: 'rolled', why: 'rolled back' });
+        writeAgentMem(mem);
+        try { if (typeof save === 'function') save(); } catch (e) { /* optional */ }
+        return { ok: true, version: nextVersion };
+    }
+    // What the real page and account can do right now, for the gate probe.
+    function agentProbe() {
+        const out = { canHttp: false, canFrame: false, dailyDom: false, explorePage: false, claimCta: false, claimEdge: false, flyoutMore: false };
+        try { out.canHttp = typeof canHttpSearch === 'function' && canHttpSearch(); } catch (e) { /* optional */ }
+        try { out.canFrame = typeof canFrameSearch === 'function' && canFrameSearch(); } catch (e) { /* optional */ }
+        try { out.dailyDom = (typeof dailySetCollect === 'function' && dailySetCollect(document).length > 0) || (typeof rscDailyCards === 'function' && rscDailyCards(document).length > 0); } catch (e) { /* optional */ }
+        try { out.explorePage = (typeof rewardsApiMode === 'function' && rewardsApiMode()) || /^\/earn\/?$/i.test(String(location.pathname || '')); } catch (e) { /* optional */ }
+        try { out.claimCta = (typeof claimCards === 'function' && claimCards().length > 0) || (typeof claimCtaNodes === 'function' && claimCtaNodes(document).length > 0); } catch (e) { /* optional */ }
+        try { out.claimEdge = typeof EDGE_API !== 'undefined' && !!EDGE_API && typeof postClaimServerAction === 'function'; } catch (e) { /* optional */ }
+        try { out.flyoutMore = Array.isArray(stats.moreOffers) && stats.moreOffers.some(function (o) { return o && !o.complete && Number(o.points) > 0; }); } catch (e) { /* optional */ }
+        return out;
+    }
+    // One full round: read, attribute, propose, gate, apply (max N), roll back
+    // changes that did not help, remember the result.
+    function agentRunRound(opts) {
+        const o = opts || {};
+        const now = o.now == null ? Date.now() : Number(o.now);
+        const force = o.force === true;
+        if (typeof suspendedNow === 'function' && suspendedNow()) return { skipped: 'suspended' };
+        if (state.captchaStop) return { skipped: 'captcha' };
+        const mem = readAgentMem();
+        if (!force && mem.at && now - mem.at < AGENT_ROUND_MS) return { skipped: 'wait' };
+        const cfg = readAgentCfg();
+        const journal = readJournal();
+        const att = agentAttribution(journal, now);
+        const round = mem.round + 1;
+        mem.round = round;
+        mem.at = now;
+        // Roll back a change that did not help: older than 2 days and the task
+        // still fails the same way.
+        const rolled = [];
+        (mem.applied || []).slice().forEach(function (a) {
+            if (!a || !a.id || now - (Number(a.at) || 0) < AGENT_ROLLBACK_MS) return;
+            const f = (att.failing || []).find(function (x) { return x.t === a.type; });
+            if (a.kind === 'fix' && f && a.err && f.err === a.err) {
+                const r = agentRollback(a.version, { now: now, mem: mem, cfg: cfg, state: state });
+                if (r.ok) rolled.push(a.id);
+            }
+        });
+        const probe = agentProbe();
+        const ctx = { now: now, journal: journal, state: state, stats: stats, mem: mem, cfg: cfg, attribution: att, probe: probe, entered: 0 };
+        const roundOut = agentRound(ctx);
+        const results = [];
+        let entered = 0;
+        roundOut.proposals.forEach(function (p) {
+            const r = agentApply(p, Object.assign({}, ctx, { entered: entered }));
+            if (r.ok) entered += 1;
+            results.push({ id: p.id, kind: p.kind, title: p.title, detail: p.detail, why: p.why, result: r.ok ? 'entered' : 'learned', why2: r.ok ? '' : r.why });
+        });
+        mem.last = { round: round, at: now, entered: entered, learned: results.filter(function (x) { return x.result === 'learned'; }).length, rolled: rolled.length, proposals: results };
+        writeAgentMem(mem);
+        try { if (typeof save === 'function') save(); } catch (e) { /* optional */ }
+        try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
+        return { round: round, entered: entered, learned: mem.last.learned, rolled: rolled.length, proposals: results, attribution: att };
+    }
+    function agentRoundDue(now) {
+        const t = now == null ? Date.now() : Number(now);
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (state.captchaStop) return false;
+        const mem = readAgentMem();
+        if (mem.at && t - mem.at < AGENT_ROUND_MS) return false;
+        const j = readJournal();
+        return j.items.length > 0 || mem.round > 0;
+    }
+    function agentStatus() {
+        const mem = readAgentMem();
+        const att = agentAttribution(readJournal(), Date.now());
+        const last = mem.last || null;
+        const learned = Array.isArray(mem.learned) ? mem.learned : [];
+        const top = att.top && att.top.length ? att.top[0] : null;
+        const fail = att.failing && att.failing.length ? att.failing[0] : null;
+        const lastLearned = learned.length ? learned[learned.length - 1] : null;
+        const learnedLine = lastLearned ? ('learned: ' + (lastLearned.title || lastLearned.id) + ' (' + (lastLearned.why || '') + ')') : (fail ? (fail.label + ' fails: ' + fail.why) : (top ? (top.label + ' pays most: ' + top.avg + ' pts a task') : 'no tasks yet'));
+        return {
+            round: mem.round,
+            version: mem.version,
+            learnedCount: learned.length,
+            learned: learned.slice(-3).map(function (x) { return { id: x.id, title: x.title || x.id, why: x.why || '' }; }),
+            learnedLine: learnedLine,
+            top: top ? { label: top.label, pts: top.pts, avg: top.avg } : null,
+            failing: fail ? { label: fail.label, fail: fail.fail, why: fail.why } : null,
+            last: last ? { round: last.round, at: last.at, entered: last.entered, learned: last.learned, rolled: last.rolled || 0, proposals: (last.proposals || []).map(function (p) { return { id: p.id, kind: p.kind, title: p.title, result: p.result, why: p.why2 || p.why || '' }; }) } : null,
+            result: last ? (last.entered + ' in · ' + last.learned + ' learned' + (last.rolled ? ' · ' + last.rolled + ' rolled back' : '')) : 'no round yet'
+        };
+    }
+    function agentRunNow() {
+        const r = agentRunRound({ force: true });
+        try { flashStatus(r && r.skipped ? 'AI agent: ' + r.skipped : 'AI agent round ' + (r.round || 0) + ': ' + (r.entered || 0) + ' in, ' + (r.learned || 0) + ' learned'); } catch (e) { /* optional */ }
+        agentSig = '';
+        try { render(); } catch (e) { /* optional */ }
+        return r;
+    }
+    // 3.1.0: a second daily pass at the hour the agent picked. It catches the
+    // extra tasks that show up later in the day.
+    function agentSecondPassDue(now) {
+        const t = now == null ? Date.now() : Number(now);
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (state.captchaStop || state.running || state.dailyOnly || state.workTab || state.paused) return false;
+        if (!state.autoDaily || state.autoPaused) return false;
+        const h = agentEarn('secondPass');
+        if (!(h >= 0 && h <= 23)) return false;
+        if (new Date(t).getHours() !== h) return false;
+        if (state.secondPassDay === dailyDayKey()) return false;
+        return true;
+    }
+    function agentSecondPass(now) {
+        const t = now == null ? Date.now() : Number(now);
+        state.secondPassDay = dailyDayKey();
+        rscTriedAt = 0;
+        extrasTriedAt = 0;
+        discoveryTriedAt = 0;
+        claimTriedAt = 0;
+        claimEdgeAt = 0;
+        try { save(); } catch (e) { /* optional */ }
+        if (typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) {
+            try { maybeCompleteDailySetRsc(t); } catch (e) { /* optional */ }
+            try { maybeCompleteExtrasRsc(t); } catch (e) { /* optional */ }
+            try { maybeDiscovery(t); } catch (e) { /* optional */ }
+            try { maybeClaim(); } catch (e) { /* optional */ }
+            try { maybeClaimEdge(t); } catch (e) { /* optional */ }
+            try { maybeExploreQuiet(t); } catch (e) { /* optional */ }
+            return true;
+        }
+        return runDailyNow();
     }
     // Pure: the last seven local days, oldest first, each with its result.
     function weekStrip(runs, today) {
@@ -1422,6 +2002,7 @@
                 state.pending = null;
                 state.pendingSince = 0;
                 state.lastRecovered = 'http retry #' + state.failStreak + ' at ' + formatTime(now);
+                try { journalNote('search', false, 0, 'http', 'timeout'); } catch (e) { /* optional */ }
                 const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
                 state.nextAt = now + backoff;
                 save();
@@ -1506,6 +2087,7 @@
     let workerShut = false;
     let wdOpenTimer = null;
     let autoTimer = null;
+    let agentTimer = null;
     function clearEngineTimers() {
         activityToken += 1;
         try { if (timer) clearInterval(timer); } catch (e) { /* ignore */ }
@@ -1814,6 +2396,7 @@
     // 3.0.9: a verification page is a hard stop too. Nothing retries by itself.
     function stopForChallenge() {
         state.captchaStop = true;
+        try { journalNote('search', false, 0, 'page', 'captcha'); } catch (e) { /* optional */ }
         state.paused = 'captcha';
         state.pausedAt = Date.now();
         state.running = false;
@@ -2550,11 +3133,12 @@
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         let items = null;
         try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
-        if (!items) return false;
+        if (!items) { try { journalNote('daily', false, 0, 'rsc', 'no-rsc'); } catch (e) { /* optional */ } return false; }
         let open = items.filter(function (it) { return !it.isCompleted; });
         const firstOpen = open.slice();
         if (open.length) {
             let id = await discoverReportAction(w);
+            if (!id) { try { journalNote('daily', false, 0, 'reportActivity', 'no-action-id'); } catch (e) { /* optional */ } }
             if (id) {
                 for (let i = 0; i < open.length && i < 6; i += 1) {
                     reportActionStale = false;
@@ -2567,8 +3151,9 @@
                             ok = await reportDailyCardAction(w, open[i], id);
                         }
                     }
+                    if (!ok) { try { journalNote('daily', false, 0, 'reportActivity', (reportActionStale ? 'stale-action' : (reportActionAnswered ? 'server-false' : 'network'))); } catch (e) { /* optional */ } }
                     if (!ok && reportActionStale) break;
-                    await new Promise(function (res) { setTimeout(res, 1200); });
+                    await new Promise(function (res) { setTimeout(res, (typeof agentGap === 'function' ? agentGap() : 1200)); });
                 }
                 try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
             }
@@ -2582,6 +3167,7 @@
             items.forEach(function (it) {
                 if (it && it.isCompleted && wasOpen[it.offerId]) {
                     try { noteAct('Daily set: ' + (it.title || 'card'), it.points); } catch (e) { /* optional */ }
+                    try { journalNote('daily', true, it.points, 'reportActivity', ''); } catch (e) { /* optional */ }
                 }
             });
         }
@@ -2617,6 +3203,7 @@
     }
     function maybeCompleteDailySetRsc(now) {
         const t = now == null ? Date.now() : now;
+        if (typeof agentVia === 'function' && agentVia('daily') === 'dom') return;
         if (t - rscTriedAt < 45000) return;
         rscTriedAt = t;
         try { completeDailySetRsc(window).catch(function () { /* retried in 45 s */ }); } catch (e) { /* optional */ }
@@ -3291,7 +3878,7 @@
             const picked = pickBonusOffers(offers, open, tried, todayKey());
             if (!picked.length) return false;
             let actionId = await discoverReportAction(w);
-            if (!actionId) { try { noteRetry('More activity: page changed, retry in 45s'); } catch (e) { /* optional */ } return false; }
+            if (!actionId) { try { journalNote('more', false, 0, 'reportActivity', 'no-action-id'); } catch (e) { /* optional */ } try { noteRetry('More activity: page changed, retry in 45s'); } catch (e) { /* optional */ } return false; }
             const nowTried = tried.slice();
             let done = 0;
             for (let i = 0; i < picked.length; i += 1) {
@@ -3307,6 +3894,7 @@
                         ok = await reportBonusOfferAction(w, item, actionId);
                     }
                 }
+                if (!ok) { try { journalNote('more', false, 0, 'reportActivity', (reportActionStale ? 'stale-action' : (reportActionAnswered ? 'server-false' : 'network'))); } catch (e) { /* optional */ } }
                 if (!ok && reportActionStale) { try { noteRetry('More activity: page changed, retry in 45s'); } catch (e) { /* optional */ } break; }
                 // 2.60.0: the server answered false (a visit task, not a server
                 // action): mark it tried for the day, do not ask every 45 s.
@@ -3323,8 +3911,9 @@
                     done += 1;
                     try { flashStatus('More activity done: ' + item.title); } catch (e) { /* optional */ }
                     try { noteAct('More activity: ' + item.title, item.points); } catch (e) { /* optional */ }
+                    try { journalNote('more', true, item.points, 'reportActivity', ''); } catch (e) { /* optional */ }
                 }
-                if (i < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
+                if (i < picked.length - 1) await new Promise(function (res) { setTimeout(res, (typeof agentGap === 'function' ? agentGap() : 1200)); });
             }
             try {
                 const after = await fetchBonusOffersRsc(w, eligible);
@@ -3515,7 +4104,7 @@
         punchBusy = true;
         try {
             let actionId = await discoverReportAction(w);
-            if (!actionId) { try { noteRetry('Punch card: page changed, retry in 45s'); } catch (e) { /* optional */ } return false; }
+            if (!actionId) { try { journalNote('punch', false, 0, 'reportActivity', 'no-action-id'); } catch (e) { /* optional */ } try { noteRetry('Punch card: page changed, retry in 45s'); } catch (e) { /* optional */ } return false; }
             const tried = readTriedIds(PUNCH_TRIED_KEY);
             const nowTried = tried.slice();
             const waitAt = readPunchWait();
@@ -3566,6 +4155,7 @@
                             ok = await reportPunchChildAction(w, card.offerId, child, actionId);
                         }
                     }
+                    if (!ok) { try { journalNote((quest ? 'quest' : 'punch'), false, 0, 'reportActivity', (reportActionStale ? 'stale-action' : (reportActionAnswered ? 'server-false' : 'network'))); } catch (e) { /* optional */ } }
                     if (!ok && reportActionStale) { staleStop = true; break; }
                     // 2.60.0: the server answered false (a visit task, not a
                     // server action): mark it tried for the day, do not ask
@@ -3587,9 +4177,10 @@
                             const stepName = child.title && child.title !== child.offerId ? child.title : card.title;
                             try { flashStatus('Punch card step done: ' + stepName); } catch (e) { /* optional */ }
                             try { noteAct('Punch card: ' + stepName, child.points); } catch (e) { /* optional */ }
+                            try { journalNote('punch', true, child.points, 'reportActivity', ''); } catch (e) { /* optional */ }
                         }
                     }
-                    if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, 1200); });
+                    if (k < picked.length - 1) await new Promise(function (res) { setTimeout(res, (typeof agentGap === 'function' ? agentGap() : 1200)); });
                 }
                 if (staleStop) break;
                 if (posted.length) {
@@ -3605,6 +4196,7 @@
                             const name = child.title && child.title !== child.offerId ? child.title : card.title;
                             try { flashStatus('Quest step done: ' + name); } catch (e) { /* optional */ }
                             try { noteAct('Quest: ' + name, child.points); } catch (e) { /* optional */ }
+                            try { journalNote('quest', true, child.points, 'reportActivity', ''); } catch (e) { /* optional */ }
                         }
                     });
                     writeTriedIds(PUNCH_TRIED_KEY, nowTried);
@@ -3791,9 +4383,9 @@
             const earnHtml = await gmRequestText(origin + '/earn', { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
             if (!earnHtml) return false;
             const parents = appQuestParentIds(earnHtml);
-            if (!parents.length) { appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
+            if (!parents.length) { try { journalNote('quest', false, 0, 'reportActivity', 'no-kids'); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
             const actionId = await discoverReportAction(w);
-            if (!actionId) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parents[0]); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
+            if (!actionId) { try { journalNote('quest', false, 0, 'reportActivity', 'no-action-id'); } catch (e) { /* optional */ } try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parents[0]); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); return false; }
             const deployId = appQuestDeployId(earnHtml);
             const nowTried = tried.slice();
             let done = 0;
@@ -3832,7 +4424,7 @@
                 const body = JSON.stringify([kid.hash, 11, { offerid: kid.offerId, isPromotional: '$undefined', timezoneOffset: String(new Date().getTimezoneOffset()) }]);
                 const saText = await gmRequestText(origin + '/earn', { method: 'POST', headers: saHeaders, body: body });
                 const accepted = !!(saText && /(^|\n)1:true/.test(saText));
-                if (!accepted) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parentId); } catch (e) { /* optional */ } appQuestNextAt = now + 5 * 60000; writeAppQuestWait(appQuestNextAt); continue; }
+                if (!accepted) { try { journalNote('quest', false, 0, 'reportActivity', 'server-false'); } catch (e) { /* optional */ } try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parentId); } catch (e) { /* optional */ } appQuestNextAt = now + 5 * 60000; writeAppQuestWait(appQuestNextAt); continue; }
                 await new Promise(function (res) { setTimeout(res, 2500); });
                 const afterHtml = await gmRequestText(pageUrl, { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
                 const after = afterHtml ? appQuestKids(afterHtml) : [];
@@ -3846,6 +4438,7 @@
                     done += 1;
                     try { flashStatus('App quest step done: ' + kid.title + (kid.points > 0 ? ' (+' + kid.points + ' pts)' : '')); } catch (e) { /* optional */ }
                     try { noteAct('App quest: ' + kid.title, kid.points); } catch (e) { /* optional */ }
+                    try { journalNote('quest', true, kid.points, 'reportActivity', ''); } catch (e) { /* optional */ }
                 }
             }
             if (!open && !nowTried.some(function (x) { return /^parent:/.test(x); })) { try { if (typeof writeAppQuestWaitId === 'function') writeAppQuestWaitId(parents[0]); } catch (e) { /* optional */ } appQuestNextAt = now + APP_QUEST_WAIT_MS; writeAppQuestWait(appQuestNextAt); }
@@ -4356,7 +4949,8 @@
         save();
         render();
         exploreQuietBusy = true;
-        Promise.resolve().then(function () { return exploreQuietCard(ex.current, entry, rep); }).catch(function () { return { ok: false, ig: '' }; }).then(function (res) {
+        const viaPage = typeof agentVia === 'function' && agentVia('explore') === 'page';
+        Promise.resolve().then(function () { return viaPage ? { ok: false, ig: '' } : exploreQuietCard(ex.current, entry, rep); }).catch(function () { return { ok: false, ig: '' }; }).then(function (res) {
             exploreQuietBusy = false;
             const cur = readExplore();
             const c = cur.current;
@@ -4364,6 +4958,7 @@
             if (res && res.ok) {
                 if (cur.done.indexOf(card.id) < 0) cur.done.push(card.id);
                 try { noteAct('Explore: ' + card.title, card.points || 10); } catch (e) { /* optional */ }
+                try { journalNote('explore', true, card.points || 10, 'flyout', ''); } catch (e) { /* optional */ }
                 cur.current = null;
                 writeExplore(cur);
                 save();
@@ -4460,6 +5055,7 @@
                 if (res.ok) {
                     if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id);
                     try { noteAct('Explore: ' + cur.title, cur.points || 10); } catch (e) { /* optional */ }
+                    try { journalNote('explore', true, cur.points || 10, 'page', ''); } catch (e) { /* optional */ }
                 } else if (cur.alt && !cur.retried) {
                     // 2.70.0: the card is still open: try the second term once.
                     cur.query = cur.alt;
@@ -4472,7 +5068,7 @@
                     render();
                     try { location.assign(exploreSearchUrl(cur.query, '', true)); } catch (e) { /* next tick */ }
                     return true;
-                } else { try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
+                } else { try { journalNote('explore', false, 0, 'page', 'not-credited'); } catch (e) { /* optional */ } try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
                 ex.current = null;
                 writeExplore(ex);
                 save();
@@ -4552,7 +5148,7 @@
                 let painted = false;
                 try { painted = !!(document.querySelectorAll && document.querySelectorAll('section#exploreonbing a[href], a[href*="rwAutoFlyout=exb"], a[href*="exploreonbing"]').length); } catch (e) { painted = false; }
                 const gone = painted && !still;
-                if (gone || ptsUp) { if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id); try { noteAct('Explore: ' + cur.title, cur.points || 10); } catch (e) { /* optional */ } }
+                if (gone || ptsUp) { if (ex.done.indexOf(cur.id) < 0) ex.done.push(cur.id); try { noteAct('Explore: ' + cur.title, cur.points || 10); } catch (e) { /* optional */ } try { journalNote('explore', true, cur.points || 10, 'page', ''); } catch (e) { /* optional */ } }
                 else if (painted && cur.alt && !cur.retried && typeof reportFlyoutActivity === 'function') {
                     // 2.70.0: the card is still open after the first search:
                     // report it again and try the second term once.
@@ -4573,7 +5169,7 @@
                     }
                     return true;
                 }
-                else if (painted) { try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
+                else if (painted) { try { journalNote('explore', false, 0, 'page', 'not-credited'); } catch (e) { /* optional */ } try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
                 else if (now - (Number(cur.at) || now) < 15000) return true;
                 else { try { exploreRetry(ex, cur.id, cur.title, now); } catch (e) { if (ex.tried.indexOf(cur.id) < 0) ex.tried.push(cur.id); } }
                 ex.current = null;
@@ -4954,10 +5550,14 @@
             render();
         };
         try {
-            completeBonusOffersRsc(window)
-                .catch(function () { /* optional */ })
+            const moreVia = (typeof agentVia === 'function' ? agentVia('more') : '');
+            const morePass = moreVia === 'flyout' && typeof completeFlyoutMoreOffers === 'function'
+                ? completeFlyoutMoreOffers(true).catch(function () { /* optional */ })
+                : completeBonusOffersRsc(window).catch(function () { /* optional */ });
+            morePass
                 .then(function () { return completePunchCardsRsc(window); })
                 .then(function () { return completeAppQuest(window); })
+                .then(function () { return (typeof agentEarn === 'function' && agentEarn('keep') && typeof completeFlyoutMoreOffers === 'function') ? completeFlyoutMoreOffers(false).catch(function () { /* optional */ }) : false; })
                 .then(finish, finish);
         } catch (e) { finish(); }
     }
@@ -5076,8 +5676,10 @@
             if (claimed) {
                 try { flashStatus('Discovery +' + pick.points + ' pts'); } catch (e) { /* optional */ }
                 try { noteAct('Discovery', pick.points); } catch (e) { /* optional */ }
+                try { journalNote('discovery', true, pick.points, 'discovery', ''); } catch (e) { /* optional */ }
                 try { if (typeof fetchFlyoutStats === 'function') fetchFlyoutStats(true); } catch (e) { /* optional */ }
             }
+            if (!claimed) { try { journalNote('discovery', false, 0, 'discovery', 'not-claimed'); } catch (e) { /* optional */ } }
             return claimed;
         } catch (e) {
             return false;
@@ -5617,6 +6219,7 @@
                     ds.current = null;
                     ds.giveUpAt = 0;
                     try { noteAct('Daily set: ' + (cur.title || 'card'), cur.points); } catch (e) { /* optional */ }
+                    try { journalNote('daily', true, cur.points, 'dom', ''); } catch (e) { /* optional */ }
                     try { stats.dailySetDone = ds.done.length; stats.dailySetMax = cnt.max; stats.dailySetLocal = true; } catch (e) { /* optional */ }
                     save();
                     render();
@@ -5638,7 +6241,7 @@
                     tries[key] = (tries[key] || 0) + 1;
                     try { noteRetry('Daily set: ' + (cur.title || 'card') + ' did not count, retry #' + tries[key]); } catch (e) { /* optional */ }
                 }
-                if (credited) { try { noteAct('Daily set: ' + (cur.title || 'card'), cur.points); } catch (e) { /* optional */ } }
+                if (credited) { try { noteAct('Daily set: ' + (cur.title || 'card'), cur.points); } catch (e) { /* optional */ } try { journalNote('daily', true, cur.points, 'dom', ''); } catch (e) { /* optional */ } }
                 // Every card of today's page is verified done: the set is done
                 // even without a dashboard counter.
                 try {
@@ -5957,6 +6560,7 @@
                         state.pending = null;
                         state.pendingSince = 0;
                         state.lastRecovered = 'http retry #' + state.failStreak + ' at ' + formatTime(Date.now());
+                        try { journalNote('search', false, 0, 'http', 'http-fail'); } catch (e) { /* optional */ }
                         const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
                         state.nextAt = Date.now() + backoff;
                         if (state.failStreak === 1 || state.failStreak % 10 === 0) { try { noteRetry('Searches: search did not finish, retry #' + state.failStreak + ' in ' + Math.max(1, Math.round(backoff / 1000)) + 's'); } catch (e) { /* optional */ } }
@@ -5985,6 +6589,7 @@
             state.progress[p.phase] = Math.min(limit, state.progress[p.phase] + 1);
             p.credited = true;
             if (typeof bumpDaySearches === 'function') bumpDaySearches();
+            try { journalNote('search', true, (typeof pointsPerSearchOf === 'function' ? pointsPerSearchOf(stats) : 5), why || 'page', ''); } catch (e) { /* optional */ }
         }
         state.pending = null;
         state.pendingSince = 0;
@@ -6111,6 +6716,7 @@
         state.stagnant = 0;
         state.creditCheck = null;
         const noCreditNow = Date.now();
+        try { journalNote('search', false, 0, 'page', 'no-credit'); } catch (e) { /* optional */ }
         state.lastNoCreditAt = noCreditNow;
         state.autoCooldownUntil = noCreditNow + NO_CREDIT_COOLDOWN_MS;
         recordRun(totalDone(), totalPlanned(), runExtra());
@@ -6399,6 +7005,7 @@
                 state.pending = null;
                 state.pendingSince = 0;
                 state.lastRecovered = 'step retry #' + state.failStreak + ' at ' + formatTime(now);
+                try { journalNote('search', false, 0, 'page', 'timeout'); } catch (e) { /* optional */ }
                 // growing backoff 1s, 2s, 4s ... capped at 20s, so a dead network
                 // is retried politely and the run never spins.
                 const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
@@ -6444,6 +7051,7 @@
                 state.pending = null;
                 state.pendingSince = 0;
                 state.lastRecovered = 'step retry #' + state.failStreak + ' at ' + formatTime(now);
+                try { journalNote('search', false, 0, 'frame', 'timeout'); } catch (e) { /* optional */ }
                 const backoff = Math.min(20000, 1000 * Math.pow(2, Math.min(5, state.failStreak - 1)));
                 state.nextAt = now + backoff;
                 if (state.failStreak === 1 || state.failStreak % 10 === 0) { try { noteRetry('Searches: search did not finish, retry #' + state.failStreak + ' in ' + Math.max(1, Math.round(backoff / 1000)) + 's'); } catch (e) { /* optional */ } }
@@ -6499,6 +7107,19 @@
         // this tab in the hidden frame (2.43.0: no tab, no window, no page
         // change). Rewards tabs use the background work tab.
         if (!state.workTab) {
+            const wantRunner = (typeof agentVia === 'function' ? agentVia('search') : '');
+            if (wantRunner === 'frame' && canFrameSearch()) {
+                startFrameRun();
+                startNextSearch();
+                render();
+                return;
+            }
+            if (wantRunner === 'http' && canHttpSearch()) {
+                startHttpRun();
+                startNextSearch();
+                render();
+                return;
+            }
             if (canHttpSearch()) {
                 startHttpRun();
                 startNextSearch();
@@ -8409,9 +9030,11 @@
         last.check = chk.text;
         writeClaims(list);
         try { noteAct('Claim', last.points); } catch (e) { /* optional */ }
+        try { journalNote('claim', true, last.points, 'claim-cta', ''); } catch (e) { /* optional */ }
         render();
     }
     function maybeClaim() {
+        if (typeof agentVia === 'function' && agentVia('claim') === 'edge') return;
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
         const cards = claimCards();
@@ -8468,6 +9091,7 @@
             claimNote = clicked > 0 ? 'claiming\u2026' : 'no claim button found';
             if (clicked <= 0 && pendingAtFinish) claimNote = 'claim pending\u2026';
             // 2.92.0: a failed claim is noted in today's log and tried again.
+            if (clicked <= 0) { try { journalNote('claim', false, 0, 'claim-cta', (pendingAtFinish ? 'pending' : 'not-claimed')); } catch (e) { /* optional */ } }
             if (clicked <= 0 && pendingAtFinish) { try { noteRetry('Claim: still pending, retry in 1 min'); } catch (e) { /* optional */ } }
             else if (clicked <= 0 && !pendingAtFinish && readReadyFromPage() !== 0) { try { noteRetry('Claim: no button found, retry in 1 min'); } catch (e) { /* optional */ } }
             // 2.26.0: nothing was clicked on a page that says Ready to claim 0:
@@ -8509,8 +9133,8 @@
                             break;
                         }
                     }
-                    if (ok) { try { noteAct('Claim', rec.points); } catch (e) { /* optional */ } }
-                    else { try { noteRetry('Claim: not confirmed, retry in 1 min'); } catch (e) { /* optional */ } }
+                    if (ok) { try { noteAct('Claim', rec.points); } catch (e) { /* optional */ } try { journalNote('claim', true, rec.points, 'claim-cta', ''); } catch (e) { /* optional */ } }
+                    else { try { journalNote('claim', false, 0, 'claim-cta', 'not-claimed'); } catch (e) { /* optional */ } try { noteRetry('Claim: not confirmed, retry in 1 min'); } catch (e) { /* optional */ } }
                     // 2.28.0: every Ready to claim item: when the claim landed and
                     // the page still shows a positive amount ready (a second card),
                     // run another pass (max 3) instead of leaving it unclaimed.
@@ -8602,6 +9226,7 @@
     let claimEdgeBusy = false;
     function maybeClaimEdge(now) {
         const t = now == null ? Date.now() : now;
+        if (typeof agentVia === 'function' && agentVia('claim') === 'cta') return;
         if (claimEdgeBusy || !(typeof EDGE_API !== 'undefined' && EDGE_API) || onRewardsHost()) return;
         if (state.running || state.paused) return;
         const claimable = stats.claimable != null ? Number(stats.claimable) : null;
@@ -8616,6 +9241,7 @@
         postClaimServerAction().then(function (r) {
             claimEdgeBusy = false;
             if (!r || !r.ok) {
+                try { journalNote('claim', false, 0, 'claim-edge', 'not-claimed'); } catch (e) { /* optional */ }
                 if (claimable == null) state.claimCheckDay = todayKey();
                 try { noteRetry('Claim: no claim button found, retry in 10 min'); } catch (e) { /* optional */ }
                 save();
@@ -8636,8 +9262,8 @@
                     for (let i = l2.length - 1; i >= 0; i -= 1) {
                         if (l2[i].at === rec.at) { l2[i].after = after != null ? after : null; l2[i].ok = ok; l2[i].verified = ok; writeClaims(l2); break; }
                     }
-                    if (ok) { try { noteAct('Claim', pts); } catch (e) { /* optional */ } }
-                    else { try { noteRetry('Claim: not confirmed, retry in 10 min'); } catch (e) { /* optional */ } }
+                    if (ok) { try { noteAct('Claim', pts); } catch (e) { /* optional */ } try { journalNote('claim', true, pts, 'claim-edge', ''); } catch (e) { /* optional */ } }
+                    else { try { journalNote('claim', false, 0, 'claim-edge', 'not-claimed'); } catch (e) { /* optional */ } try { noteRetry('Claim: not confirmed, retry in 10 min'); } catch (e) { /* optional */ } }
                     claimNote = '';
                     render();
                 }, 1800);
@@ -11794,7 +12420,7 @@
                 if (r && r.ok) {
                     checkInDone = true;
                     try { GM_setValue(DAPI_CHECKIN_KEY, day); } catch (e) { /* optional */ }
-                    if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } try { noteAct('App check-in', r.p); } catch (e) { /* optional */ } }
+                    if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } try { noteAct('App check-in', r.p); } catch (e) { /* optional */ } try { journalNote('checkin', true, r.p, 'dapi', ''); } catch (e) { /* optional */ } }
                 }
             }
             // 2) the open cards: Keep earning cards, old Daily set quizzes and
@@ -11831,7 +12457,7 @@
                 if (i < readLeft - 1) await dapiSleep(1500);
             }
             if (readGained > 0) { try { flashStatus('Read to earn +' + readGained + ' pts'); } catch (e) { /* optional */ } }
-            if (readGained > 0) { try { noteAct('Read to earn', readGained); } catch (e) { /* optional */ } }
+            if (readGained > 0) { try { noteAct('Read to earn', readGained); } catch (e) { /* optional */ } try { journalNote('read', true, readGained, 'dapi', ''); } catch (e) { /* optional */ } }
             // 4) the app numbers for the panel.
             const after = await dapiMe(token);
             if (after) {
@@ -11945,6 +12571,7 @@
                     try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
                     try { flashStatus('Keep earning done: ' + o.title + ' +' + r.earned + ' pts'); } catch (e) { /* optional */ }
                     try { noteAct('Keep earning: ' + o.title, r.earned); } catch (e) { /* optional */ }
+                    try { journalNote('keep', true, r.earned, 'flyout', ''); } catch (e) { /* optional */ }
                 } else if (r.complete) {
                     o.complete = true;
                     try { if (typeof markFlyoutDone === 'function') markFlyoutDone(o.offerId); } catch (e) { /* optional */ }
@@ -13051,6 +13678,31 @@
                 r.pct != null ? el('span', { class: 'em-bar', 'aria-hidden': 'true' }, el('i', { class: 'em-fill', style: 'width:' + r.pct + '%' })) : null
             ));
         });
+    }
+    // 3.1.0: the AI agent card: what it learned, the last round proposals and
+    // the result. Hidden until the agent has run at least once.
+    let agentSig = '';
+    function paintAgent() {
+        if (!refs.agentCard) return;
+        const st = agentStatus();
+        const show = st.round > 0 || st.learnedCount > 0;
+        refs.agentCard.hidden = !show;
+        if (!show) return;
+        const sig = JSON.stringify([st.round, st.version, st.learnedLine, st.result, st.last ? st.last.proposals : null]);
+        if (sig === agentSig) return;
+        agentSig = sig;
+        refs.agRound.textContent = 'round ' + st.round + (st.version ? ' · v' + st.version : '');
+        refs.agLearned.textContent = st.learnedLine;
+        refs.agList.textContent = '';
+        const props = st.last && Array.isArray(st.last.proposals) ? st.last.proposals : [];
+        props.forEach(function (p) {
+            refs.agList.appendChild(el('div', { class: 'ag-row', role: 'listitem', 'data-result': p.result },
+                el('span', { class: 'ag-row-title', text: p.title }),
+                el('span', { class: 'ag-chip', text: p.result === 'entered' ? 'in' : 'learned' })
+            ));
+        });
+        refs.agList.hidden = props.length === 0;
+        refs.agResult.textContent = st.result;
     }
 
     // 2.98.0: copy the report of the day to the clipboard. The clipboard API
@@ -14189,6 +14841,24 @@
         '.susp-link:hover{text-decoration:underline}',
         '.ball[data-suspended="true"]{box-shadow:0 0 0 2px var(--bad)}',
         '.cta[hidden]{display:none}',
+        // 3.1.0: the AI agent card. Theme tokens only.
+        '.agentcard{margin:8px 14px 0;padding:9px 10px 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 8%,var(--panel)) 0%,var(--panel) 62%)}',
+        '.agentcard[hidden]{display:none}',
+        '.card[data-ui="simple"] .agentcard{display:none}',
+        '.ag-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}',
+        '.ag-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}',
+        '.ag-round{font:700 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);margin-left:auto}',
+        '.ag-run{font-size:10.5px;font-weight:700;color:var(--brass);background:transparent;border:1px solid color-mix(in srgb,var(--brass) 40%,var(--line));border-radius:8px;padding:2px 7px;cursor:pointer}',
+        '.ag-run:hover{background:color-mix(in srgb,var(--brass) 14%,transparent)}',
+        '.ag-learned{font-size:11.5px;line-height:1.4;color:var(--ink);margin-bottom:5px}',
+        '.ag-list{display:flex;flex-direction:column;gap:3px}',
+        '.ag-list[hidden]{display:none}',
+        '.ag-row{display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.3}',
+        '.ag-row-title{flex:1;min-width:0;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.ag-chip{font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:1px 5px;border-radius:6px;border:1px solid var(--line);color:var(--dim)}',
+        '.ag-row[data-result="entered"] .ag-chip{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}',
+        '.ag-row[data-result="learned"] .ag-chip{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}',
+        '.ag-result{margin-top:5px;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -14928,6 +15598,16 @@
         const earnMoreNode = el('section', { class: 'earnmore', hidden: true, 'aria-label': 'More ways to earn' },
             el('div', { class: 'em-head' }, el('span', { class: 'em-title', text: 'More ways to earn' }), emSum),
             emList);
+        // 3.1.0: the AI agent card (Advanced). What it learned, the last round
+        // proposals and the result.
+        const agRound = el('span', { class: 'ag-round', text: 'round 0' });
+        const agRun = el('button', { class: 'ag-run', type: 'button', text: 'run now', title: 'Run an AI agent round now', 'aria-label': 'Run an AI agent round now', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); agentRunNow(); } } });
+        const agLearned = el('div', { class: 'ag-learned', text: '' });
+        const agList = el('div', { class: 'ag-list', role: 'list', 'aria-label': 'AI agent round proposals' });
+        const agResult = el('div', { class: 'ag-result', text: '' });
+        const agentCard = el('section', { class: 'agentcard', hidden: true, 'aria-label': 'AI agent' },
+            el('div', { class: 'ag-head' }, el('span', { class: 'ag-title', text: 'AI agent' }), agRound, agRun),
+            agLearned, agList, agResult);
         // 2.97.0: Simple shows the report card of the day: what was done
         // today, the points earned and the time saved. Advanced hides it.
         const rcBadge = el('span', { class: 'rc-badge', text: '' });
@@ -15021,6 +15701,7 @@
         card.insertBefore(runNow, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
+        card.insertBefore(agentCard, resetNode);
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
         card.insertBefore(installHelp, foot);
@@ -15045,7 +15726,7 @@
         wrap.appendChild(edgeCard);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agList: agList, agResult: agResult, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -15626,6 +16307,7 @@
         paintStreakCal();
         paintDiag();
         paintEarnMore();
+        paintAgent();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -15706,6 +16388,7 @@
                 if (state.autoPaused) resumeAuto(); else pauseAuto();
             });
             GM_registerMenuCommand('Run daily tasks now', function () { runDailyNow(); });
+            GM_registerMenuCommand('Run AI agent round now', function () { agentRunNow(); });
             GM_registerMenuCommand('Open Bing sign in', function () { openBingSignIn(); });
             GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
             GM_registerMenuCommand('Switch theme (light or dark)', function () { toggleTheme(); });
@@ -15752,6 +16435,7 @@
                     edge: !!(typeof EDGE_API !== 'undefined' && EDGE_API),
                     edgeBlocked: (typeof edgeBlockedNow === 'function' ? edgeBlockedNow() : false),
                     suspended: !!(typeof suspendedNow === 'function' && suspendedNow()),
+                    agent: (typeof agentStatus === 'function' ? agentStatus() : null),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };
@@ -15895,6 +16579,44 @@
         if (updateTimer) clearInterval(updateTimer);
         updateTimer = setInterval(function () { checkUpdate(false); }, UPDATE_EVERY_MS);
         setTimeout(function () { checkUpdate(false); }, 1500);
+        if (agentTimer) clearInterval(agentTimer);
+        agentTimer = setInterval(function () {
+            if (typeof agentRoundDue === 'function' && agentRoundDue(Date.now())) { try { agentRunRound({}); } catch (e) { /* optional */ } }
+            if (typeof agentSecondPassDue === 'function' && agentSecondPassDue(Date.now())) { try { agentSecondPass(); } catch (e) { /* optional */ } }
+        }, 60000);
+        setTimeout(function () {
+            if (typeof agentRoundDue === 'function' && agentRoundDue(Date.now())) { try { agentRunRound({}); } catch (e) { /* optional */ } }
+        }, 4500);
+        // 3.1.0: the agent test hook for tools/agent-gate.mjs (real Edge headless).
+        if (typeof window !== 'undefined') {
+            window.__RA_AGENT__ = {
+                version: VERSION,
+                gate: AGENT_GATE,
+                agentRound: agentRound,
+                agentGate: agentGate,
+                agentApply: agentApply,
+                agentRollback: agentRollback,
+                agentRunRound: agentRunRound,
+                agentStatus: agentStatus,
+                agentAttribution: agentAttribution,
+                agentProbe: agentProbe,
+                agentGuard: agentGuard,
+                agentSecondPassDue: agentSecondPassDue,
+                agentSecondPass: agentSecondPass,
+                journalNote: journalNote,
+                readJournal: readJournal,
+                writeJournal: writeJournal,
+                readMem: readAgentMem,
+                writeMem: writeAgentMem,
+                readCfg: readAgentCfg,
+                writeCfg: writeAgentCfg,
+                via: agentVia,
+                earn: agentEarn,
+                gap: agentGap,
+                state: state,
+                stats: stats
+            };
+        }
         setTimeout(markVersionGood, 5000);
         window.addEventListener('resize', function () { applyPos(); render(); });
     }

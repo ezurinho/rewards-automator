@@ -66,8 +66,8 @@ test('2.36.0: the RSC check runs before the finished gate and syncs a stale done
   assert.match(comp, /\} else if \(ds\.finished\) \{/);
   assert.match(comp, /ds\.finished = false;/);
   assert.match(comp, /items\.forEach\(function \(it, i\) \{ if \(it\.isCompleted && ids\[i\]\) ds\.done\.push\(ids\[i\]\); \}\);/);
-  assert.match(source, /@version\s+3.0.9/);
-  assert.match(source, /const VERSION = '3.0.9';/);
+  assert.match(source, /@version\s+3.1.0/);
+  assert.match(source, /const VERSION = '3.1.0';/);
 });
 
 test('2.36.0: rscCardIds maps ChildN to the N-th page card and falls back to the offerId slug', () => {

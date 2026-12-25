@@ -1,6 +1,6 @@
 'use strict';
 
-// Rewards Automator 3.0.9 - update page.
+// Rewards Automator 3.1.0 - update page.
 // Downloads the new extension zip from the GitHub release, checks its sha256
 // against SHA256SUMS.txt, writes the files into the extension folder (picked
 // once with the folder picker) and reloads the extension.
@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const REPO = 'https://github.com/ezurinho/rewards-automator/releases/download/';
 let info = null;
 let dirHandle = null;
-let version = '3.0.9';
+let version = '3.1.0';
 
 function log(text, cls) {
   const box = $('log');
@@ -206,7 +206,7 @@ async function runUpdate() {
 
 async function init() {
   try {
-    const v = await new Promise(function (res) { chrome.runtime.sendMessage({ t: 'ra-version' }, function (r) { res(r && r.version ? r.version : '3.0.9'); }); });
+    const v = await new Promise(function (res) { chrome.runtime.sendMessage({ t: 'ra-version' }, function (r) { res(r && r.version ? r.version : '3.1.0'); }); });
     version = v;
   } catch (e) { /* keep */ }
   const all = await new Promise(function (res) { chrome.storage.local.get(['ra_update_v1'], function (a) { res(a || {}); }); });

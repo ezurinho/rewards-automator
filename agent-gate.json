@@ -1,0 +1,80 @@
+{
+ "ok": true,
+ "edge": "159.0.4402.78",
+ "at": "2026-12-25",
+ "browser": "159.0.4402.78",
+ "version": "3.1.0",
+ "kinds": [
+  "fix",
+  "timing",
+  "earn"
+ ],
+ "checks": [
+  {
+   "name": "hook",
+   "ok": true,
+   "detail": "{\"version\":\"3.1.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+  },
+  {
+   "name": "cardHidden",
+   "ok": true,
+   "detail": "{\"ui\":\"simple\",\"hiddenBefore\":true}"
+  },
+  {
+   "name": "probe",
+   "ok": true,
+   "detail": "{\"canHttp\":true,\"canFrame\":true,\"dailyDom\":true,\"explorePage\":true,\"claimCta\":true,\"claimEdge\":true,\"flyoutMore\":true}"
+  },
+  {
+   "name": "journal",
+   "ok": true,
+   "detail": "{\"e1\":{\"at\":1798187307508,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798187307518,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+  },
+  {
+   "name": "attribution",
+   "ok": true,
+   "detail": "{\"total\":{\"runs\":6,\"ok\":4,\"fail\":2,\"pts\":443},\"top\":[\"claim\",\"daily\",\"search\"],\"failing\":[\"daily:stale-action\"],\"hours\":24,\"days\":3}"
+  },
+  {
+   "name": "round",
+   "ok": true,
+   "detail": "{\"ids\":[\"fix:search:frame\",\"fix:daily:dom\",\"fix:more:flyout\"],\"why\":[\"Search failed 2 of 2 times: the search request failed.\",\"Daily set failed 2 of 2 times: the server action id was old.\",\"More activities failed 2 of 2 times: the server said no.\"]}"
+  },
+  {
+   "name": "gate",
+   "ok": true,
+   "detail": "{\"g1\":true,\"g2\":\"guard: the agent never touches points, redeem, spend or the account\",\"g3\":\"probe: the hidden frame is not available\",\"g4\":\"works: this task already works\",\"g5\":\"max changes this round\",\"g6\":true}"
+  },
+  {
+   "name": "apply",
+   "ok": true,
+   "detail": "{\"a1\":{\"ok\":true,\"version\":1},\"a2\":{\"ok\":true,\"version\":2},\"minMs\":60000,\"maxMs\":180000,\"via\":\"frame\",\"version\":2}"
+  },
+  {
+   "name": "rollback",
+   "ok": true,
+   "detail": "{\"rb\":{\"ok\":true,\"version\":3},\"rb2\":{\"ok\":true,\"version\":4},\"rb3\":{\"ok\":false,\"why\":\"nothing to roll back\"},\"via\":\"http\",\"minMs\":45000,\"learned\":[\"fix:search:frame:rolled back\",\"timing:widen:rolled back\"]}"
+  },
+  {
+   "name": "learned",
+   "ok": true,
+   "detail": "{\"r3\":{\"ok\":false,\"why\":\"probe: the server claim is not available\",\"learned\":true},\"via\":\"\"}"
+  },
+  {
+   "name": "runRound",
+   "ok": true,
+   "detail": "{\"round\":1,\"entered\":2,\"learned\":2,\"proposals\":[\"fix:search:frame:entered\",\"fix:daily:dom:entered\",\"fix:more:flyout:learned\",\"earn:keep:learned\"],\"version\":2}"
+  },
+  {
+   "name": "card",
+   "ok": true,
+   "detail": "{\"advShown\":true,\"simpleShown\":false,\"roundTxt\":\"round 1 · v2\",\"learnedTxt\":\"learned: Keep earning: claim in the daily pass (max changes this round)\",\"resultTxt\":\"2 in · 2 learned\",\"chips\":[\"in\",\"in\",\"learned\",\"learned\"]}"
+  },
+  {
+   "name": "secondPass",
+   "ok": true,
+   "detail": "{\"due\":true,\"ran\":true,\"due2\":false,\"day\":\"2026-12-25\"}"
+  }
+ ],
+ "errors": []
+}

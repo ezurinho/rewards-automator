@@ -1,0 +1,250 @@
+// 3.1.0: the real Edge headless gate for the AI agent.
+// It loads the userscript in Edge 159 headless on a local fixture page (offline,
+// no live Bing or Rewards calls), runs the agent through window.__RA_AGENT__ and
+// checks the journal, the attribution, the round, the gate, the apply, the
+// rollback, the learned memory, the second pass and the AI agent card.
+// Writes agent-gate.json. The AGENT_GATE constant in the userscript carries the
+// Edge version, the date and the kinds that passed.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8');
+const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright';
+const { chromium } = require(playwrightPath);
+const exe = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/EdgeCore/159.0.4402.78/msedge.exe';
+const edgeVer = path.basename(path.dirname(exe));
+const outFile = path.join(root, 'agent-gate.json');
+
+const fixture = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Bing</title></head>
+<body>
+<main>
+  <section id="dailyset" aria-label="Daily set">
+    <h2>Daily set</h2>
+    <a href="/earn/quiz1"><p>Daily poll</p><span class="text-metadata">10</span></a>
+    <a href="/earn/quiz2"><p>Warpspeed quiz</p><span class="text-metadata">30</span></a>
+  </section>
+  <section id="moreactivities" aria-label="More activities">
+    <h2>More activities</h2>
+    <div class="card">Read to earn <span>10 pts</span></div>
+  </section>
+  <div id="claimbox"><button type="button">Claim points</button></div>
+</main>
+</body></html>`;
+
+const init = ({ source }) => {
+  const P = 'gm:';
+  const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
+  window.__gmLog = [];
+  window.GM_getValue = get;
+  window.GM_setValue = set;
+  window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
+  window.GM_registerMenuCommand = () => {};
+  window.GM_notification = () => {};
+  window.GM_addStyle = () => {};
+  window.GM_openInTab = () => ({ close() {} });
+  window.GM_xmlhttpRequest = (o) => {
+    const url = String(o.url || '');
+    window.__gmLog.push(url);
+    let status = 200;
+    let text = '{}';
+    if (/api\.github\.com/i.test(url)) { status = 404; text = '{}'; }
+    else if (/rewards\.bing\.com\/api\/getuserinfo/i.test(url)) { text = JSON.stringify({ activity: { pcs: 0, dcs: 0 }, status: 200 }); }
+    else if (/rewards\.bing\.com/i.test(url)) { text = '{}'; }
+    else if (/bing\.com\/search/i.test(url)) { text = '<html><body><ol id="b_results"></ol></body></html>'; }
+    setTimeout(() => {
+      try { if (o.onload) o.onload({ status, responseText: text, response: text, finalUrl: url }); } catch (e) {}
+    }, 0);
+  };
+  const inject = () => {
+    if (window.top !== window) return;
+    try { const s = document.createElement('script'); s.textContent = source; (document.head || document.documentElement).appendChild(s); } catch (e) { window.__raInjectErr = String(e); }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject); else inject();
+};
+
+const runChecks = () => {
+  const A = window.__RA_AGENT__;
+  const out = [];
+  const add = (name, ok, detail) => out.push({ name, ok: !!ok, detail: String(detail == null ? '' : detail).slice(0, 400) });
+  const NOW = Date.now();
+  const sh = document.querySelector('#ra-host') ? document.querySelector('#ra-host').shadowRoot : null;
+  const shown = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).display !== 'none';
+  const uiClick = () => { const u = sh && sh.querySelector('.uimode'); if (u) u.click(); };
+  const uiOf = () => { const c = sh && sh.querySelector('.card'); return c ? c.getAttribute('data-ui') : ''; };
+  if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
+
+  // 1. hook + gate constant
+  add('hook', A.version === '3.1.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+    JSON.stringify({ version: A.version, gate: A.gate }));
+
+  // 2. the card is hidden before the first round (Advanced)
+  if (uiOf() !== 'advanced') uiClick();
+  const acBefore = sh && sh.querySelector('.agentcard');
+  const hiddenBefore = !!acBefore && !shown(acBefore);
+  if (uiOf() !== 'simple') uiClick();
+  add('cardHidden', hiddenBefore, JSON.stringify({ ui: uiOf(), hiddenBefore }));
+
+  // 3. the probe reads the real page and account
+  A.stats.moreOffers = [{ offerId: 'k1', points: 15, complete: false }];
+  const probe = A.agentProbe();
+  add('probe', probe.canHttp && probe.canFrame && probe.dailyDom && probe.explorePage && probe.claimCta && probe.claimEdge && probe.flyoutMore, JSON.stringify(probe));
+
+  // 4. the journal
+  A.writeMem({ round: 0, at: NOW, version: 0, attempts: [], learned: [], applied: [], history: [], last: null });
+  A.writeCfg({ version: 0, via: {}, gapMs: 1200, earn: { keep: false, secondPass: -1 } });
+  A.writeJournal({ items: [] });
+  const e1 = A.journalNote('daily', true, 10, 'reportActivity', '');
+  const e2 = A.journalNote('search', false, 5, 'http', 'http-fail');
+  const j = A.readJournal();
+  add('journal', e1 && e1.ok === true && e1.pts === 10 && e2 && e2.ok === false && e2.pts === 0 && e2.err === 'http-fail' && j.items.length === 2,
+    JSON.stringify({ e1, e2, n: j.items.length }));
+
+  // 5. the attribution engine
+  const at = (h, m) => { const d = new Date(); d.setHours(h, m || 0, 0, 0); return d.getTime(); };
+  const items = [
+    { at: at(9, 10), t: 'search', ok: true, pts: 5, via: 'http', err: '' },
+    { at: at(9, 20), t: 'search', ok: true, pts: 5, via: 'http', err: '' },
+    { at: at(8, 5), t: 'daily', ok: true, pts: 10, via: 'reportActivity', err: '' },
+    { at: at(8, 6) - 86400000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: at(8, 7) - 172800000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: at(7, 0), t: 'claim', ok: true, pts: 423, via: 'claim-cta', err: '' }
+  ];
+  A.writeJournal({ items });
+  const att = A.agentAttribution({ items }, NOW);
+  const daily = att.types.find((x) => x.t === 'daily');
+  add('attribution', att.total.runs === 6 && att.total.pts === 443 && att.top[0].t === 'claim' && att.failing.some((x) => x.t === 'daily' && x.err === 'stale-action') && att.byHour.length === 24 && att.byDay.length >= 2 && daily && daily.errs[0].why === 'the server action id was old',
+    JSON.stringify({ total: att.total, top: att.top.map((x) => x.t), failing: att.failing.map((x) => x.t + ':' + x.err), hours: att.byHour.length, days: att.byDay.length }));
+
+  // 6. the round proposals
+  const rItems = [
+    { at: NOW - 3600000, t: 'search', ok: false, pts: 0, via: 'http', err: 'http-fail' },
+    { at: NOW - 7200000, t: 'search', ok: false, pts: 0, via: 'http', err: 'http-fail' },
+    { at: NOW - 3600000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: NOW - 7200000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: NOW - 3600000, t: 'more', ok: false, pts: 0, via: 'reportActivity', err: 'server-false' },
+    { at: NOW - 7200000, t: 'more', ok: false, pts: 0, via: 'reportActivity', err: 'server-false' }
+  ];
+  const rr = A.agentRound({ journal: { items: rItems }, state: A.state, stats: {}, mem: { learned: [], applied: [] }, cfg: A.readCfg(), now: NOW });
+  const ids = rr.proposals.map((p) => p.id);
+  add('round', ids.join(',') === 'fix:search:frame,fix:daily:dom,fix:more:flyout' && rr.proposals[0].kind === 'fix' && rr.proposals[0].change.key === 'via.search' && rr.proposals[0].change.to === 'frame',
+    JSON.stringify({ ids, why: rr.proposals.map((p) => p.why) }));
+
+  // 7. the gate: guard, probe, works rule, max changes, Edge kinds
+  const probeOk = { canHttp: true, canFrame: true, dailyDom: true, explorePage: true, claimCta: true, claimEdge: true, flyoutMore: true };
+  const base = { mem: { learned: [], applied: [] }, entered: 0, probe: probeOk, attribution: { types: [] } };
+  const pFix = { id: 'fix:search:frame', kind: 'fix', type: 'search', title: 'Search: use the hidden frame', change: { key: 'via.search', from: 'http', to: 'frame' } };
+  const g1 = A.agentGate(pFix, base);
+  const g2 = A.agentGate({ id: 'x:redeem', kind: 'fix', change: { key: 'redeem', from: '', to: true } }, base);
+  const g3 = A.agentGate(pFix, Object.assign({}, base, { probe: Object.assign({}, probeOk, { canFrame: false }) }));
+  const g4 = A.agentGate({ id: 'fix:daily:dom', kind: 'fix', type: 'daily', title: 'Daily set: use the page cards', change: { key: 'via.daily', from: 'rsc', to: 'dom' } }, Object.assign({}, base, { attribution: { types: [{ t: 'daily', okRate: 90, pts: 30 }] } }));
+  const g5 = A.agentGate(pFix, Object.assign({}, base, { entered: 2 }));
+  const g6 = A.agentGate({ id: 'earn:keep', kind: 'earn', type: 'keep', title: 'Keep earning: claim in the daily pass', change: { key: 'earn.keep', from: false, to: true } }, base);
+  add('gate', g1.ok === true && g2.ok === false && /guard:/.test(g2.why) && g3.ok === false && /probe:/.test(g3.why) && g4.ok === false && /works:/.test(g4.why) && g5.ok === false && /max changes/.test(g5.why) && g6.ok === true,
+    JSON.stringify({ g1: g1.ok, g2: g2.why, g3: g3.why, g4: g4.why, g5: g5.why, g6: g6.ok }));
+
+  // 8. apply: version bump and the real state change
+  A.writeCfg({ version: 0, via: {}, gapMs: 1200, earn: { keep: false, secondPass: -1 } });
+  A.writeMem({ round: 0, at: NOW, version: 0, attempts: [], learned: [], applied: [], history: [], last: null });
+  A.state.minMs = 45000; A.state.maxMs = 150000;
+  const timing = { id: 'timing:widen', kind: 'timing', type: 'search', title: 'Searches: wait longer', change: { key: 'timing', from: { minMs: 45000, maxMs: 150000 }, to: { minMs: 60000, maxMs: 180000 } } };
+  const a1 = A.agentApply(timing, { now: NOW, mem: A.readMem(), cfg: A.readCfg(), state: A.state, probe: probeOk, attribution: { types: [] }, entered: 0 });
+  const a2 = A.agentApply(pFix, { now: NOW, mem: A.readMem(), cfg: A.readCfg(), state: A.state, probe: probeOk, attribution: { types: [] }, entered: 1 });
+  add('apply', a1.ok === true && a1.version === 1 && A.state.minMs === 60000 && A.state.maxMs === 180000 && a2.ok === true && a2.version === 2 && A.via('search') === 'frame' && A.readCfg().version === 2 && A.readMem().applied.length === 2,
+    JSON.stringify({ a1, a2, minMs: A.state.minMs, maxMs: A.state.maxMs, via: A.via('search'), version: A.readCfg().version }));
+
+  // 9. rollback: the old value comes back and the change is learned
+  const rb = A.agentRollback(2, { now: NOW + 1000, mem: A.readMem(), cfg: A.readCfg(), state: A.state });
+  const rb2 = A.agentRollback(1, { now: NOW + 2000, mem: A.readMem(), cfg: A.readCfg(), state: A.state });
+  const rb3 = A.agentRollback(99, { now: NOW + 3000, mem: A.readMem(), cfg: A.readCfg(), state: A.state });
+  add('rollback', rb.ok === true && rb.version === 3 && A.via('search') === 'http' && rb2.ok === true && A.state.minMs === 45000 && A.state.maxMs === 150000 && rb3.ok === false && A.readMem().learned.some((x) => x.id === 'fix:search:frame' && x.why === 'rolled back'),
+    JSON.stringify({ rb, rb2, rb3, via: A.via('search'), minMs: A.state.minMs, learned: A.readMem().learned.map((x) => x.id + ':' + x.why) }));
+
+  // 10. a proposal that fails the gate becomes learned, not applied
+  const bad = { id: 'fix:claim:edge', kind: 'fix', type: 'claim', title: 'Claim: use the server action', change: { key: 'via.claim', from: 'cta', to: 'edge' } };
+  const r3 = A.agentApply(bad, { now: NOW + 4000, mem: A.readMem(), cfg: A.readCfg(), state: A.state, probe: Object.assign({}, probeOk, { claimEdge: false }), attribution: { types: [] }, entered: 0 });
+  add('learned', r3.ok === false && r3.learned === true && /probe: the server claim is not available/.test(r3.why) && A.readMem().learned.some((x) => x.id === 'fix:claim:edge') && A.via('claim') === '',
+    JSON.stringify({ r3, via: A.via('claim') }));
+
+  // 11. a full round: max 2 enter, the rest become learned
+  A.writeCfg({ version: 0, via: {}, gapMs: 1200, earn: { keep: false, secondPass: -1 } });
+  A.writeMem({ round: 0, at: 0, version: 0, attempts: [], learned: [], applied: [], history: [], last: null });
+  A.writeJournal({ items: rItems });
+  A.state.minMs = 45000; A.state.maxMs = 150000; A.state.captchaStop = false;
+  A.stats.moreOffers = [{ offerId: 'k1', points: 15, complete: false }];
+  const run = A.agentRunRound({ now: NOW, force: true });
+  const memR = A.readMem();
+  add('runRound', run.round === 1 && run.entered === 2 && run.learned === 2 && run.proposals.length === 4 && A.via('search') === 'frame' && A.via('daily') === 'dom' && A.via('more') === '' && memR.version === 2 && memR.learned.length === 2 && memR.last.proposals[0].title === 'Search: use the hidden frame',
+    JSON.stringify({ round: run.round, entered: run.entered, learned: run.learned, proposals: run.proposals.map((p) => p.id + ':' + p.result), version: memR.version }));
+
+  // 12. the AI agent card in Advanced (and hidden in Simple)
+  if (uiOf() !== 'advanced') uiClick();
+  const ac = sh && sh.querySelector('.agentcard');
+  const roundTxt = ac && ac.querySelector('.ag-round') ? ac.querySelector('.ag-round').textContent : '';
+  const learnedTxt = ac && ac.querySelector('.ag-learned') ? ac.querySelector('.ag-learned').textContent : '';
+  const resultTxt = ac && ac.querySelector('.ag-result') ? ac.querySelector('.ag-result').textContent : '';
+  const chips = ac ? Array.from(ac.querySelectorAll('.ag-chip')).map((n) => n.textContent) : [];
+  const advShown = shown(ac);
+  if (uiOf() !== 'simple') uiClick();
+  const simpleShown = shown(sh && sh.querySelector('.agentcard'));
+  add('card', advShown === true && simpleShown === false && /^round 1 · v2$/.test(roundTxt) && /^learned: /.test(learnedTxt) && chips.length === 4 && chips.filter((c) => c === 'in').length === 2 && chips.filter((c) => c === 'learned').length === 2 && /2 in · 2 learned/.test(resultTxt),
+    JSON.stringify({ advShown, simpleShown, roundTxt, learnedTxt, resultTxt, chips }));
+
+  // 13. the second pass at the picked hour, once a day
+  const hour = new Date().getHours();
+  A.writeCfg({ version: 1, via: {}, gapMs: 1200, earn: { keep: false, secondPass: hour } });
+  A.state.captchaStop = false; A.state.running = false; A.state.dailyOnly = false; A.state.workTab = false; A.state.paused = '';
+  A.state.autoDaily = true; A.state.autoPaused = false; A.state.secondPassDay = '';
+  const due = A.agentSecondPassDue(NOW);
+  const ran = A.agentSecondPass(NOW);
+  const due2 = A.agentSecondPassDue(NOW);
+  add('secondPass', due === true && ran === true && due2 === false && A.state.secondPassDay.length === 10,
+    JSON.stringify({ due, ran, due2, day: A.state.secondPassDay }));
+
+  return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
+};
+
+const browser = await chromium.launch({ headless: true, executablePath: exe, args: ['--disable-gpu'] });
+const version = browser.version();
+const edgeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + version + ' Safari/537.36 Edg/' + version;
+const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 1000 }, userAgent: edgeUa });
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+await page.route('**/*', (route) => {
+  const url = route.request().url();
+  if (/^https:\/\/www\.bing\.com\/?(\?.*)?$/.test(url)) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fixture });
+  if (/\.(png|jpg|jpeg|gif|svg|ico|woff2?|css|js)(\?.*)?$/i.test(url)) return route.fulfill({ status: 200, contentType: 'text/plain', body: '' });
+  return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+});
+await page.addInitScript(init, { source });
+await page.goto('https://www.bing.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+await page.waitForFunction(() => !!window.__RA_AGENT__, null, { timeout: 20000 });
+await page.waitForTimeout(600);
+const res = await page.evaluate(runChecks);
+await page.waitForTimeout(300);
+await context.close();
+await browser.close();
+
+const checks = res.checks || [];
+const kinds = ['fix', 'timing', 'earn'];
+const ok = checks.length >= 8 && checks.every((c) => c.ok === true) && errors.length === 0;
+const out = {
+  ok,
+  edge: edgeVer,
+  at: '2026-12-25',
+  browser: version,
+  version: (res.info && res.info.version) || '',
+  kinds,
+  checks,
+  errors
+};
+fs.writeFileSync(outFile, JSON.stringify(out, null, 1) + '\n');
+for (const c of checks) console.log((c.ok ? 'ok   ' : 'FAIL ') + c.name + (c.ok ? '' : '  ' + c.detail));
+console.log('agent-gate: ' + (ok ? 'PASS' : 'FAIL') + ' edge=' + edgeVer + ' browser=' + version + ' checks=' + checks.filter((c) => c.ok).length + '/' + checks.length + ' errors=' + errors.length);
+process.exitCode = ok ? 0 : 1;

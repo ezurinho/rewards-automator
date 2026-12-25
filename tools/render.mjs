@@ -2241,7 +2241,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.9') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.1.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2426,6 +2426,76 @@ for (const kind of ['same', 'error']) {
   result.edgeMode = { bing: bing, blocked: blocked };
 }
 
+// 3.1.0: the AI agent card. Simple hides it; Advanced shows the round and the
+// config version, what it learned, the proposals with in / learned chips and
+// the result. The card is hidden until the agent has run at least once.
+{
+  const now = Date.now();
+  const mem = {
+    v: 1, round: 1, at: now, version: 2, attempts: [],
+    learned: [
+      { id: 'fix:more:flyout', kind: 'fix', title: 'More activities: use the flyout report', why: 'max changes this round', at: now },
+      { id: 'earn:keep', kind: 'earn', title: 'Keep earning: claim in the daily pass', why: 'max changes this round', at: now }
+    ],
+    applied: [
+      { id: 'fix:search:frame', kind: 'fix', type: 'search', err: 'http-fail', key: 'via.search', from: 'http', to: 'frame', at: now, version: 1 },
+      { id: 'fix:daily:dom', kind: 'fix', type: 'daily', err: 'stale-action', key: 'via.daily', from: 'rsc', to: 'dom', at: now, version: 2 }
+    ],
+    history: [
+      { version: 1, at: now, id: 'fix:search:frame', kind: 'fix', title: 'Search: use the hidden frame', key: 'via.search', from: 'http', to: 'frame', result: 'entered' },
+      { version: 2, at: now, id: 'fix:daily:dom', kind: 'fix', title: 'Daily set: use the page cards', key: 'via.daily', from: 'rsc', to: 'dom', result: 'entered' }
+    ],
+    last: { round: 1, at: now, entered: 2, learned: 2, rolled: 0, proposals: [
+      { id: 'fix:search:frame', kind: 'fix', title: 'Search: use the hidden frame', detail: 'The HTTP search request failed. The hidden frame runs the real Bing page instead.', why: 'Search failed 2 of 2 times: the search request failed.', result: 'entered', why2: '' },
+      { id: 'fix:daily:dom', kind: 'fix', title: 'Daily set: use the page cards', detail: 'The server action failed. The page cards are clicked on the page instead.', why: 'Daily set failed 2 of 2 times: the server action id was old.', result: 'entered', why2: '' },
+      { id: 'fix:more:flyout', kind: 'fix', title: 'More activities: use the flyout report', detail: 'The server action failed. The flyout report endpoint is tried instead.', why: 'More activities failed 2 of 2 times: the server said no.', result: 'learned', why2: 'max changes this round' },
+      { id: 'earn:keep', kind: 'earn', title: 'Keep earning: claim in the daily pass', detail: '1 Keep earning card is open. Claim them in the daily pass.', why: 'Keep earning cards pay 15 pts and none was claimed in the last 2 days.', result: 'learned', why2: 'max changes this round' }
+    ] }
+  };
+  const cfg = { v: 1, version: 2, via: { search: 'frame', daily: 'dom' }, gapMs: 1200, earn: { keep: false, secondPass: 18 } };
+  const journal = { v: 1, items: [
+    { at: now - 3600000, t: 'search', ok: false, pts: 0, via: 'http', err: 'http-fail' },
+    { at: now - 7200000, t: 'search', ok: false, pts: 0, via: 'http', err: 'http-fail' },
+    { at: now - 3600000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: now - 7200000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: now - 3600000, t: 'more', ok: false, pts: 0, via: 'reportActivity', err: 'server-false' },
+    { at: now - 7200000, t: 'more', ok: false, pts: 0, via: 'reportActivity', err: 'server-false' },
+    { at: now - 86400000, t: 'claim', ok: true, pts: 423, via: 'claim-cta', err: '' }
+  ] };
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, extra: { ra_agent_mem_v1: JSON.stringify(mem), ra_agent_cfg_v1: JSON.stringify(cfg), ra_journal_v1: JSON.stringify(journal) }, wait: 1800 });
+  const simple = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    return { ui: sh.querySelector('.card').getAttribute('data-ui'), shown: shown(sh.querySelector('.agentcard')) };
+  });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(400);
+  const advanced = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    const ac = sh.querySelector('.agentcard');
+    const card = sh.querySelector('.card');
+    const q = (s) => (ac ? ac.querySelector(s) : null);
+    return {
+      ui: card.getAttribute('data-ui'),
+      shown: shown(ac),
+      round: q('.ag-round') ? q('.ag-round').textContent : '',
+      learned: q('.ag-learned') ? q('.ag-learned').textContent : '',
+      result: q('.ag-result') ? q('.ag-result').textContent : '',
+      chips: ac ? Array.from(ac.querySelectorAll('.ag-chip')).map((n) => n.textContent) : [],
+      titles: ac ? Array.from(ac.querySelectorAll('.ag-row-title')).map((n) => n.textContent) : [],
+      runText: q('.ag-run') ? q('.ag-run').textContent : '',
+      overflow: card.scrollWidth - card.clientWidth,
+      text: ac ? ac.innerText.replace(/\s+/g, ' ').trim().slice(0, 400) : ''
+    };
+  });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.agentcard'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, 'panel-agent-1440x900.png') });
+  await ctx.close();
+  result.agent = { simple: simple, advanced: advanced };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2481,7 +2551,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.9' && v.simple.whatsNewText === 'New in 3.0.9: safer searches, account stop, Edge notice · more ways to earn · new app window, start button' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.1.0' && v.simple.whatsNewText === 'New in 3.1.0: AI agent, task journal, safer fixes · safer searches, account stop, Edge notice · more ways to earn' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2506,7 +2576,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.9' && v.advanced.whatsNewText === 'New in 3.0.9: safer searches, account stop, Edge notice · more ways to earn · new app window, start button' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.1.0' && v.advanced.whatsNewText === 'New in 3.1.0: AI agent, task journal, safer fixes · safer searches, account stop, Edge notice · more ways to earn' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -2800,8 +2870,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.9' && result.whatsNew.first.text === 'New in 3.0.9: safer searches, account stop, Edge notice · more ways to earn · new app window, start button' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.9' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.1.0' && result.whatsNew.first.text === 'New in 3.1.0: AI agent, task journal, safer fixes · safer searches, account stop, Edge notice · more ways to earn' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.1.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -2837,9 +2907,15 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.0\.9\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.1\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
-  && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true;
+  && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
+  && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
+  && result.agent.advanced.ui === 'advanced' && result.agent.advanced.shown === true && result.agent.advanced.overflow <= 1
+  && result.agent.advanced.round === 'round 1 · v2' && result.agent.advanced.learned === 'learned: Keep earning: claim in the daily pass (max changes this round)'
+  && result.agent.advanced.result === '2 in · 2 learned' && result.agent.advanced.runText === 'run now'
+  && result.agent.advanced.chips.join('|') === 'in|in|learned|learned'
+  && result.agent.advanced.titles.join('|') === 'Search: use the hidden frame|Daily set: use the page cards|More activities: use the flyout report|Keep earning: claim in the daily pass';
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

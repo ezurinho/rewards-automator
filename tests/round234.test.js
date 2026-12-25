@@ -62,6 +62,6 @@ test('2.35.0: the flow is wired: RSC payload -> server action -> completion coun
   assert.match(extractFn('dailySetCount'), /const fromRsc = \(typeof rscDailyCount === 'function'\) \? rscDailyCount\(Date\.now\(\)\) : null;/);
   assert.match(extractFn('tickDailySet'), /if \(\(typeof rewardsApiMode === 'function' \? rewardsApiMode\(\) : onDashboardPage\(document\)\) && typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\);/);
   assert.match(extractFn('maybeDailySet'), /typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\)/);
-  assert.match(source, /@version\s+3.0.9/);
-  assert.match(source, /const VERSION = '3.0.9';/);
+  assert.match(source, /@version\s+3.1.0/);
+  assert.match(source, /const VERSION = '3.1.0';/);
 });
