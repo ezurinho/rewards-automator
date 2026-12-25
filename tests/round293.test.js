@@ -152,6 +152,6 @@ test('3.0.3: a new urlreward promo like Explore on Outlook is picked up by flyou
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.8/);
-  assert.match(source, /const VERSION = '3\.0\.8';/);
+  assert.match(source, /@version\s+3\.0\.9/);
+  assert.match(source, /const VERSION = '3\.0\.9';/);
 });

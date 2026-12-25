@@ -165,7 +165,7 @@ const browser = RENDER_BROWSER === 'firefox'
   : await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
 
 async function pageFor(w, h, opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: w, height: h } }, opts.ua ? { userAgent: opts.ua } : {}));
   if (opts.clipboard) { try { await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); } catch (e) { /* Firefox has no clipboard grant */ } }
   const release = opts.release === 'same' ? SAME : NEWER;
   const releaseStatus = opts.release === 'error' ? 500 : 200;
@@ -1115,13 +1115,11 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
-// 9g) 2.63.0/2.64.0/2.65.0: Bing page with the flyout and the Bing app channel
-// (dapi): the silent token, the check-in, the old quiz, the app bonus offer
-// and the read task are claimed; today's Daily set card is left to the site
-// so the Daily set check-in partner is marked; the flyout report claims the
-// level-locked Keep earning cards the app list does not have; the goals list
-// shows them done and the Read to earn goal; the points left include the read
-// points.
+// 9g) 2.63.0/2.64.0/2.65.0 + 3.0.9: Bing page with the flyout and the Bing app
+// channel (dapi). 3.0.9 turns the app channel off (no Android token, no app
+// posts, no app check-in), so only the flyout report claims the level-locked
+// Keep earning cards; the goals list shows them done and has no Read to earn
+// goal.
 {
   const fly = FLYOUT();
   const todayDs = 'Gamification_DailySet_' + utcYmd(0) + '_Child1';
@@ -2243,7 +2241,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.8') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.9') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2404,6 +2402,30 @@ for (const kind of ['same', 'error']) {
   await ctx.close();
 }
 
+// 3.0.9: Edge mode. On Bing with an Edge user agent the panel opens and the
+// Edge mode pill shows. On the Rewards page the blocked notice shows instead.
+{
+  const edgeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0';
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, url: 'https://www.bing.com/', ua: edgeUa, clockOffset: midDayOffset(), wait: 1600 });
+  const bing = await page.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (node) => !!node && node.getClientRects().length > 0;
+    const pill = sh.querySelector('.edgepill');
+    return { cardShown: shown(sh.querySelector('.card')), ballShown: shown(sh.querySelector('.ball')), edgePillShown: shown(pill), edgePillText: pill ? pill.textContent : '', edgeCardShown: shown(sh.querySelector('.edgecard')) };
+  });
+  await ctx.close();
+  const { ctx: ctx2, page: page2 } = await pageFor(1440, 900, { goal: GOAL, ua: edgeUa, clockOffset: midDayOffset(), wait: 1600 });
+  const blocked = await page2.evaluate(() => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const shown = (node) => !!node && node.getClientRects().length > 0;
+    const ec = sh.querySelector('.edgecard');
+    return { cardShown: shown(sh.querySelector('.card')), ballShown: shown(sh.querySelector('.ball')), edgeCardShown: shown(ec), edgeText: ec ? ec.querySelector('.edgetext').textContent : '', edgeSub: ec ? ec.querySelector('.edgesub').textContent : '', edgeBtn: ec ? ec.querySelector('.edgebtn').textContent : '' };
+  });
+  await page2.screenshot({ path: path.join(outDir, 'panel-edge-blocked-1440x900.png') });
+  await ctx2.close();
+  result.edgeMode = { bing: bing, blocked: blocked };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2459,7 +2481,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.8' && v.simple.whatsNewText === 'New in 3.0.8: more ways to earn, do-now buttons · new app window, start button · app fixes, mobile fallback' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.9' && v.simple.whatsNewText === 'New in 3.0.9: safer searches, account stop, Edge notice · more ways to earn · new app window, start button' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2484,7 +2506,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.8' && v.advanced.whatsNewText === 'New in 3.0.8: more ways to earn, do-now buttons · new app window, start button · app fixes, mobile fallback' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.9' && v.advanced.whatsNewText === 'New in 3.0.9: safer searches, account stop, Edge notice · more ways to earn · new app window, start button' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -2493,10 +2515,12 @@ const ok = result.errors.length === 0
       && v.advanced.streakCalTodayTitle === monthShort + ' ' + domNow + ': today · +120 pts' && v.advanced.streakCalLegend.join('|') === 'streak day|points day|today'
       && v.advanced.streakCalPrevDisabled === true && v.advanced.streakCalNextDisabled === true && v.advanced.streakCalPrevLabel === 'Previous month' && v.advanced.streakCalNextLabel === 'Next month' && v.advanced.streakCalPrevTitle === 'Previous month' && v.advanced.streakCalNextTitle === 'Next month' && v.advanced.streakCalPrevText === '‹' && v.advanced.streakCalNextText === '›'
       && v.advanced.streakCalOffColor === 'rgb(154, 164, 180)' && v.advanced.streakCalFutureColor !== v.advanced.streakCalOffColor && v.advanced.streakCalCellH === (v.advanced.vw <= 460 ? 26 : 24) && v.advanced.streakCalNavW === (v.advanced.vw <= 460 ? 26 : 22) && v.advanced.streakCalOverflow === 0
-      && v.advanced.earnMoreShown === true && v.advanced.earnMoreOverflow === 0 && v.advanced.earnMoreRows.length === 2 && /^2 open · \+423 pts$/.test(v.advanced.earnMoreSum || '') && v.advanced.earnMoreLabels.join('|') === 'Bing app check-in|Claim points' && v.advanced.earnMoreTexts.join('|') === 'open|ready' && v.advanced.earnMorePts.join('|') === '+423 pts' && v.advanced.earnMoreDone.join('|') === 'false|false'
-  && result.earnMore.simple.shown === false && result.earnMore.advanced.shown === true && result.earnMore.advanced.overflow === 0 && result.earnMore.advanced.rows.length === 11 && /^7 open · \+1,635 pts$/.test(result.earnMore.advanced.sum || '') && result.earnMore.advanced.labels.join('|') === 'Bing search streak|Daily set streak|Bing app streak|Edge streak|Stamp bonus|Streak bonus|Monthly level bonus|Default search bonus|Star bonus|Bing app check-in|Claim points' && result.earnMore.advanced.texts.join('|') === '3/7 days|2/7 days|0/7 days|0/7 days|10/12|4/7|done|open|50/3,500|open|ready' && result.earnMore.advanced.pts.join('|') === '+50 pts|+120 pts|+1,000 pts|+105 pts|+350 pts|+10 pts' && result.earnMore.advanced.done.join('|') === 'true|true|false|false|false|false|true|false|true|false|false'
+      && v.advanced.earnMoreShown === true && v.advanced.earnMoreOverflow === 0 && v.advanced.earnMoreRows.length === 2 && /^2 open · \+613 pts$/.test(v.advanced.earnMoreSum || '') && v.advanced.earnMoreLabels.join('|') === 'Daily searches|Claim points' && v.advanced.earnMoreTexts.join('|') === '38 left|ready' && v.advanced.earnMorePts.join('|') === '+190 pts|+423 pts' && v.advanced.earnMoreDone.join('|') === 'false|false'
+  && result.earnMore.simple.shown === false && result.earnMore.advanced.shown === true && result.earnMore.advanced.overflow === 0 && result.earnMore.advanced.rows.length === 11 && /^7 open · \+1,825 pts$/.test(result.earnMore.advanced.sum || '') && result.earnMore.advanced.labels.join('|') === 'Bing search streak|Daily set streak|Bing app streak|Edge streak|Stamp bonus|Streak bonus|Monthly level bonus|Default search bonus|Star bonus|Daily searches|Claim points' && result.earnMore.advanced.texts.join('|') === '3/7 days|2/7 days|0/7 days|0/7 days|10/12|4/7|done|open|50/3,500|38 left|ready' && result.earnMore.advanced.pts.join('|') === '+50 pts|+120 pts|+1,000 pts|+105 pts|+350 pts|+190 pts|+10 pts' && result.earnMore.advanced.done.join('|') === 'true|true|false|false|false|false|true|false|true|false|false'
       && v.advanced.installHelpShown === true && v.advanced.installHelpOpen === false && v.advanced.installHelpSummary === 'install in other browsers' && v.advanced.installHelpRows.join('|') === 'ChromeTampermonkey or Violentmonkey|EdgeTampermonkey or Violentmonkey|FirefoxTampermonkey or Violentmonkey|BraveTampermonkey or Violentmonkey|OperaTampermonkey or Violentmonkey|SafariTampermonkey (Mac App Store)' && v.advanced.installHelpLink === 'rewards-automator.user.js' && v.advanced.installHelpHref === 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' && v.advanced.installHelpNote === 'Updates come by themselves.'
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
+  && result.edgeMode.bing.cardShown === true && result.edgeMode.bing.ballShown === false && result.edgeMode.bing.edgePillShown === true && result.edgeMode.bing.edgePillText === 'Edge mode' && result.edgeMode.bing.edgeCardShown === false
+  && result.edgeMode.blocked.cardShown === false && result.edgeMode.blocked.ballShown === false && result.edgeMode.blocked.edgeCardShown === true && result.edgeMode.blocked.edgeText === 'Edge blocks this page. Open bing.com to run the tasks.' && result.edgeMode.blocked.edgeSub === 'The Rewards Automator extension runs on bing.com. Tampermonkey cannot run on rewards.bing.com in Edge.' && result.edgeMode.blocked.edgeBtn === 'Open bing.com'
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
   && result.ring.heroLabel === 'Points today'
   && result.ring.activeMode === 'desktop' && result.ring.pressed.join(',') === 'true,false,false' && result.ring.main === '5,654 pts to go' && /^9,346 of 15,000 pts/.test(result.ring.sub || '')
@@ -2580,30 +2604,22 @@ const ok = result.errors.length === 0
   && result.flyoutMore.todayPts === '~220 pts left today'
   && result.flyoutMore.streakChips.some((c) => /protection used up/.test(c)) && !result.flyoutMore.streakChips.some((c) => /protection off/.test(c))
   && result.flyoutMore.inside && result.flyoutMore.overflow <= 1
-  && result.dapi.token && result.dapi.token.access === 'access-1' && result.dapi.token.refresh === 'refresh-1'
-  && result.dapi.posts.length === 7
-  && result.dapi.posts[0].id === 'Gamification_Sapphire_DailyCheckIn' && result.dapi.posts[0].type === 103
-  && result.dapi.posts[1].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday' && result.dapi.posts[1].type === 101 && result.dapi.posts[1].channel === 'SAAndroid'
-  && result.dapi.posts[2].id === 'WW_Bing_MonthlyFeaturedTopic_20261222_31'
-  && result.dapi.posts[3].id === 'Sapphire_AppNewBonus_trending_offer' && result.dapi.posts[3].type === 101
-  && result.dapi.posts.slice(4).every((p) => p.id === 'ENUS_readarticle3_30points' && p.type === 101)
-  && result.dapi.posts.every((p) => !/Gamification_DailySet_/.test(p.id))
+  && result.dapi.token === null && result.dapi.posts.length === 0
   && result.dapi.reports.length === 3
   && result.dapi.reports[0].id === 'WW_Rewards_locked_level2_Dec26w4_offer1' && result.dapi.reports[0].hash === 'h-hiphop' && result.dapi.reports[0].channel === 'BingFlyout' && result.dapi.reports[0].partner === 'BingRewards' && result.dapi.reports[0].user === 'B7520F'
   && result.dapi.reports[1].id === 'WW_Rewards_locked_level2_Dec26w4_offer2' && result.dapi.reports[1].hash === 'h-wonders'
   && result.dapi.reports[2].id === 'ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2' && result.dapi.reports[2].hash === 'h-puzzle'
-  && /^\d{4}-\d{2}-\d{2}$/.test(result.dapi.checkin || '')
-  && /ENstar_Rewards_DailyGlobalOffer_Evergreen_Wednesday/.test(result.dapi.tried || '') && /WW_Bing_MonthlyFeaturedTopic_20261222_31/.test(result.dapi.tried || '') && !/Gamification_DailySet_/.test(result.dapi.tried || '') && /Sapphire_AppNewBonus_trending_offer/.test(result.dapi.tried || '')
+  && result.dapi.checkin === '' && result.dapi.tried === ''
   && /WW_Rewards_locked_level2_Dec26w4_offer1/.test(result.dapi.flyTried || '') && /WW_Rewards_locked_level2_Dec26w4_offer2/.test(result.dapi.flyTried || '') && /ENstar_Rewards_DailyGlobalOffer_Evergreen_VerB_Locked_level2/.test(result.dapi.flyTried || '')
   && result.dapi.groups.join('|') === 'Streaks|Level up|Keep earning' && /^Daily set/.test(result.dapi.goals[0] || '')
   && result.dapi.goals.some((g) => /The roots of hip hop/.test(g) && /15 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Natural wonders/.test(g) && /15 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Complete this puzzle/.test(g) && /10 pts/.test(g) && /done/.test(g))
-  && result.dapi.goals.some((g) => /Read to earn/.test(g) && /12\/30/.test(g) && /30 pts/.test(g) && /pending/.test(g))
+  && !result.dapi.goals.some((g) => /Read to earn/.test(g))
   && result.dapi.goals.some((g) => /Level bonus/.test(g) && /700 pts/.test(g) && /done/.test(g))
   && result.dapi.goals.some((g) => /Default search engine bonus/.test(g) && /350 pts/.test(g) && /pending/.test(g))
-  && result.dapi.todayPts === '~203 pts left today'
-  && /app 12\/30/.test(result.dapi.debug || '')
+  && result.dapi.todayPts === '~185 pts left today'
+  && !/app /.test(result.dapi.debug || '')
   && /level 620 pts/.test(result.dapi.debug || '') && /actions 6\/2/.test(result.dapi.debug || '')
   && result.dapi.inside && result.dapi.overflow <= 1
   && result.visibilityLoud.cardShown === true && result.visibilityLoud.ballShown === false && result.visibilityLoud.inside && result.visibilityLoud.overflow <= 1
@@ -2616,9 +2632,9 @@ const ok = result.errors.length === 0
   && result.rgb.on1.text === 'rgb on' && result.rgb.on1.pressed === 'true' && result.rgb.on1.attrs === 'on' && /^hsl\(/.test(result.rgb.on1.brass)
   && result.rgb.on2.brass !== result.rgb.on1.brass && /^hsl\(/.test(result.rgb.on2.brass)
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
-  && result.earn.desktopCount === 20 && result.earn.mobileCount === 20 && result.earn.running === true && result.earn.runner === 'http' && result.earn.open === 0 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
+  && result.earn.desktopCount === 20 && result.earn.mobileCount === 10 && result.earn.running === true && result.earn.runner === 'http' && result.earn.open === 0 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
   && result.earn.heroLabel === 'Points today' && result.earn.meterNum === '0' && result.earn.meterOf === 'of 200 pts' && result.earn.meterPct === '0%'
-  && result.earn.status === 'Searching…' && /200 pts left/.test(result.earn.statusAdvanced) && /0\/40 done/.test(result.earn.statusAdvanced)
+  && result.earn.status === 'Searching…' && /200 pts left/.test(result.earn.statusAdvanced) && /0\/30 done/.test(result.earn.statusAdvanced)
   && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)
   && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today'
   && result.earn.streakShown === false && result.earn.ptsLeftShown === false && result.earn.streakShownAdvanced === true && result.earn.ptsLeftShownAdvanced === true
@@ -2784,8 +2800,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.8' && result.whatsNew.first.text === 'New in 3.0.8: more ways to earn, do-now buttons · new app window, start button · app fixes, mobile fallback' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.8' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.9' && result.whatsNew.first.text === 'New in 3.0.9: safer searches, account stop, Edge notice · more ways to earn · new app window, start button' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.9' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -2821,7 +2837,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.0\.8\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.0\.9\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true;
 result.ok = ok;

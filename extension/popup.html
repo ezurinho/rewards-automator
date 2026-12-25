@@ -13,9 +13,15 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.0.8</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.0.9</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
+
+  <div class="suspbanner" id="susp" hidden role="alert">
+    <div class="susp-title">Account suspended — automation stopped</div>
+    <div class="susp-sub">Microsoft suspended this Rewards account. The automator is off and will not retry.</div>
+    <a class="susp-link" href="https://rewards.bing.com/support" target="_blank" rel="noopener">How to appeal →</a>
+  </div>
 
   <section class="hero" aria-label="Today">
     <div class="today">
@@ -44,7 +50,7 @@
   </details>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.0.8</span>
+    <span class="upd" id="upd">v3.0.9</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>

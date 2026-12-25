@@ -273,6 +273,6 @@ test('3.0.3: the Done button hides the done goals and saves the choice', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.8/);
-  assert.match(source, /const VERSION = '3\.0\.8';/);
+  assert.match(source, /@version\s+3\.0\.9/);
+  assert.match(source, /const VERSION = '3\.0\.9';/);
 });
