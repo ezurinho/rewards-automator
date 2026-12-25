@@ -5863,8 +5863,9 @@
         state.breakUntil = 0;
         state.stagnant = 0;
         state.creditCheck = null;
-        state.lastNoCreditAt = Date.now();
-        state.autoCooldownUntil = Date.now() + NO_CREDIT_COOLDOWN_MS;
+        const noCreditNow = Date.now();
+        state.lastNoCreditAt = noCreditNow;
+        state.autoCooldownUntil = noCreditNow + NO_CREDIT_COOLDOWN_MS;
         recordRun(totalDone(), totalPlanned(), runExtra());
         closeWorkTab();
         if (workerHere) shutdownWorker(); else save();

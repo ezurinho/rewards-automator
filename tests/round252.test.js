@@ -299,7 +299,7 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
   assert.match(source, /state\.runStartToday = stats\.today != null \? Number\(stats\.today\) : null;/);
   assert.match(source, /state\.stagnant = 0;/);
   assert.match(source, /if \(Number\(state\.stagnant\) >= NO_CREDIT_STOP\) \{ stopNoCredit\(\); return; \}/);
-  assert.match(source, /state\.autoCooldownUntil = Date\.now\(\) \+ NO_CREDIT_COOLDOWN_MS;/);
+  assert.match(source, /const noCreditNow = Date\.now\(\);\n        state\.lastNoCreditAt = noCreditNow;\n        state\.autoCooldownUntil = noCreditNow \+ NO_CREDIT_COOLDOWN_MS;/);
 });
 
 test('2.52.0: statusText tells the truth after a no-credit stop', () => {
