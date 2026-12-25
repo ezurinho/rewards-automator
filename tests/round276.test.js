@@ -561,8 +561,8 @@ test('3.0.3: maybeExploreCards uses the quiet path before the old worker', () =>
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.8/);
-  assert.match(source, /const VERSION = '3\.0\.8';/);
+  assert.match(source, /@version\s+3\.0\.9/);
+  assert.match(source, /const VERSION = '3\.0\.9';/);
   assert.match(source, /const QUEST_STEPS_KEY = 'ra_quest_steps_v1';/);
   assert.match(source, /function readAppQuestWaitId\(day\)/);
   assert.match(source, /function writeAppQuestWaitId\(id, day\)/);

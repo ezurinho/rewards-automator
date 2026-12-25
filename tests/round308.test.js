@@ -28,7 +28,7 @@ const extractFn = (name) => {
 
 test('3.0.8: earnWays adds the stamp bonus and the streak bonus with progress and do-now actions', () => {
   const labels = source.match(/const EARN_STREAK_LABELS = \{[^\n]*\};/)[0] + '\n' + source.match(/const EARN_LEVEL_LABELS = \{[^\n]*\};/)[0] + '\n' + source.match(/const EARN_ACT_LABELS = \{[^\n]*\};/)[0];
-  assert.match(source, /const EARN_ACT_LABELS = \{ claim: 'claim now', checkin: 'check in', read: 'read now', run: 'run now' \};/);
+  assert.match(source, /const EARN_ACT_LABELS = \{ claim: 'claim now', checkin: 'check in', read: 'read now', run: 'run now', search: 'search now', keep: 'claim now' \};/);
   const fn = new Function('fmtPts', labels + '\n' + extractFn('earnWays') + '\nreturn earnWays;')((n) => Number(n).toLocaleString('en-US'));
   const st = {
     checkIn: [
@@ -147,7 +147,7 @@ test('3.0.8: the do-now buttons run the task in the browser and send the command
   on.run();
   assert.deepEqual(rcalls, ['claim', 'dapi:true', 'dapi:true', 'daily']);
   // tick calls runAppCommand after the viewer return
-  assert.match(source, /if \(typeof APP_VIEWER !== 'undefined' && APP_VIEWER\) \{ pull\(\); render\(\); return; \}\n        \/\/ 3\.0\.8: a do-now command from the app window \(claim now, check in, read now\)\.\n        if \(typeof runAppCommand === 'function'\) runAppCommand\(\);/);
+  assert.match(source, /if \(typeof APP_VIEWER !== 'undefined' && APP_VIEWER\) \{ pull\(\); render\(\); return; \}\n        if \(typeof edgeBlockedNow === 'function' && edgeBlockedNow\(\)\) \{ render\(\); return; \}\n        \/\/ 3\.0\.8: a do-now command from the app window \(claim now, check in, read now\)\.\n        if \(typeof runAppCommand === 'function'\) runAppCommand\(\);/);
 });
 
 test('3.0.8: the desktop app repairs browser data, reloads a stuck page and sends do-now commands', () => {
@@ -206,7 +206,7 @@ test('3.0.8: the README, CHANGELOG and research doc cover 3.0.8', () => {
   assert.match(doc, /3\.0\.8/);
   assert.match(doc, /WebView2/);
   assert.match(doc, /repair/i);
-  assert.match(source, /\{ v: '3\.0\.8', text: 'more ways to earn, do-now buttons' \}/);
+  assert.match(source, /\{ v: '3\.0\.8', text: 'more ways to earn' \}/);
 });
 
 // ---- 3.0.8 Edge pivot: the extension and the Edge API mode -----------------
@@ -389,7 +389,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   const manifest = JSON.parse(ext('manifest.json'));
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Rewards Automator');
-  assert.equal(manifest.version, '3.0.8');
+  assert.equal(manifest.version, '3.0.9');
   for (const p of ['storage', 'unlimitedStorage', 'tabs', 'scripting', 'alarms', 'notifications', 'declarativeNetRequest']) {
     assert.ok(manifest.permissions.includes(p), 'permission ' + p);
   }
@@ -414,7 +414,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   for (const fn of ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_xmlhttpRequest', 'GM_openInTab', 'GM_notification', 'GM_registerMenuCommand']) {
     assert.match(shim, new RegExp('globalThis\\.' + fn + ' = ' + fn + ';'), 'shim defines ' + fn);
   }
-  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.0\.8';/);
+  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.0\.9';/);
   assert.match(shim, /chrome\.storage\.local\.set\(\{ \[key\]: value \}\);/);
   assert.match(shim, /chrome\.storage\.onChanged\.addListener/);
   assert.match(shim, /chrome\.runtime\.sendMessage\(\{\n                t: 'ra-http'/);

@@ -144,8 +144,8 @@ test('3.0.3: streakSummary skips the off check-in partners', () => {
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.8/);
-  assert.match(source, /const VERSION = '3\.0\.8';/);
+  assert.match(source, /@version\s+3\.0\.9/);
+  assert.match(source, /const VERSION = '3\.0\.9';/);
   assert.match(source, /const groupOrder = \['', 'Streaks', 'Explore on Bing', 'Level up', 'Quests', 'Keep earning', 'Microsoft'\];/);
   assert.match(source, /const groupRank = function \(g\) \{ const at = groupOrder\.indexOf\(String\(\(g && g\.group\) \|\| ''\)\); return at < 0 \? groupOrder\.length : at; \};/);
   assert.match(source, /list\.sort\(function \(a, b\) \{ return groupRank\(a\) - groupRank\(b\); \}\);/);

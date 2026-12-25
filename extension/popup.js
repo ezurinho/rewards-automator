@@ -2,11 +2,14 @@
 
 const $ = (id) => document.getElementById(id);
 let tab = null;
+let activeTab = null;
+let blocked = false;
+let suspended = false;
 let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.0.8';
+let version = '3.0.9';
 
 function fmt(n) {
   if (n == null || !Number.isFinite(Number(n))) return '–';
@@ -14,6 +17,9 @@ function fmt(n) {
 }
 function isBingUrl(u) {
   try { return /(^|\.)bing\.com$/i.test(new URL(u).hostname); } catch (e) { return false; }
+}
+function isBlockedUrl(u) {
+  try { return /^(rewards\.bing\.com|rewards\.microsoft\.com)$/i.test(new URL(u).hostname); } catch (e) { return false; }
 }
 function send(tabId, msg) {
   return new Promise(function (resolve) {
@@ -52,7 +58,9 @@ async function findTab() {
 function paint() {
   const st = status;
   let state = 'idle';
-  if (!tab) state = 'off';
+  if (suspended) state = 'suspended';
+  else if (blocked) state = 'blocked';
+  else if (!tab) state = 'off';
   else if (!injected) state = 'idle';
   else if (st && st.paused) state = 'paused';
   else if (st && st.running) state = 'running';
@@ -60,7 +68,10 @@ function paint() {
   $('wrap').setAttribute('data-state', state);
   const pill = $('pill');
   pill.setAttribute('data-state', state);
-  pill.textContent = !tab ? 'no bing tab' : !injected ? 'not loaded' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
+  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
+  const mode = $('mode');
+  mode.hidden = !(st && st.edge && !blocked && !suspended);
+  $('susp').hidden = !suspended;
 
   $('today').textContent = st && st.today != null ? fmt(st.today) : '–';
   $('left').textContent = st && st.leftPoints != null ? fmt(st.leftPoints) + ' pts' : (st && st.left != null ? st.left + ' left' : '–');
@@ -70,7 +81,9 @@ function paint() {
   const line = $('status');
   let text = '';
   let tone = '';
-  if (!tab) text = 'Open bing.com to start. The panel shows on Bing.';
+  if (suspended) { text = 'Account suspended — automation stopped'; tone = 'bad'; }
+  else if (blocked) { text = 'Edge blocks this page. Open bing.com to run the tasks.'; tone = 'bad'; }
+  else if (!tab) text = 'Open bing.com to start. The panel shows on Bing.';
   else if (!injected) text = 'Reload this page to start.';
   else if (st && st.signedIn === false) { text = 'Bing is signed out. Sign in on bing.com.'; tone = 'warn'; }
   else if (st && st.status) { text = st.status; tone = state === 'running' || state === 'daily' ? 'ok' : ''; }
@@ -79,11 +92,12 @@ function paint() {
   line.setAttribute('data-tone', tone);
 
   const running = !!(st && (st.running || st.dailyOnly));
-  $('start').hidden = running;
-  $('stop').hidden = !running;
+  $('start').hidden = running || blocked || suspended;
+  $('stop').hidden = !running || blocked || suspended;
   $('start').textContent = tab && !injected ? 'Reload page' : 'Start';
-  $('daily').disabled = !tab || !injected;
-  $('daily').style.opacity = (!tab || !injected) ? '.55' : '';
+  $('daily').disabled = !tab || !injected || blocked || suspended;
+  $('daily').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
+  $('open').setAttribute('data-hot', blocked || suspended ? 'true' : 'false');
 
   const upd = $('upd');
   if (updateInfo && updateInfo.state === 'newer' && updateInfo.latest) {
@@ -98,6 +112,9 @@ function paint() {
 }
 
 async function refresh() {
+  const active = await chrome.tabs.query({ active: true, currentWindow: true });
+  activeTab = active && active[0] ? active[0] : null;
+  blocked = !!(activeTab && isBlockedUrl(activeTab.url || ''));
   tab = await findTab();
   injected = false;
   status = null;
@@ -105,6 +122,8 @@ async function refresh() {
     const res = await send(tab.id, { t: 'ra-status' });
     if (res && res.ok) { injected = true; status = res.status || null; }
   }
+  const sus = await bg({ t: 'ra-suspend-check' });
+  suspended = !!(sus && sus.suspended) || !!(status && status.suspended);
   paint();
   if (tab && injected && !menuLoaded) loadMenu();
 }
@@ -164,7 +183,14 @@ async function init() {
 $('start').addEventListener('click', function () { command('start'); });
 $('stop').addEventListener('click', function () { command('stop'); });
 $('daily').addEventListener('click', function () { command('daily'); });
-$('open').addEventListener('click', function () { chrome.tabs.create({ url: 'https://www.bing.com/' }); window.close(); });
+$('open').addEventListener('click', function () {
+  if (blocked && activeTab && typeof activeTab.id === 'number') {
+    chrome.tabs.update(activeTab.id, { url: 'https://www.bing.com/' });
+  } else {
+    chrome.tabs.create({ url: 'https://www.bing.com/' });
+  }
+  window.close();
+});
 $('check').addEventListener('click', async function () {
   $('check').textContent = 'checking…';
   await bg({ t: 'ra-update-check' });

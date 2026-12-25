@@ -1,4 +1,4 @@
-// Rewards Automator 3.0.8 - Edge extension content script (isolated world).
+// Rewards Automator 3.0.9 - Edge extension content script (isolated world).
 // Loads the saved store, asks the background to inject the shim and the
 // userscript into this tab, and answers the popup: status, Start / Stop,
 // Daily tasks and the menu commands.

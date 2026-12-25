@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.8
+// @version      3.0.9
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.8';
+    const VERSION = '3.0.9';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -46,10 +46,20 @@
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
-    const BREAK_MIN_MS = 3 * 60000;  // 3 minutes
-    const BREAK_MAX_MS = 6 * 60000;  // 6 minutes
+    const BREAK_MIN_MS = 6 * 60000;  // 3.0.9: 6 minutes (was 3)
+    const BREAK_MAX_MS = 18 * 60000; // 3.0.9: 18 minutes (was 6)
     const SOFT_DAILY_CAP = 20;       // typical maximum credited searches per day
-    const MIN_DELAY = 5000;
+    // 3.0.9: safer pacing. Microsoft suspends accounts for bot-like search
+    // patterns: rapid back-to-back searches, fixed gaps and app-only calls.
+    // The defaults now wait 45 to 150 seconds, take a real break after every
+    // 4 searches and stop at 30 searches a day.
+    const MIN_DELAY = 45000;
+    const SAFE_SEARCHES_PER_DAY = 30;
+    const SUSPEND_KEY = 'ra_suspended_v1';
+    const SUSPEND_RE = /account has been suspended|account (?:is|was) suspended|rewards account (?:has been |was )?suspended|suspended for violating/i;
+    const SUSPEND_JSON_RE = /"(?:isSuspended|isBanned|suspended)"\s*:\s*true|"accountStatus"\s*:\s*"[^"]*suspend/i;
+    const CHALLENGE_RE = /unusual traffic|verify you are human|are you a robot|unusual search activity|please solve the challenge|prove you are human|id="b_captcha"|id="challenge-form"/i;
+    const DAPI_ENABLED = false;
     const MAX_COUNT = 100;
     const DWELL_MIN_MS = 6000;
     const DWELL_MAX_MS = 14000;
@@ -169,9 +179,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
-        { v: '3.0.8', text: 'more ways to earn, do-now buttons' },
-        { v: '3.0.7', text: 'new app window, start button' },
-        { v: '3.0.6', text: 'app fixes, mobile fallback' }
+        { v: '3.0.9', text: 'safer searches, account stop, Edge notice' },
+        { v: '3.0.8', text: 'more ways to earn' },
+        { v: '3.0.7', text: 'new app window, start button' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -182,11 +192,13 @@
         mode: 'both',
         desktopCount: 5,
         mobileCount: 0,
-        minMs: 8000,
-        maxMs: 16000,
+        minMs: 45000,
+        maxMs: 150000,
         autoDaily: true,     // full auto: start by itself on any Bing/Rewards tab, every day
         autoPaused: false,   // 2.41.0: the user paused automatic mode from the panel
         pausedAt: 0,         // 2.41.0: when the run paused (drives the captcha auto-retry)
+        captchaStop: false,  // 3.0.9: a verification page stops the run; nothing retries by itself
+        daySearches: null,   // 3.0.9: { day, n } searches credited today (safe mode cap)
         fallbackDay: '',     // 2.41.0: the day the counter-free default plan was used
         mobileFallbackDay: '', // 3.0.6: the day mobile searches did not count and the plan ran as desktop
         runStartedAt: 0,     // 2.43.0: run start time (frame reload marker)
@@ -310,6 +322,8 @@
         out.mobileCount = clampInt(out.mobileCount, 0, MAX_COUNT, DEFAULTS.mobileCount);
         out.minMs = clampInt(out.minMs, MIN_DELAY, 120000, DEFAULTS.minMs);
         out.maxMs = clampInt(out.maxMs, out.minMs, 300000, Math.max(DEFAULTS.maxMs, out.minMs));
+        // 3.0.9: old fast settings move to the safe range (45 to 150 seconds).
+        if (out.maxMs < out.minMs + 15000) out.maxMs = Math.min(300000, Math.max(DEFAULTS.maxMs, out.minMs + 15000));
         return out;
     }
 
@@ -966,6 +980,26 @@
         } catch (e) { return false; }
     })();
     function rewardsApiMode() { return onRewardsHost() || (isBingHost() && EDGE_API); }
+    // 3.0.9: Edge blocks every extension on rewards.bing.com, so the script
+    // cannot run there. If it ever does (an older Edge, or a manager that
+    // still injects), show a clear notice instead of the panel.
+    function edgeBlockedNow() { return EDGE_API && onRewardsHost(); }
+    function openBingHome() {
+        try { location.assign('https://www.bing.com/'); } catch (e) { /* optional */ }
+        try { location.href = 'https://www.bing.com/'; } catch (e) { /* optional */ }
+        return true;
+    }
+    // 3.0.9: every API answer is checked for a suspended account.
+    function watchSuspended(p) {
+        try {
+            if (p && typeof p.then === 'function') p.then(function (r) {
+                try {
+                    if (r && typeof r.clone === 'function') r.clone().text().then(function (t) { try { if (typeof noteSuspendedText === 'function') noteSuspendedText(t, 'api'); } catch (e) { /* optional */ } }, function () { /* optional */ });
+                } catch (e) { /* optional */ }
+            }, function () { /* optional */ });
+        } catch (e) { /* optional */ }
+        return p;
+    }
     // A fetch that works from the Bing tab too: on the rewards host it is the
     // page's own fetch; anywhere else GM_xmlhttpRequest sends the cookies.
     function rewardsFetch(win, url, opts) {
@@ -973,29 +1007,37 @@
         const w = win || (typeof window !== 'undefined' ? window : null);
         let href = String(url || '');
         if (!/^https?:/i.test(href)) href = rewardsBase() + (href.charAt(0) === '/' ? '' : '/') + href;
-        if (onRewardsHost() && w && typeof w.fetch === 'function') return w.fetch(href, o);
+        if (onRewardsHost() && w && typeof w.fetch === 'function') return (typeof watchSuspended === 'function' ? watchSuspended(w.fetch(href, o)) : w.fetch(href, o));
         if (typeof GM_xmlhttpRequest === 'function') {
             return new Promise(function (resolve) {
                 let done = false;
+                const method = String(o.method || 'GET').toUpperCase();
                 const fin = function (v) { if (done) return; done = true; resolve(v); };
-                const fail = function () {
-                    fin({ ok: false, status: 0, text: function () { return Promise.resolve(''); }, json: function () { return Promise.reject(new Error('network')); } });
+                // 3.0.9: a GET that fails on the network is tried once more
+                // after 500 ms. A POST is never sent twice.
+                const send = function (left) {
+                    const fail = function () {
+                        if (left > 0 && method === 'GET') { setTimeout(function () { send(left - 1); }, 500); return; }
+                        fin({ ok: false, status: 0, text: function () { return Promise.resolve(''); }, json: function () { return Promise.reject(new Error('network')); } });
+                    };
+                    try {
+                        GM_xmlhttpRequest({
+                            method: method, url: href, timeout: o.timeout || 20000,
+                            headers: o.headers || {}, data: o.body,
+                            onload: function (res) {
+                                const status = res ? Number(res.status) || 0 : 0;
+                                const text = res ? String(res.responseText || '') : '';
+                                try { if (typeof noteSuspendedText === 'function') noteSuspendedText(text, 'api'); } catch (e) { /* optional */ }
+                                fin({ ok: status >= 200 && status < 300, status: status, text: function () { return Promise.resolve(text); }, json: function () { return Promise.resolve(JSON.parse(text)); } });
+                            },
+                            onerror: fail, ontimeout: fail
+                        });
+                    } catch (e) { fail(); }
                 };
-                try {
-                    GM_xmlhttpRequest({
-                        method: o.method || 'GET', url: href, timeout: o.timeout || 20000,
-                        headers: o.headers || {}, data: o.body,
-                        onload: function (res) {
-                            const status = res ? Number(res.status) || 0 : 0;
-                            const text = res ? String(res.responseText || '') : '';
-                            fin({ ok: status >= 200 && status < 300, status: status, text: function () { return Promise.resolve(text); }, json: function () { return Promise.resolve(JSON.parse(text)); } });
-                        },
-                        onerror: fail, ontimeout: fail
-                    });
-                } catch (e) { fail(); }
+                send(1);
             });
         }
-        if (w && typeof w.fetch === 'function') return w.fetch(href, o);
+        if (w && typeof w.fetch === 'function') return (typeof watchSuspended === 'function' ? watchSuspended(w.fetch(href, o)) : w.fetch(href, o));
         return Promise.reject(new Error('no fetch'));
     }
     function withWorkMarker(href) {
@@ -1274,7 +1316,10 @@
                 headers: headers,
                 onload: function (res) {
                     if (!res || res.status < 200 || res.status >= 300) { finish(false); return; }
-                    const ig = searchIgFromHtml(res.responseText);
+                    const body = String(res.responseText || '');
+                    if (typeof suspendTextHit === 'function' && suspendTextHit(body)) { markSuspended('search'); finish(false); return; }
+                    if (typeof challengeTextHit === 'function' && challengeTextHit(body)) { stopForChallenge(); finish(false); return; }
+                    const ig = searchIgFromHtml(body);
                     if (!ig) { finish(false); return; }
                     httpSearchCredit(query, ig, phase, finish);
                 },
@@ -1710,7 +1755,86 @@
         if (workerHere) shutdownWorker();
     }
 
+    // 3.0.9: Microsoft can suspend a Rewards account. When the page or an API
+    // answer says so, every task stops at once and nothing retries.
+    function suspendedNow() {
+        try {
+            if (typeof GM_getValue === 'function') {
+                const v = GM_getValue(SUSPEND_KEY, null);
+                if (v && v.at) return v;
+            }
+        } catch (e) { /* storage blocked */ }
+        return null;
+    }
+    function suspendTextHit(text) {
+        const s = String(text || '');
+        if (!s) return false;
+        if (SUSPEND_RE.test(s)) return true;
+        if (s.length < 300000 && SUSPEND_JSON_RE.test(s)) return true;
+        return false;
+    }
+    function challengeTextHit(text) {
+        return CHALLENGE_RE.test(String(text || '').slice(0, 40000));
+    }
+    function noteSuspendedText(text, where) {
+        if (suspendedNow()) return true;
+        if (!suspendTextHit(text)) return false;
+        markSuspended(where || 'api');
+        return true;
+    }
+    function markSuspended(where) {
+        if (suspendedNow()) return false;
+        const rec = { at: Date.now(), where: String(where || 'page') };
+        try { if (typeof GM_setValue === 'function') GM_setValue(SUSPEND_KEY, rec); } catch (e) { /* storage blocked */ }
+        state.suspended = rec;
+        stopForSuspended();
+        return true;
+    }
+    function stopForSuspended() {
+        state.running = false;
+        state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
+        state.workTab = false;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = 0;
+        state.breakUntil = 0;
+        state.paused = 'suspended';
+        state.pausedAt = Date.now();
+        state.autoPaused = true;
+        state.autoDaily = false;
+        try { if (typeof endHttpRun === 'function') endHttpRun(); } catch (e) { /* optional */ }
+        try { if (typeof endFrameRun === 'function') endFrameRun(); } catch (e) { /* optional */ }
+        try { if (typeof closeWorkTab === 'function') closeWorkTab(); } catch (e) { /* optional */ }
+        try { if (typeof shutdownWorker === 'function') shutdownWorker(); } catch (e) { /* optional */ }
+        try { save(); } catch (e) { /* optional */ }
+        try { notify('Rewards Automator', 'Account suspended — automation stopped.'); } catch (e) { /* optional */ }
+        try { render(); } catch (e) { /* optional */ }
+    }
+    // 3.0.9: a verification page is a hard stop too. Nothing retries by itself.
+    function stopForChallenge() {
+        state.captchaStop = true;
+        state.paused = 'captcha';
+        state.pausedAt = Date.now();
+        state.running = false;
+        state.dailyOnly = false;
+        state.dailyOnlyAt = 0;
+        state.workTab = false;
+        state.pending = null;
+        state.pendingSince = 0;
+        state.nextAt = 0;
+        state.breakUntil = 0;
+        try { if (typeof endHttpRun === 'function') endHttpRun(); } catch (e) { /* optional */ }
+        try { if (typeof endFrameRun === 'function') endFrameRun(); } catch (e) { /* optional */ }
+        try { if (typeof closeWorkTab === 'function') closeWorkTab(); } catch (e) { /* optional */ }
+        try { if (typeof shutdownWorker === 'function') shutdownWorker(); } catch (e) { /* optional */ }
+        try { save(); } catch (e) { /* optional */ }
+        try { notify('Rewards Automator', 'Bing asked for verification. Automation stopped.'); } catch (e) { /* optional */ }
+        try { render(); } catch (e) { /* optional */ }
+    }
     function pauseRun(reason) {
+        // 3.0.9: a verification page is a hard stop. Nothing retries by itself.
+        if (reason === 'captcha') { stopForChallenge(); return; }
         const workerHere = !!state.workTab;
         state.paused = reason || 'paused';
         state.pausedAt = Date.now();
@@ -1754,12 +1878,42 @@
     // the pause after a search is the configured min..max delay (with the dwell
     // already spent on the page); the cooldown break happens only where the
     // schedule says so (every BREAK_EVERY searches), through breakUntil.
+    function breakDelay() {
+        return randInt(BREAK_MIN_MS, BREAK_MAX_MS);
+    }
+    // 3.0.9: searches credited today, across runs. Safe mode stops at 30.
+    function daySearches() {
+        const d = state.daySearches;
+        if (!d || d.day !== dailyDayKey()) return 0;
+        return Math.max(0, Number(d.n) || 0);
+    }
+    function daySearchesLeft() {
+        return Math.max(0, SAFE_SEARCHES_PER_DAY - daySearches());
+    }
+    function bumpDaySearches() {
+        state.daySearches = { day: dailyDayKey(), n: daySearches() + 1 };
+    }
+    function capPlanToDay(st) {
+        const left = daySearchesLeft();
+        if (left <= 0) { st.desktopCount = 0; st.mobileCount = 0; return false; }
+        let d = Math.max(0, Number(st.desktopCount) || 0);
+        let m = Math.max(0, Number(st.mobileCount) || 0);
+        if (d + m <= left) return true;
+        d = Math.min(d, left);
+        m = Math.min(m, Math.max(0, left - d));
+        st.desktopCount = d;
+        st.mobileCount = m;
+        return true;
+    }
     function planAfterCredit(phase) {
         const now = Date.now();
         const done = totalDone();
         const total = totalPlanned();
         if (done >= total) { finishRun(); return; }
         state.failStreak = 0;
+        // 3.0.9: a real break after every group of searches, like a person who
+        // leaves the keyboard for a while.
+        if (done > 0 && done % BREAK_EVERY === 0 && !state.breakUntil && typeof breakDelay === 'function') state.breakUntil = now + breakDelay();
         const nextDelay = Math.max(0, state.breakUntil - now);
         if (nextDelay > 0 && done % BREAK_EVERY === 0) {
             state.breakUntil = 0; // consumed by this step
@@ -4102,7 +4256,7 @@
                     GM_xmlhttpRequest({
                         method: 'GET', url: url, timeout: 15000,
                         headers: { Accept: 'application/json' },
-                        onload: function (res) { resolve(res && res.status >= 200 && res.status < 300 ? parse(res.responseText) : null); },
+                        onload: function (res) { try { if (typeof noteSuspendedText === 'function') noteSuspendedText(res && res.responseText, 'flyout'); } catch (e) { /* optional */ } resolve(res && res.status >= 200 && res.status < 300 ? parse(res.responseText) : null); },
                         onerror: function () { resolve(null); },
                         ontimeout: function () { resolve(null); }
                     });
@@ -4112,7 +4266,7 @@
             if (typeof fetch !== 'function') { resolve(null); return; }
             try {
                 fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, cache: 'no-store' })
-                    .then(function (r) { return r && r.ok ? r.json() : null; })
+                    .then(function (r) { return r && r.ok ? r.text().then(function (t) { try { if (typeof noteSuspendedText === 'function') noteSuspendedText(t, 'flyout'); } catch (e) { /* optional */ } return parse(t); }) : null; })
                     .then(function (d) { resolve(d || null); })
                     .catch(function () { resolve(null); });
             } catch (e) { resolve(null); }
@@ -4943,6 +5097,8 @@
     // 2.46.0: menu command. Run the Daily set, More activities, punch card
     // steps and claims now, without waiting for the 45 s pass.
     function runDailyNow() {
+        // 3.0.9: a suspended account never runs again.
+        if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return false; }
         // 3.0.7: in the app window the button asks the app to run the daily tasks.
         if (APP_VIEWER) { appCommand('daily'); return true; }
         if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document))) {
@@ -5828,6 +5984,7 @@
         if (!p.credited) {
             state.progress[p.phase] = Math.min(limit, state.progress[p.phase] + 1);
             p.credited = true;
+            if (typeof bumpDaySearches === 'function') bumpDaySearches();
         }
         state.pending = null;
         state.pendingSince = 0;
@@ -6063,10 +6220,18 @@
         // 3.0.7: in the app window the panel only shows the numbers of the
         // hidden run: pull the shared state and paint, never start a task.
         if (typeof APP_VIEWER !== 'undefined' && APP_VIEWER) { pull(); render(); return; }
+        if (typeof edgeBlockedNow === 'function' && edgeBlockedNow()) { render(); return; }
         // 3.0.8: a do-now command from the app window (claim now, check in, read now).
         if (typeof runAppCommand === 'function') runAppCommand();
         // 2.36.0: drop yesterday's daily set as soon as the Bing day changes.
         if (typeof maybeDailyRollover === 'function') maybeDailyRollover(now);
+        // 3.0.9: a suspended account stops every task at once. A page that
+        // says the account is suspended stops it too.
+        if (typeof suspendedNow === 'function' && suspendedNow()) {
+            if (state.running || state.dailyOnly || state.workTab) stopForSuspended();
+            return;
+        }
+        if (typeof suspendTextHit === 'function' && typeof onRewardsHost === 'function' && onRewardsHost() && suspendTextHit(document.body ? document.body.innerText : '')) { markSuspended('page'); return; }
         if (state.running || (state.workTab && state.dailyOnly)) tickPing();
         if (state.running && !state.workTab) pull();
         // 2.58.0: the HTTP runner searches with no tab and no frame.
@@ -6295,7 +6460,13 @@
     }
 
     function startRun() {
+        // 3.0.9: a suspended account never runs again. A verification stop
+        // clears only when the user presses Start again.
+        if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return; }
+        if (typeof daySearchesLeft === 'function' && daySearchesLeft() <= 0) { flashStatus('Safe mode: daily search limit reached. More tomorrow.'); return; }
+        state.captchaStop = false;
         if (state.autoPlan) applyAutoPlan(state.autoPlan);
+        if (typeof capPlanToDay === 'function') capPlanToDay(state);
         if (totalPlanned() <= 0) {
             flashStatus('Set at least one search first');
             return;
@@ -6805,6 +6976,7 @@
         const done = function (ok, html) {
             flightBusy = false;
             if (!ok || !html) return;
+            try { if (typeof noteSuspendedText === 'function') noteSuspendedText(html, 'dashboard'); } catch (e) { /* optional */ }
             const out = statsFromFlight(html);
             const items = catalogFromFlight(html);
             if (items.length && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) {
@@ -9388,7 +9560,7 @@
     // away (claim now, check in, read now, run now).
     const EARN_STREAK_LABELS = { bing: 'Bing search streak', dset: 'Daily set streak', dailyset: 'Daily set streak', daily_set: 'Daily set streak', sapphire: 'Bing app streak', bingapp: 'Bing app streak', app: 'Bing app streak', edge: 'Edge streak', visualsearch: 'Visual search streak', visual: 'Visual search streak', outlook: 'Outlook streak', ntp: 'New tab streak' };
     const EARN_LEVEL_LABELS = { dailyset: 'Daily set 7 days', dailystreaks_bing: 'Bing search 7 days', dailystreaks_mobile: 'Bing app check-in 7 days', dse: 'Bing as default search 14 days', gamepass: 'Xbox Game Pass', mastercard: 'Xbox Mastercard' };
-    const EARN_ACT_LABELS = { claim: 'claim now', checkin: 'check in', read: 'read now', run: 'run now' };
+    const EARN_ACT_LABELS = { claim: 'claim now', checkin: 'check in', read: 'read now', run: 'run now', search: 'search now', keep: 'claim now' };
     function earnWays(st) {
         const s = st || {};
         const out = [];
@@ -9440,6 +9612,36 @@
                 add('read', 'Read to earn', fmtPts(rd) + '/' + fmtPts(rm) + ' pts', rd >= rm, rm - rd > 0 ? rm - rd : null, 'Read articles in the Bing app', rd * 100 / rm, 'read');
             }
         }
+        // 3.0.9: the daily searches, Explore on Bing, More activities, punch
+        // cards and Keep earning cards join the list, each with its progress
+        // and its do-now action.
+        const sLeft = (typeof searchesLeft === 'function') ? searchesLeft(s) : null;
+        const sPts = (typeof searchPointsLeft === 'function') ? searchPointsLeft(s) : null;
+        if (sLeft != null && sPts != null) {
+            const dMax = (Number(s.desktopMax) || 0) + (Number(s.mobileMax) || 0);
+            const dDone = (Number(s.desktop) || 0) + (Number(s.mobile) || 0);
+            add('searches', 'Daily searches', sLeft > 0 ? (sLeft + ' left') : 'done', sLeft === 0, sPts > 0 ? sPts : null, 'Search with Bing to earn points', dMax > 0 ? dDone * 100 / dMax : null, 'search');
+        }
+        const exList = Array.isArray(s.exploreCards) && s.exploreCards.length ? s.exploreCards : (s.exploreReport && Array.isArray(s.exploreReport.cards) ? s.exploreReport.cards : []);
+        if (exList.length) {
+            const exOpen = exList.filter(function (c) { return c && !c.complete && c.unlocked !== false; });
+            const exPts = exOpen.reduce(function (a, c) { return a + (Number(c.points) || 0); }, 0);
+            add('explore', 'Explore on Bing', exOpen.length ? (exOpen.length + ' left') : 'done', exOpen.length === 0, exPts > 0 ? exPts : null, 'Search the card topic on Bing', (exList.length - exOpen.length) * 100 / exList.length, 'run');
+        }
+        if (Number(s.bonusMax) > 0) {
+            const bOpen = s.bonusOpen != null ? Number(s.bonusOpen) : Math.max(0, Number(s.bonusMax) - (Number(s.bonusDone) || 0));
+            const bPts = (Array.isArray(s.bonusOffers) ? s.bonusOffers : []).filter(function (o) { return o && !o.complete; }).reduce(function (a, o) { return a + (Number(o.points) || 0); }, 0);
+            add('more', 'More activities', bOpen > 0 ? (bOpen + ' left') : 'done', bOpen === 0, bPts > 0 ? bPts : null, 'Open the activity cards on Rewards', (Number(s.bonusDone) || 0) * 100 / Number(s.bonusMax), 'run');
+        }
+        if (Number(s.punchMax) > 0) {
+            const pOpen = s.punchOpen != null ? Number(s.punchOpen) : Math.max(0, Number(s.punchMax) - (Number(s.punchDone) || 0));
+            add('punch', 'Punch cards', pOpen > 0 ? (pOpen + ' left') : 'done', pOpen === 0, null, 'Finish the punch card steps', (Number(s.punchDone) || 0) * 100 / Number(s.punchMax), 'run');
+        }
+        if (Array.isArray(s.moreOffers) && s.moreOffers.length) {
+            const kOpen = s.moreOffers.filter(function (o) { return o && !o.complete; });
+            const kPts = kOpen.reduce(function (a, o) { return a + (Number(o.points) || 0); }, 0);
+            add('keep', 'Keep earning', kOpen.length ? (kOpen.length + ' left') : 'done', kOpen.length === 0, kPts > 0 ? kPts : null, 'Claim the Keep earning cards', (s.moreOffers.length - kOpen.length) * 100 / s.moreOffers.length, 'keep');
+        }
         if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'Claim points', 'ready', false, s.claimable, 'Points ready to claim', null, 'claim');
         return out;
     }
@@ -9448,9 +9650,11 @@
     function earnDoNow(act) {
         const a = String(act || '');
         if (!a) return;
-        if (APP_VIEWER) { appCommand(a === 'run' ? 'start' : a); return; }
+        if (APP_VIEWER) { appCommand(a === 'run' || a === 'search' ? 'start' : (a === 'keep' ? 'claim' : a)); return; }
         if (a === 'claim') { claimTriedAt = 0; try { maybeClaim(); } catch (e) { /* optional */ } return; }
         if (a === 'checkin' || a === 'read') { try { completeDapiOffers(true); } catch (e) { /* optional */ } return; }
+        if (a === 'search') { try { if (typeof startRun === 'function') startRun(); } catch (e) { /* optional */ } return; }
+        if (a === 'keep') { try { completeDapiOffers(true); } catch (e) { /* optional */ } try { if (typeof completeFlyoutMoreOffers === 'function') completeFlyoutMoreOffers(true); } catch (e) { /* optional */ } return; }
         if (a === 'run') { try { runDailyNow(); } catch (e) { /* optional */ } }
     }
     // 3.0.8: a do-now command from the app window reaches the hidden run
@@ -10135,6 +10339,7 @@
     // 2.41.0: a verification pause never needs a manual click: after 10 minutes
     // the pause clears itself and the normal auto start retries once.
     function autoRetryPaused(now) {
+        if (state.captchaStop) return false;
         if (state.paused !== 'captcha' || !state.pausedAt) return false;
         if (now - state.pausedAt < AUTO_CAPTCHA_RETRY_MS) return false;
         state.paused = '';
@@ -10149,6 +10354,8 @@
         return true;
     }
     function autoStartDue(now, host) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (typeof daySearchesLeft === 'function' && daySearchesLeft() <= 0) return false;
         const live = livePlanFromStats(stats);
         let plan = autoStartPlan(now, host, live, state);
         let usedFallback = false;
@@ -10173,6 +10380,7 @@
     // on Bing cards, Visual Search, Daily set, More activities, claims): auto
     // opens the hidden daily worker by itself instead of waiting for a click.
     function autoDailyDue(now, host) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
         if (!state.autoDaily || state.autoPaused || state.workTab || state.running || state.paused) return false;
         if (!/(^|\.)(bing\.com|rewards\.microsoft\.com)$/i.test(String(host || location.hostname))) return false;
         if (dailyDoneToday()) return false;
@@ -10191,6 +10399,7 @@
         return true;
     }
     function startDailyOnly() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
         if (state.workTab || state.running || state.dailyOnly) return false;
         if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) {
             // 3.0.8: on Edge the Bing tab runs the daily tasks with the API.
@@ -11555,6 +11764,9 @@
     let dapiTriedAt = 0;
     let dapiOffUntil = 0;
     async function completeDapiOffers(force) {
+        // 3.0.9: the Bing app channel is off. It used an Android app token
+        // from a desktop browser, which looks like a bot to Microsoft.
+        if (typeof DAPI_ENABLED !== 'undefined' && !DAPI_ENABLED) return false;
         const now = Date.now();
         if (dapiBusy) return false;
         if (!force && now - dapiTriedAt < 60000) return false;
@@ -13955,7 +14167,28 @@
         '.em-pts+.em-do{margin-left:6px}',
         '.em-bar{flex:0 0 100%;height:3px;border-radius:99px;background:var(--line);overflow:hidden}',
         '.em-fill{display:block;height:100%;border-radius:99px;background:var(--brass)}',
-        '.em-row[data-done="true"] .em-fill{background:var(--ok)}'
+        '.em-row[data-done="true"] .em-fill{background:var(--ok)}',
+        // 3.0.9: the Edge blocked notice and the Edge mode pill. Theme tokens
+        // only, so both themes work.
+        '.edgecard{position:fixed;pointer-events:auto;top:16px;right:16px;width:360px;max-width:calc(100vw - 24px);border-radius:20px;padding:18px 18px 16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.45)}',
+        '.edgecard[hidden]{display:none}',
+        '.edgehead{display:flex;align-items:center;gap:10px;margin-bottom:10px}',
+        '.edgehead .mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--brass);color:var(--brass-ink);flex:0 0 auto}',
+        '.edgecard .title{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em}',
+        '.edgetext{font-size:14px;line-height:1.45;margin:0 0 6px;font-weight:600}',
+        '.edgesub{font-size:12px;line-height:1.45;margin:0 0 12px;color:var(--dim)}',
+        '.edgebtn{width:100%;border:0;border-radius:12px;padding:11px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--brass);color:var(--brass-ink)}',
+        '.edgepill{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:6px;border:1px solid var(--line);color:var(--brass);background:var(--panel2)}',
+        '.edgepill[hidden]{display:none}',
+        // 3.0.9: the suspended account banner. Theme tokens only.
+        '.suspbanner{display:flex;flex-direction:column;gap:4px;margin:10px 14px 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--bad) 16%,var(--panel));border:1px solid color-mix(in srgb,var(--bad) 55%,var(--line))}',
+        '.suspbanner[hidden]{display:none}',
+        '.susp-title{font-size:14px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}',
+        '.susp-sub{font-size:12px;line-height:1.45;color:var(--dim)}',
+        '.susp-link{font-size:12px;font-weight:700;color:var(--brass);text-decoration:none;width:max-content}',
+        '.susp-link:hover{text-decoration:underline}',
+        '.ball[data-suspended="true"]{box-shadow:0 0 0 2px var(--bad)}',
+        '.cta[hidden]{display:none}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -14135,6 +14368,15 @@
         const now = Date.now();
         if (!manual && updateCheckedAt && now - updateCheckedAt < UPDATE_EVERY_MS) return;
         updateCheckedAt = now;
+        // 3.0.9: in the Edge extension the background checks GitHub and keeps
+        // the answer in ra_update_v1; the panel shows that answer.
+        const ext = extUpdateInfo();
+        if (ext) {
+            updateState = { state: 'newer', latest: String(ext.latest), url: String(ext.url || 'https://github.com/ezurinho/rewards-automator/releases/latest'), asset: '', sums: '', notes: String(ext.notes || ''), via: 'ext' };
+            updateDownload = { state: 'idle', got: 0, total: 0, note: '' };
+            paintUpdate();
+            return;
+        }
         updateState = { state: 'checking', latest: '', url: '', asset: '', sums: '', notes: '', via: '' };
         paintUpdate();
         const apply = function (next) {
@@ -14260,6 +14502,7 @@
         const rollback = !!(target && typeof target === 'object' && target.latest);
         const src = rollback ? target : updateState;
         if (!rollback && !updateShown()) return;
+        if (!rollback && typeof window !== 'undefined' && window.__RA_EXT__ && typeof window.__RA_EXT_OPEN_UPDATE__ === 'function') { try { window.__RA_EXT_OPEN_UPDATE__(); return; } catch (e) { /* optional */ } }
         if (updateDownload.state === 'checking' || updateDownload.state === 'downloading' || updateDownload.state === 'ok') return;
         const latest = src.latest ? String(src.latest) : '';
         const asset = src.asset || (latest ? releaseUrl(latest, 'rewards-automator.user.js') : UPDATE_ASSET);
@@ -14383,6 +14626,19 @@
 
     // 2.9.0: the update control is HIDDEN unless a real newer release exists.
     // Up to date, checking, idle or a failed check show nothing in the footer.
+    // 3.0.9: the Edge extension checks GitHub for a new release and stores it
+    // in ra_update_v1 (the shim syncs chrome.storage.local into the store).
+    function extUpdateInfo() {
+        if (typeof window === 'undefined' || !window.__RA_EXT__) return null;
+        try {
+            if (typeof GM_getValue !== 'function') return null;
+            const raw = GM_getValue('ra_update_v1', '');
+            if (!raw) return null;
+            const o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (o && o.state === 'newer' && o.latest) return o;
+        } catch (e) { /* optional */ }
+        return null;
+    }
     function updateShown() { return updateState.state === 'newer' && !!updateState.url; }
     function paintUpdate() {
         if (!refs.upd) return;
@@ -14408,6 +14664,10 @@
         // 3.0.8: the Edge extension updates the script by itself.
         if (typeof window !== 'undefined' && window.__RA_EXT__) {
             refs.changelog.appendChild(el('span', { class: 'changelog-note', text: 'the extension updates by itself' }));
+            // 3.0.9: the update page of the extension does the update.
+            if (typeof window.__RA_EXT_OPEN_UPDATE__ === 'function') {
+                refs.changelog.appendChild(el('a', { class: 'changelog-link', href: updateState.url || '#', text: 'open update page →' }));
+            }
             return;
         }
         const dl = updateDownload;
@@ -14443,9 +14703,10 @@
         const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
         const rgbBtn = el('button', { class: 'rgbbtn', type: 'button', 'aria-pressed': 'false', title: 'Cycle the accent color through the hue wheel (RGB)', 'aria-label': 'Toggle RGB accent cycling', text: 'rgb' });
         const autoPill = el('span', { class: 'autopill', 'data-auto': 'on', text: 'AUTO ON' });
+        const edgePill = el('span', { class: 'edgepill', hidden: true, text: 'Edge mode', title: 'Edge blocks the Rewards page. The tasks run from Bing with the site API.' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
-            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'runs by itself' }))),
+            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'runs by itself' }), edgePill)),
             rgbBtn,
             uiBtn,
             minBtn
@@ -14455,6 +14716,13 @@
         const signinWarn = el('div', { class: 'signinwarn', hidden: true, role: 'status' },
             el('span', { class: 'signintext', text: 'Bing search is signed out. Searches will not count.' }),
             el('button', { class: 'signinbtn', type: 'button', text: 'Sign in' })
+        );
+        // 3.0.9: Microsoft suspended the account. The automator stops at once
+        // and this banner stays until the account is back.
+        const suspBanner = el('div', { class: 'suspbanner', hidden: true, role: 'alert' },
+            el('div', { class: 'susp-title', text: 'Account suspended — automation stopped' }),
+            el('div', { class: 'susp-sub', text: 'Microsoft suspended this Rewards account. The automator is off and will not retry.' }),
+            el('a', { class: 'susp-link', href: 'https://rewards.bing.com/support', target: '_blank', rel: 'noopener', text: 'How to appeal →' })
         );
         // 3.0.0: the what's new note: the last rounds in plain words, shown
         // once per version until the user clicks "got it".
@@ -14732,7 +15000,7 @@
         // 2.50.0: the main number and the main button come first: hero, mode
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode, 'data-theme': themeOf(themeMode) },
-            head, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
+            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
         card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
         card.insertBefore(riskLine, lastAct);
@@ -14764,11 +15032,20 @@
         const ball = el('button', { class: 'ball', type: 'button', title: 'Open Rewards Automator', 'aria-label': 'Open Rewards Automator', 'aria-expanded': 'false' },
             el('span', { class: 'ballmark', 'aria-hidden': 'true' }, icon('trophy', 16)), el('span', { text: 'Rewards' }), ballBadge, ballGoal);
 
+        // 3.0.9: Edge blocks every extension on rewards.bing.com. If the script
+        // runs there in Edge, show a clear notice instead of the panel.
+        const edgeCard = el('div', { class: 'edgecard', hidden: true, role: 'status' },
+            el('div', { class: 'edgehead' }, el('div', { class: 'mark' }, icon('trophy', 20)), el('h1', { class: 'title', text: 'Rewards Automator' })),
+            el('p', { class: 'edgetext', text: 'Edge blocks this page. Open bing.com to run the tasks.' }),
+            el('p', { class: 'edgesub', text: 'The Rewards Automator extension runs on bing.com. Tampermonkey cannot run on rewards.bing.com in Edge.' }),
+            el('button', { class: 'edgebtn', type: 'button', text: 'Open bing.com', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); openBingHome(); } } })
+        );
         wrap.appendChild(card);
         wrap.appendChild(ball);
+        wrap.appendChild(edgeCard);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -15139,9 +15416,10 @@
         const now = Date.now();
         const done = totalDone();
         const total = totalPlanned();
+        if (typeof suspendedNow === 'function' && (suspendedNow() || state.suspended || state.paused === 'suspended')) return 'Account suspended — automation stopped';
         if (!state.running) {
             if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
-            if (state.paused === 'captcha') return 'Paused: Bing asked for verification. Clear it in Bing; auto retries by itself.';
+            if (state.paused === 'captcha') return 'Stopped: Bing asked for verification. Solve it in Bing, then press Start.';
             if (state.autoPaused) {
                 // 2.54.0: show the real points left when the counters are there.
                 const ptsLeftP = searchPointsLeft(stats);
@@ -15211,6 +15489,7 @@
 
     // 2.61.0: Simple mode says only what matters: searching or not.
     function simpleStatusText() {
+        if (typeof suspendedNow === 'function' && (suspendedNow() || state.suspended || state.paused === 'suspended')) return 'Account suspended';
         if (state.paused === 'signin') return 'Paused: sign in to Bing';
         if (state.paused === 'captcha') return 'Paused: check Bing';
         if (state.paused || state.autoPaused) return 'Paused';
@@ -15226,6 +15505,16 @@
         if (!refs.card) return;
         // 3.0.4: if the page replaced the DOM, put the panel back.
         if (host && !document.documentElement.contains(host)) document.documentElement.appendChild(host);
+        // 3.0.9: Edge on the Rewards page: show the notice, not the panel.
+        if (typeof edgeBlockedNow === 'function' && edgeBlockedNow()) {
+            if (host) host.style.display = '';
+            refs.card.style.display = 'none';
+            refs.ball.style.display = 'none';
+            if (refs.edgeCard) refs.edgeCard.hidden = false;
+            return;
+        }
+        if (refs.edgeCard) refs.edgeCard.hidden = true;
+        if (refs.edgePill) refs.edgePill.hidden = !(typeof EDGE_API !== 'undefined' && EDGE_API && !onRewardsHost());
         const info = searchInfo();
         // 2.48.0: the floating chip is always there. The panel opens by itself
         // on Rewards pages, stays closed on Bing pages, and the user can open
@@ -15267,6 +15556,12 @@
             const needSignIn = state.paused === 'signin' || (typeof bingSignedOut !== 'undefined' && bingSignedOut && stats.signedIn !== false);
             refs.signinWarn.hidden = !needSignIn;
         }
+        // 3.0.9: the suspended banner stays until the account is back.
+        const suspNow = (typeof suspendedNow === 'function' && !!suspendedNow()) || !!state.suspended || state.paused === 'suspended';
+        if (refs.suspBanner) refs.suspBanner.hidden = !suspNow;
+        if (refs.cta) refs.cta.hidden = suspNow;
+        refs.card.setAttribute('data-suspended', suspNow ? 'true' : 'false');
+        if (refs.ball) refs.ball.setAttribute('data-suspended', suspNow ? 'true' : 'false');
 
         const done = totalDone();
         const total = totalPlanned();
@@ -15454,6 +15749,9 @@
                     dailySetDone: stats.dailySetDone != null ? Number(stats.dailySetDone) : null,
                     dailySetMax: stats.dailySetMax != null ? Number(stats.dailySetMax) : null,
                     signedIn: stats.signedIn !== false,
+                    edge: !!(typeof EDGE_API !== 'undefined' && EDGE_API),
+                    edgeBlocked: (typeof edgeBlockedNow === 'function' ? edgeBlockedNow() : false),
+                    suspended: !!(typeof suspendedNow === 'function' && suspendedNow()),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };
@@ -15473,8 +15771,17 @@
         try { console.log('[rewards-automator] v' + VERSION + ' running on ' + location.href); } catch (e) { /* optional */ }
         if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
+        if (typeof edgeBlockedNow === 'function' && edgeBlockedNow()) { render(); return; }
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
+        // 3.0.9: a suspended account stops everything at once. The banner stays
+        // and nothing runs again.
+        if (typeof suspendedNow === 'function') {
+            const sus = suspendedNow();
+            if (sus) { state.suspended = sus; state.autoPaused = true; state.autoDaily = false; state.running = false; state.dailyOnly = false; state.workTab = false; state.paused = 'suspended'; }
+            else if (typeof suspendTextHit === 'function' && suspendTextHit(document.body ? document.body.innerText : '')) { markSuspended('page'); }
+            if (state.suspended) { render(); installExtHook(); return; }
+        }
         if (!APP_VIEWER) { resumeFrameRun(); resumeHttpRun(); }
         applyPos();
         render();

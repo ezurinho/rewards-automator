@@ -1,4 +1,4 @@
-// Rewards Automator 3.0.8 - Edge extension background (MV3 service worker).
+// Rewards Automator 3.0.9 - Edge extension background (MV3 service worker).
 // Injects the userscript on Bing pages, runs the GM_xmlhttpRequest calls with
 // the browser cookies, opens and closes the hidden work tabs, shows the
 // notifications and checks GitHub for a newer release.
@@ -10,9 +10,87 @@ const RAW_SCRIPT = 'https://raw.githubusercontent.com/ezurinho/rewards-automator
 const UPDATE_KEY = 'ra_update_v1';
 const UPDATE_ALARM = 'ra-update-check';
 const UA_RULE_ID = 9001;
+const BLOCKED_RE = /^https:\/\/(rewards\.bing\.com|rewards\.microsoft\.com)\//i;
 const injected = new Map();
 const tabHandles = new Map();
+const blockedNotified = new Map();
 let uaQueue = Promise.resolve();
+const SUSPEND_KEY = 'ra_suspended_v1';
+const SUSPEND_RE = /account has been suspended|account (?:is|was) suspended|rewards account (?:has been |was )?suspended|suspended for violating/i;
+let suspendedFlag = false;
+let suspendCheckedAt = 0;
+let suspendBusy = false;
+
+// 3.0.9: Microsoft can suspend a Rewards account. The dashboard page says so.
+// The extension reads that page with the account cookies, stops everything and
+// keeps the banner on the popup and the icon.
+function loadSuspended() {
+    return chrome.storage.local.get([SUSPEND_KEY]).then(function (all) {
+        const rec = all && all[SUSPEND_KEY];
+        if (rec && rec.at) { suspendedFlag = true; return rec; }
+        return null;
+    }).catch(function () { return null; });
+}
+function noteSuspended(where) {
+    if (suspendedFlag) return Promise.resolve(true);
+    suspendedFlag = true;
+    const rec = { at: Date.now(), where: String(where || 'page') };
+    return chrome.storage.local.set({ [SUSPEND_KEY]: rec }).then(function () {
+        try { chrome.action.setTitle({ title: 'Account suspended — automation stopped' }); } catch (e) { /* ignore */ }
+        try { chrome.action.setBadgeText({ text: '!' }); chrome.action.setBadgeBackgroundColor({ color: '#ef7b6b' }); } catch (e) { /* ignore */ }
+        try {
+            chrome.notifications.create('ra-suspended', {
+                type: 'basic', iconUrl: 'icons/icon128.png',
+                title: 'Rewards Automator',
+                message: 'Account suspended — automation stopped.',
+                priority: 2
+            });
+        } catch (e) { /* ignore */ }
+        return rec;
+    }).catch(function () { return rec; });
+}
+function checkSuspended(force) {
+    const now = Date.now();
+    if (suspendedFlag) return Promise.resolve(true);
+    if (suspendBusy) return Promise.resolve(false);
+    if (!force && now - suspendCheckedAt < 10 * 60000) return Promise.resolve(false);
+    suspendCheckedAt = now;
+    suspendBusy = true;
+    return httpFetch({ url: 'https://rewards.bing.com/dashboard', method: 'GET', timeout: 20000 }).then(function (res) {
+        suspendBusy = false;
+        const text = res && res.responseText ? String(res.responseText) : '';
+        if (text && SUSPEND_RE.test(text)) return noteSuspended('dashboard').then(function () { return true; });
+        return false;
+    }, function () { suspendBusy = false; return false; });
+}
+
+// 3.0.9: Edge blocks every extension on rewards.bing.com, so no script can run
+// there. When the user opens that page, show a clear notice and say what to do.
+function isBlockedUrl(url) { return BLOCKED_RE.test(String(url || '')); }
+function noteBlockedTab(tabId, url) {
+    if (typeof tabId !== 'number') return;
+    if (suspendedFlag) {
+        try { chrome.action.setTitle({ tabId: tabId, title: 'Account suspended — automation stopped' }); } catch (e) { /* ignore */ }
+        return;
+    }
+    if (isBlockedUrl(url)) {
+        checkSuspended(false);
+        try { chrome.action.setTitle({ tabId: tabId, title: 'Edge blocks this page. Open bing.com' }); } catch (e) { /* ignore */ }
+        if (blockedNotified.get(tabId) === url) return;
+        blockedNotified.set(tabId, url);
+        try {
+            chrome.notifications.create('ra-blocked-' + Date.now(), {
+                type: 'basic', iconUrl: 'icons/icon128.png',
+                title: 'Rewards Automator',
+                message: 'Edge blocks this page. Open bing.com to run the tasks.',
+                silent: true
+            });
+        } catch (e) { /* ignore */ }
+    } else {
+        blockedNotified.delete(tabId);
+        try { chrome.action.setTitle({ tabId: tabId, title: 'Rewards Automator' }); } catch (e) { /* ignore */ }
+    }
+}
 
 function log() {
     try { console.log.apply(console, ['[ra]'].concat(Array.prototype.slice.call(arguments))); } catch (e) { /* ignore */ }
@@ -93,7 +171,10 @@ function checkUpdate(manual) {
     const save = function (out) {
         return chrome.storage.local.set({ [UPDATE_KEY]: out }).then(function () {
             try {
-                if (out.state === 'newer') {
+                if (suspendedFlag) {
+                    chrome.action.setBadgeText({ text: '!' });
+                    chrome.action.setBadgeBackgroundColor({ color: '#ef7b6b' });
+                } else if (out.state === 'newer') {
                     chrome.action.setBadgeText({ text: '1' });
                     chrome.action.setBadgeBackgroundColor({ color: '#e9b04a' });
                 } else {
@@ -176,6 +257,16 @@ chrome.runtime.onMessage.addListener(function (m, sender, send) {
         checkUpdate(true).then(function (out) { send(out); });
         return true;
     }
+    if (m.t === 'ra-open-update') {
+        chrome.tabs.create({ url: chrome.runtime.getURL('update.html') }).then(function () { send({ ok: true }); }, function (e) { send({ ok: false, error: String(e && e.message || e) }); });
+        return true;
+    }
+    if (m.t === 'ra-suspend-check') {
+        checkSuspended(!!m.force).then(function (hit) {
+            return loadSuspended().then(function (rec) { send({ suspended: !!(hit || rec), rec: rec || null }); });
+        });
+        return true;
+    }
     if (m.t === 'ra-version') {
         send({ version: VERSION });
         return true;
@@ -184,15 +275,23 @@ chrome.runtime.onMessage.addListener(function (m, sender, send) {
 
 chrome.tabs.onRemoved.addListener(function (tabId) {
     injected.delete(tabId);
+    blockedNotified.delete(tabId);
     for (const [k, v] of tabHandles) { if (v === tabId) tabHandles.delete(k); }
 });
-chrome.tabs.onUpdated.addListener(function (tabId, info) {
+chrome.tabs.onUpdated.addListener(function (tabId, info, tab) {
     if (info && info.status === 'loading') injected.delete(tabId);
+    const url = (tab && tab.url) || (info && info.url) || '';
+    if (url) noteBlockedTab(tabId, url);
+});
+chrome.tabs.onActivated.addListener(function (activeInfo) {
+    if (!activeInfo || typeof activeInfo.tabId !== 'number') return;
+    chrome.tabs.get(activeInfo.tabId).then(function (tab) { if (tab && tab.url) noteBlockedTab(activeInfo.tabId, tab.url); }).catch(function () { /* ignore */ });
 });
 
 chrome.runtime.onInstalled.addListener(function (details) {
     try { chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360 }); } catch (e) { /* ignore */ }
     checkUpdate(false);
+    loadSuspended().then(function () { return checkSuspended(false); });
     if (details && details.reason === 'install') {
         try { chrome.tabs.create({ url: 'https://www.bing.com/' }); } catch (e) { /* ignore */ }
     }
@@ -200,7 +299,8 @@ chrome.runtime.onInstalled.addListener(function (details) {
 chrome.runtime.onStartup.addListener(function () {
     try { chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360 }); } catch (e) { /* ignore */ }
     checkUpdate(false);
+    loadSuspended().then(function () { return checkSuspended(false); });
 });
 chrome.alarms.onAlarm.addListener(function (alarm) {
-    if (alarm && alarm.name === UPDATE_ALARM) checkUpdate(false);
+    if (alarm && alarm.name === UPDATE_ALARM) { checkUpdate(false); checkSuspended(false); }
 });

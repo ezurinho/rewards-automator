@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+3.0.8/);
-  assert.match(source, /const VERSION = '3.0.8';/);
+  assert.match(source, /@version\s+3.0.9/);
+  assert.match(source, /const VERSION = '3.0.9';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -160,8 +160,8 @@ test('2.5.0: live Rewards stats are read from the page with fallbacks and from t
 test('2.5.0: the panel defaults to 5 searches, 8-16 s, auto every day', () => {
   assert.match(source, /desktopCount: 5,/);
   assert.match(source, /mobileCount: 0,/);
-  assert.match(source, /minMs: 8000,/);
-  assert.match(source, /maxMs: 16000,/);
+  assert.match(source, /minMs: 45000,/);
+  assert.match(source, /maxMs: 150000,/);
   assert.match(source, /autoDaily: true,/);
   assert.match(source, /class: 'autoday'/);
 });
