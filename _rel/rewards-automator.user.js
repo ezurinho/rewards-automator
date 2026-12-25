@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.7
+// @version      3.0.8
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.7';
+    const VERSION = '3.0.8';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -169,9 +169,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.8', text: 'more ways to earn, do-now buttons' },
         { v: '3.0.7', text: 'new app window, start button' },
-        { v: '3.0.6', text: 'app fixes, mobile fallback' },
-        { v: '3.0.5', text: 'desktop app, mobile searches' }
+        { v: '3.0.6', text: 'app fixes, mobile fallback' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -932,7 +932,7 @@
     function panelOpenNow() {
         if (state.panelOpen === true) return true;
         if (state.panelOpen === false) return false;
-        return onRewardsHost();
+        return onRewardsHost() || ((typeof isBingHost === 'function' ? isBingHost() : false) && (typeof EDGE_API !== 'undefined' && EDGE_API));
     }
     function rewardsBase() {
         try { if (onRewardsHost()) return 'https://' + location.hostname; } catch (e) { /* no location */ }
@@ -954,6 +954,49 @@
             if (d.querySelector && d.querySelector('#dailyset, #daily_set_card, [id*="daily_set" i], [id*="dailySet" i]')) return true;
         } catch (e) { /* no doc */ }
         return false;
+    }
+    // 3.0.8: Edge blocks extension scripts on rewards.bing.com (a hardcoded
+    // restricted page), so on Edge the script runs on Bing only and does the
+    // Rewards tasks with the site API from the Bing tab. The Edge extension
+    // sets window.__RA_EXT__; Tampermonkey on Edge is known by its user agent.
+    const EDGE_API = (function () {
+        try {
+            if (typeof window !== 'undefined' && window.__RA_EXT__) return true;
+            return /Edg\//.test(String(navigator.userAgent || ''));
+        } catch (e) { return false; }
+    })();
+    function rewardsApiMode() { return onRewardsHost() || (isBingHost() && EDGE_API); }
+    // A fetch that works from the Bing tab too: on the rewards host it is the
+    // page's own fetch; anywhere else GM_xmlhttpRequest sends the cookies.
+    function rewardsFetch(win, url, opts) {
+        const o = opts || {};
+        const w = win || (typeof window !== 'undefined' ? window : null);
+        let href = String(url || '');
+        if (!/^https?:/i.test(href)) href = rewardsBase() + (href.charAt(0) === '/' ? '' : '/') + href;
+        if (onRewardsHost() && w && typeof w.fetch === 'function') return w.fetch(href, o);
+        if (typeof GM_xmlhttpRequest === 'function') {
+            return new Promise(function (resolve) {
+                let done = false;
+                const fin = function (v) { if (done) return; done = true; resolve(v); };
+                const fail = function () {
+                    fin({ ok: false, status: 0, text: function () { return Promise.resolve(''); }, json: function () { return Promise.reject(new Error('network')); } });
+                };
+                try {
+                    GM_xmlhttpRequest({
+                        method: o.method || 'GET', url: href, timeout: o.timeout || 20000,
+                        headers: o.headers || {}, data: o.body,
+                        onload: function (res) {
+                            const status = res ? Number(res.status) || 0 : 0;
+                            const text = res ? String(res.responseText || '') : '';
+                            fin({ ok: status >= 200 && status < 300, status: status, text: function () { return Promise.resolve(text); }, json: function () { return Promise.resolve(JSON.parse(text)); } });
+                        },
+                        onerror: fail, ontimeout: fail
+                    });
+                } catch (e) { fail(); }
+            });
+        }
+        if (w && typeof w.fetch === 'function') return w.fetch(href, o);
+        return Promise.reject(new Error('no fetch'));
     }
     function withWorkMarker(href) {
         try {
@@ -1389,6 +1432,9 @@
     }
     function openWorkTab(forceTab, targetUrl) {
         const url = 'https://www.bing.com/?ra=work';
+        // 3.0.8: Edge cannot run the script on the rewards page: never open a
+        // rewards work tab there (the Bing tab does the tasks with the API).
+        if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost() && targetUrl && /rewards\.(bing|microsoft)\.com/i.test(String(targetUrl))) return false;
         // 2.43.0: on a Bing page, run the search loop in the hidden frame
         // instead of a tab. Daily set workers and Rewards tabs (which cannot
         // frame www.bing.com) still use the background work tab.
@@ -2210,6 +2256,7 @@
         try { if (typeof GM_setValue === 'function') GM_setValue(REPORT_ACTION_KEY, ''); } catch (e) { /* optional */ }
     }
     async function discoverReportAction(win, force) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || typeof w.fetch !== 'function') return '';
         if (force) forgetReportAction();
@@ -2217,8 +2264,8 @@
         if (!cached && !force) cached = readReportActionCache();
         let html = '';
         try {
-            const origin = (w.location && w.location.origin) || 'https://rewards.bing.com';
-            const r = await w.fetch(origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
+            const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((w.location && w.location.origin) || 'https://rewards.bing.com');
+            const r = await rf(w, origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
             if (r && r.ok) html = await r.text();
         } catch (e) { /* use the page chunks */ }
         const build = parseBuildId(html);
@@ -2249,7 +2296,7 @@
         } catch (e) { /* ignore */ }
         for (let i = 0; i < srcs.length && i < 90; i += 1) {
             try {
-                const t = await (await w.fetch(srcs[i], { credentials: 'same-origin', cache: 'force-cache' })).text();
+                const t = await (await rf(w, srcs[i], { credentials: 'same-origin', cache: 'force-cache' })).text();
                 const id = reportActionFromChunks([t]);
                 if (id) {
                     reportActionMem = { id: id, build: build, at: Date.now() };
@@ -2261,12 +2308,13 @@
         return '';
     }
     async function fetchDailySetRsc(win) {
-        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
+        const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((win.location && win.location.origin) || 'https://rewards.bing.com');
         const urls = [origin + '/dashboard', origin + '/earn'];
         let items = [];
         for (let i = 0; i < urls.length; i += 1) {
             try {
-                const r = await win.fetch(urls[i], { credentials: 'include', cache: 'no-store' });
+                const r = await rf(win, urls[i], { credentials: 'include', cache: 'no-store' });
                 if (!r.ok) continue;
                 items = parseDailySetRsc(await r.text());
                 if (items.length >= 2) break;
@@ -2280,14 +2328,15 @@
         return items;
     }
     async function reportDailyCardAction(win, item, actionId) {
-        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
+        const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((win.location && win.location.origin) || 'https://rewards.bing.com');
         // 2.51.0: the 2026-11 action body carries isPromotional: "$undefined"
         // (the page sends it for every card). Try /dashboard, then /earn.
         const body = JSON.stringify([item.hash, 11, { offerid: item.offerId, isPromotional: '$undefined', timezoneOffset: String(new Date().getTimezoneOffset()) }]);
         const urls = [origin + '/dashboard', origin + '/earn'];
         for (let i = 0; i < urls.length; i += 1) {
             try {
-                const r = await win.fetch(urls[i], {
+                const r = await rf(win, urls[i], {
                     method: 'POST', credentials: 'include',
                     headers: { 'Next-Action': actionId, 'Content-Type': 'text/plain;charset=UTF-8', 'Accept': 'text/x-component' },
                     body: body,
@@ -2344,7 +2393,7 @@
     // dashboard's own server action, re-read and mark the set done for real.
     async function completeDailySetRsc(win) {
         const w = win || (typeof window !== 'undefined' ? window : null);
-        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         let items = null;
         try { items = await fetchDailySetRsc(w); } catch (e) { items = null; }
         if (!items) return false;
@@ -3012,8 +3061,9 @@
         return out;
     }
     async function reportBonusOfferAction(win, item, actionId) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         if (!win || !win.fetch || !item || !item.hash || !actionId) return false;
-        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((win.location && win.location.origin) || 'https://rewards.bing.com');
         const body = JSON.stringify(bonusOfferPayload(item, new Date().getTimezoneOffset()));
         const tries = [
             { url: origin + '/dashboard', tree: '' },
@@ -3023,7 +3073,7 @@
             try {
                 const headers = { Accept: 'text/x-component', 'Content-Type': 'text/plain;charset=UTF-8', 'Next-Action': actionId };
                 if (tries[i].tree) headers['Next-Router-State-Tree'] = tries[i].tree;
-                const r = await win.fetch(tries[i].url, { method: 'POST', credentials: 'include', headers: headers, body: body });
+                const r = await rf(win, tries[i].url, { method: 'POST', credentials: 'include', headers: headers, body: body });
                 const t = await r.text();
                 if (r.ok && /(^|\n)1:true/.test(t)) return true;
                 if (actionStaleResponse(r.status, t)) { reportActionStale = true; return false; }
@@ -3033,15 +3083,16 @@
         return false;
     }
     async function fetchBonusOffersRsc(win, apiOffers) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         if (!win || !win.fetch) return [];
-        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((win.location && win.location.origin) || 'https://rewards.bing.com');
         const want = {};
         (Array.isArray(apiOffers) ? apiOffers : []).forEach(function (o) { if (o && o.offerId) want[o.offerId] = true; });
         const urls = [origin + '/dashboard', origin + '/earn'];
         let last = [];
         for (let i = 0; i < urls.length; i += 1) {
             try {
-                const r = await win.fetch(urls[i], { credentials: 'include', cache: 'no-store' });
+                const r = await rf(win, urls[i], { credentials: 'include', cache: 'no-store' });
                 if (!r || !r.ok) continue;
                 const offers = parseOffersRsc(await r.text());
                 last = offers;
@@ -3052,8 +3103,9 @@
     }
     let bonusBusy = false;
     async function completeBonusOffersRsc(win) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
-        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         if (bonusBusy) return false;
         // 2.54.0: an empty API list is "no data": use the RSC fallback.
         let apiList = Array.isArray(stats.bonusOffers) && stats.bonusOffers.length ? stats.bonusOffers : null;
@@ -3061,11 +3113,11 @@
             // 2.51.0: no API list (the 2026-11 /api/getuserinfo answers 401):
             // read the offers from the RSC payload of /dashboard and /earn.
             try {
-                const origin = (w.location && w.location.origin) || 'https://rewards.bing.com';
+                const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((w.location && w.location.origin) || 'https://rewards.bing.com');
                 let offers = [];
                 for (const u of [origin + '/dashboard', origin + '/earn']) {
                     try {
-                        const r = await w.fetch(u, { credentials: 'include', cache: 'no-store' });
+                        const r = await rf(w, u, { credentials: 'include', cache: 'no-store' });
                         if (!r || !r.ok) continue;
                         offers = offers.concat(parseOffersRsc(await r.text()));
                     } catch (e) { /* next page */ }
@@ -3245,11 +3297,12 @@
         return encodeURIComponent(JSON.stringify(tree));
     }
     async function reportPunchChildAction(win, parentId, child, actionId) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         if (!win || !win.fetch || !parentId || !child || !child.hash || !actionId) return false;
-        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((win.location && win.location.origin) || 'https://rewards.bing.com');
         const url = origin + '/earn/quest/' + encodeURIComponent(parentId);
         try {
-            const r = await win.fetch(url, {
+            const r = await rf(win, url, {
                 method: 'POST', credentials: 'include',
                 headers: { Accept: 'text/x-component', 'Content-Type': 'text/plain;charset=UTF-8', 'Next-Action': actionId, 'Next-Router-State-Tree': questRouterStateTree(parentId) },
                 body: JSON.stringify([child.hash, 11, { offerid: child.offerId, timezoneOffset: String(new Date().getTimezoneOffset()) }])
@@ -3262,18 +3315,20 @@
         } catch (e) { return false; }
     }
     async function fetchQuestOffers(win, parentId) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         if (!win || !win.fetch || !parentId) return [];
-        const origin = (win.location && win.location.origin) || 'https://rewards.bing.com';
+        const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((win.location && win.location.origin) || 'https://rewards.bing.com');
         try {
-            const r = await win.fetch(origin + '/earn/quest/' + encodeURIComponent(parentId), { credentials: 'include', cache: 'no-store' });
+            const r = await rf(win, origin + '/earn/quest/' + encodeURIComponent(parentId), { credentials: 'include', cache: 'no-store' });
             if (!r || !r.ok) return [];
             return parseOffersRsc(await r.text());
         } catch (e) { return []; }
     }
     let punchBusy = false;
     async function completePunchCardsRsc(win) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
-        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         if (punchBusy) return false;
         // 2.54.0: an empty API list is "no data": use the RSC fallback.
         let cardList = Array.isArray(stats.punchCards) && stats.punchCards.length ? stats.punchCards : null;
@@ -3281,12 +3336,12 @@
             // 2.51.0: no API list (the 2026-11 /api/getuserinfo answers 401):
             // read the punch card offers from the RSC payload.
             try {
-                const origin = (w.location && w.location.origin) || 'https://rewards.bing.com';
+                const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((w.location && w.location.origin) || 'https://rewards.bing.com');
                 let offers = [];
                 let quests = [];
                 for (const u of [origin + '/dashboard', origin + '/earn']) {
                     try {
-                        const r = await w.fetch(u, { credentials: 'include', cache: 'no-store' });
+                        const r = await rf(w, u, { credentials: 'include', cache: 'no-store' });
                         if (!r || !r.ok) continue;
                         const html = await r.text();
                         offers = offers.concat(parseOffersRsc(html));
@@ -3566,7 +3621,7 @@
     }
     async function completeAppQuest(win) {
         const w = win || (typeof window !== 'undefined' ? window : null);
-        if (!w || !w.document || !onDashboardPage(w.document)) return false;
+        if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         if (appQuestBusy) return false;
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         const now = Date.now();
@@ -3578,7 +3633,7 @@
         if (tried.some(function (x) { return /^parent:/.test(x); })) return false;
         appQuestBusy = true;
         try {
-            const origin = 'https://rewards.bing.com';
+            const origin = (typeof rewardsBase === 'function') ? rewardsBase() : 'https://rewards.bing.com';
             const earnHtml = await gmRequestText(origin + '/earn', { headers: appQuestHeaders({ referer: origin + '/earn', Accept: 'text/html' }) });
             if (!earnHtml) return false;
             const parents = appQuestParentIds(earnHtml);
@@ -4130,7 +4185,7 @@
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         if (exploreQuietBusy) return true;
         // 3.0.5: the Explore cards live on /earn; the quiet path works there too.
-        if (!onDashboardPage(document) && !/^\/earn\/?$/i.test(String(location.pathname || ''))) return true;
+        if (!(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && !/^\/earn\/?$/i.test(String(location.pathname || ''))) return true;
         if (!dailySetResting(now)) return true;
         // Wait for the live flyout numbers before picking a card, so a done or
         // locked card is never picked from the page alone.
@@ -4310,6 +4365,14 @@
                 // credited before the worker goes back to the dashboard.
                 const ready = (info && hasResults() && waited >= 3500) || waited > 9000;
                 if (!ready) return true;
+                // 3.0.8: on Edge the rewards page cannot run the script: check
+                // the card with the live flyout numbers on the search page.
+                if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) {
+                    cur.stage = 'page';
+                    cur.at = now;
+                    writeExplore(ex);
+                    return true;
+                }
                 cur.stage = 'verify';
                 cur.at = now;
                 writeExplore(ex);
@@ -4430,7 +4493,7 @@
     // only opens the worker tab on the search page when the card stays open.
     function maybeExploreCards(now) {
         if (!state.autoDaily || state.autoPaused || state.running || state.workTab || state.paused) return false;
-        if (!onDashboardPage(document)) return false;
+        if (!(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document))) return false;
         const t = exploreTodo(document, now);
         if (t.ex.current) {
             const curAt = Number(t.ex.current.at) || 0;
@@ -4448,6 +4511,8 @@
         if (!t.todo.length) return false;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
         if (typeof maybeExploreQuiet === 'function' && maybeExploreQuiet(now)) return true;
+        // 3.0.8: on Edge the rewards page cannot run the script: no rewards work tab.
+        if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) return false;
         state.dailyOnly = true;
         state.dailyOnlyAt = now;
         state.workTabPing = now;
@@ -4626,11 +4691,17 @@
             v.stage = 'verify';
             v.at = now;
             writeVisual(v);
-            try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick */ }
+            // 3.0.8: on Edge the rewards page cannot run the script: verify
+            // with the live flyout numbers on the Bing tab instead.
+            if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) {
+                try { fetchFlyoutStats(true); } catch (e) { /* optional */ }
+            } else {
+                try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick */ }
+            }
             return true;
         }
         if (v.stage === 'verify') {
-            if (!onDashboardPage(document)) {
+            if (!onDashboardPage(document) && !((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost())) {
                 try { location.assign(rewardsBase() + '/?ra=work'); } catch (e) { /* next tick */ }
                 return true;
             }
@@ -4655,7 +4726,7 @@
             render();
             return true;
         }
-        if (!onDashboardPage(document)) return false;
+        if (!(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document))) return false;
         if (!visualSearchPending(stats)) return false;
         if (!dailySetResting(now)) return false;
         // 2.52.0: report the Visual Search activation offer first (the same
@@ -4687,7 +4758,7 @@
     }
     function maybeVisualSearch(now) {
         if (!state.autoDaily || state.autoPaused || state.running || state.workTab || state.paused) return false;
-        if (!onDashboardPage(document)) return false;
+        if (!(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document))) return false;
         const v = readVisual();
         if (v.done || v.tried) return false;
         if (v.stage) {
@@ -4817,6 +4888,7 @@
         return false;
     }
     async function completeDiscovery(win) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !onDashboardPage(w.document)) return false;
         if (discoveryBusy) return false;
@@ -4827,8 +4899,8 @@
             let list = discoveryFromRsc(html);
             if (!list.length) {
                 try {
-                    const origin = (w.location && w.location.origin) || 'https://rewards.bing.com';
-                    const r = await w.fetch(origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
+                    const origin = (typeof rewardsBase === 'function') ? rewardsBase() : ((w.location && w.location.origin) || 'https://rewards.bing.com');
+                    const r = await rf(w, origin + '/dashboard', { credentials: 'include', cache: 'no-store' });
                     if (r && r.ok) list = discoveryFromRsc(await r.text());
                 } catch (e) { list = []; }
             }
@@ -4873,17 +4945,20 @@
     function runDailyNow() {
         // 3.0.7: in the app window the button asks the app to run the daily tasks.
         if (APP_VIEWER) { appCommand('daily'); return true; }
-        if (onDashboardPage(document)) {
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document))) {
             rscTriedAt = 0;
             extrasTriedAt = 0;
             discoveryTriedAt = 0;
             appQuestNextAt = 0;
             writeAppQuestWait(0);
             claimTriedAt = 0;
+            claimEdgeAt = 0;
             try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
             try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
             try { maybeClaim(); } catch (e) { /* optional */ }
+            try { maybeClaimEdge(Date.now()); } catch (e) { /* optional */ }
+            try { maybeExploreQuiet(Date.now()); } catch (e) { /* optional */ }
             return true;
         }
         state.dailyOnly = true;
@@ -5354,10 +5429,13 @@
         // 2.35.0: the payload check runs even when the set is marked finished:
         // a stale finished (one verified card from an older run) must sync to
         // the server truth (3/3 done) instead of hiding it.
-        if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
-        if (onDashboardPage(document) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
-        if (onDashboardPage(document) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
         if (ds.finished) return false;
+        // 3.0.8: on Edge the rewards page cannot run the script. The API pass
+        // above is the only path: never move a Bing tab to the rewards page.
+        if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) return false;
         if (ds.giveUpAt && now < ds.giveUpAt) return false;
         if (ds.giveUpAt && now >= ds.giveUpAt) { ds.giveUpAt = 0; ds.tries = {}; try { noteRetry('Daily set: trying again now'); } catch (e) { /* optional */ } } // rest over: fresh round of tries
         const tries = ds.tries && typeof ds.tries === 'object' ? ds.tries : (ds.tries = {});
@@ -5515,6 +5593,7 @@
     // Rewards page), open the hidden dashboard worker when there are points
     // to claim. The worker runs maybeClaim() on the dashboard and closes itself.
     function maybeClaimWorker(now) {
+        if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) return false;
         if (state.workTab || state.running || state.paused) return false;
         if (!state.autoDaily || state.autoPaused) return false;
         if (state.dailyOnly && state.workTabPing && now - state.workTabPing < 90000) return false;
@@ -5599,13 +5678,24 @@
         dailyCheckAt = now;
         // 2.35.0: sync with the RSC payload before the finished gate (see
         // tickDailySet).
-        if (onDashboardPage(document) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
-        if (onDashboardPage(document) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
-        if (onDashboardPage(document) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeCompleteDailySetRsc === 'function') maybeCompleteDailySetRsc(now);
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeCompleteExtrasRsc === 'function') maybeCompleteExtrasRsc(now);
+        if ((typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(document)) && typeof maybeDiscovery === 'function') maybeDiscovery(now);
         if (ds.finished) {
             if (typeof maybeExploreCards === 'function') maybeExploreCards(now);
             if (typeof maybeVisualSearch === 'function') maybeVisualSearch(now);
-            if (!onRewardsHost()) maybeClaimWorker(now);
+            if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) {
+                if (typeof maybeExploreQuiet === 'function') maybeExploreQuiet(now);
+                if (typeof maybeClaimEdge === 'function') maybeClaimEdge(now);
+            } else if (!onRewardsHost()) maybeClaimWorker(now);
+            return;
+        }
+        if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) {
+            // 3.0.8: Edge cannot run the script on the rewards page. The API
+            // pass above does the Daily set, More activities, Explore and the
+            // claim from this Bing tab; never open a rewards work tab.
+            if (typeof maybeExploreQuiet === 'function') maybeExploreQuiet(now);
+            if (typeof maybeClaimEdge === 'function') maybeClaimEdge(now);
             return;
         }
         if (ds.giveUpAt && now < ds.giveUpAt) {
@@ -5973,6 +6063,8 @@
         // 3.0.7: in the app window the panel only shows the numbers of the
         // hidden run: pull the shared state and paint, never start a task.
         if (typeof APP_VIEWER !== 'undefined' && APP_VIEWER) { pull(); render(); return; }
+        // 3.0.8: a do-now command from the app window (claim now, check in, read now).
+        if (typeof runAppCommand === 'function') runAppCommand();
         // 2.36.0: drop yesterday's daily set as soon as the Bing day changes.
         if (typeof maybeDailyRollover === 'function') maybeDailyRollover(now);
         if (state.running || (state.workTab && state.dailyOnly)) tickPing();
@@ -8002,18 +8094,19 @@
     }
     let claimActionMem = null;
     async function discoverClaimActionId(force) {
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return fetch(u, o); };
         if (!claimActionMem || force) {
             try { claimActionMem = readJsonKey(CLAIM_ACTION_KEY, null) || null; } catch (e) { claimActionMem = null; }
         }
         try {
-            if (typeof fetch !== 'function' || !onRewardsHost()) return null;
-            const base = rewardsBase();
+            if (typeof fetch !== 'function' || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onRewardsHost())) return null;
+            const base = (typeof rewardsBase === 'function') ? rewardsBase() : 'https://rewards.bing.com';
             // 2.54.0: the 2026-11 site moved the dashboard to /earn. Try both
             // routes and remember the one that carried the action.
             const routes = claimActionMem && claimActionMem.route === 'earn' ? ['earn', 'dashboard'] : ['dashboard', 'earn'];
             for (let rt = 0; rt < routes.length; rt += 1) {
                 const route = routes[rt];
-                const res = await fetch(base + '/' + route, { credentials: 'include', headers: { Accept: 'text/html' } });
+                const res = await rf(typeof window !== 'undefined' ? window : null, base + '/' + route, { credentials: 'include', headers: { Accept: 'text/html' } });
                 if (!res || !res.ok) continue;
                 const html = await res.text();
                 const build = parseBuildId(html);
@@ -8031,7 +8124,7 @@
                 }
                 for (let i = 0; i < paths.length; i += 1) {
                     try {
-                        const r = await fetch(base + paths[i], { credentials: 'include' });
+                        const r = await rf(typeof window !== 'undefined' ? window : null, base + paths[i], { credentials: 'include' });
                         if (!r || !r.ok) continue;
                         const js = await r.text();
                         const id = parseClaimActionId(js);
@@ -8047,16 +8140,17 @@
         return null;
     }
     async function postClaimServerAction() {
-        if (typeof fetch !== 'function' || !onRewardsHost()) return { ok: false, reason: 'no-host' };
+        const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return fetch(u, o); };
+        if (typeof fetch !== 'function' || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onRewardsHost())) return { ok: false, reason: 'no-host' };
         for (let attempt = 0; attempt < 2; attempt += 1) {
             const actionId = attempt === 0 ? await discoverClaimActionId(false) : await discoverClaimActionId(true);
             if (!actionId) return { ok: false, reason: 'no-action-id' };
             // 2.54.0: post to the route the action was found on (/dashboard or /earn).
             const route = claimActionMem && claimActionMem.route === 'earn' ? 'earn' : 'dashboard';
-            const url = rewardsBase() + '/' + route;
+            const url = ((typeof rewardsBase === 'function') ? rewardsBase() : 'https://rewards.bing.com') + '/' + route;
             const tree = nextRouterStateTree(route);
             try {
-                const r = await fetch(url, {
+                const r = await rf(typeof window !== 'undefined' ? window : null, url, {
                     method: 'POST',
                     credentials: 'include',
                     headers: {
@@ -8328,6 +8422,55 @@
             claimTimer = setTimeout(step, 800);
         };
         claimTimer = setTimeout(step, 300);
+    }
+    // 3.0.8: Edge claim from the Bing tab. The rewards page cannot run the
+    // script there, so the claim is the same server action the dashboard
+    // button sends (reportClaimAllPoints), with the fresh action id.
+    let claimEdgeAt = 0;
+    let claimEdgeBusy = false;
+    function maybeClaimEdge(now) {
+        const t = now == null ? Date.now() : now;
+        if (claimEdgeBusy || !(typeof EDGE_API !== 'undefined' && EDGE_API) || onRewardsHost()) return;
+        if (state.running || state.paused) return;
+        const claimable = stats.claimable != null ? Number(stats.claimable) : null;
+        if (claimable === 0) return;
+        if (claimable == null && !stats.at) return;
+        if (t - claimEdgeAt < 10 * 60000) return;
+        if (claimable == null && state.claimCheckDay === todayKey()) return;
+        claimEdgeAt = t;
+        claimEdgeBusy = true;
+        const before = stats.points != null ? Number(stats.points) : null;
+        const pts = claimable != null ? claimable : null;
+        postClaimServerAction().then(function (r) {
+            claimEdgeBusy = false;
+            if (!r || !r.ok) {
+                if (claimable == null) state.claimCheckDay = todayKey();
+                try { noteRetry('Claim: no claim button found, retry in 10 min'); } catch (e) { /* optional */ }
+                save();
+                return;
+            }
+            const rec = { at: Date.now(), points: pts, before: before, after: null, ok: false, sent: true, clicks: 1, cards: 1 };
+            const list = readClaims();
+            list.push(rec);
+            writeClaims(list);
+            claimNote = 'claiming\u2026';
+            render();
+            setTimeout(function () {
+                fetchStatsApi(true);
+                setTimeout(function () {
+                    const after = stats.points;
+                    const ok = before != null && after != null && Number(after) > before;
+                    const l2 = readClaims();
+                    for (let i = l2.length - 1; i >= 0; i -= 1) {
+                        if (l2[i].at === rec.at) { l2[i].after = after != null ? after : null; l2[i].ok = ok; l2[i].verified = ok; writeClaims(l2); break; }
+                    }
+                    if (ok) { try { noteAct('Claim', pts); } catch (e) { /* optional */ } }
+                    else { try { noteRetry('Claim: not confirmed, retry in 10 min'); } catch (e) { /* optional */ } }
+                    claimNote = '';
+                    render();
+                }, 1800);
+            }, 1200);
+        }).catch(function () { claimEdgeBusy = false; });
     }
     function toInt(text) {
         const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f\s]/g, '');
@@ -9240,14 +9383,19 @@
     // 3.0.7: the extra ways to earn points that the Today plan does not list:
     // the streak partners, the level-up tasks, the monthly bonuses, the Bing
     // app check-in, Read to earn and the ready-to-claim points.
+    // 3.0.8: the stamp bonus and the streak bonus, a progress bar on the rows
+    // that have one, and a do-now button on the rows the script can do right
+    // away (claim now, check in, read now, run now).
     const EARN_STREAK_LABELS = { bing: 'Bing search streak', dset: 'Daily set streak', dailyset: 'Daily set streak', daily_set: 'Daily set streak', sapphire: 'Bing app streak', bingapp: 'Bing app streak', app: 'Bing app streak', edge: 'Edge streak', visualsearch: 'Visual search streak', visual: 'Visual search streak', outlook: 'Outlook streak', ntp: 'New tab streak' };
     const EARN_LEVEL_LABELS = { dailyset: 'Daily set 7 days', dailystreaks_bing: 'Bing search 7 days', dailystreaks_mobile: 'Bing app check-in 7 days', dse: 'Bing as default search 14 days', gamepass: 'Xbox Game Pass', mastercard: 'Xbox Mastercard' };
+    const EARN_ACT_LABELS = { claim: 'claim now', checkin: 'check in', read: 'read now', run: 'run now' };
     function earnWays(st) {
         const s = st || {};
         const out = [];
-        const add = function (key, label, text, done, pts, hint) {
+        const add = function (key, label, text, done, pts, hint, pct, act) {
             const p = Number(pts);
-            out.push({ key: key, label: label, text: text, done: !!done, pts: Number.isFinite(p) && p > 0 ? Math.round(p) : null, hint: hint || '' });
+            const pc = Number(pct);
+            out.push({ key: key, label: label, text: text, done: !!done, pts: Number.isFinite(p) && p > 0 ? Math.round(p) : null, hint: hint || '', pct: pct != null && Number.isFinite(pc) ? Math.max(0, Math.min(100, Math.round(pc))) : null, act: act || '' });
         };
         (Array.isArray(s.checkIn) ? s.checkIn : []).forEach(function (p) {
             if (!p || !p.key || p.offered === false) return;
@@ -9257,33 +9405,78 @@
             const step = Number(p.step) || 0;
             const days = p.done === true ? step : Math.max(0, step - 1);
             const label = EARN_STREAK_LABELS[key] || String(p.label || key).replace(/([^)]*)/g, '').trim() || (key + ' streak');
-            add('streak-' + key, label, days + '/' + total + ' days', p.done === true, p.prize, 'Do it every day to keep the streak');
+            add('streak-' + key, label, days + '/' + total + ' days', p.done === true, p.prize, 'Do it every day to keep the streak', days * 100 / total, 'run');
         });
+        if (s.stamps && Number(s.stamps.max) > 0) {
+            const sd = Number(s.stamps.done) || 0;
+            const sm = Number(s.stamps.max) || 0;
+            add('stamp', 'Stamp bonus', sd + '/' + sm, sd >= sm, s.stamps.points, 'Search every day to fill the stamp card', sd * 100 / sm, 'run');
+        }
+        if (s.streakBonus && Number(s.streakBonus.total) > 0) {
+            const bd = Number(s.streakBonus.done) || 0;
+            const bt = Number(s.streakBonus.total) || 0;
+            add('streakbonus', 'Streak bonus', bd + '/' + bt, bd >= bt, s.streakBonus.points, String(s.streakBonus.text || 'Search every day to keep the streak bonus'), bd * 100 / bt, 'run');
+        }
         (Array.isArray(s.levelTasks) ? s.levelTasks : []).forEach(function (t) {
             if (!t || !t.key) return;
             const max = Number(t.max) || 0;
             if (!(max > 0)) return;
             const label = EARN_LEVEL_LABELS[String(t.key).toLowerCase()] || String(t.title || t.key);
-            add('level-' + t.key, label, (Number(t.done) || 0) + '/' + max, t.complete === true, null, String(t.title || ''));
+            add('level-' + t.key, label, (Number(t.done) || 0) + '/' + max, t.complete === true, null, String(t.title || ''), (Number(t.done) || 0) * 100 / max, '');
         });
         const mb = s.monthlyBonuses || null;
-        if (mb && mb.level && Number(mb.level.points) > 0) add('month-level', 'Monthly level bonus', mb.level.done ? 'done' : 'open', mb.level.done === true, mb.level.points, 'Earn 750 points in the month');
-        if (mb && mb.dse && Number(mb.dse.points) > 0) add('month-dse', 'Default search bonus', mb.dse.done ? 'done' : 'open', mb.dse.done === true, mb.dse.points, 'Set Bing as your default search engine');
+        if (mb && mb.level && Number(mb.level.points) > 0) add('month-level', 'Monthly level bonus', mb.level.done ? 'done' : 'open', mb.level.done === true, mb.level.points, 'Earn 750 points in the month', null, '');
+        if (mb && mb.dse && Number(mb.dse.points) > 0) add('month-dse', 'Default search bonus', mb.dse.done ? 'done' : 'open', mb.dse.done === true, mb.dse.points, 'Set Bing as your default search engine', null, '');
         if (mb && mb.star && Number(mb.star.points) > 0) {
             const sd = Number(mb.star.progress) || 0;
             const sm = Number(mb.star.points) || 0;
-            add('month-star', 'Star bonus', fmtPts(sd) + '/' + fmtPts(sm), mb.star.done === true || sd >= sm, sm, 'Search and earn points all month');
+            add('month-star', 'Star bonus', fmtPts(sd) + '/' + fmtPts(sm), mb.star.done === true || sd >= sm, sm, 'Search and earn points all month', sd * 100 / sm, '');
         }
         if (s.dapi && s.dapi.ok) {
-            if (s.dapi.checkIn != null) add('app-checkin', 'Bing app check-in', s.dapi.checkIn ? 'done' : 'open', s.dapi.checkIn === true, null, 'Open the Bing app and check in');
+            if (s.dapi.checkIn != null) add('app-checkin', 'Bing app check-in', s.dapi.checkIn ? 'done' : 'open', s.dapi.checkIn === true, null, 'Open the Bing app and check in', null, 'checkin');
             if (s.dapi.read && Number(s.dapi.read.max) > 0) {
                 const rd = Number(s.dapi.read.done) || 0;
                 const rm = Number(s.dapi.read.max) || 0;
-                add('read', 'Read to earn', fmtPts(rd) + '/' + fmtPts(rm) + ' pts', rd >= rm, rm - rd > 0 ? rm - rd : null, 'Read articles in the Bing app');
+                add('read', 'Read to earn', fmtPts(rd) + '/' + fmtPts(rm) + ' pts', rd >= rm, rm - rd > 0 ? rm - rd : null, 'Read articles in the Bing app', rd * 100 / rm, 'read');
             }
         }
-        if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'Claim points', 'ready', false, s.claimable, 'Points ready to claim');
+        if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'Claim points', 'ready', false, s.claimable, 'Points ready to claim', null, 'claim');
         return out;
+    }
+    // 3.0.8: the do-now buttons on the More ways to earn card. In the app
+    // window the command goes to the app; in the browser it runs right here.
+    function earnDoNow(act) {
+        const a = String(act || '');
+        if (!a) return;
+        if (APP_VIEWER) { appCommand(a === 'run' ? 'start' : a); return; }
+        if (a === 'claim') { claimTriedAt = 0; try { maybeClaim(); } catch (e) { /* optional */ } return; }
+        if (a === 'checkin' || a === 'read') { try { completeDapiOffers(true); } catch (e) { /* optional */ } return; }
+        if (a === 'run') { try { runDailyNow(); } catch (e) { /* optional */ } }
+    }
+    // 3.0.8: a do-now command from the app window reaches the hidden run
+    // through the page store (the app sets ra_run_cmd_v1 with __raStoreSet).
+    let runCmdSeen = 0;
+    function runAppCommand() {
+        if (typeof GM_getValue !== 'function') return;
+        let raw = '';
+        try { raw = String(GM_getValue('ra_run_cmd_v1', '') || ''); } catch (e) { return; }
+        if (!raw) return;
+        let o = null;
+        try { o = JSON.parse(raw); } catch (e) { return; }
+        if (!o || !o.cmd) return;
+        const at = Number(o.at) || 0;
+        if (at <= runCmdSeen) return;
+        const cmd = String(o.cmd);
+        if (cmd === 'claim') {
+            if (!onRewardsHost()) return;
+            runCmdSeen = at;
+            claimTriedAt = 0;
+            try { maybeClaim(); } catch (e) { /* optional */ }
+            return;
+        }
+        runCmdSeen = at;
+        if (cmd === 'checkin' || cmd === 'read') { try { completeDapiOffers(true); } catch (e) { /* optional */ } }
+        else if (cmd === 'daily') { try { runDailyNow(); } catch (e) { /* optional */ } }
     }
     // 2.97.0: the Simple report card of the day: what the script did today,
     // the points earned and the time saved. Time saved is a rough estimate:
@@ -9999,6 +10192,19 @@
     }
     function startDailyOnly() {
         if (state.workTab || state.running || state.dailyOnly) return false;
+        if ((typeof EDGE_API !== 'undefined' && EDGE_API) && !onRewardsHost()) {
+            // 3.0.8: on Edge the Bing tab runs the daily tasks with the API.
+            rscTriedAt = 0; extrasTriedAt = 0; discoveryTriedAt = 0; appQuestNextAt = 0;
+            try { writeAppQuestWait(0); } catch (e) { /* optional */ }
+            claimTriedAt = 0; claimEdgeAt = 0;
+            try { maybeCompleteDailySetRsc(Date.now()); } catch (e) { /* optional */ }
+            try { maybeCompleteExtrasRsc(Date.now()); } catch (e) { /* optional */ }
+            try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
+            try { maybeClaimEdge(Date.now()); } catch (e) { /* optional */ }
+            try { maybeExploreQuiet(Date.now()); } catch (e) { /* optional */ }
+            render();
+            return true;
+        }
         const day = dailyDayKey();
         state.autoRuns = (state.autoRunsDay === day ? Number(state.autoRuns) || 0 : 0) + 1;
         state.autoRunsDay = day;
@@ -12623,11 +12829,14 @@
         refs.emSum.textContent = open.length + ' open' + (pts > 0 ? ' · +' + fmtPts(pts) + ' pts' : '');
         refs.emList.textContent = '';
         rows.forEach(function (r) {
+            const actLabel = r.act && !r.done ? (EARN_ACT_LABELS[r.act] || 'do now') : '';
             refs.emList.appendChild(el('div', { class: 'em-row', role: 'listitem', 'data-done': r.done ? 'true' : 'false', title: r.hint || r.label },
                 el('i', { class: 'em-dot', 'aria-hidden': 'true' }),
                 el('span', { class: 'em-label', text: r.label }),
                 el('span', { class: 'em-text', text: r.text }),
-                r.pts != null && !r.done ? el('b', { class: 'em-pts', text: '+' + fmtPts(r.pts) + ' pts' }) : null
+                r.pts != null && !r.done ? el('b', { class: 'em-pts', text: '+' + fmtPts(r.pts) + ' pts' }) : null,
+                actLabel ? el('button', { class: 'em-do', type: 'button', text: actLabel, title: r.hint || actLabel, 'aria-label': actLabel + ': ' + r.label, on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); earnDoNow(r.act); } } }) : null,
+                r.pct != null ? el('span', { class: 'em-bar', 'aria-hidden': 'true' }, el('i', { class: 'em-fill', style: 'width:' + r.pct + '%' })) : null
             ));
         });
     }
@@ -13736,7 +13945,17 @@
         '.em-label{font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}',
         '.em-text{color:var(--dim);white-space:nowrap;flex:0 0 auto}',
         '.em-pts{margin-left:auto;color:var(--ok);font-weight:800;white-space:nowrap;flex:0 0 auto}',
-        '.em-row[data-done="true"] .em-label,.em-row[data-done="true"] .em-text{color:var(--dim)}'
+        '.em-row[data-done="true"] .em-label,.em-row[data-done="true"] .em-text{color:var(--dim)}',
+        // 3.0.8: the do-now buttons and the progress bars of the More ways to earn card.
+        '.em-row{flex-wrap:wrap;row-gap:2px}',
+        '.em-do{flex:0 0 auto;margin-left:auto;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));background:color-mix(in srgb,var(--brass) 10%,var(--panel));color:var(--brass);border-radius:99px;padding:2px 7px;font-size:10px;font-weight:800;line-height:1.3;cursor:pointer;white-space:nowrap;transition:transform .12s ease,background .12s ease}',
+        '.em-do:hover{background:color-mix(in srgb,var(--brass) 20%,var(--panel))}',
+        '.em-do:active{transform:scale(.95)}',
+        '.em-do:focus-visible{outline:2px solid var(--brass);outline-offset:1px}',
+        '.em-pts+.em-do{margin-left:6px}',
+        '.em-bar{flex:0 0 100%;height:3px;border-radius:99px;background:var(--line);overflow:hidden}',
+        '.em-fill{display:block;height:100%;border-radius:99px;background:var(--brass)}',
+        '.em-row[data-done="true"] .em-fill{background:var(--ok)}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -14184,6 +14403,11 @@
         // the next start, so the note says that instead of a download link.
         if (typeof window !== 'undefined' && window.__RA_APP__) {
             refs.changelog.appendChild(el('span', { class: 'changelog-note', text: 'restart the app to update' }));
+            return;
+        }
+        // 3.0.8: the Edge extension updates the script by itself.
+        if (typeof window !== 'undefined' && window.__RA_EXT__) {
+            refs.changelog.appendChild(el('span', { class: 'changelog-note', text: 'the extension updates by itself' }));
             return;
         }
         const dl = updateDownload;
@@ -15209,6 +15433,40 @@
     } catch (e) { /* menu registration is optional */ }
 
     // ---- boot --------------------------------------------------------------
+    // 3.0.8: the Edge extension popup reads the status and sends Start / Stop.
+    function installExtHook() {
+        if (typeof window === 'undefined' || !window.__RA_EXT__) return;
+        window.__RA_EXT_HOOK__ = {
+            status: function () {
+                return {
+                    version: VERSION,
+                    running: !!state.running,
+                    paused: state.paused || '',
+                    autoPaused: !!state.autoPaused,
+                    autoDaily: !!state.autoDaily,
+                    dailyOnly: !!state.dailyOnly,
+                    workTab: !!state.workTab,
+                    today: stats.today != null ? Number(stats.today) : null,
+                    points: stats.points != null ? Number(stats.points) : null,
+                    left: (typeof searchesLeft === 'function' ? searchesLeft(stats) : null),
+                    leftPoints: (typeof searchPointsLeft === 'function' ? searchPointsLeft(stats) : null),
+                    claimable: stats.claimable != null ? Number(stats.claimable) : null,
+                    dailySetDone: stats.dailySetDone != null ? Number(stats.dailySetDone) : null,
+                    dailySetMax: stats.dailySetMax != null ? Number(stats.dailySetMax) : null,
+                    signedIn: stats.signedIn !== false,
+                    status: (typeof statusText === 'function' ? statusText() : ''),
+                    at: stats.at || 0
+                };
+            },
+            start: function () {
+                if (state.autoPaused || !state.autoDaily) resumeAuto();
+                if (!state.running && !state.dailyOnly) startRun();
+                return true;
+            },
+            stop: function () { stopRun(); return true; },
+            daily: function () { runDailyNow(); return true; }
+        };
+    }
     function boot() {
         bootAt = Date.now();
         // 3.0.4: one line in the console so a user can see the script runs.
@@ -15220,6 +15478,7 @@
         if (!APP_VIEWER) { resumeFrameRun(); resumeHttpRun(); }
         applyPos();
         render();
+        installExtHook();
         startRgbLoop();
         try {
             if (typeof window.BroadcastChannel === 'function') {

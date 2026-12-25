@@ -368,7 +368,7 @@ test('2.43.0: a Bing tab opens the hidden dashboard worker for claims when neede
 test('2.43.0: Daily set and claims run from plain Bing tabs and the worker waits for claims', () => {
   assert.match(source, /if \(\(!onRewardsHost\(\) && !isBingHost\(\)\) \|\| state\.workTab \|\| state\.running \|\| state\.paused\) return;/);
   const maybe = extractFn('maybeDailySet');
-  assert.match(maybe, /if \(ds\.finished\) \{\s*if \(typeof maybeExploreCards === 'function'\) maybeExploreCards\(now\);\s*if \(typeof maybeVisualSearch === 'function'\) maybeVisualSearch\(now\);\s*if \(!onRewardsHost\(\)\) maybeClaimWorker\(now\);\s*return;\s*\}/);
+  assert.match(maybe, /if \(ds\.finished\) \{\s*if \(typeof maybeExploreCards === 'function'\) maybeExploreCards\(now\);\s*if \(typeof maybeVisualSearch === 'function'\) maybeVisualSearch\(now\);\s*if \(\(typeof EDGE_API !== 'undefined' && EDGE_API\) && !onRewardsHost\(\)\) \{[\s\S]*?\} else if \(!onRewardsHost\(\)\) maybeClaimWorker\(now\);\s*return;\s*\}/);
   assert.match(maybe, /if \(ds\.giveUpAt && now < ds\.giveUpAt\) \{\s*if \(typeof maybeExploreCards === 'function'\) maybeExploreCards\(now\);\s*if \(typeof maybeVisualSearch === 'function'\) maybeVisualSearch\(now\);\s*if \(!onRewardsHost\(\)\) maybeClaimWorker\(now\);\s*return;\s*\}/);
   assert.match(maybe, /state\.dailyOnlyAt = now;\s*state\.dailyOnly = true;\s*state\.workTabPing = now;/);
   assert.match(maybe, /const opened = openWorkTab\(\);\s*if \(!opened\) \{\s*state\.dailyOnly = false;/);
@@ -393,8 +393,8 @@ test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3.0.7';/);
+  assert.match(source, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3.0.8';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');

@@ -60,8 +60,8 @@ test('2.35.0: the flow is wired: RSC payload -> server action -> completion coun
   assert.match(source, /\^\(\\n\)1:true|\^\(\\n\)1:true|\(\^\|\\n\)1:true/);
   // dailySetCount prefers the RSC truth; tickDailySet and maybeDailySet trigger it.
   assert.match(extractFn('dailySetCount'), /const fromRsc = \(typeof rscDailyCount === 'function'\) \? rscDailyCount\(Date\.now\(\)\) : null;/);
-  assert.match(extractFn('tickDailySet'), /if \(onDashboardPage\(document\) && typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\);/);
+  assert.match(extractFn('tickDailySet'), /if \(\(typeof rewardsApiMode === 'function' \? rewardsApiMode\(\) : onDashboardPage\(document\)\) && typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\);/);
   assert.match(extractFn('maybeDailySet'), /typeof maybeCompleteDailySetRsc === 'function'\) maybeCompleteDailySetRsc\(now\)/);
-  assert.match(source, /@version\s+3.0.7/);
-  assert.match(source, /const VERSION = '3.0.7';/);
+  assert.match(source, /@version\s+3.0.8/);
+  assert.match(source, /const VERSION = '3.0.8';/);
 });

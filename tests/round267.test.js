@@ -269,8 +269,8 @@ test('3.0.3: goalsForDisplay fixes the /earn streak cards and the Stamp bonus ca
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3\.0\.7';/);
+  assert.match(source, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3\.0\.8';/);
   assert.match(source, /const PUNCH_MAX_PARENTS = 4;/);
   assert.match(source, /const isQuest = function \(c\) \{ return \/\(pcparent\|punchcard\|punch_card\|punch-card\)\/i\.test/);
   assert.match(source, /cards\.sort\(function \(a, b\) \{ return \(Number\(b\.points\) > 0 \? 1 : 0\) - \(Number\(a\.points\) > 0 \? 1 : 0\); \}\);/);

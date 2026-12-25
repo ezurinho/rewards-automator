@@ -616,9 +616,21 @@ async function metrics(page) {
   });
 }
 
+// 3.0.8: the main panel views run in the middle of the Bing day, so the
+// Simple guard (shown in the last 6 hours of the Bing day when the Daily set
+// is not done) never changes the layout by the time of day the render runs.
+const midDayOffset = () => {
+  const pacKey = (ms) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)); const g = (t) => (p.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
+  const now = Date.now();
+  let lo = now; let hi = now + 26 * 3600000; const k = pacKey(now);
+  while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (pacKey(mid) === k) lo = mid; else hi = mid; }
+  const left = hi - now;
+  return left < 6.5 * 3600000 ? left - 12 * 3600000 : 0;
+};
+
 // 1) Simple (default) and Advanced renders at the three sizes, live goal + update available.
 for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
-  const { ctx, page } = await pageFor(w, h, { goal: GOAL });
+  const { ctx, page } = await pageFor(w, h, { goal: GOAL, clockOffset: midDayOffset() });
   const simple = await metrics(page);
   await page.screenshot({ path: path.join(outDir, `panel-${w}x${h}.png`) });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
@@ -683,7 +695,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
 // split into a big line and a small line.
 {
   const state = JSON.stringify({ mode: 'desktop', desktopCount: 5, mobileCount: 0, progress: { desktop: 2, mobile: 0 } });
-  const { ctx, page } = await pageFor(1440, 900, { state: state, goal: GOAL, wait: 1600 });
+  const { ctx, page } = await pageFor(1440, 900, { state: state, goal: GOAL, clockOffset: midDayOffset(), wait: 1600 });
   const m = await metrics(page);
   const ring = await page.evaluate(() => {
     const sh = document.querySelector('#ra-host').shadowRoot;
@@ -707,7 +719,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
 // says 135 pts left (27 searches), and Advanced shows Desktop 65/200.
 {
   const html65 = rewardsHtml(true, false, false).replace('aria-valuenow="10" aria-valuemax="200"', 'aria-valuenow="65" aria-valuemax="200"');
-  const { ctx, page } = await pageFor(1440, 900, { rewardsHtml: html65, wait: 1600 });
+  const { ctx, page } = await pageFor(1440, 900, { rewardsHtml: html65, clockOffset: midDayOffset(), wait: 1600 });
   const simple = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-simple-65of200-1440x900.png') });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
@@ -2231,7 +2243,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.7') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.0.8') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2246,7 +2258,7 @@ for (const kind of ['same', 'error']) {
 // palette on the card and the chip, stores ra_theme_v1, and the light choice
 // survives a reload. The light Simple card still fits 1440x900.
 {
-  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1600 });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, clockOffset: midDayOffset(), wait: 1600 });
   const dark = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-theme-dark-1440x900.png') });
   await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.themebtn'); if (b) b.click(); });
@@ -2259,7 +2271,7 @@ for (const kind of ['same', 'error']) {
   const advLight = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-theme-light-advanced-1440x900.png') });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_theme_v1: 'light' }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_theme_v1: 'light' }, clockOffset: midDayOffset(), wait: 1600 });
   const reload = await metrics(again.page);
   await again.ctx.close();
   const pick = (m) => ({ shown: m.themeShown, text: m.themeText, pressed: m.themePressed, title: m.themeTitle, sun: m.themeSunShown, moon: m.themeMoonShown, wrap: m.wrapTheme, card: m.cardTheme, ball: m.ballTheme, wrapBg: m.wrapBg, cardBg: m.cardBg, ballBg: m.ballBg, ctaColor: m.ctaColor, offColor: m.streakCalOffColor, futureColor: m.streakCalFutureColor });
@@ -2447,7 +2459,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.7' && v.simple.whatsNewText === 'New in 3.0.7: new app window, start button · app fixes, mobile fallback · desktop app, mobile searches' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.0.8' && v.simple.whatsNewText === 'New in 3.0.8: more ways to earn, do-now buttons · new app window, start button · app fixes, mobile fallback' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2472,7 +2484,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.7' && v.advanced.whatsNewText === 'New in 3.0.7: new app window, start button · app fixes, mobile fallback · desktop app, mobile searches' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.0.8' && v.advanced.whatsNewText === 'New in 3.0.8: more ways to earn, do-now buttons · new app window, start button · app fixes, mobile fallback' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -2482,7 +2494,7 @@ const ok = result.errors.length === 0
       && v.advanced.streakCalPrevDisabled === true && v.advanced.streakCalNextDisabled === true && v.advanced.streakCalPrevLabel === 'Previous month' && v.advanced.streakCalNextLabel === 'Next month' && v.advanced.streakCalPrevTitle === 'Previous month' && v.advanced.streakCalNextTitle === 'Next month' && v.advanced.streakCalPrevText === '‹' && v.advanced.streakCalNextText === '›'
       && v.advanced.streakCalOffColor === 'rgb(154, 164, 180)' && v.advanced.streakCalFutureColor !== v.advanced.streakCalOffColor && v.advanced.streakCalCellH === (v.advanced.vw <= 460 ? 26 : 24) && v.advanced.streakCalNavW === (v.advanced.vw <= 460 ? 26 : 22) && v.advanced.streakCalOverflow === 0
       && v.advanced.earnMoreShown === true && v.advanced.earnMoreOverflow === 0 && v.advanced.earnMoreRows.length === 2 && /^2 open · \+423 pts$/.test(v.advanced.earnMoreSum || '') && v.advanced.earnMoreLabels.join('|') === 'Bing app check-in|Claim points' && v.advanced.earnMoreTexts.join('|') === 'open|ready' && v.advanced.earnMorePts.join('|') === '+423 pts' && v.advanced.earnMoreDone.join('|') === 'false|false'
-  && result.earnMore.simple.shown === false && result.earnMore.advanced.shown === true && result.earnMore.advanced.overflow === 0 && result.earnMore.advanced.rows.length === 9 && /^5 open · \+\d[\d,]* pts$/.test(result.earnMore.advanced.sum || '') && result.earnMore.advanced.labels.join('|') === 'Bing search streak|Daily set streak|Bing app streak|Edge streak|Monthly level bonus|Default search bonus|Star bonus|Bing app check-in|Claim points' && result.earnMore.advanced.texts.join('|') === '3/7 days|2/7 days|0/7 days|0/7 days|done|open|50/3,500|open|ready' && result.earnMore.advanced.pts.slice(0, 3).join('|') === '+50 pts|+120 pts|+350 pts' && result.earnMore.advanced.pts.length === 4 && result.earnMore.advanced.done.join('|') === 'true|true|false|false|true|false|true|false|false'
+  && result.earnMore.simple.shown === false && result.earnMore.advanced.shown === true && result.earnMore.advanced.overflow === 0 && result.earnMore.advanced.rows.length === 11 && /^7 open · \+1,635 pts$/.test(result.earnMore.advanced.sum || '') && result.earnMore.advanced.labels.join('|') === 'Bing search streak|Daily set streak|Bing app streak|Edge streak|Stamp bonus|Streak bonus|Monthly level bonus|Default search bonus|Star bonus|Bing app check-in|Claim points' && result.earnMore.advanced.texts.join('|') === '3/7 days|2/7 days|0/7 days|0/7 days|10/12|4/7|done|open|50/3,500|open|ready' && result.earnMore.advanced.pts.join('|') === '+50 pts|+120 pts|+1,000 pts|+105 pts|+350 pts|+10 pts' && result.earnMore.advanced.done.join('|') === 'true|true|false|false|false|false|true|false|true|false|false'
       && v.advanced.installHelpShown === true && v.advanced.installHelpOpen === false && v.advanced.installHelpSummary === 'install in other browsers' && v.advanced.installHelpRows.join('|') === 'ChromeTampermonkey or Violentmonkey|EdgeTampermonkey or Violentmonkey|FirefoxTampermonkey or Violentmonkey|BraveTampermonkey or Violentmonkey|OperaTampermonkey or Violentmonkey|SafariTampermonkey (Mac App Store)' && v.advanced.installHelpLink === 'rewards-automator.user.js' && v.advanced.installHelpHref === 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' && v.advanced.installHelpNote === 'Updates come by themselves.'
       && v.advanced.goalForecastShown === true && /^at this pace: 15,000 pts on .+ · 48 days to go$/.test(v.advanced.goalForecast || ''))
   && result.ring.ring === true && result.ring.offset === '95' && result.ring.num === '10' && result.ring.of === 'of 200 pts' && result.ring.pct === '5%' && result.ring.fillWidth === '5%' && result.ring.railNow === '5'
@@ -2772,8 +2784,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.7' && result.whatsNew.first.text === 'New in 3.0.7: new app window, start button · app fixes, mobile fallback · desktop app, mobile searches' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.7' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.0.8' && result.whatsNew.first.text === 'New in 3.0.8: more ways to earn, do-now buttons · new app window, start button · app fixes, mobile fallback' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.0.8' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -2809,7 +2821,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.0\.7\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.0\.8\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true;
 result.ok = ok;

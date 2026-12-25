@@ -478,8 +478,8 @@ test('2.46.0: pauseForSignIn stops the run and noteBingSignIn resumes after logi
 
 test('2.46.0: wiring, menu commands and version pins', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+3\.0\.7/);
-  assert.match(source, /const VERSION = '3\.0\.7';/);
+  assert.match(header, /@version\s+3\.0\.8/);
+  assert.match(source, /const VERSION = '3\.0\.8';/);
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /function parseOffersRsc\(html\)/);
   assert.match(source, /function completeBonusOffersRsc\(win\)/);
@@ -491,7 +491,7 @@ test('2.46.0: wiring, menu commands and version pins', () => {
   assert.match(source, /function openBingSignIn\(\)/);
   assert.match(source, /GM_registerMenuCommand\('Run daily tasks now', function \(\) \{ runDailyNow\(\); \}\);/);
   assert.match(source, /GM_registerMenuCommand\('Open Bing sign in', function \(\) \{ openBingSignIn\(\); \}\);/);
-  assert.match(source, /if \(onDashboardPage\(document\) && typeof maybeCompleteExtrasRsc === 'function'\) maybeCompleteExtrasRsc\(now\);/);
+  assert.match(source, /if \(\(typeof rewardsApiMode === 'function' \? rewardsApiMode\(\) : onDashboardPage\(document\)\) && typeof maybeCompleteExtrasRsc === 'function'\) maybeCompleteExtrasRsc\(now\);/);
   assert.match(source, /if \(doc && typeof bingSignInState === 'function' && bingSignInState\(doc\) === 'out'\)/);
   assert.match(source, /if \(typeof bingSignInState === 'function' && bingSignInState\(document\) === 'out'\)/);
   assert.match(source, /noteBingSignIn\(document\)/);

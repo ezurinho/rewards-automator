@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rewards Automator</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<div class="wrap" id="wrap" data-state="idle">
+  <header class="head">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v1a3 3 0 0 0 3 3"/><path d="M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 13v4"/><path d="M8.5 20h7"/><path d="M10 17h4l.6 3H9.4L10 17Z"/></svg>
+    </div>
+    <div class="headtext">
+      <h1>Rewards Automator</h1>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.0.8</span></div>
+    </div>
+  </header>
+
+  <section class="hero" aria-label="Today">
+    <div class="today">
+      <span class="lbl">Points today</span>
+      <span class="num" id="today">–</span>
+      <span class="of">pts</span>
+    </div>
+    <div class="side">
+      <div class="stat"><span class="k">Left today</span><span class="v" id="left">–</span></div>
+      <div class="stat"><span class="k">Daily set</span><span class="v" id="dset">–</span></div>
+      <div class="stat"><span class="k">To claim</span><span class="v" id="claim">–</span></div>
+    </div>
+  </section>
+
+  <p class="status" id="status">Open bing.com to start.</p>
+
+  <div class="actions">
+    <button id="start" class="btn primary" type="button">Start</button>
+    <button id="stop" class="btn" type="button" hidden>Stop</button>
+    <button id="daily" class="btn" type="button">Daily tasks</button>
+  </div>
+
+  <details class="more" id="more">
+    <summary>More</summary>
+    <div class="menu" id="menu"></div>
+  </details>
+
+  <footer class="foot">
+    <span class="upd" id="upd">v3.0.8</span>
+    <button id="check" class="link" type="button">Check for updates</button>
+    <button id="open" class="link" type="button">Open bing.com</button>
+  </footer>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -273,6 +273,13 @@ namespace RewardsAutomator
             versionLabel.Location = new Point(20, 622);
             Controls.Add(versionLabel);
 
+            LinkButton repairBtn = new LinkButton();
+            repairBtn.Text = "repair";
+            repairBtn.Location = new Point(286, 616);
+            repairBtn.Size = new Size(52, 24);
+            repairBtn.Click += async delegate(object s, EventArgs e) { await RepairAsync(); };
+            Controls.Add(repairBtn);
+
             LinkButton dataBtn = new LinkButton();
             dataBtn.Text = "open data folder";
             dataBtn.Location = new Point(342, 616);
@@ -885,6 +892,7 @@ namespace RewardsAutomator
             try
             {
                 w = new WebWindow("signin", dataDir, storePath, "", "", false);
+                w.PreCookies = Program.LoadCookies(cookiesPath);
                 w.Log = new Action<string>(AppendLog);
                 TaskCompletionSource<object[]> tcs = new TaskCompletionSource<object[]>();
                 w.SignedIn = delegate(object[] ck) { tcs.TrySetResult(ck); };
@@ -985,10 +993,19 @@ namespace RewardsAutomator
             scriptVersion = Program.ScriptVersion(script);
             WebWindow w = new WebWindow("panel", dataDir, storePath, script, Program.ReadResource("RewardsAutomator.shim.js"), false);
             w.SeedCookies = Program.LoadCookies(cookiesPath);
+            w.PreCookies = Program.LoadCookies(cookiesPath);
             w.Log = new Action<string>(AppendLog);
             w.PanelSet = new Action<string, string>(OnPanelSet);
             w.PanelDel = new Action<string>(OnPanelDel);
-            w.ClosedByUser = delegate { panelWindow = null; };
+            w.ClosedByUser = delegate
+            {
+                if (w.Failed)
+                {
+                    AppendLog("WARN  the panel window is not available (WebView2 missing). The tasks still run.");
+                    ShowBalloon("Rewards Automator", "The panel window needs WebView2. The tasks still run.");
+                }
+                panelWindow = null;
+            };
             panelWindow = w;
             pushedStore.Clear();
             w.Show(this);
@@ -1016,10 +1033,50 @@ namespace RewardsAutomator
                 AppendLog("INFO  panel command: " + cmd);
                 if (cmd == "start" || cmd == "daily") { Task ignored = Task.Run(new Func<Task>(StartNowAsync)); }
                 else if (cmd == "stop") { StopRun(); }
+                else if (cmd == "claim" || cmd == "checkin" || cmd == "read") { Task ignored = Task.Run(new Func<Task>(delegate { return RunCommandAsync(cmd); })); }
                 return;
             }
             if (key == "ra_panel_settings_v1") { ApplyPanelSettings(value); return; }
             if (key == "ra_goal_v1" || key == "ra_theme_v1" || key == "ra_rgb_v1" || key == "ra_ui_mode_v1") { ApplyStoreValue(key, value); return; }
+        }
+
+        // 3.0.8: a do-now button in the panel window (claim now, check in, read
+        // now). When a run is going the command goes to the hidden page; when
+        // not, a normal run does the task.
+        private async Task RunCommandAsync(string cmd)
+        {
+            BrowserHost h = host;
+            if (running && h != null && h.Cdp != null && !h.Cdp.Closed)
+            {
+                long at = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+                string json = "{\"cmd\":\"" + cmd + "\",\"at\":" + at + "}";
+                try
+                {
+                    string lit = new JavaScriptSerializer().Serialize(json);
+                    await h.EvaluateAsync(h.InitialSessionId, "window.__raStoreSet('ra_run_cmd_v1', " + lit + ")").ConfigureAwait(true);
+                    AppendLog("INFO  command sent to the run: " + cmd);
+                    return;
+                }
+                catch (Exception e) { AppendLog("WARN  command failed: " + e.Message); }
+            }
+            await StartNowAsync();
+        }
+
+        // 3.0.8: reset the browser data (the hidden browser profile and the
+        // WebView2 folder) when Edge or the app window gets stuck. The saved
+        // sign in (cookies.json) is kept.
+        private async Task RepairAsync()
+        {
+            if (running) { AppendLog("WARN  repair waits for the run to finish"); ShowBalloon("Rewards Automator", "Repair waits for the run to finish."); return; }
+            AppendLog("INFO  repair started");
+            ClosePanelWindow();
+            Dictionary<string, object> r = null;
+            try { r = await Task.Run(new Func<Dictionary<string, object>>(delegate { return Program.RepairData(dataDir, profileDir, new Action<string>(AppendLog)); })).ConfigureAwait(true); }
+            catch (Exception e) { AppendLog("WARN  repair failed: " + e.Message); }
+            bool ok = r != null && r.ContainsKey("ok") && r["ok"] is bool && (bool)r["ok"];
+            AppendLog(ok ? "INFO  repair done" : "WARN  repair finished with errors");
+            SetStatus(signedIn ? "Signed in" : "Sign in needed", signedIn ? UiTheme.Ok : UiTheme.Warn);
+            ShowBalloon("Rewards Automator", ok ? "Browser data reset. The saved sign in is kept." : "Repair finished with errors. See the log.");
         }
 
         private void OnPanelDel(string key)

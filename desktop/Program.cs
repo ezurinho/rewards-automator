@@ -317,6 +317,49 @@ namespace RewardsAutomator
             catch (Exception) { }
         }
 
+        // 3.0.8: reset the browser data: close the hidden browser processes on
+        // the app profile, close stale WebView2 processes, delete the browser
+        // profile folder and the WebView2 folder. The saved sign in
+        // (cookies.json) is kept.
+        public static Dictionary<string, object> RepairData(string dataDir, string profileDir, Action<string> log)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            List<string> removed = new List<string>();
+            List<string> errors = new List<string>();
+            try
+            {
+                BrowserHost h = new BrowserHost();
+                h.Log = log;
+                h.KillProfileBrowsers(profileDir);
+            }
+            catch (Exception e) { errors.Add("browser close: " + e.Message); }
+            string udf = Path.Combine(dataDir, "webview");
+            try { WebWindow.KillStale(udf, log); } catch (Exception e) { errors.Add("webview close: " + e.Message); }
+            Thread.Sleep(600);
+            string[] dirs = new string[] { profileDir, udf };
+            foreach (string d in dirs)
+            {
+                try
+                {
+                    if (Directory.Exists(d))
+                    {
+                        Directory.Delete(d, true);
+                        removed.Add(d);
+                        if (log != null) { try { log("INFO  repair removed " + d); } catch (Exception) { } }
+                    }
+                }
+                catch (Exception e)
+                {
+                    errors.Add(d + ": " + e.Message);
+                    if (log != null) { try { log("WARN  repair could not remove " + d + ": " + e.Message); } catch (Exception) { } }
+                }
+            }
+            res["ok"] = errors.Count == 0;
+            res["removed"] = removed.ToArray();
+            res["errors"] = errors.ToArray();
+            return res;
+        }
+
         // 3.0.7: a downloaded exe that is newer than this one replaces it at
         // start, before the window opens. The new exe starts in the tray.
         public static bool TryStartupReplace(string dataDir)
@@ -483,14 +526,16 @@ namespace RewardsAutomator
             bool checkExe = false;
             bool swapTest = false;
             bool testWeb = false;
+            bool testRepair = false;
             foreach (string a in args)
             {
                 if (a == "--test") test = true;
                 if (a == "--check-exe-update") checkExe = true;
                 if (a == "--swap-test") swapTest = true;
                 if (a == "--test-web") testWeb = true;
+                if (a == "--test-repair") testRepair = true;
             }
-            if (checkExe || swapTest || testWeb)
+            if (checkExe || swapTest || testWeb || testRepair)
             {
                 int code = 1;
                 try { code = TestRunner.RunToolsAsync(args).GetAwaiter().GetResult(); }
@@ -751,6 +796,32 @@ namespace RewardsAutomator
                 try { Task.Delay(300).Wait(); Directory.Delete(dataDir, true); } catch (Exception) { }
                 WriteReport(outPath, report);
                 return okWeb ? 0 : 1;
+            }
+            if (Array.IndexOf(args, "--test-repair") >= 0)
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "ra-repair-test-" + DateTime.Now.Ticks);
+                List<string> log = new List<string>();
+                try
+                {
+                    string profile = Path.Combine(dir, "browser-profile");
+                    string webview = Path.Combine(dir, "webview");
+                    Directory.CreateDirectory(profile);
+                    Directory.CreateDirectory(webview);
+                    File.WriteAllText(Path.Combine(profile, "DevToolsActivePort"), "1234\n/devtools/browser/x");
+                    File.WriteAllText(Path.Combine(webview, "lock"), "x");
+                    Dictionary<string, object> r = Program.RepairData(dir, profile, delegate(string line) { lock (log) { log.Add(line); } });
+                    bool gone = !Directory.Exists(profile) && !Directory.Exists(webview);
+                    report["ok"] = gone && r.ContainsKey("ok") && r["ok"] is bool && (bool)r["ok"];
+                    report["gone"] = gone;
+                    report["removed"] = r["removed"];
+                    report["errors"] = r["errors"];
+                }
+                catch (Exception e) { report["ok"] = false; report["error"] = e.Message; }
+                finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+                report["log"] = log;
+                WriteReport(outPath, report);
+                bool okR = report.ContainsKey("ok") && report["ok"] is bool && (bool)report["ok"];
+                return okR ? 0 : 1;
             }
             report["ok"] = false;
             report["error"] = "unknown tool";

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Update Rewards Automator</title>
+<link rel="stylesheet" href="popup.css">
+<style>
+  body { width: auto; min-height: 100vh; display: flex; justify-content: center; padding: 28px 16px; }
+  .page { width: 100%; max-width: 560px; }
+  .card { background: linear-gradient(180deg, #141925 0%, var(--bg) 46%); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 16px; box-shadow: 0 22px 52px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .card h1 { font-size: 18px; margin: 0 0 4px; }
+  .card p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--dim); }
+  .card p b { color: var(--ink); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .row .btn { flex: 0 0 auto; padding: 0 16px; }
+  .folder { margin-top: 12px; font: 700 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--dim); }
+  .folder[data-ok="true"] { color: var(--ok); }
+  .log { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font: 600 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); white-space: pre-wrap; min-height: 44px; }
+  .log .bad { color: var(--bad); }
+  .log .ok { color: var(--ok); }
+  .notes { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-soft); font-size: 12px; line-height: 1.5; color: var(--dim); white-space: pre-wrap; max-height: 160px; overflow: auto; }
+  a.link { color: var(--brass); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="card">
+    <h1>Update Rewards Automator</h1>
+    <p id="lead">Checking for updates…</p>
+    <div class="notes" id="notes" hidden></div>
+    <div class="row">
+      <button id="pick" class="btn" type="button">Choose extension folder</button>
+      <button id="go" class="btn primary" type="button" disabled>Update now</button>
+      <a id="zip" class="link" href="#" target="_blank" rel="noreferrer noopener" hidden>Download the zip</a>
+    </div>
+    <div class="folder" id="folder">No folder picked yet.</div>
+    <div class="log" id="log">Pick the extension folder once (the folder you loaded in edge://extensions). After that, updates are one click.</div>
+  </div>
+</div>
+<script src="update.js"></script>
+</body>
+</html>
