@@ -278,9 +278,9 @@ test('3.0.3: the weekly report card has its styles', () => {
   assert.match(source, /'\.card\[data-ui="simple"\] \.simplestat,\.card\[data-ui="simple"\] \.leftstat\{margin-top:4px\}'/);
   assert.match(source, /'\.card\[data-ui="simple"\] \.valueline\{margin-top:4px\}'/);
   assert.match(source, /'\.card\[data-ui="simple"\] \.lastact\{margin-top:3px\}'/);
-  assert.match(source, /'\.card\[data-ui="simple"\] \.goal\{margin-top:4px\}'/);
+  assert.match(source, /'\.card\[data-ui="simple"\] \.goal\{margin-top:2px\}'/);
   assert.match(source, /'\.card\[data-ui="simple"\] \.todayplan\{margin-top:6px\}'/);
-  assert.match(source, /'\.card\[data-ui="simple"\] \.foot\{margin-top:4px;padding-top:4px\}'/);
+  assert.match(source, /'\.card\[data-ui="simple"\] \.foot\{margin-top:2px;padding-top:2px\}'/);
 });
 
 test('3.0.3: the research doc covers the weekly report card', () => {
@@ -291,6 +291,6 @@ test('3.0.3: the research doc covers the weekly report card', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.3\.0/);
-  assert.match(source, /const VERSION = '3\.3\.0';/);
+  assert.match(source, /@version\s+3\.4\.0/);
+  assert.match(source, /const VERSION = '3\.4\.0';/);
 });

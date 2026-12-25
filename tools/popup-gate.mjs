@@ -1,9 +1,10 @@
-// 3.3.0: the real Edge headless check for the extension popup.
+// 3.4.0: the real Edge headless check for the extension popup.
 // It loads the userscript in Edge 159 headless on a local fixture page (offline,
 // no live Bing or Rewards calls), takes the real status payload from
-// window.__RA_EXT_HOOK__.status() (warm-up, health, agent, appeal) and opens
-// extension/popup.html with a small chrome shim that returns that payload.
-// It checks the popup DOM and writes popup-gate.json.
+// window.__RA_EXT_HOOK__.status() (warm-up, health, forecast, streak risk, goal,
+// agent, appeal) and opens extension/popup.html with a small chrome shim that
+// returns that payload. It checks the popup DOM, the 1-click onboarding and the
+// streak risk button, and writes popup-gate.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +53,15 @@ const init = ({ source }) => {
   }
   set('ra_journal_v1', { v: 1, items: items });
   set('ra_warmup_v1', { at: now, where: 'button' });
+  const pts = {};
+  for (let b = 13; b >= 0; b -= 1) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - b);
+    const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    pts[k] = { points: 9346 - b * 120, lifetime: 50120 - b * 120, today: 120 };
+  }
+  set('ra_pts_v1', pts);
+  set('ra_goal_v1', { kind: 'reward', id: 'gp1', title: '1 month Game Pass Ultimate', points: 15000 });
   set('ra_agent_cfg_v1', { v: 1, version: 2, via: {}, gapMs: 1200, earn: { keep: false, secondPass: -1 } });
   set('ra_agent_mem_v1', {
     v: 1, round: 1, at: now, version: 2, attempts: [],
@@ -65,7 +75,7 @@ const init = ({ source }) => {
     ] }
   });
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.3.0';
+  window.__RA_EXT__ = '3.4.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -93,13 +103,13 @@ const init = ({ source }) => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject); else inject();
 };
 
-const chromeShim = ({ payload, version, suspended }) => {
+const chromeShim = ({ payload, version, suspended, noTab }) => {
   window.__popupLog = [];
   const answer = (msg, cb) => {
     window.__popupLog.push(msg);
     let res = null;
     if (msg.t === 'ra-version') res = { version: version };
-    else if (msg.t === 'ra-status') res = { ok: true, status: payload, injected: true, href: 'https://www.bing.com/' };
+    else if (msg.t === 'ra-status') res = noTab ? { ok: false } : { ok: true, status: payload, injected: true, href: 'https://www.bing.com/' };
     else if (msg.t === 'ra-suspend-check') res = { suspended: !!suspended, rec: null };
     else if (msg.t === 'ra-menu-list') res = { ok: true, list: [{ id: 1, name: 'Run daily tasks now' }, { id: 2, name: 'Run AI agent round now' }] };
     else if (msg.t === 'ra-cmd') res = { ok: true };
@@ -110,7 +120,7 @@ const chromeShim = ({ payload, version, suspended }) => {
   window.chrome = {
     runtime: { lastError: null, sendMessage: (m, cb) => answer(m, cb), getManifest: () => ({ version: version }), getURL: (p) => 'chrome-extension://test/' + p, onMessage: { addListener: () => {} } },
     tabs: {
-      query: (q, cb) => { const tabs = [{ id: 1, url: 'https://www.bing.com/', active: true }]; if (typeof cb === 'function') setTimeout(() => cb(tabs), 0); return Promise.resolve(tabs); },
+      query: (q, cb) => { const tabs = noTab ? [] : [{ id: 1, url: 'https://www.bing.com/', active: true }]; if (typeof cb === 'function') setTimeout(() => cb(tabs), 0); return Promise.resolve(tabs); },
       sendMessage: (id, m, cb) => answer(m, cb),
       create: (o) => { window.__popupLog.push({ t: 'tabs.create', url: o && o.url }); return Promise.resolve({}); },
       update: () => Promise.resolve({}),
@@ -126,6 +136,7 @@ const readPopup = () => {
   const txt = (id) => { const n = $(id); return n ? n.textContent : ''; };
   const pips = Array.from(document.querySelectorAll('#warmupDays .warmup-pip')).map((n) => n.textContent + ':' + n.className);
   const parts = Array.from(document.querySelectorAll('#healthParts .health-part')).map((n) => n.getAttribute('data-part') + ':' + n.querySelector('.health-part-val').textContent);
+  const bars = Array.from(document.querySelectorAll('#forecastBars .forecast-bar')).map((n) => n.className + '|' + (n.querySelector('i') ? n.querySelector('i').style.height : ''));
   return {
     ver: txt('ver'), upd: txt('upd'), pill: txt('pill'), pillState: $('pill') ? $('pill').getAttribute('data-state') : '',
     today: txt('today'), left: txt('left'), dset: txt('dset'), claim: txt('claim'),
@@ -133,6 +144,10 @@ const readPopup = () => {
     metaShown: shown('meta'), meta: txt('meta'),
     warmupShown: shown('warmup'), warmupDay: txt('warmupDay'), warmupLine: txt('warmupLine'), warmupFill: $('warmupFill') ? $('warmupFill').style.width : '', warmupTitle: $('warmupRail') ? $('warmupRail').title : '', warmupPips: pips,
     healthShown: shown('health'), healthScore: txt('healthScore'), healthLevel: txt('healthLevel'), healthFill: $('healthFill') ? $('healthFill').style.width : '', healthParts: parts, healthWarnShown: shown('healthWarn'), healthWarn: txt('healthWarn'),
+    forecastShown: shown('forecast'), forecastAvg: txt('forecastAvg'), forecastLine: txt('forecastLine'), forecastBars: bars,
+    goalShown: shown('goal'), goalTitle: txt('goalTitle'), goalPct: txt('goalPct'), goalFill: $('goalFill') ? $('goalFill').style.width : '', goalLine: txt('goalLine'),
+    riskShown: shown('risk'), riskLevel: $('risk') ? $('risk').getAttribute('data-level') : '', riskTitle: txt('riskTitle'), riskTime: txt('riskTime'), riskSub: txt('riskSub'), riskNoteShown: shown('riskNote'), riskNote: txt('riskNote'), riskCta: txt('riskCta'),
+    onboardShown: shown('onboard'), onboardSub: txt('onboardSub'), ob1: $('ob1') ? $('ob1').className : '', ob2: $('ob2') ? $('ob2').className : '', ob2Text: txt('ob2Text'), ob3: $('ob3') ? $('ob3').className : '', obOpen: txt('obOpen'),
     agentShown: shown('agent'), agentRound: txt('agentRound'), agentLearned: txt('agentLearned'), agentInsight: txt('agentInsight'), agentLast: txt('agentLast'),
     suspShown: shown('susp'), appealShown: shown('appeal'), suspBackShown: shown('suspBack'), status: txt('status'), statusTone: $('status') ? $('status').getAttribute('data-tone') : '',
     menuCount: document.querySelectorAll('#menu button').length
@@ -166,8 +181,43 @@ const payload = await page.evaluate(() => {
   A.stats.claimable = 423; A.stats.dailySetDone = 1; A.stats.dailySetMax = 3; A.stats.streak = 111; A.stats.signedIn = true;
   return window.__RA_EXT_HOOK__.status();
 });
-add('payload', !!payload && payload.version === '3.3.0' && payload.today === 120 && payload.points === 9346 && payload.left === 32 && payload.leftPoints === 160 && payload.claimable === 423 && payload.dailySetDone === 1 && payload.dailySetMax === 3 && payload.streak === 111 && payload.suspended === false && !!payload.warmup && payload.warmup.day === 1 && payload.warmup.maxSearches === 10 && payload.daySearches === 0 && !!payload.health && payload.health.score === 75 && payload.health.level === 'ok' && /^too fast: searches 5 s apart/.test(payload.health.warn) && !!payload.agent && payload.agent.round === 1 && payload.agent.version === 2 && /^learned: More activities/.test(payload.agent.learnedLine) && /^Search pays most: 5 pts a task · http works 100% \(10 runs\) · best hour: 09:00$/.test(payload.agent.insightLine),
-  JSON.stringify({ version: payload && payload.version, today: payload && payload.today, left: payload && payload.left, leftPoints: payload && payload.leftPoints, warmup: payload && payload.warmup, daySearches: payload && payload.daySearches, health: payload && payload.health && { score: payload.health.score, level: payload.health.level, warn: payload.health.warn }, agent: payload && payload.agent && { round: payload.agent.round, learned: payload.agent.learnedLine, insight: payload.agent.insightLine } }));
+add('payload', !!payload && payload.version === '3.4.0' && payload.today === 120 && payload.points === 9346 && payload.left === 32 && payload.leftPoints === 160 && payload.claimable === 423 && payload.dailySetDone === 1 && payload.dailySetMax === 3 && payload.streak === 111 && payload.suspended === false && !!payload.warmup && payload.warmup.day === 1 && payload.warmup.maxSearches === 10 && payload.daySearches === 0 && !!payload.health && payload.health.score === 75 && payload.health.level === 'ok' && /^too fast: searches 5 s apart/.test(payload.health.warn) && !!payload.agent && payload.agent.round === 1 && payload.agent.version === 2 && /^learned: More activities/.test(payload.agent.learnedLine) && /^Search pays most: 5 pts a task · http works 100% \(10 runs\) · best hour: 09:00$/.test(payload.agent.insightLine) && payload.guard === null && !!payload.forecast && payload.forecast.avg === 120 && payload.forecast.days.length === 14 && payload.forecast.gift.title === '$5 gift card' && payload.forecast.gift.points === 6500 && payload.forecast.gift.reached === true && payload.forecast.text === 'next gift card: $5 gift card (6,500 pts) — ready now' && !!payload.goal && payload.goal.title === '1 month Game Pass Ultimate' && payload.goal.missing === 5654 && payload.goal.need === 15000 && payload.goal.percent === 62.3 && payload.goal.reached === false && /^at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(payload.goal.forecast),
+  JSON.stringify({ version: payload && payload.version, today: payload && payload.today, left: payload && payload.left, leftPoints: payload && payload.leftPoints, warmup: payload && payload.warmup, daySearches: payload && payload.daySearches, health: payload && payload.health && { score: payload.health.score, level: payload.health.level, warn: payload.health.warn }, guard: payload && payload.guard, forecast: payload && payload.forecast && { avg: payload.forecast.avg, gift: payload.forecast.gift, text: payload.forecast.text }, goal: payload && payload.goal, agent: payload && payload.agent && { round: payload.agent.round, learned: payload.agent.learnedLine, insight: payload.agent.insightLine } }));
+
+// the low balance payload: the forecast shows the date the next gift card is reached
+const payloadLow = await page.evaluate(() => {
+  const A = window.__RA_AGENT__;
+  A.stats.points = 3200;
+  A.render();
+  const st = window.__RA_EXT_HOOK__.status();
+  A.stats.points = 9346;
+  A.render();
+  return st;
+});
+add('payloadForecast', !!payloadLow && !!payloadLow.forecast && payloadLow.forecast.gift.missing === 3300 && payloadLow.forecast.gift.days === 28 && payloadLow.forecast.gift.reached === false && /^next gift card: \$5 gift card \(6,500 pts\) → (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 28 days at \+120\/day$/.test(payloadLow.forecast.text) && payloadLow.forecast.gift.date.length === 10,
+  JSON.stringify(payloadLow && payloadLow.forecast && { gift: payloadLow.forecast.gift, text: payloadLow.forecast.text }));
+
+// the streak risk payload: late in the Bing day with 0 points today
+const payloadRisk = await page.evaluate(() => {
+  const A = window.__RA_AGENT__;
+  const pacKey = (ms) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)); const g = (t) => (p.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
+  const resetAt = (ms) => { let lo = ms; let hi = ms + 26 * 3600000; const k = pacKey(ms); while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (pacKey(mid) === k) lo = mid; else hi = mid; } return hi; };
+  const realNow = Date.now;
+  const offset = resetAt(realNow()) - 30 * 60000 - realNow();
+  Date.now = () => realNow() + offset;
+  const keep = { today: A.stats.today, streakProtection: A.stats.streakProtection };
+  A.stats.today = 0;
+  A.stats.streakProtection = { on: false, days: 0 };
+  A.render();
+  const st = window.__RA_EXT_HOOK__.status();
+  A.stats.today = keep.today;
+  A.stats.streakProtection = keep.streakProtection;
+  Date.now = realNow;
+  A.render();
+  return st;
+});
+add('payloadRisk', !!payloadRisk && !!payloadRisk.guard && payloadRisk.guard.level === 'risk' && payloadRisk.guard.title === 'streak at risk' && payloadRisk.guard.sub === 'today 0 pts — do the daily set first' && payloadRisk.guard.zero === true && payloadRisk.guard.cards === 'daily set: 2 cards left' && payloadRisk.guard.prot === 'protection is off' && payloadRisk.guard.protWarn === true && /^resets in \d+m \d\ds$/.test(payloadRisk.guard.time || ''),
+  JSON.stringify(payloadRisk && payloadRisk.guard));
 
 // the suspended payload: no warm-up, the appeal helper and the I'm back button
 const suspendedPayload = await page.evaluate(() => {
@@ -187,35 +237,61 @@ add('payloadSuspended', !!suspendedPayload && suspendedPayload.suspended === tru
 await context.close();
 
 // 2. the popup with the real payload
-const openPopup = async (pl, sus) => {
+const openPopup = async (pl, sus, noTab) => {
   const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 420, height: 760 }, userAgent: edgeUa });
   try { await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); } catch (e) { /* optional */ }
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push('popup: ' + String(e).slice(0, 200)));
-  await p.addInitScript(chromeShim, { payload: pl, version: '3.3.0', suspended: sus });
+  await p.addInitScript(chromeShim, { payload: pl, version: '3.4.0', suspended: sus, noTab: !!noTab });
   await p.goto(popupUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await p.waitForFunction(() => document.getElementById('ver') && document.getElementById('ver').textContent === 'v3.3.0', null, { timeout: 15000 });
+  await p.waitForFunction(() => document.getElementById('ver') && document.getElementById('ver').textContent === 'v3.4.0', null, { timeout: 15000 });
   await p.waitForTimeout(400);
   return { ctx: ctx, page: p };
 };
 
 const a = await openPopup(payload, false);
 const pa = await a.page.evaluate(readPopup);
-add('popup', pa.ver === 'v3.3.0' && pa.upd === 'v3.3.0 · up to date' && pa.pill === 'idle' && pa.pillState === 'idle' && pa.today === '120' && pa.left === '160 pts' && pa.dset === '1/3' && pa.claim === '423 pts' && pa.railShown === true && pa.railWidth === '43%' && pa.railTitle === 'today 120 of 280 pts' && pa.metaShown === true && pa.meta === 'streak 111 days · 9,346 pts' && pa.suspShown === false && pa.appealShown === false && pa.suspBackShown === false && pa.menuCount === 2,
-  JSON.stringify({ ver: pa.ver, upd: pa.upd, pill: pa.pill, today: pa.today, left: pa.left, dset: pa.dset, claim: pa.claim, rail: [pa.railShown, pa.railWidth, pa.railTitle], meta: pa.meta, menu: pa.menuCount }));
+add('popup', pa.ver === 'v3.4.0' && pa.upd === 'v3.4.0 · up to date' && pa.pill === 'idle' && pa.pillState === 'idle' && pa.today === '120' && pa.left === '160 pts' && pa.dset === '1/3' && pa.claim === '423 pts' && pa.railShown === true && pa.railWidth === '43%' && pa.railTitle === 'today 120 of 280 pts' && pa.metaShown === true && pa.meta === 'streak 111 days · 9,346 pts' && pa.suspShown === false && pa.appealShown === false && pa.suspBackShown === false && pa.onboardShown === false && pa.riskShown === false && pa.menuCount === 2,
+  JSON.stringify({ ver: pa.ver, upd: pa.upd, pill: pa.pill, today: pa.today, left: pa.left, dset: pa.dset, claim: pa.claim, rail: [pa.railShown, pa.railWidth, pa.railTitle], meta: pa.meta, onboard: pa.onboardShown, risk: pa.riskShown, menu: pa.menuCount }));
 add('popupWarmup', pa.warmupShown === true && pa.warmupDay === 'day 1 of 3' && pa.warmupLine === '10 searches today · gaps 2–4 min · daily set and claim only' && pa.warmupFill === '0%' && pa.warmupTitle === 'today 0 of 10 searches' && pa.warmupPips.length === 3 && /^day 1:.*\bon\b/.test(pa.warmupPips[0]) && /^day 2:/.test(pa.warmupPips[1]),
   JSON.stringify({ shown: pa.warmupShown, day: pa.warmupDay, line: pa.warmupLine, fill: pa.warmupFill, title: pa.warmupTitle, pips: pa.warmupPips }));
 add('popupHealth', pa.healthShown === true && pa.healthScore === '75' && pa.healthLevel === 'ok' && pa.healthFill === '75%' && pa.healthParts.join('|') === 'gaps:0|fails:25|speed:25|hours:25' && pa.healthWarnShown === true && pa.healthWarn === 'too fast: searches 5 s apart (safe 45 s or more)',
   JSON.stringify({ shown: pa.healthShown, score: pa.healthScore, level: pa.healthLevel, fill: pa.healthFill, parts: pa.healthParts, warn: pa.healthWarn }));
+add('popupForecast', pa.forecastShown === true && pa.forecastAvg === '+120 pts/day' && pa.forecastBars.length === 14 && pa.forecastBars.every((b) => /hit\|/.test(b)) && /now/.test(pa.forecastBars[13]) && pa.forecastLine === 'next gift card: $5 gift card (6,500 pts) — ready now',
+  JSON.stringify({ shown: pa.forecastShown, avg: pa.forecastAvg, bars: pa.forecastBars.length, today: pa.forecastBars[13], line: pa.forecastLine }));
+add('popupGoal', pa.goalShown === true && pa.goalTitle === '1 month Game Pass Ultimate' && pa.goalPct === '62%' && pa.goalFill === '62%' && /^5,654 pts to go · 15,000 pts · at this pace: 15,000 pts on (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 48 days to go$/.test(pa.goalLine),
+  JSON.stringify({ shown: pa.goalShown, title: pa.goalTitle, pct: pa.goalPct, fill: pa.goalFill, line: pa.goalLine }));
 add('popupAgent', pa.agentShown === true && pa.agentRound === 'round 1 · v2' && pa.agentLearned === 'learned: More activities: use the flyout report (max changes this round)' && pa.agentInsight === 'Search pays most: 5 pts a task · http works 100% (10 runs) · best hour: 09:00' && /^2 in · 2 learned · Search: use the hidden frame \(entered\)/.test(pa.agentLast),
   JSON.stringify({ shown: pa.agentShown, round: pa.agentRound, learned: pa.agentLearned, insight: pa.agentInsight, last: pa.agentLast.slice(0, 120) }));
 await a.ctx.close();
 
-// 3. the suspended popup: the appeal helper, the I'm back button and the copy button
+// 3. the streak risk popup: the notice and the do daily set now button
+const r = await openPopup(payloadRisk, false);
+const pr = await r.page.evaluate(readPopup);
+add('popupRisk', pr.riskShown === true && pr.riskLevel === 'risk' && pr.riskTitle === 'streak at risk' && /^resets in \d+m \d\ds$/.test(pr.riskTime || '') && pr.riskSub === 'today 0 pts — do the daily set first' && pr.riskNoteShown === true && pr.riskNote === 'daily set: 2 cards left · protection is off' && pr.riskCta === 'do daily set now',
+  JSON.stringify({ shown: pr.riskShown, level: pr.riskLevel, title: pr.riskTitle, time: pr.riskTime, sub: pr.riskSub, note: pr.riskNote, cta: pr.riskCta }));
+await r.page.click('#riskCta');
+await r.page.waitForTimeout(300);
+const riskLog = await r.page.evaluate(() => (window.__popupLog || []).filter((m) => m && m.t === 'ra-cmd'));
+add('popupRiskCta', riskLog.length === 1 && riskLog[0].cmd === 'daily', JSON.stringify(riskLog));
+await r.ctx.close();
+
+// 4. the 1-click onboarding: no Bing tab yet
+const o = await openPopup(null, false, true);
+const po = await o.page.evaluate(readPopup);
+add('popupOnboard', po.onboardShown === true && po.pill === 'no bing tab' && po.pillState === 'off' && po.onboardSub === '1 click to go' && po.ob1 === 'onboard-step done' && po.ob2 === 'onboard-step now' && po.ob2Text === 'Open bing.com (the Rewards dashboard runs there)' && po.ob3 === 'onboard-step' && po.obOpen === 'Open bing.com' && po.forecastShown === false && po.riskShown === false && po.warmupShown === false,
+  JSON.stringify({ shown: po.onboardShown, pill: po.pill, sub: po.onboardSub, ob1: po.ob1, ob2: po.ob2, ob2Text: po.ob2Text, ob3: po.ob3, btn: po.obOpen }));
+await o.page.click('#obOpen');
+await o.page.waitForTimeout(300);
+const obLog = await o.page.evaluate(() => (window.__popupLog || []).filter((m) => m && m.t === 'tabs.create'));
+add('popupOnboardOpen', obLog.length === 1 && obLog[0].url === 'https://www.bing.com/', JSON.stringify(obLog));
+await o.ctx.close();
+
+// 5. the suspended popup: the appeal helper, the I'm back button and the copy button
 const b = await openPopup(suspendedPayload, true);
 const pb = await b.page.evaluate(readPopup);
-add('popupSuspended', pb.pill === 'suspended' && pb.pillState === 'suspended' && pb.suspShown === true && pb.appealShown === true && pb.suspBackShown === true && pb.warmupShown === false && pb.status === 'Account suspended — automation stopped' && pb.statusTone === 'bad',
-  JSON.stringify({ pill: pb.pill, susp: pb.suspShown, appeal: pb.appealShown, back: pb.suspBackShown, warmup: pb.warmupShown, status: pb.status }));
+add('popupSuspended', pb.pill === 'suspended' && pb.pillState === 'suspended' && pb.suspShown === true && pb.appealShown === true && pb.suspBackShown === true && pb.warmupShown === false && pb.onboardShown === false && pb.status === 'Account suspended — automation stopped' && pb.statusTone === 'bad',
+  JSON.stringify({ pill: pb.pill, susp: pb.suspShown, appeal: pb.appealShown, back: pb.suspBackShown, warmup: pb.warmupShown, onboard: pb.onboardShown, status: pb.status }));
 await b.page.click('#appealCopy');
 await b.page.waitForTimeout(300);
 const copyRes = await b.page.evaluate(async () => {
@@ -233,7 +309,7 @@ await b.ctx.close();
 
 await browser.close();
 
-const ok = checks.length >= 8 && checks.every((c) => c.ok === true) && errors.length === 0;
+const ok = checks.length >= 12 && checks.every((c) => c.ok === true) && errors.length === 0;
 const out = { ok: ok, edge: edgeVer, at: '2026-12-25', browser: version, version: (payload && payload.version) || '', checks: checks, errors: errors };
 fs.writeFileSync(outFile, JSON.stringify(out, null, 1) + '\n');
 for (const c of checks) console.log((c.ok ? 'ok   ' : 'FAIL ') + c.name + (c.ok ? '' : '  ' + c.detail));

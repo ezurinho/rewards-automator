@@ -3,12 +3,22 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.3.0",
+ "version": "3.4.0",
  "checks": [
   {
    "name": "payload",
    "ok": true,
-   "detail": "{\"version\":\"3.3.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798200751098,\"until\":1798459951098},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"agent\":{\"round\":1,\"learned\":\"learne"
+   "detail": "{\"version\":\"3.4.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798207670382,\"until\":1798466870382},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,\""
+  },
+  {
+   "name": "payloadForecast",
+   "ok": true,
+   "detail": "{\"gift\":{\"title\":\"$5 gift card\",\"points\":6500,\"missing\":3300,\"days\":28,\"date\":\"2027-01-22\",\"label\":\"Jan 22, 2027\",\"reached\":false},\"text\":\"next gift card: $5 gift card (6,500 pts) → Jan 22, 2027 · 28 days at +120/day\"}"
+  },
+  {
+   "name": "payloadRisk",
+   "ok": true,
+   "detail": "{\"level\":\"risk\",\"title\":\"streak at risk\",\"time\":\"resets in 30m 00s\",\"sub\":\"today 0 pts — do the daily set first\",\"zero\":true,\"cards\":\"daily set: 2 cards left\",\"prot\":\"protection is off\",\"protWarn\":true,\"resetIn\":1799560,\"cardsLeft\":2}"
   },
   {
    "name": "payloadSuspended",
@@ -18,7 +28,7 @@
   {
    "name": "popup",
    "ok": true,
-   "detail": "{\"ver\":\"v3.3.0\",\"upd\":\"v3.3.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"menu\":2}"
+   "detail": "{\"ver\":\"v3.4.0\",\"upd\":\"v3.4.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
   },
   {
    "name": "popupWarmup",
@@ -31,14 +41,44 @@
    "detail": "{\"shown\":true,\"score\":\"75\",\"level\":\"ok\",\"fill\":\"75%\",\"parts\":[\"gaps:0\",\"fails:25\",\"speed:25\",\"hours:25\"],\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"}"
   },
   {
+   "name": "popupForecast",
+   "ok": true,
+   "detail": "{\"shown\":true,\"avg\":\"+120 pts/day\",\"bars\":14,\"today\":\"forecast-bar now hit|100%\",\"line\":\"next gift card: $5 gift card (6,500 pts) — ready now\"}"
+  },
+  {
+   "name": "popupGoal",
+   "ok": true,
+   "detail": "{\"shown\":true,\"title\":\"1 month Game Pass Ultimate\",\"pct\":\"62%\",\"fill\":\"62%\",\"line\":\"5,654 pts to go · 15,000 pts · at this pace: 15,000 pts on Feb 11, 2027 · 48 days to go\"}"
+  },
+  {
    "name": "popupAgent",
    "ok": true,
    "detail": "{\"shown\":true,\"round\":\"round 1 · v2\",\"learned\":\"learned: More activities: use the flyout report (max changes this round)\",\"insight\":\"Search pays most: 5 pts a task · http works 100% (10 runs) · best hour: 09:00\",\"last\":\"2 in · 2 learned · Search: use the hidden frame (entered) · Daily set: use the page cards (entered) · More activities: u\"}"
   },
   {
+   "name": "popupRisk",
+   "ok": true,
+   "detail": "{\"shown\":true,\"level\":\"risk\",\"title\":\"streak at risk\",\"time\":\"resets in 30m 00s\",\"sub\":\"today 0 pts — do the daily set first\",\"note\":\"daily set: 2 cards left · protection is off\",\"cta\":\"do daily set now\"}"
+  },
+  {
+   "name": "popupRiskCta",
+   "ok": true,
+   "detail": "[{\"t\":\"ra-cmd\",\"cmd\":\"daily\"}]"
+  },
+  {
+   "name": "popupOnboard",
+   "ok": true,
+   "detail": "{\"shown\":true,\"pill\":\"no bing tab\",\"sub\":\"1 click to go\",\"ob1\":\"onboard-step done\",\"ob2\":\"onboard-step now\",\"ob2Text\":\"Open bing.com (the Rewards dashboard runs there)\",\"ob3\":\"onboard-step\",\"btn\":\"Open bing.com\"}"
+  },
+  {
+   "name": "popupOnboardOpen",
+   "ok": true,
+   "detail": "[{\"t\":\"tabs.create\",\"url\":\"https://www.bing.com/\"}]"
+  },
+  {
    "name": "popupSuspended",
    "ok": true,
-   "detail": "{\"pill\":\"suspended\",\"susp\":true,\"appeal\":true,\"back\":true,\"warmup\":false,\"status\":\"Account suspended — automation stopped\"}"
+   "detail": "{\"pill\":\"suspended\",\"susp\":true,\"appeal\":true,\"back\":true,\"warmup\":false,\"onboard\":false,\"status\":\"Account suspended — automation stopped\"}"
   },
   {
    "name": "popupAppealCopy",

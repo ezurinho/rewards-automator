@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.3.0",
+ "version": "3.4.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.3.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.4.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -28,7 +28,7 @@
   {
    "name": "journal",
    "ok": true,
-   "detail": "{\"e1\":{\"at\":1798200747954,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798200747965,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+   "detail": "{\"e1\":{\"at\":1798207667909,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798207667922,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
   },
   {
    "name": "attribution",
@@ -63,12 +63,12 @@
   {
    "name": "journalDur",
    "ok": true,
-   "detail": "{\"at\":1798200747982,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
+   "detail": "{\"at\":1798207667940,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
   },
   {
    "name": "insights",
    "ok": true,
-   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 01:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
+   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 03:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
   },
   {
    "name": "reverseFix",
@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798200747876,\"until\":1798459947876},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798200747876,\"until\":1798459947876},\"w3\":"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798207667829,\"until\":1798466867829},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798207667829,\"until\":1798466867829},\"w3\":"
   },
   {
    "name": "warmupSkip",
@@ -123,7 +123,22 @@
   {
    "name": "back",
    "ok": true,
-   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.3.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.4.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+  },
+  {
+   "name": "forecast",
+   "ok": true,
+   "detail": "{\"fGift\":{\"title\":\"$5 gift card\",\"points\":6500},\"low\":{\"avg\":120,\"gift\":{\"title\":\"$5 gift card\",\"points\":6500,\"missing\":3300,\"days\":28,\"date\":\"2027-01-22\",\"label\":\"Jan 22, 2027\",\"reached\":false},\"text\":\"next gift card: $5 gift card (6,500 pts) → Jan 22, 2027 · 28 days at +120/day\"},\"ready\":\"next gift card: $5 gift card (6,500 pts) — ready now\",\"none\":null,\"fallback\":{\"title\":\"$5 gift card\",\"points"
+  },
+  {
+   "name": "streakRisk",
+   "ok": true,
+   "detail": "{\"info\":{\"days\":111,\"atRisk\":true,\"doneToday\":false,\"resetIn\":1799560,\"text\":\"streak 111 days · at risk\"},\"zero\":{\"level\":\"risk\",\"title\":\"streak at risk\",\"time\":\"resets in 30m 00s\",\"sub\":\"today 0 pts — do the daily set first\",\"zero\":true,\"cards\":\"daily set: 2 cards left\",\"prot\":\"protection is off\",\"protWarn\":true,\"resetIn\":1799560,\"cardsLeft\":2},\"some\":\"do 1 search or the daily set to keep it\",\"gD"
+  },
+  {
+   "name": "forecastCard",
+   "ok": true,
+   "detail": "{\"fShown\":true,\"fAvg\":\"+120 pts/day\",\"bars\":14,\"today\":\"fc-bar now hit|100%\",\"fLine\":\"next gift card: $5 gift card (6,500 pts) → Jan 22, 2027 · 28 days at +120/day\",\"fDate\":\"Jan 22, 2027\",\"fAdvHidden\":true,\"hFc\":\"next gift card: $5 gift card (6,500 pts) → Jan 22, 2027 · 28 days at +120/day\"}"
   }
  ],
  "errors": []

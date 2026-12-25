@@ -163,10 +163,10 @@ test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () 
   assert.match(source, /if \(!cards\.length && !offCardsPage\) \{/);
   const boot = source.slice(source.indexOf('function boot() {'));
   assert.match(boot, /startRgbLoop\(\);/);
-  assert.match(boot, /autoTimer = setInterval\(function \(\) \{\n            autoRetryPaused\(Date\.now\(\)\);\n            if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);\n            else if \(typeof autoDailyDue === 'function' && autoDailyDue\(Date\.now\(\)\)\) startDailyOnly\(\);\n        \}, 6000\);/);
+  assert.match(boot, /autoTimer = setInterval\(function \(\) \{\n            autoRetryPaused\(Date\.now\(\)\);\n            if \(typeof streakDailyDue === 'function' && streakDailyDue\(Date\.now\(\)\)\) \{ state\.streakDailyAt = Date\.now\(\); save\(\); runDailyNow\(\); \}\n            else if \(autoStartDue\(Date\.now\(\)\)\) startRun\(\);\n            else if \(typeof autoDailyDue === 'function' && autoDailyDue\(Date\.now\(\)\)\) startDailyOnly\(\);\n        \}, 6000\);/);
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+3\.3\.0/);
-  assert.match(source, /const VERSION = '3.3.0';/);
+  assert.match(source, /@version\s+3\.4\.0/);
+  assert.match(source, /const VERSION = '3.4.0';/);
 });

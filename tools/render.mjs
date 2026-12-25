@@ -453,6 +453,8 @@ async function metrics(page) {
       guardProt: sh.querySelector('.guardline .guard-prot') && sh.querySelector('.guardline .guard-prot').textContent,
       guardProtWarn: !!(sh.querySelector('.guardline .guard-prot') && sh.querySelector('.guardline .guard-prot').classList.contains('warn')),
       guardText: sh.querySelector('.guardline') && sh.querySelector('.guardline').textContent,
+      guardCta: sh.querySelector('.guardline .guard-cta') && sh.querySelector('.guardline .guard-cta').textContent,
+      guardCtaShown: shown(sh.querySelector('.guardline .guard-cta')),
       sparkShown: shown(sh.querySelector('.history .hspark')),
       sparkLine: sh.querySelector('.history .hspark .hline') && sh.querySelector('.history .hspark .hline').getAttribute('d'),
       sparkArea: sh.querySelector('.history .hspark .harea') && sh.querySelector('.history .hspark .harea').getAttribute('d'),
@@ -583,6 +585,18 @@ async function metrics(page) {
       historySum: sh.querySelector('.history .hsum') && sh.querySelector('.history .hsum').textContent,
       historyWeeks: Array.from(sh.querySelectorAll('.history .hweek')).map((n) => n.textContent),
       historyBarTitles: Array.from(sh.querySelectorAll('.history .hbar')).map((n) => n.getAttribute('title') || ''),
+      hforecast: sh.querySelector('.history .hforecast') && sh.querySelector('.history .hforecast').textContent,
+      hforecastShown: shown(sh.querySelector('.history .hforecast')),
+      fcShown: shown(sh.querySelector('.forecastcard')),
+      fcTitle: sh.querySelector('.forecastcard .fc-title') && sh.querySelector('.forecastcard .fc-title').textContent,
+      fcAvg: sh.querySelector('.forecastcard .fc-avg') && sh.querySelector('.forecastcard .fc-avg').textContent,
+      fcBars: Array.from(sh.querySelectorAll('.forecastcard .fc-bar')).map((n) => n.className + '|' + (n.querySelector('i') ? n.querySelector('i').style.height : '')),
+      fcLine: sh.querySelector('.forecastcard .fc-line') && sh.querySelector('.forecastcard .fc-line').textContent,
+      fcDate: sh.querySelector('.forecastcard .fc-line .fc-date') && sh.querySelector('.forecastcard .fc-line .fc-date').textContent,
+      fcReady: sh.querySelector('.forecastcard .fc-line .fc-ready') && sh.querySelector('.forecastcard .fc-line .fc-ready').textContent,
+      fcLineTitle: sh.querySelector('.forecastcard .fc-line') && sh.querySelector('.forecastcard .fc-line').title,
+      fcAria: sh.querySelector('.forecastcard .fc-bars') && sh.querySelector('.forecastcard .fc-bars').getAttribute('aria-label'),
+      fcH: sh.querySelector('.forecastcard') ? Math.round(sh.querySelector('.forecastcard').getBoundingClientRect().height) : 0,
       valueBoxShown: shown(sh.querySelector('.valuebox')),
       valueTitles: Array.from(sh.querySelectorAll('.valuebox .vtitle')).map((n) => n.textContent),
       valueRates: Array.from(sh.querySelectorAll('.valuebox .vrate')).map((n) => n.textContent),
@@ -2241,7 +2255,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.3.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.4.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2655,6 +2669,70 @@ for (const kind of ['same', 'error']) {
   result.health = { simple: simple, advanced: advanced };
 }
 
+// 3.4.0: the points forecast card in Simple: the last 14 days as simple bars,
+// the average per day and the next gift card (ready now with the live
+// balance). Advanced hides the card and shows the forecast line in the
+// Points history block.
+{
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, wait: 1800 });
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-forecast-simple-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const h = sh.querySelector('.history'); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+  const advanced = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-forecast-advanced-1440x900.png') });
+  result.forecast = {
+    simple: { ui: simple.ui, shown: simple.fcShown, title: simple.fcTitle, avg: simple.fcAvg, bars: simple.fcBars, line: simple.fcLine, date: simple.fcDate, ready: simple.fcReady, lineTitle: simple.fcLineTitle, aria: simple.fcAria, h: simple.fcH, cardScroll: simple.cardScroll, inside: simple.inside, overflow: simple.overflow },
+    advanced: { ui: advanced.ui, shown: advanced.fcShown, hforecast: advanced.hforecast, hforecastShown: advanced.hforecastShown, inside: advanced.inside, overflow: advanced.overflow }
+  };
+  await ctx.close();
+}
+
+// 3.4.0: the forecast with a low balance: the date the next gift card is
+// reached at the average pace. The Simple card still fits 1440x900.
+{
+  const html = rewardsHtml(true, false, false).replace('9,346', '3,200');
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, rewardsHtml: html, noApi: true, noClaim: true, wait: 1800 });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-forecast-low-1440x900.png') });
+  result.forecastLow = {
+    ui: m.ui, shown: m.fcShown, avg: m.fcAvg, bars: m.fcBars, line: m.fcLine, date: m.fcDate, ready: m.fcReady, lineTitle: m.fcLineTitle,
+    cardScroll: m.cardScroll, inside: m.inside, overflow: m.overflow
+  };
+  await ctx.close();
+}
+
+// 3.4.0: the streak risk notice with 0 points today: the guard says today is
+// still at 0 and asks for the Daily set first, with a button that runs the
+// Daily set now and stores the cooldown.
+{
+  const pacKey = (ms) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)); const g = (t) => (p.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
+  const resetAt = (ms) => { let lo = ms; let hi = ms + 26 * 3600000; const k = pacKey(ms); while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (pacKey(mid) === k) lo = mid; else hi = mid; } return hi; };
+  const clockOffset = resetAt(Date.now()) - 30 * 60000 - Date.now();
+  const fly = FLYOUT();
+  const li = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.todays_points != null);
+  li.attributes.todays_points = '0';
+  const ci = fly.userInfo.promotions.find((p) => p.attributes && p.attributes.type === 'daily_checkin');
+  ci.attributes.partner_bing_completed = 'False';
+  ci.attributes.partner_bing_currentStep = '108';
+  ci.attributes.partner_dset_completed = 'False';
+  const html = rewardsHtml(true, false, false).replace("Today's points</p><p class=\"text-title1 font-semibold\">120", "Today's points</p><p class=\"text-title1 font-semibold\">0");
+  const { ctx, page } = await pageFor(1440, 900, { goal: null, url: 'https://rewards.bing.com/', flyout: fly, rewardsHtml: html, clockOffset, wait: 2600 });
+  const m = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-simple-streak-zero-1440x900.png') });
+  await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.guardline .guard-cta'); if (b) b.click(); });
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => { let st = {}; try { st = JSON.parse(window.__ra.store.ra_state_v1 || '{}'); } catch (e) { st = {}; } return { at: Number(st.streakDailyAt) || 0, now: Date.now() }; });
+  result.streakZero = {
+    ui: m.ui, guardShown: m.guardShown, guardLevel: m.guardLevel, guardTitle: m.guardTitle, guardTime: m.guardTime, guardSub: m.guardSub,
+    guardCards: m.guardCards, guardProt: m.guardProt, guardCta: m.guardCta, guardCtaShown: m.guardCtaShown,
+    fcShown: m.fcShown, fcLine: m.fcLine, fcAvg: m.fcAvg, inside: m.inside, overflow: m.overflow, clicked: after.at > 0 && after.at <= after.now
+  };
+  await ctx.close();
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2710,7 +2788,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === true && v.simple.weekPtsShown === true && v.simple.weekPts === '+840 pts' && v.simple.weekDoneShown === true && v.simple.weekDone === '5' && v.simple.weekSavedShown === true && v.simple.weekSaved === '~2 min' && /^5 tasks done · \+840 pts this week · ~2 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(v.simple.weekTitle || '')
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.3.0' && v.simple.whatsNewText === 'New in 3.3.0: warm-up, health score, popup check · appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.4.0' && v.simple.whatsNewText === 'New in 3.4.0: points forecast, streak risk, 1-click setup · warm-up, health score, popup check · appeal helper, smarter agent, popup polish' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2735,7 +2813,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.3.0' && v.advanced.whatsNewText === 'New in 3.3.0: warm-up, health score, popup check · appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.4.0' && v.advanced.whatsNewText === 'New in 3.4.0: points forecast, streak risk, 1-click setup · warm-up, health score, popup check · appeal helper, smarter agent, popup polish' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -3029,8 +3107,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === true && result.report.weekPtsShown === true && result.report.weekPts === '+1,491 pts' && result.report.weekDoneShown === true && result.report.weekDone === '53' && result.report.weekSavedShown === true && result.report.weekSaved === '~21 min' && /^53 tasks done · \+1,491 pts this week · ~21 min saved · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.3.0' && result.whatsNew.first.text === 'New in 3.3.0: warm-up, health score, popup check · appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.3.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.4.0' && result.whatsNew.first.text === 'New in 3.4.0: points forecast, streak risk, 1-click setup · warm-up, health score, popup check · appeal helper, smarter agent, popup polish' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.4.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -3066,7 +3144,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.3\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.4\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -3089,7 +3167,11 @@ const ok = result.errors.length === 0
   && result.warmup.advanced.ui === 'advanced' && result.warmup.advanced.shown === true && result.warmup.advanced.day === 'day 1 of 3' && result.warmup.advanced.overflow <= 1
   && result.warmup.ended.shown === false && result.warmup.ended.stored === ''
   && result.health.simple.ui === 'simple' && result.health.simple.shown === false
-  && result.health.advanced.ui === 'advanced' && result.health.advanced.shown === true && result.health.advanced.score === '75' && result.health.advanced.level === 'ok' && result.health.advanced.levelAttr === 'ok' && result.health.advanced.fill === '75%' && result.health.advanced.parts.join('|') === 'gaps:0|fails:25|speed:25|hours:25' && result.health.advanced.warnShown === true && result.health.advanced.warn === 'too fast: searches 5 s apart (safe 45 s or more)' && result.health.advanced.tips === 'slow the search gap' && result.health.advanced.overflow <= 1;
+  && result.health.advanced.ui === 'advanced' && result.health.advanced.shown === true && result.health.advanced.score === '75' && result.health.advanced.level === 'ok' && result.health.advanced.levelAttr === 'ok' && result.health.advanced.fill === '75%' && result.health.advanced.parts.join('|') === 'gaps:0|fails:25|speed:25|hours:25' && result.health.advanced.warnShown === true && result.health.advanced.warn === 'too fast: searches 5 s apart (safe 45 s or more)' && result.health.advanced.tips === 'slow the search gap' && result.health.advanced.overflow <= 1
+  && result.forecast.simple.ui === 'simple' && result.forecast.simple.shown === true && result.forecast.simple.title === 'Points forecast' && result.forecast.simple.avg === '+124 pts/day' && result.forecast.simple.bars.length === 14 && result.forecast.simple.bars.every((b) => /^fc-bar( now)? hit\|/.test(b)) && /now/.test(result.forecast.simple.bars[13]) && !/now/.test(result.forecast.simple.bars[12]) && result.forecast.simple.bars[4] === 'fc-bar hit|100%' && result.forecast.simple.bars[13] === 'fc-bar now hit|67%' && result.forecast.simple.line === 'next gift card: $5 gift card (6,500 pts) — ready now' && result.forecast.simple.date === null && result.forecast.simple.ready === ' — ready now' && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(result.forecast.simple.lineTitle || '') && /^Points earned on the last 14 days, best 180 on \d\d\/\d\d, avg \+124 per day$/.test(result.forecast.simple.aria || '') && result.forecast.simple.h > 60 && result.forecast.simple.h < 90 && result.forecast.simple.cardScroll.sh <= result.forecast.simple.cardScroll.h + 1 && result.forecast.simple.inside && result.forecast.simple.overflow <= 1
+  && result.forecast.advanced.ui === 'advanced' && result.forecast.advanced.shown === false && result.forecast.advanced.hforecastShown === true && result.forecast.advanced.hforecast === 'next gift card: $5 gift card (6,500 pts) — ready now' && result.forecast.advanced.inside && result.forecast.advanced.overflow <= 1
+  && result.forecastLow.ui === 'simple' && result.forecastLow.shown === true && result.forecastLow.avg === '+124 pts/day' && result.forecastLow.bars.length === 14 && /^next gift card: \$5 gift card \(6,500 pts\) → (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 27 days at \+124\/day$/.test(result.forecastLow.line || '') && /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(result.forecastLow.date || '') && result.forecastLow.ready === null && /^14 days: \+1,740 pts · avg \+124\/day · best 180 on \d\d\/\d\d$/.test(result.forecastLow.lineTitle || '') && result.forecastLow.cardScroll.sh <= result.forecastLow.cardScroll.h + 1 && result.forecastLow.inside && result.forecastLow.overflow <= 1
+  && result.streakZero.ui === 'simple' && result.streakZero.guardShown === true && result.streakZero.guardLevel === 'risk' && result.streakZero.guardTitle === 'streak at risk' && /^resets in \d+m \d\ds$/.test(result.streakZero.guardTime || '') && result.streakZero.guardSub === 'today 0 pts — do the daily set first' && result.streakZero.guardCards === 'daily set: 2 cards left' && result.streakZero.guardProt === 'protection is off' && result.streakZero.guardCta === 'do daily set now' && result.streakZero.guardCtaShown === true && result.streakZero.fcShown === true && result.streakZero.fcLine === 'next gift card: Xbox gift card $5 (4,895 pts) — ready now' && result.streakZero.fcAvg === '+124 pts/day' && result.streakZero.clicked === true && result.streakZero.inside && result.streakZero.overflow <= 1;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

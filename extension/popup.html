@@ -14,9 +14,18 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.3.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.4.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
+
+  <section class="onboard" id="onboard" hidden aria-label="Get started">
+    <div class="onboard-head"><span class="onboard-title">Get started</span><span class="onboard-sub" id="onboardSub">1 click to go</span></div>
+    <div class="onboard-steps">
+      <div class="onboard-step done" id="ob1"><span class="ob-num">1</span><span class="ob-text">Extension installed</span><span class="ob-mark">✓</span></div>
+      <div class="onboard-step" id="ob2"><span class="ob-num">2</span><span class="ob-text" id="ob2Text">Open bing.com</span><button class="ob-btn" id="obOpen" type="button">Open bing.com</button></div>
+      <div class="onboard-step" id="ob3"><span class="ob-num">3</span><span class="ob-text">Done — the panel shows on Bing and this popup shows the same numbers</span><span class="ob-mark">✓</span></div>
+    </div>
+  </section>
 
   <div class="suspbanner" id="susp" hidden role="alert">
     <div class="susp-title">Account suspended — automation stopped</div>
@@ -57,11 +66,30 @@
   <p class="status" id="status">Open bing.com to start.</p>
   <div class="meta" id="meta" hidden></div>
 
+  <section class="risk" id="risk" hidden aria-label="Streak at risk">
+    <div class="risk-head"><span class="risk-icon" aria-hidden="true">!</span><b class="risk-title" id="riskTitle">streak at risk</b><span class="risk-time" id="riskTime"></span></div>
+    <div class="risk-sub" id="riskSub"></div>
+    <div class="risk-note" id="riskNote" hidden></div>
+    <button class="risk-cta" id="riskCta" type="button">do daily set now</button>
+  </section>
+
   <section class="health" id="health" hidden aria-label="Health score">
     <div class="health-head"><span class="health-title">Health score</span><span class="health-level" id="healthLevel">good</span></div>
     <div class="health-top"><span class="health-num"><b id="healthScore">100</b><span>/100</span></span><div class="health-bar"><span class="health-fill" id="healthFill"></span></div></div>
     <div class="health-parts" id="healthParts"></div>
     <div class="health-warn" id="healthWarn" hidden></div>
+  </section>
+
+  <section class="forecast" id="forecast" hidden aria-label="Points history and forecast">
+    <div class="forecast-head"><span class="forecast-title">Points forecast</span><span class="forecast-avg" id="forecastAvg"></span></div>
+    <div class="forecast-bars" id="forecastBars"></div>
+    <div class="forecast-line" id="forecastLine"></div>
+  </section>
+
+  <section class="goal" id="goal" hidden aria-label="Goal">
+    <div class="goal-head"><span class="goal-title" id="goalTitle"></span><span class="goal-pct" id="goalPct"></span></div>
+    <div class="goal-bar"><span class="goal-fill" id="goalFill"></span></div>
+    <div class="goal-line" id="goalLine"></div>
   </section>
 
   <section class="agent" id="agent" hidden aria-label="AI agent">
@@ -83,7 +111,7 @@
   </details>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.3.0</span>
+    <span class="upd" id="upd">v3.4.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>

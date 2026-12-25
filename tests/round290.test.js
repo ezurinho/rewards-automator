@@ -192,7 +192,7 @@ test('3.0.3: the Simple lines and the Advanced blocks are wired', () => {
   assert.match(source, /const historyNode = el\('div', \{ class: 'history', hidden: true, role: 'group', 'aria-label': 'Points history' \}\);/);
   assert.match(source, /const valueHead = el\('div', \{ class: 'section-label', text: 'Best value' \}\);/);
   assert.match(source, /const valueNode = el\('div', \{ class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' \}\);/);
-  assert.match(source, /card\.insertBefore\(weekLine, lastAct\);\s*card\.insertBefore\(valueLine, lastAct\);\s*card\.insertBefore\(historyHead, dailyNode\);\s*card\.insertBefore\(historyNode, dailyNode\);\s*card\.insertBefore\(valueHead, settingsHead\);\s*card\.insertBefore\(valueNode, settingsHead\);/);
+  assert.match(source, /card\.insertBefore\(weekLine, lastAct\);\s*card\.insertBefore\(valueLine, lastAct\);\s*card\.insertBefore\(forecastCard, valueLine\);\s*card\.insertBefore\(historyHead, dailyNode\);\s*card\.insertBefore\(historyNode, dailyNode\);\s*card\.insertBefore\(valueHead, settingsHead\);\s*card\.insertBefore\(valueNode, settingsHead\);/);
   assert.match(source, /refs\.weekLine = weekLine;\s*refs\.valueLine = valueLine;\s*refs\.history = historyNode;\s*refs\.valueBox = valueNode;/);
   assert.match(source, /paintWeek\(\);\s*paintHistory\(\);\s*paintDaily\(\);/);
   assert.match(source, /refs\.weekLine\.textContent = 'this week \+' \+ fmtPts\(wk\) \+ ' pts';/);
@@ -264,6 +264,6 @@ test('3.0.3: the research doc covers the 2026 redemption values', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.3\.0/);
-  assert.match(source, /const VERSION = '3\.3\.0';/);
+  assert.match(source, /@version\s+3\.4\.0/);
+  assert.match(source, /const VERSION = '3\.4\.0';/);
 });
