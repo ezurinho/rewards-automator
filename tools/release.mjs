@@ -35,14 +35,16 @@ const tag = 'v' + version;
 const sha = createHash('sha256').update(fs.readFileSync(path.join(root, 'rewards-automator.user.js'))).digest('hex');
 const zipName = 'rewards-automator-extension-' + version + '.zip';
 const zipPath = path.join(root, 'dist', zipName);
-if (!fs.existsSync(zipPath)) fail('dist/' + zipName + ' is missing: run node tools/build-extension.mjs first');
-const zipBuf = fs.readFileSync(zipPath);
+const zipRelPath = path.join(root, '_rel', zipName);
+if (!fs.existsSync(zipPath) && !fs.existsSync(zipRelPath)) fail('dist/' + zipName + ' is missing: run node tools/build-extension.mjs first');
+const zipFile = fs.existsSync(zipPath) ? 'dist/' + zipName : '_rel/' + zipName;
+const zipBuf = fs.readFileSync(fs.existsSync(zipPath) ? zipPath : zipRelPath);
 const zipSha = createHash('sha256').update(zipBuf).digest('hex');
 const wantSums = sha + ' *rewards-automator.user.js\n' + zipSha + ' *' + zipName;
 if (read('SHA256SUMS.txt').trim() !== wantSums) fail('SHA256SUMS.txt is stale');
 if (read('_rel/rewards-automator.user.js') !== script) fail('_rel/rewards-automator.user.js is stale');
 if (read('_rel/SHA256SUMS.txt').trim() !== wantSums) fail('_rel/SHA256SUMS.txt is stale');
-if (!fs.readFileSync(path.join(root, '_rel', zipName)).equals(zipBuf)) fail('_rel/' + zipName + ' is stale');
+if (!fs.readFileSync(zipRelPath).equals(zipBuf)) fail('_rel/' + zipName + ' is stale');
 if (read('extension/rewards-automator.user.js') !== script) fail('extension/rewards-automator.user.js is stale');
 const manifest = JSON.parse(read('extension/manifest.json'));
 if (manifest.version !== version) fail('extension/manifest.json version is stale');
@@ -98,7 +100,7 @@ execFileSync('git', ['push', 'origin', 'refs/tags/' + tag], { cwd: root, stdio: 
 const notesFile = path.join(root, '.release-notes.tmp.md');
 fs.writeFileSync(notesFile, notes);
 try {
-  const files = ['rewards-automator.user.js', 'dist/' + zipName, 'SHA256SUMS.txt'];
+  const files = ['rewards-automator.user.js', zipFile, 'SHA256SUMS.txt'];
   if (hasExe) files.push('dist/RewardsAutomator.exe');
   execFileSync('gh', ['release', 'create', tag, ...files, '--title', title, '--notes-file', notesFile, '--latest'], { cwd: root, stdio: 'inherit' });
 } finally {

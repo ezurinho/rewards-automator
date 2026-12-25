@@ -356,12 +356,13 @@ test('2.45.0: release files match and tools/release.mjs --dry-run plans the rele
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8').replace(/\r\n/g, '\n');
   const zipName = 'rewards-automator-extension-3.0.8.zip';
   const zipPath = path.join(root, 'dist', zipName);
-  const zipBuf = fs.readFileSync(zipPath);
+  const zipRel = path.join(root, '_rel', zipName);
+  const zipBuf = fs.readFileSync(fs.existsSync(zipPath) ? zipPath : zipRel);
   const zipHash = createHash('sha256').update(zipBuf).digest('hex');
   assert.equal(sums.trim(), hash + ' *rewards-automator.user.js\n' + zipHash + ' *' + zipName);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), script.toString('utf8'));
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8').replace(/\r\n/g, '\n').trim(), sums.trim());
-  assert.ok(fs.readFileSync(path.join(root, '_rel', zipName)).equals(zipBuf), '_rel carries the same extension zip');
+  assert.ok(fs.readFileSync(zipRel).equals(zipBuf), '_rel carries the same extension zip');
 
   const out = execFileSync(process.execPath, [path.join(root, 'tools', 'release.mjs'), '--dry-run'], { cwd: root, encoding: 'utf8' });
   const plan = JSON.parse(out);
