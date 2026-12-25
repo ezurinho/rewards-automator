@@ -227,6 +227,6 @@ test('3.0.3: the goal row shows the note and the tooltip', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.6/);
-  assert.match(source, /const VERSION = '3\.0\.6';/);
+  assert.match(source, /@version\s+3\.0\.7/);
+  assert.match(source, /const VERSION = '3\.0\.7';/);
 });

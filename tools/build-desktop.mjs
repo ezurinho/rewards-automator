@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Build the Windows desktop app: dist/RewardsAutomator.exe.
-// It embeds rewards-automator.user.js and desktop/Shim.js, so the exe runs
-// the same automation without Tampermonkey. Uses the C# compiler that comes
-// with Windows (.NET Framework 4.x), no other tools needed.
+// It embeds rewards-automator.user.js, desktop/Shim.js and the WebView2 SDK
+// (the app's own window for sign in and the panel), so the exe runs the same
+// automation without Tampermonkey and without a separate browser window.
+// Uses the C# compiler that comes with Windows (.NET Framework 4.x), no other
+// tools needed.
 //
 // Usage: node tools/build-desktop.mjs [--out path]
 
@@ -29,7 +31,7 @@ if (!csc) {
   process.exit(1);
 }
 
-const sources = ['Cdp.cs', 'BrowserHost.cs', 'GmHost.cs', 'Program.cs', 'MainForm.cs'].map((f) => path.join(root, 'desktop', f));
+const sources = ['Cdp.cs', 'BrowserHost.cs', 'GmHost.cs', 'Program.cs', 'Ui.cs', 'WebWindow.cs', 'MainForm.cs'].map((f) => path.join(root, 'desktop', f));
 for (const s of sources) {
   if (!fs.existsSync(s)) {
     console.error('build-desktop: missing ' + s);
@@ -40,6 +42,29 @@ const script = path.join(root, 'rewards-automator.user.js');
 const shim = path.join(root, 'desktop', 'Shim.js');
 const manifest = path.join(root, 'desktop', 'app.manifest');
 fs.mkdirSync(path.dirname(out), { recursive: true });
+
+// 3.0.7: the WebView2 SDK (managed DLLs + native loader) is embedded in the
+// exe. The first build downloads the NuGet package once into desktop/lib.
+const WV2_VERSION = '1.0.4402.50';
+const libDir = path.join(root, 'desktop', 'lib');
+const wv2Files = {
+  core: path.join(libDir, 'Microsoft.Web.WebView2.Core.dll'),
+  winforms: path.join(libDir, 'Microsoft.Web.WebView2.WinForms.dll'),
+  loader: path.join(libDir, 'WebView2Loader.dll')
+};
+if (!fs.existsSync(wv2Files.core) || !fs.existsSync(wv2Files.winforms) || !fs.existsSync(wv2Files.loader)) {
+  fs.mkdirSync(libDir, { recursive: true });
+  const nupkg = path.join(libDir, 'wv2.nupkg');
+  console.log('build-desktop: downloading WebView2 SDK ' + WV2_VERSION + ' ...');
+  execFileSync('curl', ['-sL', '-o', nupkg, 'https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/' + WV2_VERSION], { stdio: 'inherit' });
+  execFileSync('tar', ['-xf', nupkg, '-C', libDir], { stdio: 'inherit' });
+  fs.copyFileSync(path.join(libDir, 'lib', 'net462', 'Microsoft.Web.WebView2.Core.dll'), wv2Files.core);
+  fs.copyFileSync(path.join(libDir, 'lib', 'net462', 'Microsoft.Web.WebView2.WinForms.dll'), wv2Files.winforms);
+  fs.copyFileSync(path.join(libDir, 'runtimes', 'win-x64', 'native', 'WebView2Loader.dll'), wv2Files.loader);
+  fs.rmSync(path.join(libDir, 'lib'), { recursive: true, force: true });
+  fs.rmSync(path.join(libDir, 'runtimes'), { recursive: true, force: true });
+  fs.rmSync(nupkg, { force: true });
+}
 
 // 3.0.6: the exe version follows the userscript version, so the window and
 // the log show the same number as the script.
@@ -71,8 +96,13 @@ const cscArgs = [
   '/r:System.Net.Http.dll',
   '/r:System.Web.Extensions.dll',
   '/r:System.Management.dll',
+  '/r:' + wv2Files.core,
+  '/r:' + wv2Files.winforms,
   '/resource:' + script + ',RewardsAutomator.user.js',
-  '/resource:' + shim + ',RewardsAutomator.shim.js'
+  '/resource:' + shim + ',RewardsAutomator.shim.js',
+  '/resource:' + wv2Files.core + ',RewardsAutomator.WebView2.Core.dll',
+  '/resource:' + wv2Files.winforms + ',RewardsAutomator.WebView2.WinForms.dll',
+  '/resource:' + wv2Files.loader + ',RewardsAutomator.WebView2Loader.dll'
 ].concat(sources).concat([assemblyInfo]);
 
 try {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.0.6
+// @version      3.0.7
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,12 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.0.6';
+    const VERSION = '3.0.7';
+    // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
+    // that window the panel only shows the numbers: the app runs the tasks in
+    // its hidden browser, so the panel never starts a second run.
+    const APP_VIEWER = (function () { try { return typeof GM_getValue === 'function' && String(GM_getValue('ra_app_viewer_v1', '')) === '1'; } catch (e) { return false; } })();
+    const PANEL_SETTING_KEYS = ['mode', 'desktopCount', 'mobileCount', 'minMs', 'maxMs', 'autoDaily', 'autoPaused', 'tabTitle', 'showGoals', 'hideDone', 'panelOpen', 'notify'];
     const STORE_KEY = 'ra_state_v1';
     const ROOT_KEY = 'ra_state';
     const BREAK_EVERY = 4;          // searches per group before a long pause
@@ -164,9 +169,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.0.7', text: 'new app window, start button' },
         { v: '3.0.6', text: 'app fixes, mobile fallback' },
-        { v: '3.0.5', text: 'desktop app, mobile searches' },
-        { v: '3.0.4', text: 'diagnose command, Edge help' }
+        { v: '3.0.5', text: 'desktop app, mobile searches' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -494,7 +499,18 @@
         return best;
     }
 
+    function panelSettings() {
+        const out = {};
+        PANEL_SETTING_KEYS.forEach(function (k) { if (state[k] !== undefined) out[k] = state[k]; });
+        return out;
+    }
     function save() {
+        if (APP_VIEWER) {
+            // 3.0.7: the panel in the app window only sends its settings; the
+            // app merges them into the shared state of the hidden run.
+            try { GM_setValue('ra_panel_settings_v1', JSON.stringify(panelSettings())); } catch (e) { /* storage blocked */ }
+            return;
+        }
         try { GM_setValue(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
         try { if (typeof GM_getValue === 'function' && typeof GM_setValue === 'function') GM_setValue(ROOT_KEY + '_ping', state.workTabPing || 0); } catch (e) { /* storage blocked */ }
     }
@@ -4855,6 +4871,8 @@
     // 2.46.0: menu command. Run the Daily set, More activities, punch card
     // steps and claims now, without waiting for the 45 s pass.
     function runDailyNow() {
+        // 3.0.7: in the app window the button asks the app to run the daily tasks.
+        if (APP_VIEWER) { appCommand('daily'); return true; }
         if (onDashboardPage(document)) {
             rscTriedAt = 0;
             extrasTriedAt = 0;
@@ -5845,8 +5863,9 @@
         state.breakUntil = 0;
         state.stagnant = 0;
         state.creditCheck = null;
-        state.lastNoCreditAt = Date.now();
-        state.autoCooldownUntil = Date.now() + NO_CREDIT_COOLDOWN_MS;
+        const noCreditNow = Date.now();
+        state.lastNoCreditAt = noCreditNow;
+        state.autoCooldownUntil = noCreditNow + NO_CREDIT_COOLDOWN_MS;
         recordRun(totalDone(), totalPlanned(), runExtra());
         closeWorkTab();
         if (workerHere) shutdownWorker(); else save();
@@ -5951,6 +5970,9 @@
 
     function tick() {
         const now = Date.now();
+        // 3.0.7: in the app window the panel only shows the numbers of the
+        // hidden run: pull the shared state and paint, never start a task.
+        if (typeof APP_VIEWER !== 'undefined' && APP_VIEWER) { pull(); render(); return; }
         // 2.36.0: drop yesterday's daily set as soon as the Bing day changes.
         if (typeof maybeDailyRollover === 'function') maybeDailyRollover(now);
         if (state.running || (state.workTab && state.dailyOnly)) tickPing();
@@ -9215,6 +9237,54 @@
         out.text = out.items.length ? out.items.map(function (it) { return it.text + (it.pts != null ? ' ' + it.ptsText : ''); }).join(' · ') : (out.ready ? 'all done for today' : '');
         return out;
     }
+    // 3.0.7: the extra ways to earn points that the Today plan does not list:
+    // the streak partners, the level-up tasks, the monthly bonuses, the Bing
+    // app check-in, Read to earn and the ready-to-claim points.
+    const EARN_STREAK_LABELS = { bing: 'Bing search streak', dset: 'Daily set streak', dailyset: 'Daily set streak', daily_set: 'Daily set streak', sapphire: 'Bing app streak', bingapp: 'Bing app streak', app: 'Bing app streak', edge: 'Edge streak', visualsearch: 'Visual search streak', visual: 'Visual search streak', outlook: 'Outlook streak', ntp: 'New tab streak' };
+    const EARN_LEVEL_LABELS = { dailyset: 'Daily set 7 days', dailystreaks_bing: 'Bing search 7 days', dailystreaks_mobile: 'Bing app check-in 7 days', dse: 'Bing as default search 14 days', gamepass: 'Xbox Game Pass', mastercard: 'Xbox Mastercard' };
+    function earnWays(st) {
+        const s = st || {};
+        const out = [];
+        const add = function (key, label, text, done, pts, hint) {
+            const p = Number(pts);
+            out.push({ key: key, label: label, text: text, done: !!done, pts: Number.isFinite(p) && p > 0 ? Math.round(p) : null, hint: hint || '' });
+        };
+        (Array.isArray(s.checkIn) ? s.checkIn : []).forEach(function (p) {
+            if (!p || !p.key || p.offered === false) return;
+            const key = String(p.key).toLowerCase();
+            const total = Number(p.total) || 0;
+            if (!(total > 0)) return;
+            const step = Number(p.step) || 0;
+            const days = p.done === true ? step : Math.max(0, step - 1);
+            const label = EARN_STREAK_LABELS[key] || String(p.label || key).replace(/([^)]*)/g, '').trim() || (key + ' streak');
+            add('streak-' + key, label, days + '/' + total + ' days', p.done === true, p.prize, 'Do it every day to keep the streak');
+        });
+        (Array.isArray(s.levelTasks) ? s.levelTasks : []).forEach(function (t) {
+            if (!t || !t.key) return;
+            const max = Number(t.max) || 0;
+            if (!(max > 0)) return;
+            const label = EARN_LEVEL_LABELS[String(t.key).toLowerCase()] || String(t.title || t.key);
+            add('level-' + t.key, label, (Number(t.done) || 0) + '/' + max, t.complete === true, null, String(t.title || ''));
+        });
+        const mb = s.monthlyBonuses || null;
+        if (mb && mb.level && Number(mb.level.points) > 0) add('month-level', 'Monthly level bonus', mb.level.done ? 'done' : 'open', mb.level.done === true, mb.level.points, 'Earn 750 points in the month');
+        if (mb && mb.dse && Number(mb.dse.points) > 0) add('month-dse', 'Default search bonus', mb.dse.done ? 'done' : 'open', mb.dse.done === true, mb.dse.points, 'Set Bing as your default search engine');
+        if (mb && mb.star && Number(mb.star.points) > 0) {
+            const sd = Number(mb.star.progress) || 0;
+            const sm = Number(mb.star.points) || 0;
+            add('month-star', 'Star bonus', fmtPts(sd) + '/' + fmtPts(sm), mb.star.done === true || sd >= sm, sm, 'Search and earn points all month');
+        }
+        if (s.dapi && s.dapi.ok) {
+            if (s.dapi.checkIn != null) add('app-checkin', 'Bing app check-in', s.dapi.checkIn ? 'done' : 'open', s.dapi.checkIn === true, null, 'Open the Bing app and check in');
+            if (s.dapi.read && Number(s.dapi.read.max) > 0) {
+                const rd = Number(s.dapi.read.done) || 0;
+                const rm = Number(s.dapi.read.max) || 0;
+                add('read', 'Read to earn', fmtPts(rd) + '/' + fmtPts(rm) + ' pts', rd >= rm, rm - rd > 0 ? rm - rd : null, 'Read articles in the Bing app');
+            }
+        }
+        if (s.claimable != null && Number(s.claimable) > 0) add('claim', 'Claim points', 'ready', false, s.claimable, 'Points ready to claim');
+        return out;
+    }
     // 2.97.0: the Simple report card of the day: what the script did today,
     // the points earned and the time saved. Time saved is a rough estimate:
     // how long each task takes by hand (seconds per task).
@@ -11300,9 +11370,11 @@
             // 1) the daily check-in (keeps the Bing app streak).
             let lastCheck = '';
             try { lastCheck = String(GM_getValue(DAPI_CHECKIN_KEY, '') || ''); } catch (e) { lastCheck = ''; }
+            let checkInDone = lastCheck === day;
             if (dapiCheckInDue(promos, lastCheck, day)) {
                 const r = await dapiClaim(token, DAPI_CHECKIN_ID, 103, country);
                 if (r && r.ok) {
+                    checkInDone = true;
                     try { GM_setValue(DAPI_CHECKIN_KEY, day); } catch (e) { /* optional */ }
                     if (r.p > 0) { gained += r.p; did += 1; try { flashStatus('App check-in done +' + r.p + ' pts'); } catch (e) { /* optional */ } try { noteAct('App check-in', r.p); } catch (e) { /* optional */ } }
                 }
@@ -11347,7 +11419,7 @@
             if (after) {
                 const ap = dapiPromos(after);
                 const rd = dapiReadOffer(ap);
-                stats.dapi = { ok: true, at: Date.now(), balance: after.response && after.response.balance != null ? Number(after.response.balance) : null, read: rd ? { done: Number(rd.progress) || 0, max: Number(rd.points) || 0 } : null, gained: gained };
+                stats.dapi = { ok: true, at: Date.now(), balance: after.response && after.response.balance != null ? Number(after.response.balance) : null, read: rd ? { done: Number(rd.progress) || 0, max: Number(rd.points) || 0 } : null, checkIn: checkInDone, gained: gained };
             }
             if (did > 0) {
                 save(); render();
@@ -11511,11 +11583,10 @@
             if (flyoutHostOk()) fetchFlyoutStats(!!force);
             // 2.63.0: the Bing app channel claims the Keep earning cards, the
             // daily check-in and the read-to-earn task (throttled to 60 s).
-            try { if (typeof completeDapiOffers === 'function') completeDapiOffers(false); } catch (e) { /* optional */ }
+            if (!(typeof APP_VIEWER !== 'undefined' && APP_VIEWER)) { try { if (typeof completeDapiOffers === 'function') completeDapiOffers(false); } catch (e) { /* optional */ } }
             if (onRewardsHost() && (!catalog.length || (catalogAt && Date.now() - catalogAt > CATALOG_TTL_MS))) fetchCatalog();
         }
-        maybeClaim();
-        maybeDailySet();
+        if (!(typeof APP_VIEWER !== 'undefined' && APP_VIEWER)) { maybeClaim(); maybeDailySet(); }
         // 2.29.0: new Daily set cards are watched like goals (once per card id).
         try {
             if (onRewardsHost() || /(^|\.)bing\.com$/i.test(location.hostname)) {
@@ -12539,6 +12610,28 @@
         }
         refs.todayPlan.title = plan.text || '';
     }
+    // 3.0.7: the More ways to earn card (Advanced only). It lists the extra
+    // ways to earn points with the live progress of each one.
+    function paintEarnMore() {
+        if (!refs.earnMore) return;
+        const show = uiMode === 'advanced' && stats.signedIn !== false;
+        const rows = show ? earnWays(stats) : [];
+        refs.earnMore.hidden = !show || rows.length === 0;
+        if (refs.earnMore.hidden) return;
+        const open = rows.filter(function (r) { return !r.done; });
+        const pts = open.reduce(function (a, r) { return a + (r.pts || 0); }, 0);
+        refs.emSum.textContent = open.length + ' open' + (pts > 0 ? ' · +' + fmtPts(pts) + ' pts' : '');
+        refs.emList.textContent = '';
+        rows.forEach(function (r) {
+            refs.emList.appendChild(el('div', { class: 'em-row', role: 'listitem', 'data-done': r.done ? 'true' : 'false', title: r.hint || r.label },
+                el('i', { class: 'em-dot', 'aria-hidden': 'true' }),
+                el('span', { class: 'em-label', text: r.label }),
+                el('span', { class: 'em-text', text: r.text }),
+                r.pts != null && !r.done ? el('b', { class: 'em-pts', text: '+' + fmtPts(r.pts) + ' pts' }) : null
+            ));
+        });
+    }
+
     // 2.98.0: copy the report of the day to the clipboard. The clipboard API
     // first, then a hidden textarea when the browser blocks it.
     function copyFallback(text) {
@@ -12560,6 +12653,11 @@
             try { if (prev && typeof prev.focus === 'function') prev.focus({ preventScroll: true }); } catch (e) { /* optional */ }
             return ok;
         } catch (e) { return false; }
+    }
+    // 3.0.7: the panel in the app window asks the app to start, stop or run
+    // the daily tasks. The app watches this key and runs the hidden browser.
+    function appCommand(cmd) {
+        try { GM_setValue('ra_app_cmd_v1', JSON.stringify({ cmd: String(cmd || ''), at: Date.now() })); } catch (e) { /* storage blocked */ }
     }
     function copyText(text) {
         const t = String(text == null ? '' : text);
@@ -13623,7 +13721,22 @@
         '.diagbtn:focus-visible{outline:2px solid var(--brass);outline-offset:1px}',
         '.card[data-ui="simple"] .diagbtn{display:none}',
         '.ih-edge,.ih-diag{color:var(--dim)}',
-        '.ih-edge{margin-top:3px}'
+        '.ih-edge{margin-top:3px}',
+        // 3.0.7: the More ways to earn card (Advanced only).
+        '.earnmore{margin:8px 14px 0;padding:9px 10px 8px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}',
+        '.earnmore[hidden]{display:none}',
+        '.card[data-ui="simple"] .earnmore{display:none}',
+        '.em-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}',
+        '.em-title{font-size:10.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--dim)}',
+        '.em-sum{font-size:10.5px;font-weight:700;color:var(--brass);white-space:nowrap}',
+        '.em-list{display:flex;flex-direction:column;gap:4px}',
+        '.em-row{display:flex;align-items:center;gap:6px;font-size:11.5px;line-height:1.3;min-width:0}',
+        '.em-dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:var(--brass)}',
+        '.em-row[data-done="true"] .em-dot{background:var(--ok)}',
+        '.em-label{font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}',
+        '.em-text{color:var(--dim);white-space:nowrap;flex:0 0 auto}',
+        '.em-pts{margin-left:auto;color:var(--ok);font-weight:800;white-space:nowrap;flex:0 0 auto}',
+        '.em-row[data-done="true"] .em-label,.em-row[data-done="true"] .em-text{color:var(--dim)}'
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -14317,6 +14430,12 @@
         const todayPlanNode = el('section', { class: 'todayplan', hidden: true, 'aria-label': 'Today plan' },
             el('div', { class: 'tp-head' }, el('span', { class: 'tp-title', text: 'Today plan' }), tpSum),
             tpList, tpGoal);
+        // 3.0.7: the extra ways to earn points (Advanced only).
+        const emSum = el('span', { class: 'em-sum', text: '' });
+        const emList = el('div', { class: 'em-list', role: 'list', 'aria-label': 'More ways to earn' });
+        const earnMoreNode = el('section', { class: 'earnmore', hidden: true, 'aria-label': 'More ways to earn' },
+            el('div', { class: 'em-head' }, el('span', { class: 'em-title', text: 'More ways to earn' }), emSum),
+            emList);
         // 2.97.0: Simple shows the report card of the day: what was done
         // today, the points earned and the time saved. Advanced hides it.
         const rcBadge = el('span', { class: 'rc-badge', text: '' });
@@ -14409,6 +14528,7 @@
         card.insertBefore(pills, weekLine);
         card.insertBefore(runNow, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
+        card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
         card.insertBefore(installHelp, foot);
@@ -14451,6 +14571,9 @@
         refs.tpGoal = tpGoal;
         refs.tpGoalText = tpGoalText;
         refs.tpGoalSub = tpGoalSub;
+        refs.earnMore = earnMoreNode;
+        refs.emSum = emSum;
+        refs.emList = emList;
         refs.reportCard = reportCard;
         refs.rcBadge = rcBadge;
         refs.rcPtsStat = rcPtsStat;
@@ -14600,6 +14723,8 @@
         });
 
         cta.addEventListener('click', function () {
+            // 3.0.7: in the app window the button starts or stops the hidden run.
+            if (APP_VIEWER) { appCommand(state.running ? 'stop' : 'start'); return; }
             if (state.autoPaused || !state.autoDaily) resumeAuto(); else pauseAuto();
         });
         signinWarn.addEventListener('click', function (ev) {
@@ -14609,7 +14734,7 @@
 
         autoDay.addEventListener('click', function () {
             state.autoDaily = !state.autoDaily;
-            if (!state.autoDaily && (state.running || state.dailyOnly || state.workTab)) stopRun();
+            if (!APP_VIEWER && !state.autoDaily && (state.running || state.dailyOnly || state.workTab)) stopRun();
             save();
             render();
         });
@@ -14981,6 +15106,7 @@
         paintDebug();
         paintStreakCal();
         paintDiag();
+        paintEarnMore();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -14998,6 +15124,12 @@
         refs.cta.classList.toggle('resume', !!state.autoPaused || autoOff);
         refs.ctaLabel.textContent = state.autoPaused ? 'Resume auto' : (autoOff ? 'Turn auto on' : 'Pause auto');
         refs.cta.setAttribute('aria-label', state.autoPaused || autoOff ? 'Turn automatic mode on' : 'Pause automatic mode');
+        // 3.0.7: in the app window the button starts or stops the hidden run.
+        if (APP_VIEWER) {
+            refs.cta.classList.toggle('resume', !state.running);
+            refs.ctaLabel.textContent = state.running ? 'Stop' : 'Start now';
+            refs.cta.setAttribute('aria-label', state.running ? 'Stop the run' : 'Start the tasks now');
+        }
 
         // status
         // 2.61.0: Simple shows only the short status (searching or not) and
@@ -15085,8 +15217,7 @@
         if (!buildPanel()) return;
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
-        resumeFrameRun();
-        resumeHttpRun();
+        if (!APP_VIEWER) { resumeFrameRun(); resumeHttpRun(); }
         applyPos();
         render();
         startRgbLoop();
@@ -15119,7 +15250,7 @@
         // run is still marked as running, the work tab died or was closed. The
         // dashboard cannot navigate itself, so it re-opens the ONE work tab,
         // which resumes the run from the shared state.
-        wdOpenTimer = setInterval(function () {
+        if (!APP_VIEWER) wdOpenTimer = setInterval(function () {
             // 2.17.0: a worker that could not close itself (background tab opened
             // by the script manager) leaves closeRequested; close its handle now.
             if (!state.workTab) {
@@ -15171,12 +15302,12 @@
         // itself as soon as the numbers arrive, or with the plain daily plan
         // after a 9 s grace period when they do not; a verification pause
         // retries by itself after 10 minutes.
-        autoTimer = setInterval(function () {
+        if (!APP_VIEWER) autoTimer = setInterval(function () {
             autoRetryPaused(Date.now());
             if (autoStartDue(Date.now())) startRun();
             else if (typeof autoDailyDue === 'function' && autoDailyDue(Date.now())) startDailyOnly();
         }, 6000);
-        setTimeout(function () {
+        if (!APP_VIEWER) setTimeout(function () {
             autoRetryPaused(Date.now());
             if (autoStartDue(Date.now())) startRun();
             else if (typeof autoDailyDue === 'function' && autoDailyDue(Date.now())) startDailyOnly();
