@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+3.0.9/);
-  assert.match(source, /const VERSION = '3.0.9';/);
+  assert.match(source, /@version\s+3.1.0/);
+  assert.match(source, /const VERSION = '3.1.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -67,7 +67,8 @@ test('Start opens ONE dedicated Bing tab that is reused, never the dashboard', (
   assert.match(source, /if \(state\.workTab\) location\.assign\(buildSearchUrl\(query\)\);/);
   assert.doesNotMatch(source, /^\s*location\.assign\(buildSearchUrl\(query\)\);$/m);
   // 2.58.0: Start uses the invisible HTTP runner first, then the hidden frame on Bing pages, else opens the work tab.
-  assert.match(source, /if \(!state\.workTab\) \{\s*if \(canHttpSearch\(\)\) \{/);
+  assert.match(source, /if \(!state\.workTab\) \{\s*const wantRunner = \(typeof agentVia === 'function' \? agentVia\('search'\) : ''\);\s*if \(wantRunner === 'frame' && canFrameSearch\(\)\) \{/);
+  assert.match(source, /if \(canHttpSearch\(\)\) \{\s*startHttpRun\(\);/);
   assert.match(source, /if \(canFrameSearch\(\)\) \{\s*startFrameRun\(\);/);
   assert.match(source, /const opened = openWorkTab\(\);/);
   // The engine only advances while this tab is the work tab.

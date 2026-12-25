@@ -13,7 +13,7 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.0.9</span><span class="sub" id="mode" hidden>Edge mode</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.1.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
 
@@ -38,6 +38,12 @@
 
   <p class="status" id="status">Open bing.com to start.</p>
 
+  <section class="agent" id="agent" hidden aria-label="AI agent">
+    <div class="agent-head"><span class="agent-title">AI agent</span><span class="agent-round" id="agentRound">round 0</span></div>
+    <div class="agent-learned" id="agentLearned">–</div>
+    <div class="agent-last" id="agentLast">–</div>
+  </section>
+
   <div class="actions">
     <button id="start" class="btn primary" type="button">Start</button>
     <button id="stop" class="btn" type="button" hidden>Stop</button>
@@ -50,7 +56,7 @@
   </details>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.0.9</span>
+    <span class="upd" id="upd">v3.1.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>

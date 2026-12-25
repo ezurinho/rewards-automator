@@ -389,7 +389,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   const manifest = JSON.parse(ext('manifest.json'));
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Rewards Automator');
-  assert.equal(manifest.version, '3.0.9');
+  assert.equal(manifest.version, '3.1.0');
   for (const p of ['storage', 'unlimitedStorage', 'tabs', 'scripting', 'alarms', 'notifications', 'declarativeNetRequest']) {
     assert.ok(manifest.permissions.includes(p), 'permission ' + p);
   }
@@ -414,7 +414,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   for (const fn of ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_xmlhttpRequest', 'GM_openInTab', 'GM_notification', 'GM_registerMenuCommand']) {
     assert.match(shim, new RegExp('globalThis\\.' + fn + ' = ' + fn + ';'), 'shim defines ' + fn);
   }
-  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.0\.9';/);
+  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.1\.0';/);
   assert.match(shim, /chrome\.storage\.local\.set\(\{ \[key\]: value \}\);/);
   assert.match(shim, /chrome\.storage\.onChanged\.addListener/);
   assert.match(shim, /chrome\.runtime\.sendMessage\(\{\n                t: 'ra-http'/);

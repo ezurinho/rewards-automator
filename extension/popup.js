@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.0.9';
+let version = '3.1.0';
 
 function fmt(n) {
   if (n == null || !Number.isFinite(Number(n))) return '–';
@@ -98,6 +98,14 @@ function paint() {
   $('daily').disabled = !tab || !injected || blocked || suspended;
   $('daily').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
   $('open').setAttribute('data-hot', blocked || suspended ? 'true' : 'false');
+
+  const ag = st && st.agent ? st.agent : null;
+  $('agent').hidden = !ag || !ag.round;
+  if (ag && ag.round) {
+    $('agentRound').textContent = 'round ' + ag.round + (ag.version ? ' · v' + ag.version : '');
+    $('agentLearned').textContent = ag.learnedLine || '–';
+    $('agentLast').textContent = ag.last ? ag.result + ' · ' + (ag.last.proposals || []).map(function (p) { return p.title + ' (' + p.result + ')'; }).join(' · ') : 'no round yet';
+  }
 
   const upd = $('upd');
   if (updateInfo && updateInfo.state === 'newer' && updateInfo.latest) {

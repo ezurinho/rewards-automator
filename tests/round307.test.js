@@ -190,5 +190,5 @@ test('3.0.7: the README, CHANGELOG and research doc cover 3.0.7', () => {
   assert.match(doc, /3\.0\.7/);
   assert.match(doc, /WebView2/);
   assert.match(doc, /auto-update|auto update/i);
-  assert.match(source, /\{ v: '3\.0\.7', text: 'new app window, start button' \}/);
+  assert.match(changelog, /new app window, start button/);
 });

@@ -299,7 +299,7 @@ test('2.52.0: creditMoved and creditPending stop the run when searches stop coun
   assert.match(source, /state\.runStartToday = stats\.today != null \? Number\(stats\.today\) : null;/);
   assert.match(source, /state\.stagnant = 0;/);
   assert.match(source, /if \(Number\(state\.stagnant\) >= NO_CREDIT_STOP\) \{ stopNoCredit\(\); return; \}/);
-  assert.match(source, /const noCreditNow = Date\.now\(\);\n        state\.lastNoCreditAt = noCreditNow;\n        state\.autoCooldownUntil = noCreditNow \+ NO_CREDIT_COOLDOWN_MS;/);
+  assert.match(source, /const noCreditNow = Date\.now\(\);\n        try \{ journalNote\('search', false, 0, 'page', 'no-credit'\); \} catch \(e\) \{ \/\* optional \*\/ \}\n        state\.lastNoCreditAt = noCreditNow;\n        state\.autoCooldownUntil = noCreditNow \+ NO_CREDIT_COOLDOWN_MS;/);
 });
 
 test('2.52.0: statusText tells the truth after a no-credit stop', () => {
@@ -399,8 +399,8 @@ test('2.52.0: panel shows the streak chips in Advanced only, Simple stays clean'
 });
 
 test('2.52.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.9/);
-  assert.match(source, /const VERSION = '3\.0\.9';/);
+  assert.match(source, /@version\s+3\.1\.0/);
+  assert.match(source, /const VERSION = '3\.1\.0';/);
   assert.match(source, /const NO_CREDIT_STOP = 3;/);
   assert.match(source, /const NO_CREDIT_COOLDOWN_MS = 30 \* 60000;/);
 });

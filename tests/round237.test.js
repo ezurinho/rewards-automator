@@ -82,6 +82,6 @@ test('2.37.0: the countdown is painted on every tick and Advanced only since 2.6
 });
 
 test('2.37.0: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.9/);
-  assert.match(source, /const VERSION = '3.0.9';/);
+  assert.match(source, /@version\s+3\.1\.0/);
+  assert.match(source, /const VERSION = '3.1.0';/);
 });
