@@ -109,6 +109,33 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Monthly report, copy report and goal in dollars (3.7.0)
+
+`monthRecap(history, today, streak, goal)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day this month or last month was recorded and there is no streak. Otherwise it returns `{ range, thisMonth, lastMonth, days, prevDays, delta, deltaKind, deltaText, deltaPct, best, streakDays, atRisk, monthDays, goal, text }`:
+
+- `range`: `Dec 1 – Dec 25` (the first day of the month to today).
+- `thisMonth` and `lastMonth`: the points earned this month and in the whole previous month, from `dayEarned`.
+- `delta`, `deltaKind` (`up`, `down`, `same`, `first`) and `deltaText` (`+200 pts vs last month`, `-60 pts vs last month`, `same as last month`, `first month`).
+- `best`: `{ key, label, earned }` for the best day this month; `streakDays` and `atRisk` come from the streak info.
+- `monthDays`: one row per day of the month so far: `{ key, label, earned, recorded, today }`.
+- `goal`: the goal tracker from `goalTracker(goal, day)`.
+- `text`: `this month +1,860 pts · first month · best day 180 pts on 12/16 · streak 111 days`.
+
+`goalTracker(goal, day)` is shared by `weekRecap` and `monthRecap`. It returns `{ title, have, need, missing, percent, days, pace, reached, reachedWithCoupon, coupon, date, dateKey, moneyText, pctText, line }`. When `goal.rate` is set (`catalogDollarRate(catalog)`) and the goal is not reached, `moneyText` is `≈ $4.71` and the line reads `5,654 pts to go ≈ $4.71 · ~48 days at 120/day`.
+
+`recapText(rec, wk, money, view)` builds the plain text the copy button copies: the title and range, `+N pts · N tasks done · ~X min saved · ≈ $Y`, the goal line and one line per recorded day (`12/25 · +120 pts · 5 tasks`). `monthReport(wk, history, today, todayRep)` adds the tasks done and the time saved this month from the week log (`ra_week_v1`, kept for 62 days by `writeWeekLog`).
+
+The panel flips the report card with `.wr-view` (`toggleRecapView`, saved in `ra_recap_view_v1`) and copies it with `.wr-copy` (`copyRecap`, `copyText`). The popup does the same with `#weekView` and `#weekCopy` (saved in `ra_week_view_v1`). The hook payload adds `month`, `weekDays` (the week log rows `{ actions, savedSec }`) and `goal.moneyText`.
+
+Human search helpers added in 3.7.0 (all pure):
+
+- `scrollPlan(rnd)`: `scrollSteps(rnd)` plus, 30% of the time, a small scroll back up (`50, 100, 62`).
+- `mousePath(rect, rnd)`: 3 or 4 mouse points that end at the link center, used by `frameOpenResult` before the click.
+- `resultCount(html)`: how many organic results (`b_algo`) the page has.
+- `readDelay(html, rnd)`: the read pause, 900 ms plus 90 ms per result (up to 8) plus up to 400 ms.
+- `typingPlan(query, rnd)`: `typingChunks(query)` with, 25% of the time, one wrong letter typed and fixed (`weather u`, `weather t`, `weather today`).
+- `typoOf(chunk)`: the same chunk with its last letter bumped by one.
+
 ## Points value and human searches (3.6.0)
 
 `moneySummary(history, today, stats, rate)` is a pure function that shows the points as money. `rate` is `catalogDollarRate(catalog)` (`{ perDollar, symbol }`) or `null`. It returns `null` when there is nothing to show, else `{ rate, month, week, total, text }`:

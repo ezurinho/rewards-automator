@@ -301,8 +301,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
 });
 
 test('2.60.0: version pins', () => {
-  assert.match(source, /@version\s+3\.6\.0/);
-  assert.match(source, /const VERSION = '3\.6\.0';/);
+  assert.match(source, /@version\s+3\.7\.0/);
+  assert.match(source, /const VERSION = '3\.7\.0';/);
   assert.match(source, /function flyoutStarBonus\(promos\)/);
   assert.match(source, /if \(star\) out\.starBonus = star;/);
   assert.match(source, /'exploreCards', 'starBonus', 'streaks'/);

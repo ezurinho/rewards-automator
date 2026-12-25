@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.6.0
+// @version      3.7.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.6.0';
+    const VERSION = '3.7.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -101,6 +101,7 @@
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
     const RGB_KEY = 'ra_rgb_v1'; // 2.39.0: 'on' cycles the accent hue, 'off' (default) keeps brass
     const THEME_KEY = 'ra_theme_v1'; // 3.0.1: 'dark' (default) or 'light', remembered
+    const RECAP_VIEW_KEY = 'ra_recap_view_v1'; // 3.7.0: 'week' (default) or 'month', remembered
     const AUTO_FALLBACK_DELAY_MS = 9000;     // 2.41.0: wait for live counters before the default plan
     const AUTO_FALLBACK_SEARCHES = 40;       // 2.53.0: 200 pts a day at 5 pts a search (the fallback plan)
     const AUTO_CAPTCHA_RETRY_MS = 10 * 60000; // 2.41.0: retry by itself after a verification pause
@@ -198,12 +199,12 @@
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
     const GOALS_SEEN_KEY = 'ra_goals_seen_v1'; // 2.29.0: { items: { id: { title, firstSeen, lastSeen } } } goals and Daily set cards already seen
     const ACTLOG_KEY = 'ra_actlog_v1';   // 2.77.0: { day, items: [{ at, text, pts }] } what the script did today
-    const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
+    const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 62 days (3.7.0: the monthly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' },
         { v: '3.6.0', text: 'dollar value, human searches, polish' },
-        { v: '3.5.0', text: 'weekly report, update card, polish' },
-        { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' }
+        { v: '3.5.0', text: 'weekly report, update card, polish' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -272,6 +273,8 @@
     try { if (typeof GM_getValue === 'function') rgbMode = rgbModeOf(GM_getValue(RGB_KEY, 'off')); } catch (e) { rgbMode = 'off'; }
     let themeMode = 'dark';
     try { if (typeof GM_getValue === 'function') themeMode = themeOf(GM_getValue(THEME_KEY, 'dark')); } catch (e) { themeMode = 'dark'; }
+    let recapView = 'week';
+    try { if (typeof GM_getValue === 'function') recapView = GM_getValue(RECAP_VIEW_KEY, 'week') === 'month' ? 'month' : 'week'; } catch (e) { recapView = 'week'; }
 
     // ---- storage -----------------------------------------------------------
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -2257,6 +2260,72 @@
     function httpScrollUrl(query) {
         return 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&first=11&FORM=PERE';
     }
+    // 3.7.0: the human plan helpers: a scroll that sometimes goes back up a
+    // little, a mouse path to the first result, a read pause that grows with
+    // the number of results and a typing plan that sometimes fixes a typo.
+    function scrollPlan(rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        const steps = scrollSteps(r);
+        if (r() < 0.3 && steps.length >= 2) {
+            const last = steps[steps.length - 1];
+            steps.push(Math.max(10, Math.round(last * (0.6 + r() * 0.2))));
+        }
+        return steps;
+    }
+    function mousePath(rect, rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        const x = rect && Number.isFinite(Number(rect.left)) ? Number(rect.left) : 0;
+        const y = rect && Number.isFinite(Number(rect.top)) ? Number(rect.top) : 0;
+        const w = rect && Number(rect.width) > 0 ? Number(rect.width) : 120;
+        const h = rect && Number(rect.height) > 0 ? Number(rect.height) : 20;
+        const tx = Math.round(x + w * (0.35 + r() * 0.3));
+        const ty = Math.round(y + h * (0.4 + r() * 0.3));
+        const sx = Math.round(tx - 60 - r() * 80);
+        const sy = Math.round(ty + 30 + r() * 50);
+        const n = 3 + Math.floor(r() * 2);
+        const out = [];
+        for (let i = 1; i <= n; i += 1) {
+            const t = i / n;
+            const jx = i === n ? 0 : Math.round((r() - 0.5) * 14);
+            const jy = i === n ? 0 : Math.round((r() - 0.5) * 10);
+            out.push({ x: Math.round(sx + (tx - sx) * t) + jx, y: Math.round(sy + (ty - sy) * t) + jy });
+        }
+        return out;
+    }
+    function resultCount(html) {
+        const m = String(html || '').match(/class="[^"]*\bb_algo\b[^"]*"/g);
+        return m ? m.length : 0;
+    }
+    function readDelay(html, rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        const n = Math.min(8, resultCount(html));
+        return HUMAN_READ_MS + n * 90 + Math.round(r() * 400);
+    }
+    function typoOf(chunk) {
+        const s = String(chunk || '');
+        for (let i = s.length - 1; i >= 0; i -= 1) {
+            if (/[a-z]/i.test(s[i])) {
+                const code = s.charCodeAt(i);
+                const base = code >= 97 ? 97 : 65;
+                const next = String.fromCharCode(base + ((code - base + 1) % 26));
+                return s.slice(0, i) + next + s.slice(i + 1);
+            }
+        }
+        return '';
+    }
+    function typingPlan(query, rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        const chunks = typingChunks(query);
+        if (chunks.length < 2 || r() >= 0.25) return chunks;
+        const i = Math.min(chunks.length - 1, 1 + Math.floor(r() * (chunks.length - 1)));
+        const typo = typoOf(chunks[i]);
+        if (!typo || typo === chunks[i]) return chunks;
+        const out = chunks.slice(0, i);
+        out.push(typo);
+        out.push(chunks[i]);
+        out.push.apply(out, chunks.slice(i + 1));
+        return out;
+    }
     function humanGet(url, phase, headers, cb) {
         let done = false;
         const finish = function () { if (done) return; done = true; cb(); };
@@ -2268,7 +2337,7 @@
         } catch (e) { finish(); }
     }
     function humanType(query, phase, cb) {
-        const chunks = typingChunks(query);
+        const chunks = typingPlan(query);
         if (!chunks.length || typeof GM_xmlhttpRequest !== 'function') { cb(); return; }
         const delays = typingDelays(chunks.length);
         const headers = { 'Accept': 'application/json,text/javascript,*/*' };
@@ -2299,7 +2368,7 @@
         const guard = setTimeout(done, 7000);
         const headers = { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' };
         if (phase === 'mobile') headers['user-agent'] = MOBILE_SEARCH_UA;
-        const read = HUMAN_READ_MS + Math.round(Math.random() * 700);
+        const read = readDelay(body);
         const afterRead = function () {
             const link = pickResultLink(body);
             const steps = [];
@@ -7232,6 +7301,8 @@
     // in small steps (2 or 3, with a short pause between them) before the
     // search is credited, and after the credit it sometimes opens the first
     // organic result. frameScroll returns true while the steps are running.
+    // 3.7.0: the scroll plan sometimes goes back up a little, and the click
+    // moves the mouse over the link first.
     let frameScrollQ = '';
     let frameScrollDone = false;
     function frameScroll(doc, query) {
@@ -7240,7 +7311,7 @@
         frameScrollDone = false;
         const w = searchFrame && searchFrame.contentWindow;
         if (!w || !doc) { frameScrollDone = true; return false; }
-        const steps = scrollSteps();
+        const steps = scrollPlan();
         let i = 0;
         const next = function () {
             if (!iframeRun || !searchFrame) { frameScrollDone = true; return; }
@@ -7259,7 +7330,17 @@
         if (!doc || !shouldOpenResult()) return false;
         try {
             const a = doc.querySelector('li.b_algo h2 a');
-            if (a && typeof a.click === 'function') { a.click(); return true; }
+            if (!a) return false;
+            const w = searchFrame && searchFrame.contentWindow;
+            if (w && typeof w.MouseEvent === 'function' && typeof a.getBoundingClientRect === 'function') {
+                const path = mousePath(a.getBoundingClientRect());
+                for (let i = 0; i < path.length; i += 1) {
+                    try { a.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: path[i].x, clientY: path[i].y })); } catch (e) { /* optional */ }
+                }
+                const last = path[path.length - 1];
+                if (last) { try { a.dispatchEvent(new w.MouseEvent('mouseover', { bubbles: true, clientX: last.x, clientY: last.y })); } catch (e) { /* optional */ } }
+            }
+            if (typeof a.click === 'function') { a.click(); return true; }
         } catch (e) { /* optional */ }
         return false;
     }
@@ -8355,9 +8436,33 @@
             atRisk: !!(streak && streak.atRisk)
         };
     }
+    // 3.7.0: the goal tracker shared by the weekly and the monthly report:
+    // percent, days left and the line under the bar. With a live dollar rate
+    // the line adds what is still missing in dollars (≈ $4.71).
+    function goalTracker(goal, day) {
+        if (!goal || !goal.title || !(Number(goal.need) > 0)) return null;
+        const m = goalMath(goal.have, goal.need, goal.pace, goal.coupon);
+        if (!m) return null;
+        const fc = goalForecast(m, day);
+        const money = !m.reached && !m.reachedWithCoupon && goal.rate ? worthText(m.missing, goal.rate) : '';
+        let line;
+        if (m.reached) line = 'goal reached · ' + fmtPts(m.have) + ' pts';
+        else if (m.reachedWithCoupon) line = 'ready with your ' + fmtPts(m.coupon) + ' pts coupon';
+        else if (m.days == null) line = fmtPts(m.missing) + ' pts to go' + (money ? ' ' + money : '') + ' · needs a daily pace';
+        else line = fmtPts(m.missing) + ' pts to go' + (money ? ' ' + money : '') + ' · ~' + m.days + (m.days === 1 ? ' day' : ' days') + (m.pace ? ' at ' + fmtPts(m.pace) + '/day' : '');
+        return {
+            title: String(goal.title),
+            have: m.have, need: m.need, missing: m.missing, percent: m.percent, days: m.days, pace: m.pace,
+            reached: m.reached, reachedWithCoupon: !!m.reachedWithCoupon, coupon: m.coupon || 0,
+            date: fc ? fc.label : '', dateKey: fc ? fc.key : '',
+            moneyText: money,
+            pctText: m.reached ? 'ready' : Math.round(m.percent) + '%',
+            line: line
+        };
+    }
     // 3.5.0: the weekly report: this week vs last week, the best day, the
     // streak and the goal tracker (percent and days left). `goal` is
-    // { title, have, need, pace, coupon } or null. Null when there is no
+    // { title, have, need, pace, coupon, rate } or null. Null when there is no
     // recorded day in the two weeks and no streak.
     function weekRecap(history, today, streak, goal) {
         const h = history && typeof history === 'object' ? history : {};
@@ -8379,26 +8484,7 @@
         else if (delta < 0) { deltaKind = 'down'; deltaText = fmtPts(delta) + ' pts vs last week'; }
         const deltaPct = prev.pts > 0 ? Math.round(delta / prev.pts * 100) : null;
         const best = sum && sum.best ? { key: sum.best.key, label: sum.best.label, earned: sum.best.earned } : null;
-        let tracker = null;
-        if (goal && goal.title && Number(goal.need) > 0) {
-            const m = goalMath(goal.have, goal.need, goal.pace, goal.coupon);
-            if (m) {
-                const fc = goalForecast(m, day);
-                let line;
-                if (m.reached) line = 'goal reached · ' + fmtPts(m.have) + ' pts';
-                else if (m.reachedWithCoupon) line = 'ready with your ' + fmtPts(m.coupon) + ' pts coupon';
-                else if (m.days == null) line = fmtPts(m.missing) + ' pts to go · needs a daily pace';
-                else line = fmtPts(m.missing) + ' pts to go · ~' + m.days + (m.days === 1 ? ' day' : ' days') + (m.pace ? ' at ' + fmtPts(m.pace) + '/day' : '');
-                tracker = {
-                    title: String(goal.title),
-                    have: m.have, need: m.need, missing: m.missing, percent: m.percent, days: m.days, pace: m.pace,
-                    reached: m.reached, reachedWithCoupon: !!m.reachedWithCoupon, coupon: m.coupon || 0,
-                    date: fc ? fc.label : '', dateKey: fc ? fc.key : '',
-                    pctText: m.reached ? 'ready' : Math.round(m.percent) + '%',
-                    line: line
-                };
-            }
-        }
+        const tracker = goalTracker(goal, day);
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const first = new Date(base.getTime());
         first.setDate(first.getDate() - 6);
@@ -8414,6 +8500,68 @@
             delta: delta, deltaKind: deltaKind, deltaText: deltaText, deltaPct: deltaPct,
             best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
             days7: days7, goal: tracker, text: bits.join(' · ')
+        };
+    }
+    // 3.7.0: the monthly report: this calendar month vs last month, the best
+    // day, the streak and the goal tracker. Same shape as weekRecap, with
+    // monthDays (every day of this month up to today) for the report text.
+    // Null when there is no recorded day in the two months and no streak.
+    function monthRecap(history, today, streak, goal) {
+        const h = history && typeof history === 'object' ? history : {};
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const y = base.getFullYear();
+        const m = base.getMonth();
+        const keyOf = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        const labelOf = function (d) { return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0'); };
+        const prevFirst = keyOf(new Date(y, m - 1, 1, 12));
+        const prevLast = keyOf(new Date(y, m, 0, 12));
+        let curPts = 0;
+        let curDays = 0;
+        let prevPts = 0;
+        let prevDays = 0;
+        let best = null;
+        const monthDays = [];
+        for (let d = 1; d <= base.getDate(); d += 1) {
+            const dt = new Date(y, m, d, 12);
+            const k = keyOf(dt);
+            const row = h[k];
+            const earned = row ? dayEarned(h, k) : 0;
+            monthDays.push({ key: k, label: labelOf(dt), earned: earned, recorded: !!row, today: k === day });
+            if (!row) continue;
+            curDays += 1;
+            curPts += earned;
+            if (earned > 0 && (!best || earned > best.earned)) best = { key: k, label: labelOf(dt), earned: earned };
+        }
+        Object.keys(h).forEach(function (k) {
+            if (k < prevFirst || k > prevLast) return;
+            prevDays += 1;
+            prevPts += dayEarned(h, k);
+        });
+        const streakDays = streak && Number(streak.days) > 0 ? Math.floor(Number(streak.days)) : null;
+        if (!curDays && !prevDays && streakDays == null) return null;
+        const delta = curPts - prevPts;
+        let deltaKind = 'same';
+        let deltaText = 'same as last month';
+        if (!prevDays) { deltaKind = 'first'; deltaText = 'first month'; }
+        else if (delta > 0) { deltaKind = 'up'; deltaText = '+' + fmtPts(delta) + ' pts vs last month'; }
+        else if (delta < 0) { deltaKind = 'down'; deltaText = fmtPts(delta) + ' pts vs last month'; }
+        const deltaPct = prevPts > 0 ? Math.round(delta / prevPts * 100) : null;
+        const tracker = goalTracker(goal, day);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const range = months[m] + ' 1 – ' + months[m] + ' ' + base.getDate();
+        const bits = ['this month +' + fmtPts(curPts) + ' pts'];
+        if (prevDays) bits.push('last month +' + fmtPts(prevPts) + ' pts');
+        bits.push(deltaText);
+        if (best) bits.push('best day ' + fmtPts(best.earned) + ' pts on ' + best.label);
+        if (streakDays != null) bits.push('streak ' + streakDays + (streakDays === 1 ? ' day' : ' days'));
+        return {
+            range: range,
+            thisMonth: curPts, lastMonth: prevPts, days: curDays, prevDays: prevDays,
+            delta: delta, deltaKind: deltaKind, deltaText: deltaText, deltaPct: deltaPct,
+            best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
+            monthDays: monthDays, goal: tracker, text: bits.join(' · ')
         };
     }
     // 3.0.2: the streak calendar for the current month: a grid of weeks
@@ -11092,6 +11240,41 @@
         if (rows.length) { lines.push(''); lines.push.apply(lines, rows); }
         return lines.join('\n');
     }
+    // 3.7.0: the weekly or monthly report as plain text for the copy button:
+    // the title and range, the summary line (points, tasks, time saved and
+    // dollars), the goal line and one line per recorded day.
+    function recapText(rec, wk, money, view) {
+        if (!rec) return '';
+        const month = view === 'month';
+        const lines = [(month ? 'Monthly report' : 'Weekly report') + (rec.range ? ' · ' + rec.range : '')];
+        const days = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
+        const list = month ? (rec.monthDays || []) : (rec.days7 || []);
+        let actions = 0;
+        let savedSec = 0;
+        list.forEach(function (d) {
+            const row = days[d.key];
+            if (!row) return;
+            actions += Math.max(0, Number(row.actions) || 0);
+            savedSec += Math.max(0, Number(row.savedSec) || 0);
+        });
+        const bits = ['+' + fmtPts(month ? rec.thisMonth : rec.thisWeek) + ' pts'];
+        if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
+        if (actions > 0 && savedSec > 0) bits.push(savedTimeText(savedSec) + ' saved');
+        const m = money ? (month ? money.month : money.week) : null;
+        if (m && m.text) bits.push(m.text);
+        lines.push(bits.join(' · '));
+        if (rec.goal) lines.push('goal: ' + rec.goal.title + ' · ' + rec.goal.pctText + ' · ' + rec.goal.line);
+        const rows = [];
+        list.forEach(function (d) {
+            if (!d.recorded && !(d.earned > 0)) return;
+            const row = days[d.key];
+            const parts = ['+' + fmtPts(d.earned) + ' pts'];
+            if (row && Number(row.actions) > 0) parts.push(Number(row.actions) + (Number(row.actions) === 1 ? ' task' : ' tasks'));
+            rows.push(d.label + ' · ' + parts.join(' · '));
+        });
+        if (rows.length) { lines.push(''); lines.push.apply(lines, rows); }
+        return lines.join('\n');
+    }
     // 2.99.0: the weekly report card: the last 7 days of tasks and time saved
     // (from the stored day reports) and the points of the week (from the
     // points history). Same look as the report card of the day.
@@ -11107,7 +11290,7 @@
         const src = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
         if (!isNaN(base.getTime())) {
             const from = new Date(base.getTime());
-            from.setDate(from.getDate() - 13);
+            from.setDate(from.getDate() - 61);
             const fromKey = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
             Object.keys(src).forEach(function (k) { if (k >= fromKey && k <= day) days[k] = src[k]; });
         } else {
@@ -11187,6 +11370,45 @@
         const bits = [];
         if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
         if (out.pts != null) bits.push('+' + fmtPts(out.pts) + ' pts this week');
+        if (out.savedText) bits.push(out.savedText + ' saved');
+        out.text = bits.join(' · ');
+        return out;
+    }
+    // 3.7.0: the monthly report of tasks and time saved: the same day log as
+    // weekReport, from the 1st of this month to today. Used by the monthly
+    // view of the report card and by the copy button.
+    function monthReport(wk, history, today, todayRep) {
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        const out = { ready: false, actions: 0, pts: null, savedSec: 0, savedText: '', days: 0, text: '' };
+        if (isNaN(base.getTime())) return out;
+        const y = base.getFullYear();
+        const m = base.getMonth();
+        const stored = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
+        let actions = 0;
+        let savedSec = 0;
+        let active = 0;
+        for (let d = 1; d <= base.getDate(); d += 1) {
+            const k = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+            let row = stored[k] || null;
+            if (k === day && todayRep && todayRep.ready) row = { actions: todayRep.actions, savedSec: todayRep.savedSec, items: todayRep.items };
+            if (!row) continue;
+            const a = Math.max(0, Number(row.actions) || 0);
+            const s = Math.max(0, Number(row.savedSec) || 0);
+            if (a > 0) active += 1;
+            actions += a;
+            savedSec += s;
+        }
+        out.actions = actions;
+        out.savedSec = savedSec;
+        out.savedText = savedTimeText(savedSec);
+        out.days = active;
+        const rec = monthRecap(history, day, null, null);
+        out.pts = rec ? rec.thisMonth : null;
+        out.ready = actions > 0 || out.pts != null;
+        const bits = [];
+        if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
+        if (out.pts != null) bits.push('+' + fmtPts(out.pts) + ' pts this month');
         if (out.savedText) bits.push(out.savedText + ' saved');
         out.text = bits.join(' · ');
         return out;
@@ -14609,9 +14831,14 @@
     }
     // 3.5.0: the weekly report card: this week vs last week, the best day, the
     // streak and the goal tracker. Simple and Advanced.
+    // 3.7.0: the card flips between the weekly and the monthly report, copies
+    // the report as plain text and shows the goal in dollars when the live
+    // catalog has a dollar rate.
     let weekRecapSig = '';
-    function paintWeekRecap() {
-        if (!refs.weekRecap) return;
+    let wrCopyFlashUntil = 0;
+    let wrCopyFlashText = '';
+    let wrCopyTimer = 0;
+    function recapData() {
         const signedOut = stats.signedIn === false;
         const today = todayKey();
         const hist = readPtsHistory();
@@ -14620,22 +14847,66 @@
         const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
         const g = goalState;
         const couponPts = !signedOut && stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
-        const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(hist, stats.today, today), coupon: couponPts } : null;
-        const rec = signedOut ? null : weekRecap(hist, today, info, goalIn);
-        const money = signedOut ? null : moneySummary(hist, today, stats, catalogDollarRate(catalog));
+        const rate = catalogDollarRate(catalog);
+        const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(hist, stats.today, today), coupon: couponPts, rate: rate } : null;
+        const week = signedOut ? null : weekRecap(hist, today, info, goalIn);
+        const month = signedOut ? null : monthRecap(hist, today, info, goalIn);
+        const money = signedOut ? null : moneySummary(hist, today, stats, rate);
+        const view = recapView === 'month' && month ? 'month' : 'week';
+        return { signedOut: signedOut, today: today, hist: hist, week: week, month: month, money: money, view: view, rec: view === 'month' ? month : week };
+    }
+    function toggleRecapView() {
+        recapView = recapView === 'month' ? 'week' : 'month';
+        try { if (typeof GM_setValue === 'function') GM_setValue(RECAP_VIEW_KEY, recapView); } catch (e) { /* storage blocked */ }
+        weekRecapSig = '';
+        try { paintWeekRecap(); } catch (e) { /* optional */ }
+    }
+    function copyRecap() {
+        const d = recapData();
+        if (!d.rec) return Promise.resolve(false);
+        const text = recapText(d.rec, readWeekLog(), d.money, d.view);
+        const flash = function (ok) {
+            wrCopyFlashUntil = Date.now() + 1800;
+            wrCopyFlashText = ok ? 'copied' : 'failed';
+            try { paintWeekRecap(); } catch (e) { /* optional */ }
+            if (wrCopyTimer) { try { clearTimeout(wrCopyTimer); } catch (e) { /* optional */ } }
+            wrCopyTimer = setTimeout(function () { wrCopyTimer = 0; try { paintWeekRecap(); } catch (e) { /* optional */ } }, 1900);
+        };
+        try {
+            const p = copyText(text);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
+    function paintWeekRecap() {
+        if (!refs.weekRecap) return;
+        const d = recapData();
+        const rec = d.rec;
         const show = !!rec;
         refs.weekRecap.hidden = !show;
         if (!show) { weekRecapSig = ''; return; }
-        const rep = dayReport(stats, readActLog(), readRuns(), readClaims(), hist, today);
-        const wk = weekReport(readWeekLog(), hist, today, rep);
-        const sig = JSON.stringify([rec.range, rec.thisWeek, rec.lastWeek, rec.deltaText, rec.best, rec.streakDays, rec.atRisk, rec.days7.map(function (d) { return d.earned; }), rec.goal, money, wk && wk.actions, wk && wk.savedText, Date.now() < csvFlashUntil ? csvFlashText : '']);
+        const rep = dayReport(stats, readActLog(), readRuns(), readClaims(), d.hist, d.today);
+        const log = readWeekLog();
+        const wk = weekReport(log, d.hist, d.today, rep);
+        const mo = monthReport(log, d.hist, d.today, rep);
+        const monthView = d.view === 'month';
+        const tasks = monthView ? mo : wk;
+        const flashOn = Date.now() < wrCopyFlashUntil;
+        const sig = JSON.stringify([d.view, rec.range, rec.thisWeek, rec.lastWeek, rec.thisMonth, rec.lastMonth, rec.deltaText, rec.best, rec.streakDays, rec.atRisk, rec.days7 ? rec.days7.map(function (x) { return x.earned; }) : null, rec.monthDays ? rec.monthDays.map(function (x) { return x.earned; }) : null, rec.goal, d.money, tasks && tasks.actions, tasks && tasks.savedText, Date.now() < csvFlashUntil ? csvFlashText : '', flashOn ? wrCopyFlashText : '']);
         if (sig === weekRecapSig) return;
         weekRecapSig = sig;
+        refs.wrTitle.textContent = monthView ? 'Monthly report' : 'Weekly report';
+        refs.wrView.textContent = monthView ? 'week' : 'month';
+        refs.wrView.title = monthView ? 'Show the weekly report' : 'Show the monthly report';
+        refs.wrView.setAttribute('aria-label', monthView ? 'Show the weekly report' : 'Show the monthly report');
         refs.wrRange.textContent = rec.range;
         refs.wrDelta.textContent = rec.deltaText;
         refs.wrDelta.setAttribute('data-kind', rec.deltaKind);
-        refs.wrThis.textContent = '+' + fmtPts(rec.thisWeek) + ' pts';
-        refs.wrPrev.textContent = '+' + fmtPts(rec.lastWeek) + ' pts';
+        refs.wrThisLabel.textContent = monthView ? 'this month' : 'this week';
+        refs.wrPrevLabel.textContent = monthView ? 'last month' : 'last week';
+        refs.wrThis.textContent = '+' + fmtPts(monthView ? rec.thisMonth : rec.thisWeek) + ' pts';
+        refs.wrPrev.textContent = '+' + fmtPts(monthView ? rec.lastMonth : rec.lastWeek) + ' pts';
         refs.wrBest.textContent = rec.best ? fmtPts(rec.best.earned) + ' pts' : '—';
         refs.wrBestLabel.textContent = rec.best ? 'best · ' + rec.best.label : 'best day';
         refs.wrStreak.textContent = rec.streakDays != null ? rec.streakDays + (rec.streakDays === 1 ? ' day' : ' days') : '—';
@@ -14655,18 +14926,23 @@
             refs.wrGoalLine.textContent = 'pick a reward to track it here';
             refs.wrGoalBtn.textContent = 'set goal';
         }
-        const tasksOn = !!(wk && wk.actions > 0);
+        const tasksOn = !!(tasks && tasks.actions > 0);
         refs.wrTasks.hidden = !tasksOn;
-        refs.wrTasks.textContent = tasksOn ? wk.actions + (wk.actions === 1 ? ' task done' : ' tasks done') + (wk.savedText ? ' · ' + wk.savedText + ' saved' : '') : '';
+        refs.wrTasks.textContent = tasksOn ? tasks.actions + (tasks.actions === 1 ? ' task done' : ' tasks done') + (tasks.savedText ? ' · ' + tasks.savedText + ' saved' : '') : '';
+        refs.wrCopy.textContent = flashOn ? wrCopyFlashText : (monthView ? 'copy month' : 'copy week');
+        refs.wrCopy.title = monthView ? 'Copy the monthly report' : 'Copy the weekly report';
+        refs.wrCopy.setAttribute('aria-label', monthView ? 'Copy the monthly report' : 'Copy the weekly report');
+        refs.wrCopy.setAttribute('data-copied', flashOn ? (wrCopyFlashText === 'copied' ? 'yes' : 'no') : '');
+        if (refs.wrSay) refs.wrSay.textContent = flashOn ? (wrCopyFlashText === 'copied' ? 'Report copied' : 'Copy failed') : '';
         refs.wrCsv.textContent = Date.now() < csvFlashUntil ? csvFlashText : 'export CSV';
         if (refs.wrMoney) {
-            refs.wrMoney.hidden = !money;
-            if (money) {
-                refs.wrMoneyMonth.textContent = money.month ? money.month.text : '—';
-                refs.wrMoneyWeek.textContent = money.week ? money.week.text : '—';
-                refs.wrMoneyTotal.textContent = money.total ? money.total.text : '—';
-                refs.wrMoneyRate.textContent = money.rate.text;
-                refs.wrMoney.title = money.text;
+            refs.wrMoney.hidden = !d.money;
+            if (d.money) {
+                refs.wrMoneyMonth.textContent = d.money.month ? d.money.month.text : '—';
+                refs.wrMoneyWeek.textContent = d.money.week ? d.money.week.text : '—';
+                refs.wrMoneyTotal.textContent = d.money.total ? d.money.total.text : '—';
+                refs.wrMoneyRate.textContent = d.money.rate.text;
+                refs.wrMoney.title = d.money.text;
             }
         }
         refs.weekRecap.title = rec.text + ' · ' + rec.range;
@@ -15872,6 +16148,18 @@
         '.wr-tasks{flex:1;min-width:0;font-size:10px;font-weight:700;color:var(--dim);line-height:1.3}',
         '.wr-tasks[hidden]{display:none}',
         '.wr-csv{margin-top:0;padding:1px 6px;font-size:9.5px}',
+        // 3.7.0: the week/month flip button and the copy report button in the weekly report card.
+        '.wr-view{flex:0 0 auto;border:1px solid color-mix(in srgb,var(--brass) 40%,var(--line));background:color-mix(in srgb,var(--brass) 8%,transparent);color:var(--brass);border-radius:8px;padding:1px 6px;font-size:9.5px;font-weight:800;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '@media (hover:hover){.wr-view:hover{border-color:var(--brass);color:var(--ink);background:color-mix(in srgb,var(--brass) 16%,transparent);transform:translateY(-1px)}}',
+        '.wr-view:active{transform:scale(.96)}',
+        '.wr-view:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        '.wr-copy{display:inline-flex;align-items:center;margin-top:0;padding:1px 6px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);font-size:9.5px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '@media (hover:hover){.wr-copy:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.wr-copy:active{transform:scale(.96)}',
+        '.wr-copy:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        '.wr-copy[data-copied="yes"]{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}',
+        '.wr-copy[data-copied="no"]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}',
+        '.wr-say{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
         '.card[data-ui="simple"] .weekline{display:none}',
         '.card[data-ui="simple"] .weekcard{display:none}',
         '.card[data-ui="simple"] .weekrecap{margin-top:3px;padding:4px 10px 3px;border-radius:14px;gap:2px}',
@@ -16724,10 +17012,16 @@
             el('div', { class: 'rc-stats' }, wrPtsStat, wrDoneStat, wrSavedStat));
         // 3.5.0: the weekly report card: this week vs last week, the best day,
         // the streak and the goal tracker. Simple and Advanced.
+        // 3.7.0: the card flips between the weekly and the monthly report and
+        // copies the report as plain text.
+        const wrTitle = el('span', { class: 'wr-title', text: 'Weekly report' });
+        const wrView = el('button', { class: 'wr-view', type: 'button', text: 'month', title: 'Show the monthly report', 'aria-label': 'Show the monthly report', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); toggleRecapView(); } } });
         const wrRange = el('span', { class: 'wr-range', text: '' });
         const wrDelta = el('span', { class: 'wr-delta', text: '', 'data-kind': 'same' });
         const wrThis = el('b', { class: 'wr-val pts', text: '' });
+        const wrThisLabel = el('span', { class: 'wr-label', text: 'this week' });
         const wrPrev = el('b', { class: 'wr-val prev', text: '' });
+        const wrPrevLabel = el('span', { class: 'wr-label', text: 'last week' });
         const wrBest = el('b', { class: 'wr-val best', text: '' });
         const wrBestLabel = el('span', { class: 'wr-label', text: 'best day' });
         const wrStreak = el('b', { class: 'wr-val streak', text: '' });
@@ -16741,6 +17035,8 @@
             el('div', { class: 'wr-goal-bar' }, wrGoalFill),
             wrGoalLine);
         const wrTasks = el('span', { class: 'wr-tasks', text: '' });
+        const wrCopy = el('button', { class: 'wr-copy', type: 'button', text: 'copy week', title: 'Copy the weekly report', 'aria-label': 'Copy the weekly report', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyRecap(); } } });
+        const wrSay = el('span', { class: 'wr-say', role: 'status', 'aria-live': 'polite', text: '' });
         const wrCsv = el('button', { class: 'csvexport wr-csv', type: 'button', text: 'export CSV', title: 'Download the points history as a CSV file', 'aria-label': 'Export the points history to CSV', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); exportHistoryCsv(); } } });
         // 3.6.0: the points as money: this month, this week and total in
         // dollars, with the rate used (live catalog rate or 1,000 pts = $1).
@@ -16754,15 +17050,15 @@
             el('span', { class: 'wr-money-item' }, el('span', { class: 'wr-money-k', text: 'total' }), wrMoneyTotal),
             wrMoneyRate);
         const weekRecapCard = el('section', { class: 'weekrecap', hidden: true, 'aria-label': 'Weekly report' },
-            el('div', { class: 'wr-head' }, el('span', { class: 'wr-title', text: 'Weekly report' }), wrRange, wrDelta),
+            el('div', { class: 'wr-head' }, wrTitle, wrView, wrRange, wrDelta),
             el('div', { class: 'wr-stats' },
-                el('div', { class: 'wr-stat' }, wrThis, el('span', { class: 'wr-label', text: 'this week' })),
-                el('div', { class: 'wr-stat' }, wrPrev, el('span', { class: 'wr-label', text: 'last week' })),
+                el('div', { class: 'wr-stat' }, wrThis, wrThisLabel),
+                el('div', { class: 'wr-stat' }, wrPrev, wrPrevLabel),
                 el('div', { class: 'wr-stat' }, wrBest, wrBestLabel),
                 el('div', { class: 'wr-stat' }, wrStreak, el('span', { class: 'wr-label', text: 'streak' }))),
             wrMoney,
             wrGoal,
-            el('div', { class: 'wr-foot' }, wrTasks, wrCsv));
+            el('div', { class: 'wr-foot' }, wrTasks, wrCopy, wrSay, wrCsv));
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -16907,10 +17203,14 @@
         refs.wrSavedStat = wrSavedStat;
         refs.wrSaved = wrSaved;
         refs.weekRecap = weekRecapCard;
+        refs.wrTitle = wrTitle;
+        refs.wrView = wrView;
         refs.wrRange = wrRange;
         refs.wrDelta = wrDelta;
         refs.wrThis = wrThis;
+        refs.wrThisLabel = wrThisLabel;
         refs.wrPrev = wrPrev;
+        refs.wrPrevLabel = wrPrevLabel;
         refs.wrBest = wrBest;
         refs.wrBestLabel = wrBestLabel;
         refs.wrStreak = wrStreak;
@@ -16921,6 +17221,8 @@
         refs.wrGoalFill = wrGoalFill;
         refs.wrGoalLine = wrGoalLine;
         refs.wrTasks = wrTasks;
+        refs.wrCopy = wrCopy;
+        refs.wrSay = wrSay;
         refs.wrCsv = wrCsv;
         refs.wrMoney = wrMoney;
         refs.wrMoneyMonth = wrMoneyMonth;
@@ -17581,6 +17883,17 @@
         if (typeof window === 'undefined' || !window.__RA_EXT__) return;
         window.__RA_EXT_HOOK__ = {
             status: function () {
+                const recapInfo = function () {
+                    const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+                    const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+                    return streakInfo(stats, Date.now(), doneToday);
+                };
+                const recapGoal = function () {
+                    const g = (typeof goalState !== 'undefined' && goalState) ? goalState : null;
+                    if (!g) return null;
+                    const couponPts = stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
+                    return { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(readPtsHistory(), stats.today, todayKey()), coupon: couponPts, rate: catalogDollarRate(catalog) };
+                };
                 return {
                     version: VERSION,
                     running: !!state.running,
@@ -17610,15 +17923,18 @@
                         return streakGuard(stats, Date.now(), doneToday);
                     })() : null,
                     forecast: (typeof pointsForecast === 'function' && stats.signedIn !== false) ? pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog) : null,
-                    week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? (function () {
-                        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
-                        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
-                        const info = streakInfo(stats, Date.now(), doneToday);
-                        const g = (typeof goalState !== 'undefined' && goalState) ? goalState : null;
-                        const couponPts = stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
-                        const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(readPtsHistory(), stats.today, todayKey()), coupon: couponPts } : null;
-                        return weekRecap(readPtsHistory(), todayKey(), info, goalIn);
-                    })() : null,
+                    week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? weekRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
+                    month: (typeof monthRecap === 'function' && stats.signedIn !== false) ? monthRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
+                    weekDays: (function () {
+                        if (typeof readWeekLog !== 'function') return {};
+                        const log = readWeekLog();
+                        const out = {};
+                        Object.keys(log.days || {}).forEach(function (k) {
+                            const row = log.days[k] || {};
+                            out[k] = { actions: Math.max(0, Number(row.actions) || 0), savedSec: Math.max(0, Number(row.savedSec) || 0) };
+                        });
+                        return out;
+                    })(),
                     money: (typeof moneySummary === 'function' && stats.signedIn !== false) ? moneySummary(readPtsHistory(), todayKey(), stats, catalogDollarRate(catalog)) : null,
                     whatsNew: WHATS_NEW.map(function (w) { return { v: w.v, text: w.text }; }),
                     goal: (function () {
@@ -17628,7 +17944,9 @@
                         const m = goalMath(stats.points, goalPointsLive(g), paceOf(readPtsHistory(), stats.today, todayKey()), couponPts);
                         if (!m) return null;
                         const fc = goalForecast(m, todayKey());
-                        return { title: goalTitleLive(g), missing: m.missing, need: m.need, percent: m.percent, reached: m.reached, forecast: fc ? fc.text : '' };
+                        const rate = catalogDollarRate(catalog);
+                        const money = rate && !m.reached ? worthText(m.missing, rate) : '';
+                        return { title: goalTitleLive(g), missing: m.missing, need: m.need, percent: m.percent, reached: m.reached, forecast: fc ? fc.text : '', moneyText: money };
                     })(),
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
                     status: (typeof statusText === 'function' ? statusText() : ''),
@@ -17838,7 +18156,11 @@
                 fmtPts: fmtPts,
                 weekPts: weekPts,
                 weekRecap: weekRecap,
+                monthRecap: monthRecap,
+                goalTracker: goalTracker,
+                recapText: recapText,
                 weekReport: weekReport,
+                monthReport: monthReport,
                 weekSummary: weekSummary,
                 dayEarned: dayEarned,
                 historyDays: historyDays,
@@ -17853,6 +18175,12 @@
                 shouldScroll: shouldScroll,
                 shouldOpenResult: shouldOpenResult,
                 scrollSteps: scrollSteps,
+                scrollPlan: scrollPlan,
+                mousePath: mousePath,
+                resultCount: resultCount,
+                readDelay: readDelay,
+                typingPlan: typingPlan,
+                typoOf: typoOf,
                 httpScrollUrl: httpScrollUrl,
                 queryKey: queryKey,
                 querySeen: querySeen,

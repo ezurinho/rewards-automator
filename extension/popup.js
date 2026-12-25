@@ -9,7 +9,8 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.6.0';
+let version = '3.7.0';
+let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
   '',
@@ -30,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' },
   { v: '3.6.0', text: 'dollar value, human searches, polish' },
-  { v: '3.5.0', text: 'weekly report, update card, polish' },
-  { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' }
+  { v: '3.5.0', text: 'weekly report, update card, polish' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -49,6 +50,50 @@ function agoText(at) {
 function fmt(n) {
   if (n == null || !Number.isFinite(Number(n))) return '–';
   return Number(n).toLocaleString('en-US');
+}
+let weekCopyFlashUntil = 0;
+let weekCopyFlashText = '';
+function savedTimeText(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s <= 0) return '';
+  if (s < 60) return '~' + s + 's';
+  const m = Math.round(s / 60);
+  if (m < 60) return '~' + m + ' min';
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return '~' + h + ' h' + (r ? ' ' + r + ' min' : '');
+}
+function recapText(rec, days, money, view) {
+  if (!rec) return '';
+  const month = view === 'month';
+  const lines = [(month ? 'Monthly report' : 'Weekly report') + (rec.range ? ' · ' + rec.range : '')];
+  const log = days && typeof days === 'object' ? days : {};
+  const list = month ? (rec.monthDays || []) : (rec.days7 || []);
+  let actions = 0;
+  let savedSec = 0;
+  list.forEach(function (d) {
+    const row = log[d.key];
+    if (!row) return;
+    actions += Math.max(0, Number(row.actions) || 0);
+    savedSec += Math.max(0, Number(row.savedSec) || 0);
+  });
+  const bits = ['+' + fmt(month ? rec.thisMonth : rec.thisWeek) + ' pts'];
+  if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
+  if (actions > 0 && savedSec > 0) bits.push(savedTimeText(savedSec) + ' saved');
+  const m = money ? (month ? money.month : money.week) : null;
+  if (m && m.text) bits.push(m.text);
+  lines.push(bits.join(' · '));
+  if (rec.goal) lines.push('goal: ' + rec.goal.title + ' · ' + rec.goal.pctText + ' · ' + rec.goal.line);
+  const rows = [];
+  list.forEach(function (d) {
+    if (!d.recorded && !(d.earned > 0)) return;
+    const row = log[d.key];
+    const parts = ['+' + fmt(d.earned) + ' pts'];
+    if (row && Number(row.actions) > 0) parts.push(Number(row.actions) + (Number(row.actions) === 1 ? ' task' : ' tasks'));
+    rows.push(d.label + ' · ' + parts.join(' · '));
+  });
+  if (rows.length) { lines.push(''); lines.push.apply(lines, rows); }
+  return lines.join('\n');
 }
 function isBingUrl(u) {
   try { return /(^|\.)bing\.com$/i.test(new URL(u).hostname); } catch (e) { return false; }
@@ -258,24 +303,30 @@ function paint() {
       $('goalTitle').textContent = gl.title;
       $('goalPct').textContent = gl.reached ? 'ready' : Math.round(gl.percent) + '%';
       $('goalFill').style.width = Math.max(0, Math.min(100, Math.round(gl.percent))) + '%';
-      $('goalLine').textContent = gl.reached ? 'goal reached · ' + fmt(gl.need) + ' pts' : fmt(gl.missing) + ' pts to go · ' + fmt(gl.need) + ' pts' + (gl.forecast ? ' · ' + gl.forecast : '');
+      $('goalLine').textContent = gl.reached ? 'goal reached · ' + fmt(gl.need) + ' pts' : fmt(gl.missing) + ' pts to go' + (gl.moneyText ? ' ' + gl.moneyText : '') + ' · ' + fmt(gl.need) + ' pts' + (gl.forecast ? ' · ' + gl.forecast : '');
     }
   }
   const wk = st && st.week ? st.week : null;
+  const mo = st && st.month ? st.month : null;
   const wkBox = $('week');
   if (wkBox) {
-    wkBox.hidden = !wk;
-    if (wk) {
-      $('weekRange').textContent = wk.range || '';
-      $('weekDelta').textContent = wk.deltaText || '';
-      $('weekDelta').setAttribute('data-kind', wk.deltaKind || 'same');
-      $('weekThis').textContent = '+' + fmt(wk.thisWeek) + ' pts';
-      $('weekPrev').textContent = '+' + fmt(wk.lastWeek) + ' pts';
-      $('weekBest').textContent = wk.best ? fmt(wk.best.earned) + ' pts' : '–';
-      $('weekBestLabel').textContent = wk.best ? 'best · ' + wk.best.label : 'best day';
-      $('weekStreak').textContent = wk.streakDays != null ? wk.streakDays + (wk.streakDays === 1 ? ' day' : ' days') : '–';
-      $('weekStreak').setAttribute('data-risk', wk.atRisk ? 'true' : 'false');
-      const wg = wk.goal;
+    const monthView = weekView === 'month' && !!mo;
+    const rec = monthView ? mo : wk;
+    wkBox.hidden = !rec;
+    if (rec) {
+      $('weekTitle').textContent = monthView ? 'Monthly report' : 'Weekly report';
+      $('weekRange').textContent = rec.range || '';
+      $('weekDelta').textContent = rec.deltaText || '';
+      $('weekDelta').setAttribute('data-kind', rec.deltaKind || 'same');
+      $('weekThisLabel').textContent = monthView ? 'this month' : 'this week';
+      $('weekPrevLabel').textContent = monthView ? 'last month' : 'last week';
+      $('weekThis').textContent = '+' + fmt(monthView ? rec.thisMonth : rec.thisWeek) + ' pts';
+      $('weekPrev').textContent = '+' + fmt(monthView ? rec.lastMonth : rec.lastWeek) + ' pts';
+      $('weekBest').textContent = rec.best ? fmt(rec.best.earned) + ' pts' : '–';
+      $('weekBestLabel').textContent = rec.best ? 'best · ' + rec.best.label : 'best day';
+      $('weekStreak').textContent = rec.streakDays != null ? rec.streakDays + (rec.streakDays === 1 ? ' day' : ' days') : '–';
+      $('weekStreak').setAttribute('data-risk', rec.atRisk ? 'true' : 'false');
+      const wg = rec.goal;
       const wgBox = $('weekGoal');
       if (wgBox) {
         if (wg) {
@@ -294,6 +345,22 @@ function paint() {
           $('weekGoalBtn').textContent = 'set goal';
         }
         $('weekGoalBtn').hidden = !(tab && injected);
+      }
+      const vBtn = $('weekView');
+      if (vBtn) {
+        vBtn.textContent = monthView ? '‹ week' : 'month ›';
+        vBtn.title = monthView ? 'Show the weekly report' : 'Show the monthly report';
+        vBtn.setAttribute('aria-label', monthView ? 'Show the weekly report' : 'Show the monthly report');
+      }
+      const cBtn = $('weekCopy');
+      if (cBtn) {
+        const flashOn = Date.now() < weekCopyFlashUntil;
+        cBtn.textContent = flashOn ? weekCopyFlashText : (monthView ? 'copy month' : 'copy week');
+        cBtn.title = monthView ? 'Copy the monthly report' : 'Copy the weekly report';
+        cBtn.setAttribute('aria-label', monthView ? 'Copy the monthly report' : 'Copy the weekly report');
+        cBtn.setAttribute('data-copied', flashOn ? (weekCopyFlashText === 'copied' ? 'yes' : 'no') : '');
+        const say = $('weekSay');
+        if (say) say.textContent = flashOn ? (weekCopyFlashText === 'copied' ? 'Report copied' : 'Copy failed') : '';
       }
     }
   }
@@ -445,6 +512,8 @@ async function init() {
   const v = await bg({ t: 'ra-version' });
   if (v && v.version) version = v.version;
   $('ver').textContent = 'v' + version;
+  const savedView = await storageGet(['ra_week_view_v1']);
+  weekView = savedView && savedView.ra_week_view_v1 === 'month' ? 'month' : 'week';
   await loadUpdate();
   await refresh();
   setInterval(refresh, 1500);
@@ -488,6 +557,37 @@ $('weekGoalBtn').addEventListener('click', async function () {
   if (!tab || !injected) return;
   await send(tab.id, { t: 'ra-cmd', cmd: 'goal' });
   window.close();
+});
+$('weekView').addEventListener('click', function () {
+  weekView = weekView === 'month' ? 'week' : 'month';
+  try { chrome.storage.local.set({ ra_week_view_v1: weekView }); } catch (e) { /* ignore */ }
+  paint();
+});
+$('weekCopy').addEventListener('click', async function () {
+  const st = status || {};
+  const monthView = weekView === 'month' && !!st.month;
+  const rec = monthView ? st.month : st.week;
+  const text = recapText(rec, st.weekDays || {}, st.money || null, monthView ? 'month' : 'week');
+  if (!text) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = !!document.execCommand('copy');
+      ta.remove();
+    } catch (e2) { ok = false; }
+  }
+  weekCopyFlashUntil = Date.now() + 1800;
+  weekCopyFlashText = ok ? 'copied' : 'failed';
+  paint();
+  setTimeout(function () { weekCopyFlashUntil = 0; weekCopyFlashText = ''; paint(); }, 1900);
 });
 $('suspBack').addEventListener('click', function () { command('back'); });
 $('obOpen').addEventListener('click', function () {

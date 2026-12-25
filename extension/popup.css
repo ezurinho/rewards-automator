@@ -306,6 +306,16 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .week-goal[data-kind="reached"] .week-goal-fill { background: var(--ok); }
 .week-goal-line { font-size: 10.5px; font-weight: 700; line-height: 1.35; color: var(--dim); }
 .week-goal[data-kind="reached"] .week-goal-line { color: var(--ok); }
+.week-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+.week-view, .week-copy { font: 800 9.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; border-radius: 8px; padding: 4px 8px; cursor: pointer; background: transparent; }
+.week-view { color: var(--brass); border: 1px solid rgba(233, 176, 74, .42); }
+.week-view:hover { background: rgba(233, 176, 74, .14); }
+.week-copy { color: var(--dim); border: 1px solid var(--line); margin-left: auto; }
+.week-copy:hover { color: var(--ink); border-color: var(--dim); }
+.week-copy[data-copied="yes"] { color: var(--ok); border-color: rgba(103, 211, 145, .45); background: rgba(103, 211, 145, .1); }
+.week-copy[data-copied="no"] { color: var(--warn); border-color: rgba(240, 197, 90, .45); background: rgba(240, 197, 90, .1); }
+.week-view:focus-visible, .week-copy:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.week-say { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .money { margin: 8px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba(103, 211, 145, .3); background: linear-gradient(160deg, rgba(103, 211, 145, .08) 0%, var(--panel) 62%); }
 .money[hidden] { display: none; }
 .money-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }

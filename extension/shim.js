@@ -5,7 +5,7 @@
 (function () {
     'use strict';
     const store = (typeof globalThis.__RA_STORE__ === 'object' && globalThis.__RA_STORE__) ? globalThis.__RA_STORE__ : (globalThis.__RA_STORE__ = {});
-    globalThis.__RA_EXT__ = '3.6.0';
+    globalThis.__RA_EXT__ = '3.7.0';
     // 3.0.9: the panel's update button opens the extension update page.
     globalThis.__RA_EXT_OPEN_UPDATE__ = function () {
         try { chrome.runtime.sendMessage({ t: 'ra-open-update' }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }

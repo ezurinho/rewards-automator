@@ -418,8 +418,8 @@ test('2.63.0: the about:blank navigation is guarded and the work marks are clear
 });
 
 test('2.63.0: version pins and the new @connect grants', () => {
-  assert.match(source, /@version\s+3\.6\.0/);
-  assert.match(source, /const VERSION = '3\.6\.0';/);
+  assert.match(source, /@version\s+3\.7\.0/);
+  assert.match(source, /const VERSION = '3\.7\.0';/);
   assert.match(source, /@connect\s+login\.live\.com/);
   assert.match(source, /@connect\s+prod\.rewardsplatform\.microsoft\.com/);
   assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0/);
