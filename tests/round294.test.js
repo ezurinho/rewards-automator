@@ -209,6 +209,6 @@ test('3.0.3: the research doc covers streak protection, the guard and the sparkl
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.4\.0/);
-  assert.match(source, /const VERSION = '3\.4\.0';/);
+  assert.match(source, /@version\s+3\.5\.0/);
+  assert.match(source, /const VERSION = '3\.5\.0';/);
 });

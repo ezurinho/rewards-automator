@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.4.0
+// @version      3.5.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.4.0';
+    const VERSION = '3.5.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -201,9 +201,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.5.0', text: 'weekly report, update card, polish' },
         { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' },
-        { v: '3.3.0', text: 'warm-up, health score, popup check' },
-        { v: '3.2.0', text: 'appeal helper, smarter agent, popup polish' }
+        { v: '3.3.0', text: 'warm-up, health score, popup check' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -8124,6 +8124,67 @@
             atRisk: !!(streak && streak.atRisk)
         };
     }
+    // 3.5.0: the weekly report: this week vs last week, the best day, the
+    // streak and the goal tracker (percent and days left). `goal` is
+    // { title, have, need, pace, coupon } or null. Null when there is no
+    // recorded day in the two weeks and no streak.
+    function weekRecap(history, today, streak, goal) {
+        const h = history && typeof history === 'object' ? history : {};
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const weeks = historyWeeks(h, day, 2);
+        const cur = weeks[0] || { pts: 0, days: 0 };
+        const prev = weeks[1] || { pts: 0, days: 0 };
+        const sum = historySummary(h, day, 7);
+        const days7 = historyDays(h, day, 7);
+        const streakDays = streak && Number(streak.days) > 0 ? Math.floor(Number(streak.days)) : null;
+        if (!cur.days && !prev.days && streakDays == null) return null;
+        const delta = cur.pts - prev.pts;
+        let deltaKind = 'same';
+        let deltaText = 'same as last week';
+        if (!prev.days) { deltaKind = 'first'; deltaText = 'first week'; }
+        else if (delta > 0) { deltaKind = 'up'; deltaText = '+' + fmtPts(delta) + ' pts vs last week'; }
+        else if (delta < 0) { deltaKind = 'down'; deltaText = fmtPts(delta) + ' pts vs last week'; }
+        const deltaPct = prev.pts > 0 ? Math.round(delta / prev.pts * 100) : null;
+        const best = sum && sum.best ? { key: sum.best.key, label: sum.best.label, earned: sum.best.earned } : null;
+        let tracker = null;
+        if (goal && goal.title && Number(goal.need) > 0) {
+            const m = goalMath(goal.have, goal.need, goal.pace, goal.coupon);
+            if (m) {
+                const fc = goalForecast(m, day);
+                let line;
+                if (m.reached) line = 'goal reached · ' + fmtPts(m.have) + ' pts';
+                else if (m.reachedWithCoupon) line = 'ready with your ' + fmtPts(m.coupon) + ' pts coupon';
+                else if (m.days == null) line = fmtPts(m.missing) + ' pts to go · needs a daily pace';
+                else line = fmtPts(m.missing) + ' pts to go · ~' + m.days + (m.days === 1 ? ' day' : ' days') + (m.pace ? ' at ' + fmtPts(m.pace) + '/day' : '');
+                tracker = {
+                    title: String(goal.title),
+                    have: m.have, need: m.need, missing: m.missing, percent: m.percent, days: m.days, pace: m.pace,
+                    reached: m.reached, reachedWithCoupon: !!m.reachedWithCoupon, coupon: m.coupon || 0,
+                    date: fc ? fc.label : '', dateKey: fc ? fc.key : '',
+                    pctText: m.reached ? 'ready' : Math.round(m.percent) + '%',
+                    line: line
+                };
+            }
+        }
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const first = new Date(base.getTime());
+        first.setDate(first.getDate() - 6);
+        const range = months[first.getMonth()] + ' ' + first.getDate() + ' – ' + months[base.getMonth()] + ' ' + base.getDate();
+        const bits = ['this week +' + fmtPts(cur.pts) + ' pts'];
+        if (prev.days) bits.push('last week +' + fmtPts(prev.pts) + ' pts');
+        bits.push(deltaText);
+        if (best) bits.push('best day ' + fmtPts(best.earned) + ' pts on ' + best.label);
+        if (streakDays != null) bits.push('streak ' + streakDays + (streakDays === 1 ? ' day' : ' days'));
+        return {
+            range: range,
+            thisWeek: cur.pts, lastWeek: prev.pts, days: cur.days, prevDays: prev.days,
+            delta: delta, deltaKind: deltaKind, deltaText: deltaText, deltaPct: deltaPct,
+            best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
+            days7: days7, goal: tracker, text: bits.join(' · ')
+        };
+    }
     // 3.0.2: the streak calendar for the current month: a grid of weeks
     // (Sunday first). A day is a streak day when it is inside the live streak
     // count (ending today when today is done, else yesterday), a points day
@@ -13799,6 +13860,27 @@
         refs.goalText.appendChild(el('span', { class: 'gsep', text: parts.sep }));
         refs.goalText.appendChild(el('span', { class: 'goal-sub', text: parts.sub }));
     }
+    // 3.5.0: open the goal picker from the weekly report card or the popup.
+    function openGoalPicker() {
+        state.panelOpen = true;
+        save();
+        render();
+        const form = refs.goalForm;
+        if (form) form.hidden = false;
+        if (refs.card) refs.card.classList.add('goal-open');
+        goalSelSig = '';
+        paintGoal();
+        try {
+            if (goalState && goalState.kind === 'custom') {
+                if (refs.goalCName) refs.goalCName.value = goalState.title;
+                if (refs.goalCPts) refs.goalCPts.value = goalState.points != null ? String(goalState.points) : '';
+                if (refs.goalCName && refs.goalCName.focus) refs.goalCName.focus();
+            } else if (refs.goalSelect && refs.goalSelect.focus) {
+                refs.goalSelect.focus();
+            }
+        } catch (e) { /* optional */ }
+        return true;
+    }
     // 2.10.0: the goal box: live points, the reward picked (or own goal), what is
     // missing, percent, days at the real pace, plus the last claim record.
     function paintGoal() {
@@ -14258,6 +14340,59 @@
         refs.wrDone.textContent = String(wk.actions);
         refs.wrSaved.textContent = wk.savedText || '—';
         refs.weekCard.title = wk.text ? wk.text + (wk.dateLabel ? ' · ' + wk.dateLabel : '') : '';
+    }
+    // 3.5.0: the weekly report card: this week vs last week, the best day, the
+    // streak and the goal tracker. Simple and Advanced.
+    let weekRecapSig = '';
+    function paintWeekRecap() {
+        if (!refs.weekRecap) return;
+        const signedOut = stats.signedIn === false;
+        const today = todayKey();
+        const hist = readPtsHistory();
+        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+        const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
+        const g = goalState;
+        const couponPts = !signedOut && stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
+        const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(hist, stats.today, today), coupon: couponPts } : null;
+        const rec = signedOut ? null : weekRecap(hist, today, info, goalIn);
+        const show = !!rec;
+        refs.weekRecap.hidden = !show;
+        if (!show) { weekRecapSig = ''; return; }
+        const rep = dayReport(stats, readActLog(), readRuns(), readClaims(), hist, today);
+        const wk = weekReport(readWeekLog(), hist, today, rep);
+        const sig = JSON.stringify([rec.range, rec.thisWeek, rec.lastWeek, rec.deltaText, rec.best, rec.streakDays, rec.atRisk, rec.days7.map(function (d) { return d.earned; }), rec.goal, wk && wk.actions, wk && wk.savedText, Date.now() < csvFlashUntil ? csvFlashText : '']);
+        if (sig === weekRecapSig) return;
+        weekRecapSig = sig;
+        refs.wrRange.textContent = rec.range;
+        refs.wrDelta.textContent = rec.deltaText;
+        refs.wrDelta.setAttribute('data-kind', rec.deltaKind);
+        refs.wrThis.textContent = '+' + fmtPts(rec.thisWeek) + ' pts';
+        refs.wrPrev.textContent = '+' + fmtPts(rec.lastWeek) + ' pts';
+        refs.wrBest.textContent = rec.best ? fmtPts(rec.best.earned) + ' pts' : '—';
+        refs.wrBestLabel.textContent = rec.best ? 'best · ' + rec.best.label : 'best day';
+        refs.wrStreak.textContent = rec.streakDays != null ? rec.streakDays + (rec.streakDays === 1 ? ' day' : ' days') : '—';
+        refs.wrStreak.setAttribute('data-risk', rec.atRisk ? 'true' : 'false');
+        if (rec.goal) {
+            refs.wrGoal.setAttribute('data-kind', rec.goal.reached ? 'reached' : (rec.goal.reachedWithCoupon ? 'coupon' : 'open'));
+            refs.wrGoalTitle.textContent = rec.goal.title;
+            refs.wrGoalPct.textContent = rec.goal.pctText;
+            refs.wrGoalFill.style.width = Math.max(0, Math.min(100, Math.round(rec.goal.percent))) + '%';
+            refs.wrGoalLine.textContent = rec.goal.line;
+            refs.wrGoalBtn.textContent = 'change goal';
+        } else {
+            refs.wrGoal.setAttribute('data-kind', 'none');
+            refs.wrGoalTitle.textContent = 'no goal yet';
+            refs.wrGoalPct.textContent = '';
+            refs.wrGoalFill.style.width = '0%';
+            refs.wrGoalLine.textContent = 'pick a reward to track it here';
+            refs.wrGoalBtn.textContent = 'set goal';
+        }
+        const tasksOn = !!(wk && wk.actions > 0);
+        refs.wrTasks.hidden = !tasksOn;
+        refs.wrTasks.textContent = tasksOn ? wk.actions + (wk.actions === 1 ? ' task done' : ' tasks done') + (wk.savedText ? ' · ' + wk.savedText + ' saved' : '') : '';
+        refs.wrCsv.textContent = Date.now() < csvFlashUntil ? csvFlashText : 'export CSV';
+        refs.weekRecap.title = rec.text + ' · ' + rec.range;
     }
     // 2.97.0: the Simple report card of the day: what was done today, the
     // points earned and the time saved. Advanced hides it (the Today's log
@@ -15414,6 +15549,62 @@
         '.guard-cta{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
         '.guard-cta:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
         '.guard-cta:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        // ---- 3.5.0 weekly report card -----------------------------------------
+        // Simple and Advanced: this week vs last week, the best day, the streak
+        // and the goal tracker. The old week line and week card stay in the DOM
+        // but Simple hides them (the weekly report card replaces them).
+        '.weekrecap{margin:8px 14px 0;padding:9px 11px 8px;border-radius:16px;border:1px solid color-mix(in srgb,var(--brass) 28%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 8%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 55%,transparent) 62%);display:flex;flex-direction:column;gap:6px}',
+        '.weekrecap[hidden]{display:none}',
+        '.wr-head{display:flex;align-items:center;gap:7px;min-width:0}',
+        '.wr-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass);white-space:nowrap}',
+        '.wr-range{font:700 10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);white-space:nowrap}',
+        '.wr-delta{margin-left:auto;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--dim);background:color-mix(in srgb,var(--bg) 40%,transparent);white-space:nowrap}',
+        '.wr-delta[data-kind="up"]{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent)}',
+        '.wr-delta[data-kind="down"]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 10%,transparent)}',
+        '.wr-delta[data-kind="first"]{color:var(--brass);border-color:color-mix(in srgb,var(--brass) 45%,var(--line));background:color-mix(in srgb,var(--brass) 10%,transparent)}',
+        '.wr-stats{display:flex;gap:6px}',
+        '.wr-stat{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:1px;padding:3px 6px;border-radius:10px;border:1px solid var(--line-soft);background:color-mix(in srgb,var(--bg) 38%,transparent)}',
+        '.wr-val{font:800 12.5px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}',
+        '.wr-val.pts{color:var(--ok)}',
+        '.wr-val.prev{color:var(--dim)}',
+        '.wr-val.best{color:var(--brass)}',
+        '.wr-val.streak[data-risk="true"]{color:var(--warn)}',
+        '.wr-label{font-size:8px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--dim);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.wr-goal{display:flex;flex-direction:column;gap:2px}',
+        '.wr-goal-head{display:flex;align-items:center;gap:6px;min-width:0}',
+        '.wr-goal-title{flex:1;min-width:0;font-size:11px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.wr-goal-pct{flex:0 0 auto;font:800 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass)}',
+        '.wr-goal[data-kind="reached"] .wr-goal-pct{color:var(--ok)}',
+        '.wr-goal-btn{flex:0 0 auto;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);border-radius:8px;padding:1px 6px;font-size:9.5px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
+        '@media (hover:hover){.wr-goal-btn:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
+        '.wr-goal-btn:active{transform:scale(.96)}',
+        '.wr-goal-btn:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        '.wr-goal-bar{height:5px;border-radius:999px;background:var(--line);overflow:hidden}',
+        '.wr-goal-fill{display:block;height:100%;width:0;border-radius:999px;background:var(--brass);transition:width .35s ease}',
+        '.wr-goal[data-kind="reached"] .wr-goal-fill{background:var(--ok)}',
+        '.wr-goal-line{font-size:10px;font-weight:700;line-height:1.3;color:var(--dim);text-wrap:pretty;overflow-wrap:anywhere}',
+        '.wr-goal[data-kind="reached"] .wr-goal-line{color:var(--ok)}',
+        '.wr-foot{display:flex;align-items:center;gap:8px}',
+        '.wr-tasks{flex:1;min-width:0;font-size:10px;font-weight:700;color:var(--dim);line-height:1.3}',
+        '.wr-tasks[hidden]{display:none}',
+        '.wr-csv{margin-top:0;padding:1px 6px;font-size:9.5px}',
+        '.card[data-ui="simple"] .weekline{display:none}',
+        '.card[data-ui="simple"] .weekcard{display:none}',
+        '.card[data-ui="simple"] .weekrecap{margin-top:3px;padding:4px 10px 3px;border-radius:14px;gap:2px}',
+        '.card[data-ui="simple"] .reportcard{padding:4px 11px;gap:2px}',
+        '.card[data-ui="simple"] .todayplan{padding:3px 10px;gap:2px}',
+        '.card[data-ui="simple"] .goal{padding:6px 11px}',
+        '.card[data-ui="simple"] .goal-rail{margin:3px 0 2px}',
+        '.card[data-ui="simple"] .whatsnew{padding:3px 8px 3px 9px}',
+        '.card[data-ui="simple"] .forecastcard{padding:3px 10px 2px}',
+        '.card[data-ui="simple"] .head{padding:6px 10px 5px 12px}',
+        '.card[data-ui="simple"] .meter{padding:4px 14px 0}',
+        '.card[data-ui="simple"] .cta{margin-top:3px}',
+        '.card[data-ui="simple"] .pills{margin-top:3px}',
+        '.card[data-ui="simple"] .streakbar{margin-top:3px}',
+        '.card[data-ui="simple"] .foot{margin-top:1px}',
+        '.card[data-ui="simple"].goal-open .goal{display:block}',
+        '@media (prefers-reduced-motion:reduce){.wr-goal-fill,.wr-goal-btn{transition:none}}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -16246,6 +16437,35 @@
         const wrSavedStat = el('div', { class: 'rc-stat', title: 'Rough estimate: how long each task takes by hand' }, wrSaved, el('span', { class: 'rc-label', text: 'time saved' }));
         const weekCard = el('section', { class: 'reportcard weekcard', hidden: true, 'aria-label': 'Weekly report' },
             el('div', { class: 'rc-stats' }, wrPtsStat, wrDoneStat, wrSavedStat));
+        // 3.5.0: the weekly report card: this week vs last week, the best day,
+        // the streak and the goal tracker. Simple and Advanced.
+        const wrRange = el('span', { class: 'wr-range', text: '' });
+        const wrDelta = el('span', { class: 'wr-delta', text: '', 'data-kind': 'same' });
+        const wrThis = el('b', { class: 'wr-val pts', text: '' });
+        const wrPrev = el('b', { class: 'wr-val prev', text: '' });
+        const wrBest = el('b', { class: 'wr-val best', text: '' });
+        const wrBestLabel = el('span', { class: 'wr-label', text: 'best day' });
+        const wrStreak = el('b', { class: 'wr-val streak', text: '' });
+        const wrGoalTitle = el('span', { class: 'wr-goal-title', text: '' });
+        const wrGoalPct = el('span', { class: 'wr-goal-pct', text: '' });
+        const wrGoalBtn = el('button', { class: 'wr-goal-btn', type: 'button', text: 'set goal', title: 'Pick a reward from your live catalog or set your own goal', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); openGoalPicker(); } } });
+        const wrGoalFill = el('span', { class: 'wr-goal-fill' });
+        const wrGoalLine = el('div', { class: 'wr-goal-line', text: '' });
+        const wrGoal = el('div', { class: 'wr-goal', 'data-kind': 'open' },
+            el('div', { class: 'wr-goal-head' }, wrGoalTitle, wrGoalPct, wrGoalBtn),
+            el('div', { class: 'wr-goal-bar' }, wrGoalFill),
+            wrGoalLine);
+        const wrTasks = el('span', { class: 'wr-tasks', text: '' });
+        const wrCsv = el('button', { class: 'csvexport wr-csv', type: 'button', text: 'export CSV', title: 'Download the points history as a CSV file', 'aria-label': 'Export the points history to CSV', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); exportHistoryCsv(); } } });
+        const weekRecapCard = el('section', { class: 'weekrecap', hidden: true, 'aria-label': 'Weekly report' },
+            el('div', { class: 'wr-head' }, el('span', { class: 'wr-title', text: 'Weekly report' }), wrRange, wrDelta),
+            el('div', { class: 'wr-stats' },
+                el('div', { class: 'wr-stat' }, wrThis, el('span', { class: 'wr-label', text: 'this week' })),
+                el('div', { class: 'wr-stat' }, wrPrev, el('span', { class: 'wr-label', text: 'last week' })),
+                el('div', { class: 'wr-stat' }, wrBest, wrBestLabel),
+                el('div', { class: 'wr-stat' }, wrStreak, el('span', { class: 'wr-label', text: 'streak' }))),
+            wrGoal,
+            el('div', { class: 'wr-foot' }, wrTasks, wrCsv));
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -16318,6 +16538,7 @@
         card.insertBefore(warmupCard, suspBanner);
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
+        card.insertBefore(weekRecapCard, todayBox);
         card.insertBefore(installHelp, foot);
         card.insertBefore(diagBox, goalBox);
 
@@ -16388,6 +16609,22 @@
         refs.wrDone = wrDone;
         refs.wrSavedStat = wrSavedStat;
         refs.wrSaved = wrSaved;
+        refs.weekRecap = weekRecapCard;
+        refs.wrRange = wrRange;
+        refs.wrDelta = wrDelta;
+        refs.wrThis = wrThis;
+        refs.wrPrev = wrPrev;
+        refs.wrBest = wrBest;
+        refs.wrBestLabel = wrBestLabel;
+        refs.wrStreak = wrStreak;
+        refs.wrGoal = wrGoal;
+        refs.wrGoalTitle = wrGoalTitle;
+        refs.wrGoalPct = wrGoalPct;
+        refs.wrGoalBtn = wrGoalBtn;
+        refs.wrGoalFill = wrGoalFill;
+        refs.wrGoalLine = wrGoalLine;
+        refs.wrTasks = wrTasks;
+        refs.wrCsv = wrCsv;
         refs.whatsNew = whatsNew;
         refs.wnText = wnText;
         refs.wnClose = wnClose;
@@ -16471,6 +16708,7 @@
             const form = refs.goalForm;
             const wasOpen = !form.hidden;
             form.hidden = wasOpen;
+            if (refs.card) refs.card.classList.toggle('goal-open', !form.hidden);
             if (!wasOpen) {
                 goalSelSig = '';
                 paintGoal();
@@ -16503,6 +16741,7 @@
             }
             writeGoal(goalState);
             goalForm.hidden = true;
+            if (refs.card) refs.card.classList.remove('goal-open');
             goalSelSig = '';
             render();
         });
@@ -16510,6 +16749,7 @@
             goalState = null;
             writeGoal(null);
             goalForm.hidden = true;
+            if (refs.card) refs.card.classList.remove('goal-open');
             goalSelSig = '';
             render();
         });
@@ -16930,6 +17170,7 @@
         paintWarmup();
         paintHealth();
         paintForecast();
+        paintWeekRecap();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -17067,6 +17308,16 @@
                         return streakGuard(stats, Date.now(), doneToday);
                     })() : null,
                     forecast: (typeof pointsForecast === 'function' && stats.signedIn !== false) ? pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog) : null,
+                    week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? (function () {
+                        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+                        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+                        const info = streakInfo(stats, Date.now(), doneToday);
+                        const g = (typeof goalState !== 'undefined' && goalState) ? goalState : null;
+                        const couponPts = stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
+                        const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(readPtsHistory(), stats.today, todayKey()), coupon: couponPts } : null;
+                        return weekRecap(readPtsHistory(), todayKey(), info, goalIn);
+                    })() : null,
+                    whatsNew: WHATS_NEW.map(function (w) { return { v: w.v, text: w.text }; }),
                     goal: (function () {
                         const g = (typeof goalState !== 'undefined' && goalState) ? goalState : null;
                         if (!g || stats.signedIn === false || stats.points == null) return null;
@@ -17088,6 +17339,7 @@
             },
             stop: function () { stopRun(); return true; },
             daily: function () { runDailyNow(); return true; },
+            goal: function () { openGoalPicker(); return true; },
             back: function () { warmupStart('popup'); return true; },
             endWarmup: function () { warmupEnd(); return true; }
         };
@@ -17282,10 +17534,15 @@
                 paceOf: paceOf,
                 fmtPts: fmtPts,
                 weekPts: weekPts,
+                weekRecap: weekRecap,
+                weekReport: weekReport,
+                weekSummary: weekSummary,
                 dayEarned: dayEarned,
                 historyDays: historyDays,
+                historyWeeks: historyWeeks,
                 historySummary: historySummary,
                 catalogDollarRate: catalogDollarRate,
+                openGoalPicker: openGoalPicker,
                 daySearchesLeft: daySearchesLeft,
                 delayForNext: delayForNext,
                 breakDelay: breakDelay,

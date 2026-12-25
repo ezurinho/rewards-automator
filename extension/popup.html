@@ -14,7 +14,7 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.4.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.5.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
 
@@ -86,6 +86,21 @@
     <div class="forecast-line" id="forecastLine"></div>
   </section>
 
+  <section class="week" id="week" hidden aria-label="Weekly report">
+    <div class="week-head"><span class="week-title">Weekly report</span><span class="week-range" id="weekRange"></span><span class="week-delta" id="weekDelta" data-kind="same"></span></div>
+    <div class="week-stats">
+      <div class="week-stat"><b class="week-val pts" id="weekThis">–</b><span class="week-label">this week</span></div>
+      <div class="week-stat"><b class="week-val prev" id="weekPrev">–</b><span class="week-label">last week</span></div>
+      <div class="week-stat"><b class="week-val best" id="weekBest">–</b><span class="week-label" id="weekBestLabel">best day</span></div>
+      <div class="week-stat"><b class="week-val streak" id="weekStreak">–</b><span class="week-label">streak</span></div>
+    </div>
+    <div class="week-goal" id="weekGoal" data-kind="open">
+      <div class="week-goal-head"><span class="week-goal-title" id="weekGoalTitle"></span><span class="week-goal-pct" id="weekGoalPct"></span><button class="week-goal-btn" id="weekGoalBtn" type="button">set goal</button></div>
+      <div class="week-goal-bar"><span class="week-goal-fill" id="weekGoalFill"></span></div>
+      <div class="week-goal-line" id="weekGoalLine"></div>
+    </div>
+  </section>
+
   <section class="goal" id="goal" hidden aria-label="Goal">
     <div class="goal-head"><span class="goal-title" id="goalTitle"></span><span class="goal-pct" id="goalPct"></span></div>
     <div class="goal-bar"><span class="goal-fill" id="goalFill"></span></div>
@@ -110,8 +125,22 @@
     <div class="menu" id="menu"></div>
   </details>
 
+  <section class="update" id="update" hidden aria-label="Version and updates">
+    <div class="update-head"><span class="update-title">Version &amp; updates</span><span class="update-state" id="updateState" data-state="idle">not checked yet</span></div>
+    <div class="update-line" id="updateLine">v3.5.0</div>
+    <div class="update-meta" id="updateMeta">auto-check every 6 h</div>
+    <div class="update-actions">
+      <button class="update-btn" id="updateNow" type="button" hidden>Update now →</button>
+      <button class="update-link" id="updateCheck" type="button">Check now</button>
+    </div>
+    <div class="update-whats">
+      <div class="update-whats-title">What's new</div>
+      <ul class="update-whats-list" id="updateWhatsList"></ul>
+    </div>
+  </section>
+
   <footer class="foot">
-    <span class="upd" id="upd">v3.4.0</span>
+    <span class="upd" id="upd">v3.5.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>

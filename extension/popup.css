@@ -275,3 +275,58 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .goal-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--brass); transition: width .35s ease; }
 .goal-line { margin-top: 5px; font-size: 11px; font-weight: 700; line-height: 1.35; color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { .forecast-bar i, .goal-fill { transition: none; } }
+.week { margin: 8px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba(233, 176, 74, .3); background: linear-gradient(160deg, rgba(233, 176, 74, .08) 0%, var(--panel) 62%); }
+.week[hidden] { display: none; }
+.week-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.week-title { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--brass); white-space: nowrap; }
+.week-range { font: 700 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--dim); white-space: nowrap; }
+.week-delta { margin-left: auto; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+.week-delta[data-kind="up"] { color: var(--ok); border-color: rgba(103, 211, 145, .45); background: rgba(103, 211, 145, .1); }
+.week-delta[data-kind="down"] { color: var(--warn); border-color: rgba(240, 197, 90, .45); background: rgba(240, 197, 90, .1); }
+.week-delta[data-kind="first"] { color: var(--brass); border-color: rgba(233, 176, 74, .45); background: rgba(233, 176, 74, .1); }
+.week-stats { display: flex; gap: 5px; }
+.week-stat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; border-radius: 9px; border: 1px solid var(--line-soft); background: rgba(15, 18, 24, .45); }
+.week-val { font: 800 12px/1.15 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.week-val.pts { color: var(--ok); }
+.week-val.prev { color: var(--dim); }
+.week-val.best { color: var(--brass); }
+.week-val.streak[data-risk="true"] { color: var(--warn); }
+.week-label { font-size: 8px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--dim); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.week-goal { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 3px; }
+.week-goal-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.week-goal-title { flex: 1; min-width: 0; font-size: 11px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.week-goal-pct { flex: 0 0 auto; font: 800 10.5px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--brass); }
+.week-goal[data-kind="reached"] .week-goal-pct { color: var(--ok); }
+.week-goal-btn { flex: 0 0 auto; font: 800 9.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--brass); background: transparent; border: 1px solid rgba(233, 176, 74, .42); border-radius: 8px; padding: 3px 7px; cursor: pointer; }
+.week-goal-btn:hover { background: rgba(233, 176, 74, .14); }
+.week-goal-btn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.week-goal-btn[hidden] { display: none; }
+.week-goal-bar { height: 5px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.week-goal-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--brass); transition: width .35s ease; }
+.week-goal[data-kind="reached"] .week-goal-fill { background: var(--ok); }
+.week-goal-line { font-size: 10.5px; font-weight: 700; line-height: 1.35; color: var(--dim); }
+.week-goal[data-kind="reached"] .week-goal-line { color: var(--ok); }
+.update { margin: 10px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid var(--line); background: rgba(15, 18, 24, .35); }
+.update[hidden] { display: none; }
+.update-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.update-title { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--dim); }
+.update-state { margin-left: auto; font-size: 9.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+.update-state[data-state="latest"] { color: var(--ok); border-color: rgba(103, 211, 145, .45); background: rgba(103, 211, 145, .1); }
+.update-state[data-state="newer"] { color: var(--brass); border-color: rgba(233, 176, 74, .45); background: rgba(233, 176, 74, .1); }
+.update-state[data-state="error"] { color: var(--warn); border-color: rgba(240, 197, 90, .45); background: rgba(240, 197, 90, .1); }
+.update-line { font: 700 11px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); }
+.update-meta { margin-top: 2px; font-size: 10.5px; font-weight: 600; color: var(--dim); }
+.update-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.update-btn { font: 800 10.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--brass-ink); background: var(--brass); border: 1px solid var(--brass); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.update-btn:hover { background: #f3c66d; }
+.update-btn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.update-btn[hidden] { display: none; }
+.update-link { border: 0; background: none; padding: 0; cursor: pointer; font: 700 11px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--dim); text-decoration: underline; text-underline-offset: 2px; }
+.update-link:hover { color: var(--brass); }
+.update-link:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 4px; }
+.update-whats { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+.update-whats-title { font-size: 9.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--dim); margin-bottom: 3px; }
+.update-whats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.update-whats-list li { font-size: 10.5px; line-height: 1.35; color: var(--dim); }
+.update-whats-list b { font: 800 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--brass); margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .week-goal-fill { transition: none; } }

@@ -206,7 +206,7 @@ test('3.0.8: the README, CHANGELOG and research doc cover 3.0.8', () => {
   assert.match(doc, /3\.0\.8/);
   assert.match(doc, /WebView2/);
   assert.match(doc, /repair/i);
-  assert.match(source, /\{ v: '3\.2\.0', text: 'appeal helper, smarter agent, popup polish' \}/);
+  assert.match(source, /\{ v: '3\.3\.0', text: 'warm-up, health score, popup check' \}/);
 });
 
 // ---- 3.0.8 Edge pivot: the extension and the Edge API mode -----------------
@@ -345,6 +345,7 @@ test('3.0.8: the extension hook gives the popup the status and the Start / Stop 
   const calls = [];
   const code = [
     'const VERSION = "3.0.8";',
+    'const WHATS_NEW = [{ v: "3.0.8", text: "x" }];',
     'const state = { running: false, paused: "", autoPaused: false, autoDaily: true, dailyOnly: false, workTab: false };',
     'const stats = { today: 366, points: 11834, claimable: 0, dailySetDone: 3, dailySetMax: 3, signedIn: true, at: 5 };',
     'const searchesLeft = () => 0;',
@@ -389,7 +390,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   const manifest = JSON.parse(ext('manifest.json'));
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Rewards Automator');
-  assert.equal(manifest.version, '3.4.0');
+  assert.equal(manifest.version, '3.5.0');
   for (const p of ['storage', 'unlimitedStorage', 'tabs', 'scripting', 'alarms', 'notifications', 'declarativeNetRequest']) {
     assert.ok(manifest.permissions.includes(p), 'permission ' + p);
   }
@@ -414,7 +415,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   for (const fn of ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_xmlhttpRequest', 'GM_openInTab', 'GM_notification', 'GM_registerMenuCommand']) {
     assert.match(shim, new RegExp('globalThis\\.' + fn + ' = ' + fn + ';'), 'shim defines ' + fn);
   }
-  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.4\.0';/);
+  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.5\.0';/);
   assert.match(shim, /chrome\.storage\.local\.set\(\{ \[key\]: value \}\);/);
   assert.match(shim, /chrome\.storage\.onChanged\.addListener/);
   assert.match(shim, /chrome\.runtime\.sendMessage\(\{\n                t: 'ra-http'/);

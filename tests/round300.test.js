@@ -46,7 +46,7 @@ const whatsNewFns = (deps) => {
 test('3.0.3: whatsNewText lists the last rounds in plain words', () => {
   const fns = whatsNewFns({ refs: { whatsNew: { hidden: true } }, store: {} });
   assert.equal(fns.whatsNewText(), 'New in 3.0.4: diagnose command, Edge help · fresh new look · weekly report card');
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.4\.0', text: 'points forecast, streak risk, 1-click setup' \},\s*\{ v: '3\.3\.0', text: 'warm-up, health score, popup check' \},\s*\{ v: '3\.2\.0', text: 'appeal helper, smarter agent, popup polish' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.5\.0', text: 'weekly report, update card, polish' \},\s*\{ v: '3\.4\.0', text: 'points forecast, streak risk, 1-click setup' \},\s*\{ v: '3\.3\.0', text: 'warm-up, health score, popup check' \}\s*\];/);
   assert.match(source, /const WHATS_NEW_KEY = 'ra_whatsnew_v1';/);
 });
 
@@ -116,6 +116,6 @@ test('3.0.3: the research doc covers the refresh and the note', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.4\.0/);
-  assert.match(source, /const VERSION = '3\.4\.0';/);
+  assert.match(source, /@version\s+3\.5\.0/);
+  assert.match(source, /const VERSION = '3\.5\.0';/);
 });

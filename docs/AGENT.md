@@ -109,6 +109,23 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Weekly report and update card (3.5.0)
+
+`weekRecap(history, today, streak, goal)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day in the last two weeks was recorded and there is no streak. Otherwise it returns `{ range, thisWeek, lastWeek, days, prevDays, delta, deltaKind, deltaText, deltaPct, best, streakDays, atRisk, days7, goal, text }`:
+
+- `thisWeek` and `lastWeek`: the points of the last 7 days and the 7 days before, from `historyWeeks(history, today, 2)`;
+- `delta`, `deltaKind` (`up`, `down`, `same` or `first`) and `deltaText` (`+200 pts vs last week`, `-60 pts vs last week`, `same as last week`, `first week`);
+- `best`: the best day of the last 7 days (`{ key, label, earned }`) or `null`;
+- `streakDays` and `atRisk` from `streakInfo`;
+- `goal`: `{ title, have, need, missing, percent, days, pace, reached, reachedWithCoupon, coupon, date, dateKey, pctText, line }` or `null`. The line reads `5,654 pts to go · ~48 days at 120/day`, `goal reached · 15,000 pts`, `ready with your 200 pts coupon` or `11,800 pts to go · needs a daily pace`;
+- `text`: `this week +900 pts · last week +700 pts · +200 pts vs last week · best day 180 pts on 12/16 · streak 111 days`.
+
+The **Weekly report** card (`.weekrecap`) shows in Simple and Advanced: the range, the delta chip, four boxes (this week, last week, best day, streak), the goal tracker with the **change goal** / **set goal** button (`.wr-goal-btn` calls `openGoalPicker()`), the tasks done this week and the **export CSV** button. Simple hides the old week line and week card.
+
+`window.__RA_EXT_HOOK__.status()` adds `week` (the same `weekRecap` result plus the tasks line) and `whatsNew` (`[{ v, text }]` from `WHATS_NEW`). The hook adds the `goal` command: `window.__RA_EXT_HOOK__.goal()` opens the goal picker.
+
+The extension popup shows the same weekly report (`.week`) and an **Update** card (`.update`): the installed version, the latest version, the auto-check every 6 hours, when it was last checked, **Check now** (sends `ra-update-check` to the background), **Update now →** when a new version is out (opens `update.html`) and a short what's new list from `whatsNew` (or `FALLBACK_WHATS_NEW`).
+
 ## Points forecast and streak risk (3.4.0)
 
 `nextGiftCard(items)` returns the cheapest gift card in the live catalog (title matches `gift card`), else the cheapest dollar reward from `catalogDollarRate`, else `{ title: '$5 gift card', points: 6500 }`.
