@@ -46,7 +46,7 @@ const whatsNewFns = (deps) => {
 test('3.0.3: whatsNewText lists the last rounds in plain words', () => {
   const fns = whatsNewFns({ refs: { whatsNew: { hidden: true } }, store: {} });
   assert.equal(fns.whatsNewText(), 'New in 3.0.4: diagnose command, Edge help · fresh new look · weekly report card');
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.3\.0', text: 'warm-up, health score, popup check' \},\s*\{ v: '3\.2\.0', text: 'appeal helper, smarter agent, popup polish' \},\s*\{ v: '3\.1\.0', text: 'AI agent, task journal, safer fixes' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.4\.0', text: 'points forecast, streak risk, 1-click setup' \},\s*\{ v: '3\.3\.0', text: 'warm-up, health score, popup check' \},\s*\{ v: '3\.2\.0', text: 'appeal helper, smarter agent, popup polish' \}\s*\];/);
   assert.match(source, /const WHATS_NEW_KEY = 'ra_whatsnew_v1';/);
 });
 
@@ -95,12 +95,12 @@ test('3.0.3: the Aurora refresh styles are in the stylesheet', () => {
   assert.match(css, /'\.wn-close\{flex:0 0 auto;border:1px solid color-mix\(in srgb,var\(--brass\) 40%,var\(--line\)\);background:color-mix\(in srgb,var\(--brass\) 12%,transparent\);color:var\(--brass\);/);
   assert.match(css, /'@media \(hover:hover\)\{\.wn-close:hover\{/);
   assert.match(css, /'@media \(max-width:460px\)\{\.card\{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc\(100vh - 16px\);overflow-y:auto;border-radius:20px\}\.ball\{right:8px;top:8px\}\}'/);
-  assert.match(css, /'\.card\[data-ui="simple"\] \.head\{padding:8px 10px 7px 12px;gap:8px\}'/);
-  assert.match(css, /'\.card\[data-ui="simple"\] \.whatsnew\{margin-top:6px;padding:6px 8px 6px 9px;border-radius:13px\}'/);
+  assert.match(css, /'\.card\[data-ui="simple"\] \.head\{padding:7px 10px 6px 12px;gap:8px\}'/);
+  assert.match(css, /'\.card\[data-ui="simple"\] \.whatsnew\{margin-top:3px;padding:4px 8px 4px 9px;border-radius:13px\}'/);
   assert.match(css, /'\.card\[data-ui="simple"\] \.weekcard\{margin-top:5px;padding:6px 11px;border-radius:14px\}'/);
-  assert.match(css, /'\.card\[data-ui="simple"\] \.reportcard\{margin-top:6px;padding:8px 11px;gap:6px;border-radius:14px\}'/);
-  assert.match(css, /'\.card\[data-ui="simple"\] \.todayplan\{margin-top:6px;padding:7px 10px;gap:5px;border-radius:14px\}'/);
-  assert.match(css, /'\.card\[data-ui="simple"\] \.foot\{margin-top:4px;padding-top:4px\}'/);
+  assert.match(css, /'\.card\[data-ui="simple"\] \.reportcard\{margin-top:3px;padding:5px 11px;gap:3px;border-radius:14px\}'/);
+  assert.match(css, /'\.card\[data-ui="simple"\] \.todayplan\{margin-top:3px;padding:4px 10px;gap:3px;border-radius:14px\}'/);
+  assert.match(css, /'\.card\[data-ui="simple"\] \.foot\{margin-top:2px;padding-top:2px\}'/);
 });
 
 test('3.0.3: the type stack asks for Segoe UI Variable first', () => {
@@ -116,6 +116,6 @@ test('3.0.3: the research doc covers the refresh and the note', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.3\.0/);
-  assert.match(source, /const VERSION = '3\.3\.0';/);
+  assert.match(source, /@version\s+3\.4\.0/);
+  assert.match(source, /const VERSION = '3\.4\.0';/);
 });

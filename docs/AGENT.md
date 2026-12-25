@@ -109,6 +109,23 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Points forecast and streak risk (3.4.0)
+
+`nextGiftCard(items)` returns the cheapest gift card in the live catalog (title matches `gift card`), else the cheapest dollar reward from `catalogDollarRate`, else `{ title: '$5 gift card', points: 6500 }`.
+
+`pointsForecast(history, today, points, items)` returns `null` when no day in the last 14 was recorded. Otherwise it returns `{ days, total, avg, best, gift, text }`:
+
+- `days`: the last 14 days from `historyDays` (oldest first, each with `key`, `label`, `earned`, `recorded` and `today`);
+- `total`, `avg` (average per recorded day) and `best` from `historySummary`;
+- `gift`: `{ title, points, missing, days, date, label, reached }`, where `days = ceil(missing / avg)` and `date` is the day the next gift card is reached at that average;
+- `text`: `next gift card: $5 gift card (6,500 pts) → Jan 21, 2027 · 27 days at +124/day`, or `… — ready now`, or `… — needs a daily pace`.
+
+`streakGuard(st, now, doneToday, info)` adds `zero: true` when `st.today` is 0. The risk sub line becomes `today 0 pts — do the daily set first` and the Daily set sub line becomes `today 0 pts — finish the daily set first`. The guard card adds a **do daily set now** button (`.guard-cta`).
+
+`streakDailyDue(now)` is true when auto is on, nothing is running, the Daily set is not done, the Bing day ends in 6 hours or less, today is at 0 points and the 10 minute cooldown (`state.streakDailyAt`) has passed. The auto timer and `resumeAuto` call `runDailyNow()` when it is true.
+
+`window.__RA_EXT_HOOK__.status()` adds `guard` (from `streakGuard`), `forecast` (from `pointsForecast`) and `goal` (`{ title, missing, need, percent, reached, forecast }`). The popup reads those three fields and shows the same cards as the panel.
+
 ## Health score (3.3.0)
 
 `healthScore(journal, now, state)` is a pure function over the last 3 days of the journal. It returns a score from 0 to 100 in four parts of 25:

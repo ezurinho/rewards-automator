@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.3.0
+// @version      3.4.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.3.0';
+    const VERSION = '3.4.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -201,9 +201,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.4.0', text: 'points forecast, streak risk, 1-click setup' },
         { v: '3.3.0', text: 'warm-up, health score, popup check' },
-        { v: '3.2.0', text: 'appeal helper, smarter agent, popup polish' },
-        { v: '3.1.0', text: 'AI agent, task journal, safer fixes' }
+        { v: '3.2.0', text: 'appeal helper, smarter agent, popup polish' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -222,6 +222,7 @@
         captchaStop: false,  // 3.0.9: a verification page stops the run; nothing retries by itself
         daySearches: null,   // 3.0.9: { day, n } searches credited today (safe mode cap)
         secondPassDay: '',   // 3.1.0: Bing day of the agent's second daily pass
+        streakDailyAt: 0,    // 3.4.0: last time the daily set ran first for the streak
         fallbackDay: '',     // 2.41.0: the day the counter-free default plan was used
         mobileFallbackDay: '', // 3.0.6: the day mobile searches did not count and the plan ran as desktop
         runStartedAt: 0,     // 2.43.0: run start time (frame reload marker)
@@ -7452,6 +7453,7 @@
         state.autoCooldownUntil = 0;
         save();
         const now = Date.now();
+        if (typeof streakDailyDue === 'function' && streakDailyDue(now)) { state.streakDailyAt = now; save(); runDailyNow(); return; }
         if (autoStartDue(now)) { startRun(); return; }
         // 2.54.0: another tab is already working: never start a second worker.
         if (otherWorkerFresh(now)) { render(); return; }
@@ -7939,6 +7941,10 @@
             }
         } catch (e) { /* ignore */ }
     }
+    // 3.4.0: the next gift card: the cheapest gift card in the live catalog,
+    // else the cheapest dollar reward, else the default $5 gift card.
+    const NEXT_GIFT_PTS = 6500;
+    const NEXT_GIFT_TITLE = '$5 gift card';
     // Daily point snapshots: one per local day, kept 60 days. Real observations
     // only, so the daily pace and the period totals come from the account itself.
     function readPtsHistory() {
@@ -8442,6 +8448,55 @@
             pace: Number(g.pace),
             text: 'at this pace: ' + fmtPts(g.need) + ' pts on ' + label + ' · ' + days + (days === 1 ? ' day' : ' days') + ' to go'
         };
+    }
+    // 3.4.0: the next gift card: the cheapest gift card in the live catalog,
+    // else the cheapest dollar reward, else the default $5 gift card.
+    function nextGiftCard(items) {
+        const list = Array.isArray(items) ? items : [];
+        let best = null;
+        for (let i = 0; i < list.length; i += 1) {
+            const it = list[i];
+            if (!it || !it.title || !(Number(it.points) > 0)) continue;
+            if (!/gift\s*card/i.test(String(it.title))) continue;
+            const pts = Number(it.points);
+            if (!best || pts < best.points) best = { title: String(it.title), points: pts };
+        }
+        if (best) return best;
+        const rate = catalogDollarRate(list);
+        if (rate && rate.points > 0) return { title: rate.title, points: Number(rate.points) };
+        return { title: NEXT_GIFT_TITLE, points: NEXT_GIFT_PTS };
+    }
+    // 3.4.0: the points history and forecast: the last 14 days (simple bars),
+    // the average per recorded day and the date the next gift card is reached
+    // at that average. Null when no day in the window was recorded.
+    function pointsForecast(history, today, points, items) {
+        const days = historyDays(history, today, 14);
+        const sum = historySummary(history, today, 14);
+        if (!sum || !sum.days) return null;
+        const gift = nextGiftCard(items);
+        const have = points != null && Number.isFinite(Number(points)) ? Math.max(0, Math.round(Number(points))) : null;
+        const missing = have == null ? null : Math.max(0, gift.points - have);
+        const avg = sum.avg > 0 ? sum.avg : null;
+        const needDays = missing == null ? null : (missing === 0 ? 0 : (avg ? Math.ceil(missing / avg) : null));
+        let label = '';
+        let key = '';
+        if (needDays != null) {
+            const base = new Date(String(today || todayKey()) + 'T12:00:00');
+            if (!isNaN(base.getTime())) {
+                const d = new Date(base.getTime());
+                d.setDate(d.getDate() + needDays);
+                key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                label = months[d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() === base.getFullYear() ? '' : ', ' + d.getFullYear());
+            }
+        }
+        const reached = missing === 0;
+        let text;
+        if (have == null) text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts)';
+        else if (reached) text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts) — ready now';
+        else if (needDays == null) text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts) — needs a daily pace';
+        else text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts) → ' + label + ' · ' + needDays + (needDays === 1 ? ' day' : ' days') + ' at +' + fmtPts(avg) + '/day';
+        return { days: days, total: sum.total, avg: sum.avg, best: sum.best, gift: { title: gift.title, points: gift.points, missing: missing, days: needDays, date: key, label: label, reached: reached }, text: text };
     }
     // 2.51.0: what the points are worth in dollars, from the live catalog. The
     // cheapest dollar-priced reward gives the best rate (for example a $5 gift
@@ -10866,6 +10921,8 @@
         const protWarn = !!(s.streakProtection && (s.streakProtection.on === false || s.streakProtection.usedUp === true));
         const risk = !!(inf && inf.atRisk);
         const dset = ds.known && ds.left > 0 && resetIn <= STREAK_RISK_MS;
+        // 3.4.0: late in the day with 0 points today: say so and put the daily set first.
+        const zero = s.today != null && Number(s.today) === 0;
         if (!risk && !dset) return null;
         const time = 'resets in ' + fmtResetIn(resetIn);
         const cards = ds.left > 0 ? ds.left + (ds.left === 1 ? ' card' : ' cards') + ' left' : '';
@@ -10874,7 +10931,8 @@
                 level: 'risk',
                 title: 'streak at risk',
                 time: time,
-                sub: 'do 1 search or the daily set to keep it',
+                sub: zero ? 'today 0 pts — do the daily set first' : 'do 1 search or the daily set to keep it',
+                zero: zero,
                 cards: cards ? 'daily set: ' + cards : '',
                 prot: prot,
                 protWarn: protWarn,
@@ -10886,13 +10944,28 @@
             level: 'dset',
             title: 'daily set not done',
             time: time,
-            sub: 'finish the daily set for the points',
+            sub: zero ? 'today 0 pts — finish the daily set first' : 'finish the daily set for the points',
+            zero: zero,
             cards: cards,
             prot: prot,
             protWarn: protWarn,
             resetIn: resetIn,
             cardsLeft: ds.left
         };
+    }
+    // 3.4.0: late in the Bing day with 0 points today: the daily set goes first.
+    function streakDailyDue(now) {
+        const t = now == null ? Date.now() : now;
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
+        if (!state.autoDaily || state.autoPaused || state.running || state.dailyOnly || state.workTab || state.paused) return false;
+        if (dailyDoneToday()) return false;
+        if (state.streakDailyAt && t - state.streakDailyAt < 10 * 60000) return false;
+        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+        const info = streakInfo(stats, t, doneToday);
+        if (!info || !info.atRisk) return false;
+        const g = streakGuard(stats, t, doneToday, info);
+        return !!(g && g.zero);
     }
     // 2.52.0: one short label per Rewards streak partner.
     function streakLabel(partner) {
@@ -13164,6 +13237,8 @@
                 refs.history.appendChild(chart);
                 refs.history.appendChild(el('div', { class: 'haxis' }, el('span', { text: days[0].label }), el('span', { text: 'today' })));
                 refs.history.appendChild(el('div', { class: 'hsum', text: '14 days: +' + fmtPts(sum.total) + ' pts · avg +' + fmtPts(sum.avg) + '/day' + (sum.best ? ' · best ' + fmtPts(sum.best.earned) + ' on ' + sum.best.label : '') }));
+                const fc = signedOut ? null : pointsForecast(hist, today, stats.points, catalog);
+                if (fc) refs.history.appendChild(el('div', { class: 'hforecast', text: fc.text }));
                 const table = el('div', { class: 'hweeks', role: 'list' });
                 weeks.forEach(function (w) {
                     table.appendChild(el('div', { class: 'hweek', role: 'listitem' },
@@ -13424,6 +13499,7 @@
                         if (guard.prot) note.appendChild(el('span', { class: 'guard-prot' + (guard.protWarn ? ' warn' : ''), text: guard.prot }));
                         refs.guardLine.appendChild(note);
                     }
+                    refs.guardLine.appendChild(el('button', { class: 'guard-cta', type: 'button', text: 'do daily set now', title: 'Run the Daily set first to keep the streak', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); state.streakDailyAt = Date.now(); try { save(); } catch (e) { /* optional */ } runDailyNow(); } } }));
                 }
             }
             // 2.88.0: Simple shows today's points and the streak in one small pill.
@@ -14022,6 +14098,44 @@
         refs.hlWarn.hidden = !h.warn;
         refs.hlTips.textContent = (h.tips || []).join(' · ');
     }
+    // 3.4.0: the history and forecast card (Simple): 14 simple bars, the
+    // average per day and the date the next gift card is reached.
+    let forecastSig = '';
+    function paintForecast() {
+        if (!refs.forecastCard) return;
+        const signedOut = stats.signedIn === false;
+        const fc = signedOut ? null : pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog);
+        const show = !!fc && uiMode === 'simple';
+        refs.forecastCard.hidden = !show;
+        if (!show) { forecastSig = ''; return; }
+        const sig = JSON.stringify([fc.total, fc.avg, fc.gift.title, fc.gift.points, fc.gift.days, fc.gift.reached, fc.days.map(function (d) { return d.earned; }), stats.points]);
+        if (sig === forecastSig) return;
+        forecastSig = sig;
+        refs.fcAvg.textContent = fc.avg > 0 ? '+' + fmtPts(fc.avg) + ' pts/day' : 'no pace yet';
+        refs.fcBars.textContent = '';
+        const max = fc.days.reduce(function (m, d) { return Math.max(m, d.earned); }, 0) || 1;
+        fc.days.forEach(function (d) {
+            const bar = el('span', { class: 'fc-bar' + (d.today ? ' now' : '') + (d.earned > 0 ? ' hit' : ''), title: d.label + ': ' + (d.recorded ? '+' + fmtPts(d.earned) + ' pts' : 'no data') });
+            if (d.recorded) {
+                const fill = el('i', {});
+                fill.style.height = Math.max(8, Math.round(d.earned / max * 100)) + '%';
+                bar.appendChild(fill);
+            }
+            refs.fcBars.appendChild(bar);
+        });
+        refs.fcBars.setAttribute('aria-label', 'Points earned on the last 14 days' + (fc.best ? ', best ' + fmtPts(fc.best.earned) + ' on ' + fc.best.label : '') + ', avg +' + fmtPts(fc.avg) + ' per day');
+        refs.fcLine.textContent = '';
+        refs.fcLine.appendChild(el('span', { text: 'next gift card: ' }));
+        refs.fcLine.appendChild(el('b', { text: fc.gift.title }));
+        refs.fcLine.appendChild(el('span', { text: ' (' + fmtPts(fc.gift.points) + ' pts)' }));
+        if (fc.gift.reached) refs.fcLine.appendChild(el('span', { class: 'fc-ready', text: ' — ready now' }));
+        else if (fc.gift.days != null) {
+            refs.fcLine.appendChild(el('span', { text: ' → ' }));
+            refs.fcLine.appendChild(el('b', { class: 'fc-date', text: fc.gift.label }));
+            refs.fcLine.appendChild(el('span', { text: ' · ' + fc.gift.days + (fc.gift.days === 1 ? ' day' : ' days') + ' at +' + fmtPts(fc.avg) + '/day' }));
+        } else if (fc.gift.missing != null) refs.fcLine.appendChild(el('span', { text: ' — needs a daily pace' }));
+        refs.fcLine.title = '14 days: +' + fmtPts(fc.total) + ' pts · avg +' + fmtPts(fc.avg) + '/day' + (fc.best ? ' · best ' + fmtPts(fc.best.earned) + ' on ' + fc.best.label : '');
+    }
     // 3.3.0: while the account is suspended, look again every 5 minutes: if the
     // account is back (points show and no suspension text), start the warm-up.
     function startBackTimer() {
@@ -14258,7 +14372,8 @@
         moon: 'M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z',
         flame: 'M12 2c.6 3 2.9 4.6 4.3 6.6 1 1.4 1.7 3 1.7 4.9A6 6 0 0 1 12 19.5a6 6 0 0 1-6-6c0-1.9.7-3.5 1.7-4.9C9.1 6.6 11.4 5 12 2zm0 2.9c-.9 1.7-2.2 2.9-3.1 4.2-.7 1-1.1 2-1.1 3.2a4.2 4.2 0 0 0 8.4 0c0-1.2-.4-2.2-1.1-3.2-.9-1.3-2.2-2.5-3.1-4.2z',
         leaf: 'M5 21c0-8 5-14 14-16-1 9-6 14-14 16zm2-2c4-1 7-4 9-9-4 1-7 4-9 9z',
-        heart: 'M12 21s-7.5-4.6-9.7-9.2C.7 8.4 2.6 5 6 5c2 0 3.4 1 4.5 2.4L12 9l1.5-1.6C14.6 6 16 5 18 5c3.4 0 5.3 3.4 3.7 6.8C19.5 16.4 12 21 12 21z'
+        heart: 'M12 21s-7.5-4.6-9.7-9.2C.7 8.4 2.6 5 6 5c2 0 3.4 1 4.5 2.4L12 9l1.5-1.6C14.6 6 16 5 18 5c3.4 0 5.3 3.4 3.7 6.8C19.5 16.4 12 21 12 21z',
+        chart: 'M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z'
     };
 
     function icon(name, size) {
@@ -14885,9 +15000,9 @@
         '.card[data-ui="simple"] .simplestat,.card[data-ui="simple"] .leftstat{margin-top:4px}',
         '.card[data-ui="simple"] .valueline{margin-top:4px}',
         '.card[data-ui="simple"] .lastact{margin-top:3px}',
-        '.card[data-ui="simple"] .goal{margin-top:4px}',
+        '.card[data-ui="simple"] .goal{margin-top:2px}',
         '.card[data-ui="simple"] .todayplan{margin-top:6px}',
-        '.card[data-ui="simple"] .foot{margin-top:4px;padding-top:4px}',
+        '.card[data-ui="simple"] .foot{margin-top:2px;padding-top:2px}',
         '.rc-stats{display:flex;gap:6px}',
         '.rc-stat{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:10px;border:1px solid var(--line-soft);background:color-mix(in srgb,var(--bg) 35%,transparent)}',
         '.rc-stat[hidden]{display:none}',
@@ -14986,39 +15101,43 @@
         '.wn-close:active{transform:scale(.96)}',
         '.goal,.todayplan,.reportcard,.weekcard,.history,.valuebox,.whatsnew{animation:ra-rise .3s cubic-bezier(.22,1,.36,1) both}',
         // Simple stays inside a 1440x900 screen with the what's new note.
-        '.card[data-ui="simple"] .head{padding:8px 10px 7px 12px;gap:8px}',
+        '.card[data-ui="simple"] .head{padding:7px 10px 6px 12px;gap:8px}',
         '.card[data-ui="simple"] .mark{width:36px;height:36px;border-radius:12px}',
-        '.card[data-ui="simple"] .meter{padding:7px 14px 0}',
+        '.card[data-ui="simple"] .meter{padding:5px 14px 0}',
         '.card[data-ui="simple"] .hero{padding:6px;gap:11px;border-radius:18px}',
         '.card[data-ui="simple"] .ringwrap,.card[data-ui="simple"] .ring{width:78px;height:78px}',
         '.card[data-ui="simple"] .meter-num{font-size:25px}',
-        '.card[data-ui="simple"] .cta{margin-top:5px;padding:7px 14px;border-radius:13px;font-size:14px}',
-        '.card[data-ui="simple"] .status{margin-top:4px;padding:4px 11px 4px 29px;border-radius:12px}',
+        '.card[data-ui="simple"] .cta{margin-top:4px;padding:6px 14px;border-radius:13px;font-size:14px}',
+        '.card[data-ui="simple"] .status{margin-top:3px;padding:3px 11px 3px 29px;border-radius:12px}',
         '.card[data-ui="simple"] .status::before{left:11px;top:9px}',
-        '.card[data-ui="simple"] .simplestat,.card[data-ui="simple"] .leftstat{margin-top:4px;padding:3px 10px}',
-        '.card[data-ui="simple"] .weekline{margin-top:6px;padding:7px 10px;gap:3px;border-radius:14px}',
+        '.card[data-ui="simple"] .simplestat,.card[data-ui="simple"] .leftstat{margin-top:3px;padding:2px 10px}',
+        '.card[data-ui="simple"] .weekline{margin-top:3px;padding:4px 10px;gap:1px;border-radius:14px}',
         '.card[data-ui="simple"] .weekline .csvexport{margin-top:4px;padding:2px 8px}',
         '.card[data-ui="simple"] .valueline{margin-top:3px}',
         '.card[data-ui="simple"] .lastact{margin-top:2px}',
-        '.card[data-ui="simple"] .goal{margin-top:4px}',
+        '.card[data-ui="simple"] .goal{margin-top:2px}',
         '.card[data-ui="simple"] .goal-rail{margin:4px 0 3px}',
         '.card[data-ui="simple"] .goal-main{font-size:15px}',
         '.card[data-ui="simple"] .goal-forecast{margin-top:2px}',
-        '.card[data-ui="simple"] .todayplan{margin-top:6px;padding:7px 10px;gap:5px;border-radius:14px}',
-        '.card[data-ui="simple"] .tp-item{padding:2px 8px}',
+        '.card[data-ui="simple"] .todayplan{margin-top:3px;padding:4px 10px;gap:3px;border-radius:14px}',
+        '.card[data-ui="simple"] .tp-item{padding:0 8px}',
         '.card[data-ui="simple"] .tp-goal{padding-top:4px}',
-        '.card[data-ui="simple"] .reportcard{margin-top:6px;padding:8px 11px;gap:6px;border-radius:14px}',
-        '.card[data-ui="simple"] .rc-stat{padding:5px 8px}',
+        '.card[data-ui="simple"] .reportcard{margin-top:3px;padding:5px 11px;gap:3px;border-radius:14px}',
+        '.card[data-ui="simple"] .rc-stat{padding:3px 8px}',
         '.card[data-ui="simple"] .rc-val{font-size:15px}',
-        '.card[data-ui="simple"] .rc-item{padding:2px 8px}',
+        '.card[data-ui="simple"] .rc-item{padding:1px 8px}',
         '.card[data-ui="simple"] .weekcard{margin-top:5px;padding:6px 11px;border-radius:14px}',
         '.card[data-ui="simple"] .weekcard .rc-stat{padding:3px 8px}',
         '.card[data-ui="simple"] .weekcard .rc-val{font-size:13px}',
-        '.card[data-ui="simple"] .foot{margin-top:4px;padding-top:4px}',
-        '.card[data-ui="simple"] .whatsnew{margin-top:6px;padding:6px 8px 6px 9px;border-radius:13px}',
+        '.card[data-ui="simple"] .foot{margin-top:2px;padding-top:2px}',
+        '.card[data-ui="simple"] .whatsnew{margin-top:3px;padding:4px 8px 4px 9px;border-radius:13px}',
         '.card[data-ui="simple"] .wn-spark{width:18px;height:18px}',
         '.card[data-ui="simple"] .wn-text{font-size:10.5px;line-height:1.35}',
         '.card[data-ui="simple"] .wn-close{padding:2px 7px;font-size:10px}',
+        // 3.4.0: the forecast card stays compact so Simple still fits 1440x900.
+        '.card[data-ui="simple"] .forecastcard{margin-top:3px;padding:4px 10px 3px;border-radius:13px}',
+        '.card[data-ui="simple"] .fc-bars{height:16px}',
+        '.card[data-ui="simple"] .fc-line{margin-top:2px}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:20px}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.title{font-size:15px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}',
         // ---- 3.0.1 light theme and theme toggle --------------------------------
@@ -15275,6 +15394,26 @@
         '.hl-warn{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 12%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--bad)}',
         '.hl-warn[hidden]{display:none}',
         '.hl-tips{margin-top:5px;font-size:10.5px;line-height:1.4;color:var(--dim)}',
+        '.forecastcard{margin:8px 14px 0;padding:9px 10px 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 26%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 7%,var(--panel)) 0%,var(--panel) 62%)}',
+        '.forecastcard[hidden]{display:none}',
+        '.card[data-ui="advanced"] .forecastcard{display:none}',
+        '.fc-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}',
+        '.fc-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:color-mix(in srgb,var(--brass) 18%,transparent);color:var(--brass)}',
+        '.fc-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}',
+        '.fc-avg{margin-left:auto;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}',
+        '.fc-bars{display:flex;align-items:flex-end;gap:3px;height:34px}',
+        '.fc-bar{flex:1;display:flex;align-items:flex-end;height:100%;border-radius:4px;background:color-mix(in srgb,var(--line) 55%,transparent);overflow:hidden}',
+        '.fc-bar i{display:block;width:100%;border-radius:4px;background:color-mix(in srgb,var(--brass) 55%,var(--line))}',
+        '.fc-bar.hit i{background:var(--brass)}',
+        '.fc-bar.now{outline:1px solid color-mix(in srgb,var(--brass) 60%,transparent);outline-offset:1px}',
+        '.fc-line{margin-top:6px;font-size:11px;font-weight:700;line-height:1.35;color:var(--dim);text-wrap:pretty;overflow-wrap:anywhere}',
+        '.fc-line b{color:var(--ink);font-weight:800}',
+        '.fc-line .fc-date{color:var(--brass)}',
+        '.fc-line .fc-ready{color:var(--ok);font-weight:800}',
+        '.hforecast{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:color-mix(in srgb,var(--brass) 8%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--ink)}',
+        '.guard-cta{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
+        '.guard-cta:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
+        '.guard-cta:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -16005,6 +16144,15 @@
         // 2.90.0: Advanced shows the points history and the best value rewards.
         const historyHead = el('div', { class: 'section-label', text: 'Points history' });
         const historyNode = el('div', { class: 'history', hidden: true, role: 'group', 'aria-label': 'Points history' });
+        // 3.4.0: Simple shows the points history and forecast: the last 14 days
+        // as simple bars, the average per day and the date the next gift card
+        // is reached at that average.
+        const fcAvg = el('span', { class: 'fc-avg', text: '' });
+        const fcBars = el('div', { class: 'fc-bars', role: 'img', 'aria-label': 'Points earned on the last 14 days' });
+        const fcLine = el('div', { class: 'fc-line', text: '' });
+        const forecastCard = el('section', { class: 'forecastcard', hidden: true, 'aria-label': 'Points history and forecast' },
+            el('div', { class: 'fc-head' }, el('span', { class: 'fc-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'fc-title', text: 'Points forecast' }), fcAvg),
+            fcBars, fcLine);
         // 3.0.2: Advanced shows the streak calendar: the current month with the
         // streak days and the points days marked.
         const streakCalHead = el('div', { class: 'section-label streakcal-head', text: 'Streak calendar' });
@@ -16151,6 +16299,7 @@
         card.insertBefore(leftStat, lastAct);
         card.insertBefore(weekLine, lastAct);
         card.insertBefore(valueLine, lastAct);
+        card.insertBefore(forecastCard, valueLine);
         card.insertBefore(historyHead, dailyNode);
         card.insertBefore(historyNode, dailyNode);
         card.insertBefore(valueHead, settingsHead);
@@ -16193,6 +16342,7 @@
 
         refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         Object.assign(refs, { warmupCard: warmupCard, wuDay: wuDay, wuLine: wuLine, wuRail: wuRail, wuFill: wuFill, wuDays: wuDays, wuEnd: wuEnd, healthCard: healthCard, hlScore: hlScore, hlLevel: hlLevel, hlBar: hlBar, hlFill: hlFill, hlWarn: hlWarn, hlTips: hlTips, hlParts: hlPartNodes });
+        Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -16779,6 +16929,7 @@
         paintAgent();
         paintWarmup();
         paintHealth();
+        paintForecast();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -16910,6 +17061,21 @@
                     warmup: (typeof warmupNow === 'function' ? warmupNow() : null),
                     daySearches: (typeof daySearches === 'function' ? daySearches() : null),
                     health: (typeof healthScore === 'function' ? healthScore(readJournal(), Date.now(), state) : null),
+                    guard: (typeof streakGuard === 'function' && stats.signedIn !== false) ? (function () {
+                        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+                        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+                        return streakGuard(stats, Date.now(), doneToday);
+                    })() : null,
+                    forecast: (typeof pointsForecast === 'function' && stats.signedIn !== false) ? pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog) : null,
+                    goal: (function () {
+                        const g = (typeof goalState !== 'undefined' && goalState) ? goalState : null;
+                        if (!g || stats.signedIn === false || stats.points == null) return null;
+                        const couponPts = stats.coupon && Number(stats.coupon.points) > 0 ? Number(stats.coupon.points) : 0;
+                        const m = goalMath(stats.points, goalPointsLive(g), paceOf(readPtsHistory(), stats.today, todayKey()), couponPts);
+                        if (!m) return null;
+                        const fc = goalForecast(m, todayKey());
+                        return { title: goalTitleLive(g), missing: m.missing, need: m.need, percent: m.percent, reached: m.reached, forecast: fc ? fc.text : '' };
+                    })(),
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
@@ -17032,12 +17198,14 @@
         // retries by itself after 10 minutes.
         if (!APP_VIEWER) autoTimer = setInterval(function () {
             autoRetryPaused(Date.now());
-            if (autoStartDue(Date.now())) startRun();
+            if (typeof streakDailyDue === 'function' && streakDailyDue(Date.now())) { state.streakDailyAt = Date.now(); save(); runDailyNow(); }
+            else if (autoStartDue(Date.now())) startRun();
             else if (typeof autoDailyDue === 'function' && autoDailyDue(Date.now())) startDailyOnly();
         }, 6000);
         if (!APP_VIEWER) setTimeout(function () {
             autoRetryPaused(Date.now());
-            if (autoStartDue(Date.now())) startRun();
+            if (typeof streakDailyDue === 'function' && streakDailyDue(Date.now())) { state.streakDailyAt = Date.now(); save(); runDailyNow(); }
+            else if (autoStartDue(Date.now())) startRun();
             else if (typeof autoDailyDue === 'function' && autoDailyDue(Date.now())) startDailyOnly();
         }, 2500);
         tick();
@@ -17100,6 +17268,24 @@
                 agentBackCheck: agentBackCheck,
                 warmupBlocks: warmupBlocks,
                 healthScore: healthScore,
+                pointsForecast: pointsForecast,
+                nextGiftCard: nextGiftCard,
+                streakGuard: streakGuard,
+                streakDailyDue: streakDailyDue,
+                streakInfo: streakInfo,
+                readPtsHistory: readPtsHistory,
+                todayKey: todayKey,
+                goalMath: goalMath,
+                goalForecast: goalForecast,
+                goalPointsLive: goalPointsLive,
+                goalTitleLive: goalTitleLive,
+                paceOf: paceOf,
+                fmtPts: fmtPts,
+                weekPts: weekPts,
+                dayEarned: dayEarned,
+                historyDays: historyDays,
+                historySummary: historySummary,
+                catalogDollarRate: catalogDollarRate,
                 daySearchesLeft: daySearchesLeft,
                 delayForNext: delayForNext,
                 breakDelay: breakDelay,

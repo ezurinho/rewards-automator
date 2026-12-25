@@ -50,6 +50,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 4. Wait for the email answer. Do not send the same form many times a day.
 5. While you wait: no VPN, no second account, no new bot.
 
+## Keep the streak
+
+- The streak counts days with Rewards activity. The Bing day rolls over at midnight Pacific time (the script counts the days in `America/Los_Angeles`), and the **Daily set** cards are the part Microsoft checks for the streak.
+- When the Bing day ends in 6 hours or less and today is still at **0 points**, the panel and the popup show **streak at risk** with `today 0 pts — do the daily set first` and a **do daily set now** button.
+- With auto on, the script runs the Daily set first when that happens (at most once every 10 minutes), before the searches.
+- Streak protection gives 14 days a year. A missed day costs one of them, so do the Daily set before the searches when the day is almost over.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.3.0';
+let version = '3.4.0';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
   '',
@@ -93,6 +93,16 @@ function paint() {
   $('susp').hidden = !suspended;
   $('appeal').hidden = !suspended;
   $('suspBack').hidden = !suspended;
+
+  const ready = !!(tab && injected);
+  const ob = $('onboard');
+  if (ob) {
+    ob.hidden = suspended || ready;
+    $('onboardSub').textContent = ready ? 'ready' : (blocked ? 'Edge blocks rewards.bing.com' : '1 click to go');
+    $('ob2').className = 'onboard-step' + (ready ? ' done' : ' now');
+    $('ob2Text').textContent = blocked ? 'Edge blocks rewards.bing.com — open bing.com instead' : 'Open bing.com (the Rewards dashboard runs there)';
+    $('ob3').className = 'onboard-step' + (ready ? ' done' : '');
+  }
 
   $('today').textContent = st && st.today != null ? fmt(st.today) : '–';
   $('left').textContent = st && st.leftPoints != null ? fmt(st.leftPoints) + ' pts' : (st && st.left != null ? st.left + ' left' : '–');
@@ -182,6 +192,57 @@ function paint() {
       const warn = $('healthWarn');
       warn.textContent = hl.warn || '';
       warn.hidden = !hl.warn;
+    }
+  }
+
+  const g = st && st.guard ? st.guard : null;
+  const riskBox = $('risk');
+  if (riskBox) {
+    riskBox.hidden = !g;
+    if (g) {
+      riskBox.setAttribute('data-level', g.level);
+      $('riskTitle').textContent = g.title;
+      $('riskTime').textContent = g.time;
+      $('riskSub').textContent = g.sub;
+      const bits = [];
+      if (g.cards) bits.push(g.cards);
+      if (g.prot) bits.push(g.prot);
+      $('riskNote').hidden = bits.length === 0;
+      $('riskNote').textContent = bits.join(' · ');
+    }
+  }
+  const fc = st && st.forecast ? st.forecast : null;
+  const fcBox = $('forecast');
+  if (fcBox) {
+    fcBox.hidden = !fc;
+    if (fc) {
+      $('forecastAvg').textContent = fc.avg > 0 ? '+' + fmt(fc.avg) + ' pts/day' : 'no pace yet';
+      const bars = $('forecastBars');
+      bars.textContent = '';
+      const max = (fc.days || []).reduce(function (m, d) { return Math.max(m, d.earned); }, 0) || 1;
+      (fc.days || []).forEach(function (d) {
+        const bar = document.createElement('span');
+        bar.className = 'forecast-bar' + (d.today ? ' now' : '') + (d.earned > 0 ? ' hit' : '');
+        bar.title = d.label + ': ' + (d.recorded ? '+' + fmt(d.earned) + ' pts' : 'no data');
+        if (d.recorded) {
+          const fill = document.createElement('i');
+          fill.style.height = Math.max(8, Math.round(d.earned / max * 100)) + '%';
+          bar.appendChild(fill);
+        }
+        bars.appendChild(bar);
+      });
+      $('forecastLine').textContent = fc.text;
+    }
+  }
+  const gl = st && st.goal ? st.goal : null;
+  const glBox = $('goal');
+  if (glBox) {
+    glBox.hidden = !gl;
+    if (gl) {
+      $('goalTitle').textContent = gl.title;
+      $('goalPct').textContent = gl.reached ? 'ready' : Math.round(gl.percent) + '%';
+      $('goalFill').style.width = Math.max(0, Math.min(100, Math.round(gl.percent))) + '%';
+      $('goalLine').textContent = gl.reached ? 'goal reached · ' + fmt(gl.need) + ' pts' : fmt(gl.missing) + ' pts to go · ' + fmt(gl.need) + ' pts' + (gl.forecast ? ' · ' + gl.forecast : '');
     }
   }
 
@@ -317,6 +378,15 @@ $('upd').addEventListener('click', function () {
   if (updateInfo && updateInfo.state === 'newer') chrome.tabs.create({ url: chrome.runtime.getURL('update.html') });
 });
 $('suspBack').addEventListener('click', function () { command('back'); });
+$('obOpen').addEventListener('click', function () {
+  if (blocked && activeTab && typeof activeTab.id === 'number') {
+    chrome.tabs.update(activeTab.id, { url: 'https://www.bing.com/' });
+  } else {
+    chrome.tabs.create({ url: 'https://www.bing.com/' });
+  }
+  window.close();
+});
+$('riskCta').addEventListener('click', function () { command('daily'); });
 $('appealCopy').addEventListener('click', async function () {
   const btn = $('appealCopy');
   let ok = false;

@@ -41,7 +41,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.3.0';
+  window.__RA_EXT__ = '3.4.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -81,7 +81,7 @@ const runChecks = () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.3.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.4.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -356,8 +356,65 @@ const runChecks = () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.3.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.4.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
+
+  // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
+  const fHist = {};
+  for (let b = 13; b >= 0; b -= 1) { const d = new Date(NOW); d.setDate(d.getDate() - b); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); fHist[k] = { points: 3200 - b * 120, lifetime: 40000 - b * 120, today: 120 }; }
+  const fToday = A.todayKey();
+  const fCat = [{ title: '$10 Xbox gift card', points: 12000 }, { title: '$5 gift card', points: 6500 }, { title: 'Roblox 1050 Robux', points: 16750 }];
+  const fGift = A.nextGiftCard(fCat);
+  const fLow = A.pointsForecast(fHist, fToday, 3200, fCat);
+  const fReady = A.pointsForecast(fHist, fToday, 7000, fCat);
+  const fNone = A.pointsForecast({}, fToday, 3200, fCat);
+  const fFallback = A.nextGiftCard([]);
+  add('forecast', !!fGift && fGift.title === '$5 gift card' && fGift.points === 6500 && !!fLow && fLow.avg === 120 && fLow.days.length === 14 && fLow.gift.missing === 3300 && fLow.gift.days === 28 && fLow.gift.reached === false && fLow.gift.date.length === 10 && /^next gift card: \$5 gift card \(6,500 pts\) → (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 28 days at \+120\/day$/.test(fLow.text) && !!fReady && fReady.gift.reached === true && fReady.gift.days === 0 && fReady.text === 'next gift card: $5 gift card (6,500 pts) — ready now' && fNone === null && fFallback.title === '$5 gift card' && fFallback.points === 6500,
+    JSON.stringify({ fGift, low: fLow && { avg: fLow.avg, gift: fLow.gift, text: fLow.text }, ready: fReady && fReady.text, none: fNone, fallback: fFallback }));
+
+  // 20. 3.4.0: the streak risk notice: late in the day with 0 points today
+  const pacKey = (ms) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)); const g = (t) => (p.find((x) => x.type === t) || {}).value || ''; return g('year') + '-' + g('month') + '-' + g('day'); };
+  const resetAt = (ms) => { let lo = ms; let hi = ms + 26 * 3600000; const k = pacKey(ms); while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (pacKey(mid) === k) lo = mid; else hi = mid; } return hi; };
+  const lateNow = resetAt(NOW) - 30 * 60000;
+  const gSt = { streak: 111, today: 0, dailySetDone: 1, dailySetMax: 3, desktop: 40, desktopMax: 200, mobile: 0, mobileMax: 0, streakProtection: { on: false, days: 0 }, signedIn: true };
+  const gInfo = A.streakInfo(gSt, lateNow, false);
+  const gZero = A.streakGuard(gSt, lateNow, false, gInfo);
+  const gSome = A.streakGuard({ streak: 111, today: 120, dailySetDone: 1, dailySetMax: 3, desktop: 40, desktopMax: 200, mobile: 0, mobileMax: 0, streakProtection: { on: false, days: 0 } }, lateNow, false, gInfo);
+  const keepStats = Object.assign({}, A.stats);
+  Object.assign(A.stats, gSt);
+  A.state.autoDaily = true; A.state.autoPaused = false; A.state.running = false; A.state.dailyOnly = false; A.state.workTab = false; A.state.paused = ''; A.state.streakDailyAt = 0;
+  const gDue = A.streakDailyDue(lateNow);
+  A.stats.today = 120;
+  const gDueSome = A.streakDailyDue(lateNow);
+  A.stats.today = 0;
+  A.state.streakDailyAt = lateNow - 60000;
+  const gDueCool = A.streakDailyDue(lateNow);
+  A.state.streakDailyAt = 0;
+  Object.assign(A.stats, keepStats);
+  add('streakRisk', !!gInfo && gInfo.atRisk === true && !!gZero && gZero.level === 'risk' && gZero.zero === true && gZero.sub === 'today 0 pts — do the daily set first' && gZero.cards === 'daily set: 2 cards left' && gZero.prot === 'protection is off' && !!gSome && gSome.zero === false && gSome.sub === 'do 1 search or the daily set to keep it' && gDue === true && gDueSome === false && gDueCool === false,
+    JSON.stringify({ info: gInfo, zero: gZero, some: gSome && gSome.sub, gDue, gDueSome, gDueCool }));
+
+  // 21. 3.4.0: the forecast card in Simple, the forecast line in Advanced
+  window.GM_setValue('ra_pts_v1', JSON.stringify(fHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const fCard = sh && sh.querySelector('.forecastcard');
+  const fShown = shown(fCard);
+  const fAvg = fCard && fCard.querySelector('.fc-avg') ? fCard.querySelector('.fc-avg').textContent : '';
+  const fBars = fCard ? Array.from(fCard.querySelectorAll('.fc-bar')).map((n) => n.className + '|' + (n.querySelector('i') ? n.querySelector('i').style.height : '')) : [];
+  const fLine = fCard && fCard.querySelector('.fc-line') ? fCard.querySelector('.fc-line').textContent : '';
+  const fDate = fCard && fCard.querySelector('.fc-line .fc-date') ? fCard.querySelector('.fc-line .fc-date').textContent : '';
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const fAdvHidden = !shown(sh && sh.querySelector('.forecastcard'));
+  const hFc = sh && sh.querySelector('.history .hforecast') ? sh.querySelector('.history .hforecast').textContent : '';
+  A.stats.points = 9346;
+  window.GM_deleteValue('ra_pts_v1');
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  add('forecastCard', fShown === true && fAvg === '+120 pts/day' && fBars.length === 14 && fBars.every((b) => /hit\|/.test(b)) && /now/.test(fBars[13]) && /^next gift card: \$5 gift card \(6,500 pts\) → (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})? · 28 days at \+120\/day$/.test(fLine) && /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(, \d{4})?$/.test(fDate) && fAdvHidden === true && /^next gift card: \$5 gift card \(6,500 pts\) → .+ · 28 days at \+120\/day$/.test(hFc),
+    JSON.stringify({ fShown, fAvg, bars: fBars.length, today: fBars[13], fLine, fDate, fAdvHidden, hFc }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

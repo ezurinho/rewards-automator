@@ -549,15 +549,15 @@ test('3.1.0: the AI agent card shows what it learned, the round proposals and th
 
 test('3.1.0: the extension package is 3.1.0 and the popup shows the AI agent card', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.3.0');
+  assert.equal(manifest.version, '3.4.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.3\.0';/);
-  assert.match(ext('popup.html'), /v3\.3\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.3\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.3\.0';/);
-  assert.match(source, /\/\/ @version\s+3\.3\.0/);
-  assert.match(source, /const VERSION = '3\.3\.0';/);
-  assert.match(source, /\{ v: '3\.1\.0', text: 'AI agent, task journal, safer fixes' \}/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.4\.0';/);
+  assert.match(ext('popup.html'), /v3\.4\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.4\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.4\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.4\.0/);
+  assert.match(source, /const VERSION = '3\.4\.0';/);
+  assert.match(source, /\{ v: '3\.2\.0', text: 'appeal helper, smarter agent, popup polish' \}/);
 });
 
 test('3.1.0: the Edge gate tool exists, matches AGENT_GATE, and the docs cover 3.1.0', () => {
