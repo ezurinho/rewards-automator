@@ -124,11 +124,11 @@ test('3.0.6: the desktop app sends a user agent, updates the script and handles 
     assert.ok(program.includes(s), 'Program.cs has ' + s);
   }
   const browser = fs.readFileSync(path.join(root, 'desktop/BrowserHost.cs'), 'utf8');
-  for (const s of ['TryReuseAsync', 'KillProfileBrowsers', 'LaunchOneAsync', 'AttachFirstPageAsync', 'Browser.getVersion', 'Win32_Process', 'window.__RA_APP__', 'browser failed: ']) {
+  for (const s of ['TryReuseAsync', 'KillProfileBrowsers', 'LaunchOneAsync', 'AttachFirstPageAsync', 'Browser.getVersion', 'Win32_Process', 'window.__RA_APP__', 'browser try ']) {
     assert.ok(browser.includes(s), 'BrowserHost.cs has ' + s);
   }
   const form = fs.readFileSync(path.join(root, 'desktop/MainForm.cs'), 'utf8');
-  for (const s of ['RefreshStartupPath', 'app.log', 'app.old.log', '15 * 60 * 1000', 'versionLabel', 'Script updated to ', 'ShowBalloonTip(4000', 'ShowFromTray', 'Running in the tray', "The panel opens in the app's own browser window", 'Opening the panel window']) {
+  for (const s of ['RefreshStartupPath', 'app.log', 'app.old.log', '15 * 60 * 1000', 'versionLabel', 'script updated to ', 'ShowBalloonTip(4000', 'ShowFromTray', 'Running in the tray', 'Sign in in the app window', 'panel window opened']) {
     assert.ok(form.includes(s), 'MainForm.cs has ' + s);
   }
   const build = fs.readFileSync(path.join(root, 'tools/build-desktop.mjs'), 'utf8');
@@ -151,7 +151,7 @@ test('3.0.6: the README, CHANGELOG and research doc cover 3.0.6', () => {
   assert.match(doc, /SmartScreen/);
   assert.match(doc, /DevToolsActivePort/);
   assert.match(doc, /mobile/i);
-  assert.match(source, /\/\/ @version\s+3\.0\.6/);
-  assert.match(source, /const VERSION = '3\.0\.6';/);
+  assert.match(source, /\/\/ @version\s+3\.0\.7/);
+  assert.match(source, /const VERSION = '3\.0\.7';/);
   assert.match(source, /\{ v: '3\.0\.6', text: 'app fixes, mobile fallback' \}/);
 });

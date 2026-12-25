@@ -5,6 +5,8 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -16,6 +18,8 @@ namespace RewardsAutomator
 {
     public static class Program
     {
+        public static Mutex SingleMutex = null;
+
         public static string ReadResource(string name)
         {
             Assembly asm = Assembly.GetExecutingAssembly();
@@ -26,6 +30,24 @@ namespace RewardsAutomator
                 {
                     return r.ReadToEnd();
                 }
+            }
+        }
+
+        public static byte[] ReadResourceBytes(string name)
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (Stream s = asm.GetManifestResourceStream(name))
+            {
+                if (s == null) return null;
+                byte[] buf = new byte[s.Length];
+                int off = 0;
+                while (off < buf.Length)
+                {
+                    int n = s.Read(buf, off, buf.Length - off);
+                    if (n <= 0) break;
+                    off += n;
+                }
+                return buf;
             }
         }
 
@@ -157,6 +179,225 @@ namespace RewardsAutomator
             return res;
         }
 
+        // ---- 3.0.7: the exe updates itself ---------------------------------
+        // At start the app asks GitHub for the latest release. When the exe
+        // asset is newer, it downloads it, checks the size, the MZ header and
+        // the sha256 GitHub reports, and replaces itself: the running exe is
+        // renamed to .old, the new file takes its place and the new exe starts
+        // again in the tray. No manual download.
+        public static string Sha256Hex(byte[] bytes)
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(bytes);
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < h.Length; i += 1) sb.Append(h[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        public static async Task<Dictionary<string, object>> CheckExeUpdateAsync(string dataDir)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["current"] = AppVersion();
+            res["newer"] = false;
+            res["saved"] = false;
+            res["ok"] = false;
+            try
+            {
+                string json = "";
+                using (HttpClient c = new HttpClient())
+                {
+                    c.Timeout = TimeSpan.FromSeconds(15);
+                    c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", GmHost.DesktopUserAgent);
+                    c.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+                    json = await c.GetStringAsync("https://api.github.com/repos/ezurinho/rewards-automator/releases/latest").ConfigureAwait(false);
+                }
+                JavaScriptSerializer j = new JavaScriptSerializer();
+                j.MaxJsonLength = int.MaxValue;
+                Dictionary<string, object> rel = j.DeserializeObject(json) as Dictionary<string, object>;
+                if (rel == null) { res["error"] = "bad release json"; return res; }
+                string tag = rel.ContainsKey("tag_name") ? Convert.ToString(rel["tag_name"]) : "";
+                string latest = tag.TrimStart('v', 'V');
+                res["latest"] = latest;
+                if (latest.Length == 0 || CompareVersions(latest, AppVersion()) <= 0) { res["ok"] = true; return res; }
+                res["newer"] = true;
+                string url = "";
+                long size = 0;
+                string digest = "";
+                object[] assets = rel.ContainsKey("assets") ? rel["assets"] as object[] : null;
+                if (assets != null)
+                {
+                    foreach (object o in assets)
+                    {
+                        Dictionary<string, object> a = o as Dictionary<string, object>;
+                        if (a == null) continue;
+                        string name = a.ContainsKey("name") ? Convert.ToString(a["name"]) : "";
+                        if (name != "RewardsAutomator.exe") continue;
+                        url = a.ContainsKey("browser_download_url") ? Convert.ToString(a["browser_download_url"]) : "";
+                        if (a.ContainsKey("size") && a["size"] != null) { try { size = Convert.ToInt64(a["size"]); } catch (Exception) { } }
+                        if (a.ContainsKey("digest") && a["digest"] != null) digest = Convert.ToString(a["digest"]);
+                    }
+                }
+                res["url"] = url;
+                res["size"] = size;
+                if (url.Length == 0) { res["error"] = "no exe asset in the release"; return res; }
+                string dir = Path.Combine(dataDir, "update");
+                Directory.CreateDirectory(dir);
+                string tmp = Path.Combine(dir, "RewardsAutomator.exe.dl");
+                string dest = Path.Combine(dir, "RewardsAutomator.exe");
+                byte[] bytes = null;
+                using (HttpClient c = new HttpClient())
+                {
+                    c.Timeout = TimeSpan.FromMinutes(3);
+                    c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", GmHost.DesktopUserAgent);
+                    bytes = await c.GetByteArrayAsync(url).ConfigureAwait(false);
+                }
+                if (bytes == null || bytes.Length < 500000) { res["error"] = "file too small"; return res; }
+                if (bytes[0] != (byte)'M' || bytes[1] != (byte)'Z') { res["error"] = "not a Windows exe"; return res; }
+                string sha = Sha256Hex(bytes);
+                res["sha256"] = sha;
+                res["bytes"] = bytes.Length;
+                if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && !string.Equals(digest.Substring(7), sha, StringComparison.OrdinalIgnoreCase))
+                {
+                    res["error"] = "sha256 mismatch";
+                    return res;
+                }
+                File.WriteAllBytes(tmp, bytes);
+                if (File.Exists(dest)) File.Delete(dest);
+                File.Move(tmp, dest);
+                res["path"] = dest;
+                res["saved"] = true;
+                res["ok"] = true;
+                return res;
+            }
+            catch (Exception e) { res["error"] = e.Message; return res; }
+        }
+
+        public static bool SwapExe(string newPath, string targetPath, out string error)
+        {
+            error = "";
+            string old = targetPath + ".old";
+            try
+            {
+                if (!File.Exists(newPath)) { error = "new exe missing"; return false; }
+                try { if (File.Exists(old)) File.Delete(old); } catch (Exception) { }
+                File.Move(targetPath, old);
+                try { File.Move(newPath, targetPath); }
+                catch (Exception e)
+                {
+                    error = e.Message;
+                    try { File.Move(old, targetPath); } catch (Exception) { }
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception e) { error = e.Message; return false; }
+        }
+
+        public static void StartExe(string path, string args)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(path, args ?? "");
+                psi.UseShellExecute = false;
+                psi.WorkingDirectory = Path.GetDirectoryName(path) ?? "";
+                Process.Start(psi);
+            }
+            catch (Exception) { }
+        }
+
+        public static void CleanupOldExe()
+        {
+            try
+            {
+                string old = Application.ExecutablePath + ".old";
+                if (File.Exists(old)) File.Delete(old);
+            }
+            catch (Exception) { }
+        }
+
+        // 3.0.7: a downloaded exe that is newer than this one replaces it at
+        // start, before the window opens. The new exe starts in the tray.
+        public static bool TryStartupReplace(string dataDir)
+        {
+            try
+            {
+                string dest = Path.Combine(dataDir, "update", "RewardsAutomator.exe");
+                if (!File.Exists(dest)) return false;
+                string self = Application.ExecutablePath;
+                if (string.Equals(Path.GetFullPath(dest), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase)) return false;
+                string fv = "";
+                try { fv = FileVersionInfo.GetVersionInfo(dest).FileVersion ?? ""; } catch (Exception) { fv = ""; }
+                if (fv.Length == 0 || CompareVersions(fv, AppVersion()) <= 0)
+                {
+                    try { File.Delete(dest); } catch (Exception) { }
+                    return false;
+                }
+                string err;
+                if (!SwapExe(dest, self, out err)) return false;
+                StartExe(self, "--tray");
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // ---- 3.0.7: cookies shared between the app window and the hidden run
+        public static void SaveCookies(string path, object[] cookies)
+        {
+            try
+            {
+                JavaScriptSerializer j = new JavaScriptSerializer();
+                j.MaxJsonLength = int.MaxValue;
+                File.WriteAllText(path, j.Serialize(cookies ?? new object[0]), Encoding.UTF8);
+            }
+            catch (Exception) { }
+        }
+
+        public static object[] LoadCookies(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                JavaScriptSerializer j = new JavaScriptSerializer();
+                j.MaxJsonLength = int.MaxValue;
+                return j.DeserializeObject(File.ReadAllText(path, Encoding.UTF8)) as object[];
+            }
+            catch (Exception) { return null; }
+        }
+
+        public static Dictionary<string, string> ReadStoreFile(string path)
+        {
+            Dictionary<string, string> outMap = new Dictionary<string, string>();
+            try
+            {
+                if (!File.Exists(path)) return outMap;
+                JavaScriptSerializer j = new JavaScriptSerializer();
+                j.MaxJsonLength = int.MaxValue;
+                Dictionary<string, object> d = j.DeserializeObject(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+                if (d == null) return outMap;
+                foreach (KeyValuePair<string, object> kv in d)
+                {
+                    if (kv.Value != null) outMap[kv.Key] = Convert.ToString(kv.Value);
+                }
+            }
+            catch (Exception) { }
+            return outMap;
+        }
+
+        public static void WriteStoreFile(string path, Dictionary<string, string> map)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                JavaScriptSerializer j = new JavaScriptSerializer();
+                j.MaxJsonLength = int.MaxValue;
+                File.WriteAllText(path, j.Serialize(map), Encoding.UTF8);
+            }
+            catch (Exception) { }
+        }
+
         public static string BingDayKey()
         {
             try
@@ -185,6 +426,45 @@ namespace RewardsAutomator
             return auth;
         }
 
+        // 3.0.7: the WebView2 SDK ships inside the exe (three files). The two
+        // managed DLLs load from the embedded resources; the native loader is
+        // written to the data folder once and pointed to before WebView2 starts.
+        private static string loaderDir = "";
+        private static void RegisterWebView2()
+        {
+            AppDomain.CurrentDomain.AssemblyResolve += delegate(object sender, ResolveEventArgs args)
+            {
+                try
+                {
+                    string name = new AssemblyName(args.Name).Name;
+                    if (name == "Microsoft.Web.WebView2.Core") return Assembly.Load(ReadResourceBytes("RewardsAutomator.WebView2.Core.dll"));
+                    if (name == "Microsoft.Web.WebView2.WinForms") return Assembly.Load(ReadResourceBytes("RewardsAutomator.WebView2.WinForms.dll"));
+                }
+                catch (Exception) { }
+                return null;
+            };
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void PrepareWebView2(string dataDir)
+        {
+            try
+            {
+                loaderDir = Path.Combine(dataDir, "wv2");
+                Directory.CreateDirectory(loaderDir);
+                string loader = Path.Combine(loaderDir, "WebView2Loader.dll");
+                byte[] lb = ReadResourceBytes("RewardsAutomator.WebView2Loader.dll");
+                if (lb != null)
+                {
+                    bool same = false;
+                    try { if (File.Exists(loader) && new FileInfo(loader).Length == lb.Length) same = true; } catch (Exception) { }
+                    if (!same) File.WriteAllBytes(loader, lb);
+                }
+                Microsoft.Web.WebView2.Core.CoreWebView2Environment.SetLoaderDllFolderPath(loaderDir);
+            }
+            catch (Exception) { }
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
@@ -197,8 +477,44 @@ namespace RewardsAutomator
                 try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch (Exception) { }
             }
             try { ServicePointManager.DefaultConnectionLimit = 32; } catch (Exception) { }
+            string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RewardsAutomator");
+            RegisterWebView2();
             bool test = false;
-            foreach (string a in args) { if (a == "--test") test = true; }
+            bool checkExe = false;
+            bool swapTest = false;
+            bool testWeb = false;
+            foreach (string a in args)
+            {
+                if (a == "--test") test = true;
+                if (a == "--check-exe-update") checkExe = true;
+                if (a == "--swap-test") swapTest = true;
+                if (a == "--test-web") testWeb = true;
+            }
+            if (checkExe || swapTest || testWeb)
+            {
+                int code = 1;
+                try { code = TestRunner.RunToolsAsync(args).GetAwaiter().GetResult(); }
+                catch (Exception e)
+                {
+                    try
+                    {
+                        string outPath = TestRunner.ArgValue(args, "--out") ?? TestRunner.Positional(args, 1);
+                        if (!string.IsNullOrEmpty(outPath))
+                        {
+                            Dictionary<string, object> err = new Dictionary<string, object>();
+                            err["ok"] = false;
+                            err["error"] = e.ToString();
+                            JavaScriptSerializer j = new JavaScriptSerializer();
+                            j.MaxJsonLength = int.MaxValue;
+                            File.WriteAllText(outPath, j.Serialize(err), Encoding.UTF8);
+                        }
+                    }
+                    catch (Exception) { }
+                    code = 1;
+                }
+                Environment.Exit(code);
+                return;
+            }
             if (test)
             {
                 int code = 1;
@@ -224,6 +540,11 @@ namespace RewardsAutomator
                 Environment.Exit(code);
                 return;
             }
+            // 3.0.7: a newer exe downloaded last time takes over before the
+            // window opens. The new copy starts in the tray.
+            if (TryStartupReplace(dataDir)) return;
+            CleanupOldExe();
+            PrepareWebView2(dataDir);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             // 3.0.6: one copy at a time. A second copy would fight over the
@@ -235,7 +556,13 @@ namespace RewardsAutomator
             EventWaitHandle showEvent = null;
             try
             {
-                single = new Mutex(true, "Local\\RewardsAutomator", out createdNew);
+                // 3.0.7: after an update the old copy may need a moment to exit.
+                for (int i = 0; i < 12 && !createdNew; i += 1)
+                {
+                    if (single != null) { try { single.Dispose(); } catch (Exception) { } }
+                    single = new Mutex(true, "Local\\RewardsAutomator", out createdNew);
+                    if (!createdNew) Thread.Sleep(250);
+                }
                 showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\RewardsAutomatorShow");
             }
             catch (Exception) { createdNew = true; }
@@ -244,6 +571,7 @@ namespace RewardsAutomator
                 try { if (showEvent != null) showEvent.Set(); } catch (Exception) { }
                 return;
             }
+            SingleMutex = single;
             MainForm form = new MainForm(args);
             if (showEvent != null)
             {
@@ -267,6 +595,7 @@ namespace RewardsAutomator
             {
                 try { if (single != null) single.ReleaseMutex(); } catch (Exception) { }
                 try { if (single != null) single.Dispose(); } catch (Exception) { }
+                SingleMutex = null;
                 try { if (showEvent != null) showEvent.Dispose(); } catch (Exception) { }
             }
         }
@@ -292,7 +621,7 @@ namespace RewardsAutomator
                 string a = args[i];
                 if (a.StartsWith("--"))
                 {
-                    bool takesValue = a == "--cookies" || a == "--out" || a == "--browser" || a == "--url" || a == "--seconds" || a == "--profile" || a == "--headless" || a == "--ui" || a == "--fresh" || a == "--no-auto" || a == "--probe" || a == "--script-dir" || a == "--update-script";
+                    bool takesValue = a == "--cookies" || a == "--out" || a == "--browser" || a == "--url" || a == "--seconds" || a == "--profile" || a == "--headless" || a == "--ui" || a == "--fresh" || a == "--no-auto" || a == "--probe" || a == "--script-dir" || a == "--update-script" || a == "--web-mode" || a == "--web-seconds" || a == "--new-exe";
                     if (takesValue && i + 1 < args.Length) i++;
                     continue;
                 }
@@ -319,6 +648,114 @@ namespace RewardsAutomator
                 File.WriteAllText(outPath, NewJson().Serialize(report), Encoding.UTF8);
             }
             catch (Exception) { }
+        }
+
+        // 3.0.7: the small tools for the exe update and the app window tests.
+        public static async Task<int> RunToolsAsync(string[] args)
+        {
+            string outPath = ArgValue(args, "--out") ?? Positional(args, 0);
+            Dictionary<string, object> report = new Dictionary<string, object>();
+            if (ArgValue(args, "--check-exe-update") != null || Array.IndexOf(args, "--check-exe-update") >= 0)
+            {
+                string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RewardsAutomator");
+                report = await Program.CheckExeUpdateAsync(dataDir).ConfigureAwait(false);
+                WriteReport(outPath, report);
+                bool ok = report.ContainsKey("ok") && report["ok"] is bool && (bool)report["ok"];
+                return ok ? 0 : 1;
+            }
+            if (Array.IndexOf(args, "--swap-test") >= 0)
+            {
+                string newExe = ArgValue(args, "--new-exe");
+                string dir = Path.Combine(Path.GetTempPath(), "ra-swap-test-" + DateTime.Now.Ticks);
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    string target = Path.Combine(dir, "RewardsAutomator.exe");
+                    File.Copy(Application.ExecutablePath, target);
+                    string err;
+                    string newSha = Program.Sha256Hex(File.ReadAllBytes(newExe));
+                    bool ok = Program.SwapExe(newExe, target, out err);
+                    bool same = false;
+                    try { same = ok && File.Exists(target) && Program.Sha256Hex(File.ReadAllBytes(target)) == newSha; } catch (Exception) { }
+                    bool oldThere = File.Exists(target + ".old");
+                    report["ok"] = ok && same && oldThere;
+                    report["swapped"] = ok;
+                    report["same"] = same;
+                    report["oldThere"] = oldThere;
+                    report["error"] = err;
+                }
+                catch (Exception e) { report["ok"] = false; report["error"] = e.Message; }
+                finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+                WriteReport(outPath, report);
+                bool ok2 = report.ContainsKey("ok") && report["ok"] is bool && (bool)report["ok"];
+                return ok2 ? 0 : 1;
+            }
+            if (Array.IndexOf(args, "--test-web") >= 0)
+            {
+                string mode = ArgValue(args, "--web-mode") ?? "panel";
+                int seconds = 40;
+                string secArg = ArgValue(args, "--web-seconds");
+                if (secArg != null) int.TryParse(secArg, out seconds);
+                string dataDir = Path.Combine(Path.GetTempPath(), "ra-web-test-" + DateTime.Now.Ticks);
+                Directory.CreateDirectory(dataDir);
+                string storePath = Path.Combine(dataDir, "store.json");
+                string cookiesPath = ArgValue(args, "--cookies");
+                object[] cookies = null;
+                if (!string.IsNullOrEmpty(cookiesPath) && File.Exists(cookiesPath)) cookies = Program.LoadCookies(cookiesPath);
+                string script = Program.ReadResource("RewardsAutomator.user.js");
+                string shim = Program.ReadResource("RewardsAutomator.shim.js");
+                List<string> log = new List<string>();
+                WebWindow w = new WebWindow(mode, dataDir, storePath, script, shim, true);
+                w.Log = delegate(string line) { lock (log) { if (log.Count < 300) log.Add(line); } };
+                w.SeedCookies = cookies;
+                w.PreCookies = cookies;
+                object[] signed = null;
+                w.SignedIn = delegate(object[] ck) { signed = ck; };
+                bool polling = false;
+                bool okWeb = false;
+                System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                t.Interval = 1000;
+                DateTime endAt = DateTime.UtcNow.AddSeconds(seconds);
+                t.Tick += async delegate(object s, EventArgs ev)
+                {
+                    if (DateTime.UtcNow > endAt) { t.Stop(); try { w.Close(); } catch (Exception) { } return; }
+                    if (mode == "signin")
+                    {
+                        if (signed != null) { report["signedIn"] = true; report["cookieCount"] = signed.Length; okWeb = true; t.Stop(); try { w.Close(); } catch (Exception) { } }
+                        return;
+                    }
+                    if (!w.Ready || polling) return;
+                    polling = true;
+                    try
+                    {
+                        string text = await w.ReadPanelTextAsync().ConfigureAwait(true);
+                        report["debug"] = await w.DebugInfoAsync().ConfigureAwait(true);
+                        if (text.IndexOf("Rewards Automator", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            report["panelText"] = text;
+                            okWeb = true;
+                            t.Stop();
+                            try { w.Close(); } catch (Exception) { }
+                        }
+                    }
+                    catch (Exception) { }
+                    polling = false;
+                };
+                t.Start();
+                try { Application.Run(w); }
+                catch (Exception e) { report["error"] = e.Message; }
+                t.Stop();
+                report["ok"] = okWeb;
+                if (mode == "signin" && !okWeb) report["signedIn"] = false;
+                report["log"] = log;
+                try { Task.Delay(300).Wait(); Directory.Delete(dataDir, true); } catch (Exception) { }
+                WriteReport(outPath, report);
+                return okWeb ? 0 : 1;
+            }
+            report["ok"] = false;
+            report["error"] = "unknown tool";
+            WriteReport(outPath, report);
+            return 1;
         }
 
         public static async Task<int> RunAsync(string[] args)

@@ -153,9 +153,10 @@ test('3.0.5: the desktop app files, the GM shim and the build script are in the 
     assert.ok(browser.includes(s), 'BrowserHost.cs has ' + s);
   }
   const gm = fs.readFileSync(path.join(root, 'desktop/GmHost.cs'), 'utf8');
-  for (const s of ['CookieContainer', 'AutomaticDecompression', 'user-agent', 'window.__raHttpResult', 'Network.setCookie']) assert.ok(gm.includes(s), 'GmHost.cs has ' + s);
+  for (const s of ['CookieContainer', 'AutomaticDecompression', 'user-agent', 'window.__raHttpResult', 'SetCookieAsync']) assert.ok(gm.includes(s), 'GmHost.cs has ' + s);
+  assert.ok(browser.includes('Network.setCookie'), 'BrowserHost.cs has Network.setCookie');
   const form = fs.readFileSync(path.join(root, 'desktop/MainForm.cs'), 'utf8');
-  for (const s of ['Start with Windows', 'RunHeadlessAsync', 'SignInAsync', 'OpenPanelAsync', '--tray']) assert.ok(form.includes(s), 'MainForm.cs has ' + s);
+  for (const s of ['Start with Windows', 'RunHeadlessAsync', 'SignInAsync', 'OpenPanel', '--tray']) assert.ok(form.includes(s), 'MainForm.cs has ' + s);
   const build = fs.readFileSync(path.join(root, 'tools/build-desktop.mjs'), 'utf8');
   for (const s of ['csc.exe', '/target:winexe', '/resource:', 'RewardsAutomator.exe', 'RewardsAutomator.user.js']) assert.ok(build.includes(s), 'build script has ' + s);
   assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /dist\//);
@@ -176,7 +177,7 @@ test('3.0.5: the README, CHANGELOG and research doc cover the desktop app and mo
   assert.match(doc, /EdgA/);
   assert.match(doc, /CDP/);
   assert.match(doc, /RewardsAutomator\.exe/);
-  assert.match(source, /\/\/ @version\s+3\.0\.6/);
-  assert.match(source, /const VERSION = '3\.0\.6';/);
+  assert.match(source, /\/\/ @version\s+3\.0\.7/);
+  assert.match(source, /const VERSION = '3\.0\.7';/);
   assert.match(source, /\{ v: '3\.0\.5', text: 'desktop app, mobile searches' \}/);
 });

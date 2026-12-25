@@ -195,10 +195,10 @@ test('3.0.4: the research doc covers Edge, Tampermonkey and Diagnose', () => {
 });
 
 test('3.0.4: version pins', () => {
-  assert.match(source, /@version\s+3\.0\.6/);
-  assert.match(source, /const VERSION = '3\.0\.6';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.6', text: 'app fixes, mobile fallback' \},\s*\{ v: '3\.0\.5', text: 'desktop app, mobile searches' \},\s*\{ v: '3\.0\.4', text: 'diagnose command, Edge help' \}\s*\];/);
+  assert.match(source, /@version\s+3\.0\.7/);
+  assert.match(source, /const VERSION = '3\.0\.7';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.0\.7', text: 'new app window, start button' \},\s*\{ v: '3\.0\.6', text: 'app fixes, mobile fallback' \},\s*\{ v: '3\.0\.5', text: 'desktop app, mobile searches' \}\s*\];/);
   assert.match(source, /console\.log\('\[rewards-automator\] v' \+ VERSION \+ ' running on ' \+ location\.href\)/);
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-  assert.match(changelog, /^# Changelog\n## 3\.0\.6 - 2026-12-24\n/);
+  assert.match(changelog, /^# Changelog\n## 3\.0\.7 - 2026-12-24\n/);
 });

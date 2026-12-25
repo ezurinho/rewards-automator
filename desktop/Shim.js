@@ -6,7 +6,14 @@
     var seq = 0;
     var pending = {};
     function bridge(msg) {
-        try { if (typeof window.__raBridge === 'function') window.__raBridge(JSON.stringify(msg)); } catch (e) { /* bridge off */ }
+        try {
+            // 3.0.7: the app's own WebView2 window talks with postMessage.
+            if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') {
+                window.chrome.webview.postMessage(JSON.stringify(msg));
+                return;
+            }
+            if (typeof window.__raBridge === 'function') window.__raBridge(JSON.stringify(msg));
+        } catch (e) { /* bridge off */ }
     }
     window.GM_getValue = function (key, def) {
         return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : def;

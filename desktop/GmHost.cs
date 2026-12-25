@@ -11,6 +11,23 @@ using System.Web.Script.Serialization;
 
 namespace RewardsAutomator
 {
+    // 3.0.7: the page side of the bridge. The hidden browser (CDP) and the
+    // app's own WebView2 window both implement it, so the same GmHost code
+    // serves the headless run and the panel window.
+    public interface IPageHost
+    {
+        Task<string> OpenTabAsync(string url);
+        Task CloseTargetAsync(string targetId);
+        Task<object> EvaluateAsync(string sessionId, string expression);
+        Task EvaluateIgnoreErrorAsync(string sessionId, string expression);
+        Task SetCookieAsync(string sessionId, Dictionary<string, object> cookie);
+        bool CanSyncCookies { get; }
+        string SessionUrl(string sessionId);
+        List<string> SessionIds();
+        void MapTab(string tabId, string targetId);
+        string TakeTab(string tabId);
+    }
+
     public class GmHost
     {
         // 3.0.6: the script sends its own user agent only on the mobile pass.
@@ -24,8 +41,14 @@ namespace RewardsAutomator
         private readonly Dictionary<string, string> syncedCookies = new Dictionary<string, string>();
         private readonly CookieContainer jar = new CookieContainer();
         private readonly HttpClient http;
-        private readonly BrowserHost browser;
+        private readonly IPageHost page;
         private readonly string storePath;
+        // 3.0.7: the panel in the app window only sends its settings and
+        // commands. The app applies them to the shared store, so the panel
+        // never overwrites the state of the hidden run.
+        public bool ProxyOnly = false;
+        public Action<string, string> ProxySet;
+        public Action<string> ProxyDel;
         public readonly List<string> HttpLog = new List<string>();
         public readonly List<string> MenuNames = new List<string>();
         public readonly List<string> Notifications = new List<string>();
@@ -43,9 +66,9 @@ namespace RewardsAutomator
             return j;
         }
 
-        public GmHost(BrowserHost host, string storePath)
+        public GmHost(IPageHost host, string storePath)
         {
-            browser = host;
+            page = host;
             this.storePath = storePath;
             HttpMessageHandler handler;
             try
@@ -99,6 +122,7 @@ namespace RewardsAutomator
 
         public void SaveStore()
         {
+            if (ProxyOnly) return;
             try
             {
                 string text;
@@ -118,6 +142,12 @@ namespace RewardsAutomator
         public string GetValue(string key)
         {
             lock (storeLock) { return store.ContainsKey(key) ? store[key] : null; }
+        }
+
+        public void SetValue(string key, string value)
+        {
+            lock (storeLock) { store[key] = value; }
+            SaveStore();
         }
 
         public Dictionary<string, object> GetState()
@@ -194,6 +224,7 @@ namespace RewardsAutomator
             {
                 string k = msg.ContainsKey("k") ? Convert.ToString(msg["k"]) : "";
                 string v = msg.ContainsKey("v") ? Convert.ToString(msg["v"]) : "";
+                if (ProxyOnly) { Action<string, string> ps = ProxySet; if (ps != null) { try { ps(k, v); } catch (Exception) { } } return; }
                 lock (storeLock) { store[k] = v; }
                 SaveStore();
                 Broadcast(sessionId, "window.__raStoreSet(" + NewJson().Serialize(k) + "," + NewJson().Serialize(v) + ")");
@@ -203,6 +234,7 @@ namespace RewardsAutomator
             if (t == "del")
             {
                 string k = msg.ContainsKey("k") ? Convert.ToString(msg["k"]) : "";
+                if (ProxyOnly) { Action<string> pd = ProxyDel; if (pd != null) { try { pd(k); } catch (Exception) { } } return; }
                 lock (storeLock) { store.Remove(k); }
                 SaveStore();
                 Broadcast(sessionId, "window.__raStoreDel(" + NewJson().Serialize(k) + ")");
@@ -222,8 +254,8 @@ namespace RewardsAutomator
                 {
                     try
                     {
-                        string targetId = await browser.OpenTabAsync(url).ConfigureAwait(false);
-                        lock (syncLock) { browser.TabTargets[tabId] = targetId; }
+                        string targetId = await page.OpenTabAsync(url).ConfigureAwait(false);
+                        page.MapTab(tabId, targetId);
                         Note("open tab " + BrowserHost.ShortUrl(url));
                     }
                     catch (Exception e) { Note("open tab failed: " + e.Message); }
@@ -235,12 +267,8 @@ namespace RewardsAutomator
                 string tabId = msg.ContainsKey("id") ? Convert.ToString(msg["id"]) : "";
                 Task ignored = Task.Run(async () =>
                 {
-                    string targetId = null;
-                    lock (syncLock)
-                    {
-                        if (browser.TabTargets.ContainsKey(tabId)) { targetId = browser.TabTargets[tabId]; browser.TabTargets.Remove(tabId); }
-                    }
-                    if (targetId != null) await browser.CloseTargetAsync(targetId).ConfigureAwait(false);
+                    string targetId = page.TakeTab(tabId);
+                    if (targetId != null) await page.CloseTargetAsync(targetId).ConfigureAwait(false);
                 });
                 return;
             }
@@ -270,17 +298,13 @@ namespace RewardsAutomator
 
         private void Broadcast(string exceptSessionId, string expression)
         {
-            List<string> sessions;
-            lock (syncLock)
-            {
-                sessions = new List<string>();
-                foreach (string sid in browser.Sessions) { if (sid != exceptSessionId) sessions.Add(sid); }
-            }
+            List<string> sessions = page.SessionIds();
             foreach (string sid in sessions)
             {
+                if (sid == exceptSessionId) continue;
                 string target = sid;
                 string safe = "(function(){if(!window.__RA_SHIM__)return;try{" + expression + "}catch(e){}})()";
-                Task ignored = Task.Run(new Func<Task>(() => browser.EvaluateIgnoreErrorAsync(target, safe)));
+                Task ignored = Task.Run(new Func<Task>(() => page.EvaluateIgnoreErrorAsync(target, safe)));
             }
         }
 
@@ -295,8 +319,7 @@ namespace RewardsAutomator
             if (timeout <= 0) timeout = 20000;
             if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                string baseUrl = "";
-                lock (syncLock) { if (browser.SessionUrls.ContainsKey(sessionId)) baseUrl = browser.SessionUrls[sessionId]; }
+                string baseUrl = page.SessionUrl(sessionId) ?? "";
                 Uri abs;
                 Uri baseUri;
                 if (!string.IsNullOrEmpty(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out baseUri) && Uri.TryCreate(baseUri, url, out abs)) url = abs.AbsoluteUri;
@@ -388,7 +411,7 @@ namespace RewardsAutomator
             try
             {
                 string expr = "window.__raHttpResult(" + id + "," + NewJson().Serialize(result) + ")";
-                await browser.EvaluateAsync(sessionId, expr).ConfigureAwait(false);
+                await page.EvaluateAsync(sessionId, expr).ConfigureAwait(false);
             }
             catch (Exception e) { Note("http result eval failed: " + e.Message + " sid=" + (sessionId ?? "null") + " url=" + BrowserHost.ShortUrl(url)); }
         }
@@ -397,7 +420,7 @@ namespace RewardsAutomator
         {
             Uri u;
             if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return;
-            if (browser.Cdp == null) return;
+            if (!page.CanSyncCookies) return;
             CookieCollection cookies;
             try { cookies = jar.GetCookies(u); }
             catch (Exception) { return; }
@@ -422,7 +445,7 @@ namespace RewardsAutomator
                 {
                     p["expires"] = (c.Expires.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
                 }
-                try { await browser.Cdp.SendAsync("Network.setCookie", p, sessionId).ConfigureAwait(false); }
+                try { await page.SetCookieAsync(sessionId, p).ConfigureAwait(false); }
                 catch (Exception) { }
             }
         }

@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace RewardsAutomator
 {
-    public class BrowserHost : IDisposable
+    public class BrowserHost : IDisposable, IPageHost
     {
         public CdpClient Cdp;
         public Process Proc;
@@ -39,6 +39,37 @@ namespace RewardsAutomator
 
         public int InjectCount { get { return injectCount; } }
         public int LoadCount { get { return loadCount; } }
+
+        // 3.0.7: IPageHost, so the same GmHost code serves the hidden browser
+        // and the app's own WebView2 panel window.
+        public Task SetCookieAsync(string sessionId, Dictionary<string, object> cookie)
+        {
+            if (Cdp == null) return Task.FromResult(0);
+            return Cdp.SendAsync("Network.setCookie", cookie, sessionId);
+        }
+        public bool CanSyncCookies { get { return Cdp != null; } }
+        public string SessionUrl(string sessionId)
+        {
+            lock (gate) { return SessionUrls.ContainsKey(sessionId) ? SessionUrls[sessionId] : ""; }
+        }
+        public List<string> SessionIds()
+        {
+            lock (gate) { return new List<string>(Sessions); }
+        }
+        public void MapTab(string tabId, string targetId)
+        {
+            lock (gate) { TabTargets[tabId] = targetId; }
+        }
+        public string TakeTab(string tabId)
+        {
+            lock (gate)
+            {
+                if (!TabTargets.ContainsKey(tabId)) return null;
+                string t = TabTargets[tabId];
+                TabTargets.Remove(tabId);
+                return t;
+            }
+        }
 
         private static JavaScriptSerializer NewJson()
         {
@@ -159,18 +190,26 @@ namespace RewardsAutomator
             if (!string.IsNullOrEmpty(other) && other != first) candidates.Add(other);
             if (candidates.Count == 0) throw new Exception("No Edge or Chrome was found on this PC.");
             Exception last = null;
+            // 3.0.7: Edge can close once at start (a crash bubble, a slow
+            // first run, an update). Every browser gets two tries before the
+            // next one is used, and every try is in app.log.
             foreach (string cand in candidates)
             {
-                Exception err = null;
-                try
+                for (int attempt = 1; attempt <= 2; attempt += 1)
                 {
-                    await LaunchOneAsync(headless, profileDir, startUrl, cand).ConfigureAwait(false);
-                    return;
+                    Exception err = null;
+                    try
+                    {
+                        Note("INFO  browser try " + attempt + "/2: " + cand);
+                        await LaunchOneAsync(headless, profileDir, startUrl, cand).ConfigureAwait(false);
+                        return;
+                    }
+                    catch (Exception e) { err = e; last = e; }
+                    Note("WARN  browser try " + attempt + "/2 failed: " + cand + " -> " + err.Message);
+                    try { CloseAsync().Wait(4000); } catch (Exception) { }
+                    try { if (File.Exists(portFile)) File.Delete(portFile); } catch (Exception) { }
+                    if (attempt < 2) await Task.Delay(1500).ConfigureAwait(false);
                 }
-                catch (Exception e) { err = e; last = e; }
-                Note("browser failed: " + cand + " -> " + err.Message);
-                try { CloseAsync().Wait(4000); } catch (Exception) { }
-                try { if (File.Exists(portFile)) File.Delete(portFile); } catch (Exception) { }
             }
             throw last ?? new Exception("No Edge or Chrome was found on this PC.");
         }
@@ -235,7 +274,7 @@ namespace RewardsAutomator
         {
             BrowserPath = browserPath;
             string portFile = Path.Combine(profileDir, "DevToolsActivePort");
-            string args = "--remote-debugging-port=0 --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check --disable-features=msEdgeFirstRunExperience,msEdgeSidebarV2 --window-size=1280,900 --lang=en-US";
+            string args = "--remote-debugging-port=0 --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --disable-session-crashed-bubble --disable-features=msEdgeFirstRunExperience,msEdgeSidebarV2 --window-size=1280,900 --lang=en-US";
             if (headless) args += " --headless=new --disable-gpu";
             args += " about:blank";
             ProcessStartInfo psi = new ProcessStartInfo(BrowserPath, args);
@@ -269,6 +308,12 @@ namespace RewardsAutomator
             Cdp = new CdpClient();
             Cdp.Event += OnEvent;
             await Cdp.ConnectAsync("ws://127.0.0.1:" + port + wsPath).ConfigureAwait(false);
+            try
+            {
+                Dictionary<string, object> ver = await Cdp.SendAsync("Browser.getVersion", null, null, 4000).ConfigureAwait(false);
+                if (ver != null && ver.ContainsKey("product")) Note("INFO  browser ready: " + Convert.ToString(ver["product"]));
+            }
+            catch (Exception) { }
             await AttachFirstPageAsync(startUrl).ConfigureAwait(false);
         }
 

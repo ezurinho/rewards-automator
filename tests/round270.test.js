@@ -148,8 +148,8 @@ test('3.0.3: a failed Explore search retries once with the second term', async (
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.0\.6/);
-  assert.match(source, /const VERSION = '3\.0\.6';/);
+  assert.match(source, /@version\s+3\.0\.7/);
+  assert.match(source, /const VERSION = '3\.0\.7';/);
   assert.match(source, /\{ key: 'rental', words: \['rental', 'rental car', 'rental cars', 'rent a car', 'book rental', 'drive your way'\], query: function \(\) \{ return 'rental cars near me'; \} \},/);
   assert.match(source, /\{ key: 'show', words: \['concert', 'show', 'tickets', 'events', 'happening', 'tickets for concerts', 'catch the show'\], query: function \(\) \{ return 'shows near me'; \} \},/);
   assert.match(source, /\{ key: 'lyrics', words: \['lyrics', 'song', 'music'\], query: function \(\) \{ return 'lyrics of Shape of You'; \} \},/);
