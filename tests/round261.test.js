@@ -281,8 +281,8 @@ test('2.61.0: Simple mode shows only points today, the goal, Start/Stop and the 
 });
 
 test('2.61.0: version pins', () => {
-  assert.match(source, /@version\s+3\.1\.0/);
-  assert.match(source, /const VERSION = '3\.1\.0';/);
+  assert.match(source, /@version\s+3\.2\.0/);
+  assert.match(source, /const VERSION = '3\.2\.0';/);
   assert.match(source, /function flyoutExploreReport\(data\)/);
   assert.match(source, /function exploreReportFor\(title, cards\)/);
   assert.match(source, /function reportFlyoutActivity\(win, entry, report\)/);

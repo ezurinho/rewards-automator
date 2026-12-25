@@ -12,7 +12,7 @@ rewards-automator.user.js   single file, no dependencies, installable as-is
 
 Edge blocks user scripts on `rewards.bing.com` (it is a restricted page, like the extension gallery), so Tampermonkey cannot run there. The **Rewards Automator** Edge extension does not need Tampermonkey: it loads the same script on `bing.com` and does the Rewards tasks with the site API from the Bing tab.
 
-1. Download `rewards-automator-extension-3.1.0.zip` from the [latest release](https://github.com/ezurinho/rewards-automator/releases/latest) and unzip it to a folder you keep (for example `Documents\RewardsAutomator`).
+1. Download `rewards-automator-extension-3.2.0.zip` from the [latest release](https://github.com/ezurinho/rewards-automator/releases/latest) and unzip it to a folder you keep (for example `Documents\RewardsAutomator`).
 2. Open Edge and type `edge://extensions` in the address bar.
 3. Turn on **Developer mode** (the switch on the left side).
 4. Click **Load unpacked** and pick the folder with `manifest.json` in it.
@@ -140,6 +140,7 @@ The card is dark by default ("midnight brass": deep blue-black surface, warm ivo
 | **Invisible searches** (2.58.0) | Each search is a background request: `GET /search?q=...&form=QBLH` with the account cookies, then the page's own `ncheader` and `reportActivity` calls with the page `IG`. No tab, no frame, no window, no page change. The hidden frame and the background work tab stay as fallbacks. |
 | **update vX.Y.Z** | Shown only when GitHub has a newer release: one short changelog line and a download link. Tampermonkey updates the script by itself from `@updateURL`/`@downloadURL`, which point at the latest GitHub release asset. The button is a safe fallback: it downloads the tag-pinned file, checks it against that tag's `SHA256SUMS.txt`, checks the `@version` inside the file, and only then opens Tampermonkey's install page. A bad file is refused. Settings, goal, history and the claim log stay in `GM_setValue`, so the update keeps them. Hidden when the account is up to date or the check failed. |
 | **AI agent** (3.1.0) | A native AI agent that runs inside the script, offline, with no outside AI service. Every task attempt writes to the task journal (`ra_journal_v1`: type, result, points, time, endpoint or selector, error). The attribution engine shows what pays most, what fails and why, by hour and by day. Each round (every 6 hours, or **run now**) reads the journal, the account state and the attempts memory and proposes at most 4 small changes: fixes for failing tasks (a new selector or endpoint), better timing and new ways to earn. Every proposal goes through the gate: the guard (never redeem, never spend, never touch the account), the learned memory, the max 2 changes per round, the real Edge headless gate (`tools/agent-gate.mjs`, `agent-gate.json`) and the probe of the real page. Only what passes enters, with a version; the rest becomes learned. A change that does not help is rolled back after 2 days. The **AI agent** card in Advanced shows the round, what it learned, the proposals and the result; the popup shows the same card in a small form. Full guide: [docs/AGENT.md](docs/AGENT.md). |
+| **Appeal helper, agent insights** (3.2.0) | When the account is suspended, the panel and the popup show an **Appeal helper** under the red banner: the 4 steps, the ready-to-copy English appeal text, a **copy appeal text** button and an **open support page →** link. The AI agent gets more insights: `byVia` (which endpoint or selector works), `byWeekday`, `trend` (last 7 days vs the 7 before), `lost` (points lost to failures), `recovered` (tasks that failed and later worked) and an insight line in the AI agent card. Reverse fixes (daily `dom` → `rsc`, more `flyout` → `rsc`, explore `page` → `flyout`) and a gap reset after 5 clean reports. The popup adds a progress rail, a streak and balance line, dark color scheme, focus rings and reduced motion. Full safety guide: [docs/SAFETY.md](docs/SAFETY.md). |
 
 Settings and progress are stored with `GM_setValue`, so a run keeps going across page loads. The Tampermonkey menu also has **Show panel (2.52.0)**, **Hide panel**, **Pause or resume auto**, **Run daily tasks now**, **Open Bing sign in**, **Check for updates**, **Roll back to vX** (only when a previous good version is known), **Reset panel position** and **Reset today's progress**.
 
@@ -218,8 +219,41 @@ What 3.0.9 does to make it safer:
 - **Natural queries.** Searches use a large list of everyday topics and Bing
   suggestions, with no repeats in the same day.
 
-If your account is suspended, the appeal steps and a ready-to-copy English
-message are in [docs/APPEAL.md](docs/APPEAL.md).
+How to lower the risk:
+
+1. **Keep the safe defaults.** Do not lower the search gap below 45 seconds or
+   raise the daily cap.
+2. **Do not run it all day.** A few passes a day is enough.
+3. **One account per person.** Multiple accounts in one household is a listed
+   reason for a suspension.
+4. **No VPN, no proxy, no country hopping.** Use the same network and browser.
+5. **Do not run other bots on the same account.**
+6. **Keep the account normal.** Use Bing and Rewards by hand now and then.
+7. **Do not share the account.** One person, one sign in.
+8. **Watch the status line.** If Bing asks for verification, stop and solve it
+   by hand. If the red banner shows, the account is suspended: stop.
+9. **Update the script.** New versions carry the latest safety fixes.
+
+The full guide (the Microsoft rules, what the automator does, the signs of a
+suspension, what to do after the account is back) is in
+[docs/SAFETY.md](docs/SAFETY.md).
+
+If your account is suspended, the panel and the popup show an **Appeal helper**
+with the steps, a ready-to-copy English message and the support link. The same
+steps and text are in [docs/APPEAL.md](docs/APPEAL.md).
+
+## What 3.2.0 changes
+
+- **Appeal helper in the panel and the popup.** When the account is suspended, the red banner now comes with an **Appeal helper** card: the 4 steps, the ready-to-copy English appeal text (with `[DATE]`, `[POINTS]`, `[DAYS]`, `[YOUR NAME]` and the account email to fill), a **copy appeal text** button (`copied` / `copy failed` feedback) and an **open support page →** link. It shows in Simple and Advanced. The extension popup shows the same helper in a compact form: steps, copy button and support link. The text is the same as [docs/APPEAL.md](docs/APPEAL.md).
+- **Smarter AI agent: more insights.** `agentAttribution` now also gives: `byVia` (every endpoint or selector with its ok rate, sorted best first, plus a per-task list), `byWeekday` and `bestWeekday`, `trend` (points in the last 7 days vs the 7 before, in percent), `lost` (points lost to failures, with the top task), `recovered` (tasks that failed and later worked again) and `insights` (up to 6 short lines: top payer, top failing task with the reason, a path that works, the trend, the best hour, the best day).
+- **Smarter AI agent: reverse fixes and gap reset.** When the other path is already in and still fails, the agent now proposes the first one again: Daily set `dom` → `rsc` (`fix:daily:rsc`), More activities `flyout` → `rsc` (`fix:more:rsc`), Explore `page` → `flyout` (`fix:explore:flyout`). When the report gap is 2.5 s and the last 5 reports all worked, it goes back to 1.2 s (`timing:gap:fast`). A rolled back change is learned, so the agent never ping-pongs.
+- **Better journal.** `journalNote` takes an optional `extra` object with `dur` (how long the task took, in ms) and `note` (a short text). The search credit hook passes the real duration.
+- **AI agent card shows insights.** The panel card adds an insight line under the learned line (for example `Claim pays most: 423 pts a task · Daily set fails 2 of 2: the server action id was old · best hour: 07:00`); the popup card adds the same line. `agentStatus()` adds `insightLine`, `insights`, `trend` and `lost`.
+- **Popup polish.** A thin progress rail under the hero (today's points out of today's points plus the points left, with a tooltip `today 120 of 200 pts`), a meta line under the status (`streak 111 days · 11,834 pts`), `color-scheme: dark`, focus rings on the links, the menu buttons and the copy button, and a `prefers-reduced-motion` rule that stops the pulse and the transitions.
+- **Safety docs.** New [docs/SAFETY.md](docs/SAFETY.md): the Microsoft rules, what the automator does to stay safe, a 9-point checklist to lower the risk, the signs of a suspension, what to do if it happens and what to do after the account is back. The README **Risk and safety** section has the short checklist and links to it.
+- **What's new note.** The note now reads `New in 3.2.0: appeal helper, smarter agent, popup polish · AI agent, task journal, safer fixes · safer searches, account stop, Edge notice`.
+- **Research: appeals, agent insights and popup UX.** The research note covers what makes an appeal get read, the new attribution views (by endpoint, trend, lost points, best weekday, recovery), reverse fixes and gap reset, and the popup polish. Research: `docs/research/round-3.2.0.md`.
+- **Tests:** 778 checks (14 new in `tests/round320.test.js`). Offline only. Research: `docs/research/round-3.2.0.md`.
 
 ## What 3.1.0 changes
 

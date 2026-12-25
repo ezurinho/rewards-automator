@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="dark">
 <title>Rewards Automator</title>
 <link rel="stylesheet" href="popup.css">
 </head>
@@ -13,7 +14,7 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.1.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><span class="sub" id="ver">v3.2.0</span><span class="sub" id="mode" hidden>Edge mode</span></div>
     </div>
   </header>
 
@@ -22,6 +23,12 @@
     <div class="susp-sub">Microsoft suspended this Rewards account. The automator is off and will not retry.</div>
     <a class="susp-link" href="https://rewards.bing.com/support" target="_blank" rel="noopener">How to appeal →</a>
   </div>
+
+  <section class="appeal" id="appeal" hidden aria-label="Appeal helper">
+    <div class="appeal-head"><span class="appeal-title">Appeal helper</span><button class="appeal-copy" id="appealCopy" type="button">copy appeal text</button></div>
+    <ol class="appeal-steps" id="appealSteps"></ol>
+    <a class="appeal-link" href="https://rewards.bing.com/support" target="_blank" rel="noopener">open support page →</a>
+  </section>
 
   <section class="hero" aria-label="Today">
     <div class="today">
@@ -35,12 +42,15 @@
       <div class="stat"><span class="k">To claim</span><span class="v" id="claim">–</span></div>
     </div>
   </section>
+  <div class="rail" id="rail" hidden><span class="rail-fill" id="railFill"></span></div>
 
   <p class="status" id="status">Open bing.com to start.</p>
+  <div class="meta" id="meta" hidden></div>
 
   <section class="agent" id="agent" hidden aria-label="AI agent">
     <div class="agent-head"><span class="agent-title">AI agent</span><span class="agent-round" id="agentRound">round 0</span></div>
     <div class="agent-learned" id="agentLearned">–</div>
+    <div class="agent-insight" id="agentInsight">–</div>
     <div class="agent-last" id="agentLast">–</div>
   </section>
 
@@ -56,7 +66,7 @@
   </details>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.1.0</span>
+    <span class="upd" id="upd">v3.2.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>

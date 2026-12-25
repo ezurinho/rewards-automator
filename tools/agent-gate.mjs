@@ -80,7 +80,7 @@ const runChecks = () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.1.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.2.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -171,6 +171,45 @@ const runChecks = () => {
   add('learned', r3.ok === false && r3.learned === true && /probe: the server claim is not available/.test(r3.why) && A.readMem().learned.some((x) => x.id === 'fix:claim:edge') && A.via('claim') === '',
     JSON.stringify({ r3, via: A.via('claim') }));
 
+  // 10b. 3.2.0: the journal stores the duration and the note
+  const je = A.journalNote('search', true, 5, 'http', '', { dur: 1234, note: 'fast' });
+  add('journalDur', !!je && je.dur === 1234 && je.note === 'fast', JSON.stringify(je));
+
+  // 10c. 3.2.0: the attribution insights (by endpoint, weekday, trend, lost, recovery)
+  const iItems = [
+    { at: NOW - 3600000, t: 'search', ok: true, pts: 5, via: 'frame', err: '' },
+    { at: NOW - 7200000, t: 'search', ok: true, pts: 5, via: 'frame', err: '' },
+    { at: NOW - 10800000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: NOW - 14400000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' },
+    { at: NOW - 18000000, t: 'claim', ok: true, pts: 423, via: 'claim-cta', err: '' }
+  ];
+  const iatt = A.agentAttribution({ items: iItems }, NOW);
+  add('insights', iatt.byVia.length === 3 && iatt.byVia[0].via === 'frame' && iatt.byVia[0].okRate === 100 && iatt.byWeekday.length === 7 && iatt.trend.last7 === 433 && iatt.lost.pts === 0 && Array.isArray(iatt.recovered) && iatt.insights[0] === 'Claim pays most: 423 pts a task' && iatt.insights[1] === 'Daily set fails 2 of 2: the server action id was old' && iatt.insights[2] === 'frame works 100% (2 runs)',
+    JSON.stringify({ byVia: iatt.byVia.map((v) => v.via + ':' + v.okRate), insights: iatt.insights, trend: iatt.trend, lost: iatt.lost }));
+
+  // 10d. 3.2.0: reverse fixes (the other path is in and still fails)
+  const cfgRev = Object.assign(A.readCfg(), { via: { daily: 'dom', more: 'flyout', explore: 'page' } });
+  const revDaily = A.agentRound({ journal: { items: [{ at: NOW - 3600000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' }, { at: NOW - 7200000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' }] }, state: A.state, stats: {}, mem: { learned: [], applied: [] }, cfg: cfgRev, now: NOW });
+  const revMore = A.agentRound({ journal: { items: [{ at: NOW - 3600000, t: 'more', ok: false, pts: 0, via: 'reportActivity', err: 'server-false' }, { at: NOW - 7200000, t: 'more', ok: false, pts: 0, via: 'reportActivity', err: 'server-false' }] }, state: A.state, stats: {}, mem: { learned: [], applied: [] }, cfg: cfgRev, now: NOW });
+  const revExplore = A.agentRound({ journal: { items: [{ at: NOW - 3600000, t: 'explore', ok: false, pts: 0, via: 'page', err: 'not-credited' }, { at: NOW - 7200000, t: 'explore', ok: false, pts: 0, via: 'page', err: 'not-credited' }] }, state: A.state, stats: {}, mem: { learned: [], applied: [] }, cfg: cfgRev, now: NOW });
+  add('reverseFix', revDaily.proposals.map((p) => p.id).join(',') === 'fix:daily:rsc' && revMore.proposals.map((p) => p.id).join(',') === 'fix:more:rsc' && revExplore.proposals.map((p) => p.id).join(',') === 'fix:explore:flyout',
+    JSON.stringify({ daily: revDaily.proposals.map((p) => p.id), more: revMore.proposals.map((p) => p.id), explore: revExplore.proposals.map((p) => p.id) }));
+
+  // 10e. 3.2.0: the gap reset after 5 clean reports
+  const cleanReports = [
+    { at: NOW - 1000000, t: 'daily', ok: true, pts: 10, via: 'reportActivity', err: '' },
+    { at: NOW - 2000000, t: 'more', ok: true, pts: 5, via: 'reportActivity', err: '' },
+    { at: NOW - 3000000, t: 'punch', ok: true, pts: 15, via: 'reportActivity', err: '' },
+    { at: NOW - 4000000, t: 'quest', ok: true, pts: 10, via: 'reportActivity', err: '' },
+    { at: NOW - 5000000, t: 'daily', ok: true, pts: 10, via: 'reportActivity', err: '' }
+  ];
+  const gapCfg = Object.assign(A.readCfg(), { gapMs: 2500, via: {} });
+  const gapRound = A.agentRound({ journal: { items: cleanReports }, state: A.state, stats: {}, mem: { learned: [], applied: [] }, cfg: gapCfg, now: NOW });
+  const gapP = gapRound.proposals[0];
+  const gapGate = gapP ? A.agentGate(gapP, { mem: { learned: [], applied: [] }, entered: 0, probe: probeOk, attribution: { types: [] } }) : { ok: false };
+  add('gapReset', gapRound.proposals.length === 1 && !!gapP && gapP.id === 'timing:gap:fast' && gapP.kind === 'timing' && gapP.change.key === 'gap' && gapP.change.from === 2500 && gapP.change.to === 1200 && gapGate.ok === true,
+    JSON.stringify({ ids: gapRound.proposals.map((p) => p.id), gate: gapGate }));
+
   // 11. a full round: max 2 enter, the rest become learned
   A.writeCfg({ version: 0, via: {}, gapMs: 1200, earn: { keep: false, secondPass: -1 } });
   A.writeMem({ round: 0, at: 0, version: 0, attempts: [], learned: [], applied: [], history: [], last: null });
@@ -194,6 +233,25 @@ const runChecks = () => {
   const simpleShown = shown(sh && sh.querySelector('.agentcard'));
   add('card', advShown === true && simpleShown === false && /^round 1 · v2$/.test(roundTxt) && /^learned: /.test(learnedTxt) && chips.length === 4 && chips.filter((c) => c === 'in').length === 2 && chips.filter((c) => c === 'learned').length === 2 && /2 in · 2 learned/.test(resultTxt),
     JSON.stringify({ advShown, simpleShown, roundTxt, learnedTxt, resultTxt, chips }));
+
+  // 12b. 3.2.0: the appeal helper shows with the suspended banner (Simple) and hides when the account is back
+  if (uiOf() !== 'simple') uiClick();
+  const apBefore = sh && sh.querySelector('.appealcard');
+  const apHiddenBefore = !!apBefore && !shown(apBefore);
+  window.GM_setValue('ra_suspended_v1', { at: Date.now(), where: 'gate' });
+  A.render();
+  const apCard = sh && sh.querySelector('.appealcard');
+  const apBanner = sh && sh.querySelector('.suspbanner');
+  const apText = apCard && apCard.querySelector('.ap-text') ? apCard.querySelector('.ap-text').textContent : '';
+  const apSteps = apCard ? apCard.querySelectorAll('.ap-steps li').length : 0;
+  const apCopy = apCard && apCard.querySelector('.ap-copy') ? apCard.querySelector('.ap-copy').textContent : '';
+  const apLink = apCard && apCard.querySelector('.ap-link') ? apCard.querySelector('.ap-link').getAttribute('href') : '';
+  const apShown = shown(apCard) && shown(apBanner);
+  window.GM_deleteValue('ra_suspended_v1');
+  A.render();
+  const apHiddenAfter = !!apCard && !shown(apCard);
+  add('appeal', apHiddenBefore === true && apShown === true && apSteps === 4 && /^Hello Microsoft Rewards Support,/.test(apText) && apCopy === 'copy appeal text' && apLink === 'https://rewards.bing.com/support' && apHiddenAfter === true,
+    JSON.stringify({ apHiddenBefore, apShown, apSteps, apCopy, apLink, apHiddenAfter, text: apText.slice(0, 40) }));
 
   // 13. the second pass at the picked hour, once a day
   const hour = new Date().getHours();

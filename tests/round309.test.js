@@ -164,11 +164,11 @@ test('3.0.9: More ways to earn lists the daily searches, Explore, More activitie
 
 test('3.0.9: the panel reads the extension update check and opens the extension update page', () => {
   const info = (win, raw) => new Function('window', 'GM_getValue', extractFn('extUpdateInfo') + '\nreturn extUpdateInfo;')(win, () => raw)();
-  assert.equal(info({}, '{"state":"newer","latest":"3.1.0"}'), null, 'no extension: no ext update');
+  assert.equal(info({}, '{"state":"newer","latest":"3.2.0"}'), null, 'no extension: no ext update');
   assert.equal(info({ __RA_EXT__: '3.0.9' }, ''), null);
   assert.equal(info({ __RA_EXT__: '3.0.9' }, '{"state":"latest","latest":"3.0.9"}'), null);
-  const o = info({ __RA_EXT__: '3.0.9' }, JSON.stringify({ state: 'newer', latest: '3.1.0', url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v3.1.0', notes: '## 3.1.0' }));
-  assert.equal(o.latest, '3.1.0');
+  const o = info({ __RA_EXT__: '3.0.9' }, JSON.stringify({ state: 'newer', latest: '3.2.0', url: 'https://github.com/ezurinho/rewards-automator/releases/tag/v3.2.0', notes: '## 3.2.0' }));
+  assert.equal(o.latest, '3.2.0');
   assert.match(source, /const ext = extUpdateInfo\(\);\n        if \(ext\) \{\n            updateState = \{ state: 'newer', latest: String\(ext\.latest\), url: String\(ext\.url \|\| 'https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest'\), asset: '', sums: '', notes: String\(ext\.notes \|\| ''\), via: 'ext' \};/);
   assert.match(source, /if \(typeof window\.__RA_EXT_OPEN_UPDATE__ === 'function'\) \{\n                refs\.changelog\.appendChild\(el\('a', \{ class: 'changelog-link', href: updateState\.url \|\| '#', text: 'open update page →' \}\)\);\n            \}/);
   assert.match(source, /if \(!rollback && typeof window !== 'undefined' && window\.__RA_EXT__ && typeof window\.__RA_EXT_OPEN_UPDATE__ === 'function'\) \{ try \{ window\.__RA_EXT_OPEN_UPDATE__\(\); return; \} catch \(e\) \{ \/\* optional \*\/ \} \}/);
@@ -212,13 +212,13 @@ test('3.0.9: rewardsFetch retries a failed GET once and never retries a POST', a
 
 test('3.0.9: the extension package is 3.0.9 and carries the notice and update page hooks', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.1.0');
+  assert.equal(manifest.version, '3.2.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.1\.0';/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.2\.0';/);
   assert.match(ext('popup.html'), /id="mode"/);
-  assert.match(ext('popup.html'), /v3\.1\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.1\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.1\.0';/);
+  assert.match(ext('popup.html'), /v3\.2\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.2\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.2\.0';/);
   assert.match(ext('background.js'), /ra-open-update/);
   assert.match(ext('background.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(ext('popup.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
@@ -241,8 +241,8 @@ test('3.0.9: the README, CHANGELOG and research doc cover 3.0.9', () => {
   assert.match(doc, /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(doc, /Edge mode/);
   assert.match(source, /\{ v: '3\.0\.9', text: 'safer searches, account stop, Edge notice' \}/);
-  assert.match(source, /\/\/ @version\s+3\.1\.0/);
-  assert.match(source, /const VERSION = '3\.1\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.2\.0/);
+  assert.match(source, /const VERSION = '3\.2\.0';/);
 });
 
 test('3.0.9: a suspended account stops every task at once and shows the banner', () => {
