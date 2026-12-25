@@ -256,6 +256,6 @@ test('2.50.0: plain copy and no filler words', () => {
 });
 
 test('2.50.0: version pins', () => {
-  assert.match(source, /@version\s+3\.5\.0/);
-  assert.match(source, /const VERSION = '3\.5\.0';/);
+  assert.match(source, /@version\s+3\.6\.0/);
+  assert.match(source, /const VERSION = '3\.6\.0';/);
 });
