@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.1.0
+// @version      3.2.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.1.0';
+    const VERSION = '3.2.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -59,6 +59,28 @@
     const SUSPEND_RE = /account has been suspended|account (?:is|was) suspended|rewards account (?:has been |was )?suspended|suspended for violating/i;
     const SUSPEND_JSON_RE = /"(?:isSuspended|isBanned|suspended)"\s*:\s*true|"accountStatus"\s*:\s*"[^"]*suspend/i;
     const CHALLENGE_RE = /unusual traffic|verify you are human|are you a robot|unusual search activity|please solve the challenge|prove you are human|id="b_captcha"|id="challenge-form"/i;
+    // 3.2.0: the appeal helper. The panel and the popup show the steps and the
+    // ready-to-copy text when the account is suspended.
+    const APPEAL_URL = 'https://rewards.bing.com/support';
+    const APPEAL_STEPS = [
+        'Open the support page and sign in with the suspended account.',
+        'Pick the Rewards account topic (Account suspended).',
+        'Paste the text below, fill the date, points and streak, then send.',
+        'Keep the confirmation number. Support answers by email in a few days.'
+    ];
+    const APPEAL_TEXT = [
+        'Hello Microsoft Rewards Support,',
+        '',
+        'My Microsoft Rewards account was suspended on or around [DATE]. The account had about [POINTS] points and a streak of [DAYS] days.',
+        '',
+        'I want to be honest with you: I used a browser script that did Bing searches and some Rewards tasks for me. I understand now that this breaks the Microsoft Rewards rules, which say not to use programs, bots or macros to search. I have turned the script off and removed it. I will not use it again.',
+        '',
+        'Please review my account by hand. I am sorry for the trouble, and I would like to earn points the normal way again. I can give you any more information you need.',
+        '',
+        'Thank you for your time,',
+        '[YOUR NAME]',
+        '[THE EMAIL OF THE ACCOUNT]'
+    ].join('\n');
     const DAPI_ENABLED = false;
     const MAX_COUNT = 100;
     const DWELL_MIN_MS = 6000;
@@ -179,9 +201,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 14 days
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.2.0', text: 'appeal helper, smarter agent, popup polish' },
         { v: '3.1.0', text: 'AI agent, task journal, safer fixes' },
-        { v: '3.0.9', text: 'safer searches, account stop, Edge notice' },
-        { v: '3.0.8', text: 'more ways to earn' }
+        { v: '3.0.9', text: 'safer searches, account stop, Edge notice' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -536,12 +558,18 @@
     }
     // One task attempt: type, result, points, time, the endpoint or selector it
     // used and the error when it failed.
-    function journalNote(type, ok, pts, via, err) {
+    function journalNote(type, ok, pts, via, err, extra) {
         const t = journalTypeOf(type);
         if (!t) return null;
         const good = ok === true;
         const p = Math.max(0, Math.round(Number(pts) || 0));
         const entry = { at: Date.now(), t: t, ok: good, pts: good ? p : 0, via: String(via == null ? '' : via).slice(0, 32), err: good ? '' : String(err || 'failed').slice(0, 40) };
+        if (extra && typeof extra === 'object') {
+            const dur = Math.round(Number(extra.dur) || 0);
+            if (dur > 0) entry.dur = Math.min(600000, dur);
+            const note = String(extra.note == null ? '' : extra.note).replace(/\s+/g, ' ').trim().slice(0, 60);
+            if (note) entry.note = note;
+        }
         const j = readJournal();
         const last = j.items[j.items.length - 1];
         if (last && last.t === entry.t && last.ok === entry.ok && last.pts === entry.pts && last.via === entry.via && last.err === entry.err && Math.abs(entry.at - (Number(last.at) || 0)) < 1200) return last;
@@ -562,6 +590,10 @@
         const hourPts = new Array(24).fill(0);
         const hourRuns = new Array(24).fill(0);
         const hourOk = new Array(24).fill(0);
+        const wdPts = new Array(7).fill(0);
+        const wdRuns = new Array(7).fill(0);
+        const wdOk = new Array(7).fill(0);
+        const viaMap = {};
         const dayMap = {};
         const total = { runs: 0, ok: 0, fail: 0, pts: 0 };
         items.forEach(function (it) {
@@ -571,17 +603,30 @@
             const at = Number(it.at) || 0;
             const d = new Date(at);
             const h = d.getHours();
+            const wd = d.getDay();
             const day = agentDayKey(at);
-            const rec = types[type] || (types[type] = { t: type, label: AGENT_LABELS[type] || type, runs: 0, ok: 0, fail: 0, pts: 0, lastAt: 0, lastOk: false, errs: {}, hours: new Array(24).fill(0), days: {} });
+            const via = String(it.via == null ? '' : it.via).slice(0, 32) || 'unknown';
+            const rec = types[type] || (types[type] = { t: type, label: AGENT_LABELS[type] || type, runs: 0, ok: 0, fail: 0, pts: 0, lastAt: 0, lastOk: false, errs: {}, hours: new Array(24).fill(0), days: {}, vias: {}, firstFailAt: 0, lastOkAt: 0 });
             rec.runs += 1;
-            if (ok) { rec.ok += 1; rec.pts += pts; rec.hours[h] += pts; rec.days[day] = (rec.days[day] || 0) + pts; }
-            else { rec.fail += 1; const e = String(it.err || 'failed'); rec.errs[e] = (rec.errs[e] || 0) + 1; }
+            if (ok) { rec.ok += 1; rec.pts += pts; rec.hours[h] += pts; rec.days[day] = (rec.days[day] || 0) + pts; if (at > rec.lastOkAt) rec.lastOkAt = at; }
+            else { rec.fail += 1; const e = String(it.err || 'failed'); rec.errs[e] = (rec.errs[e] || 0) + 1; if (!rec.firstFailAt || at < rec.firstFailAt) rec.firstFailAt = at; }
             if (at >= rec.lastAt) { rec.lastAt = at; rec.lastOk = ok; }
+            const vr = rec.vias[via] || (rec.vias[via] = { via: via, runs: 0, ok: 0, fail: 0, pts: 0 });
+            vr.runs += 1; if (ok) { vr.ok += 1; vr.pts += pts; } else vr.fail += 1;
+            const vm = viaMap[via] || (viaMap[via] = { via: via, runs: 0, ok: 0, fail: 0, pts: 0 });
+            vm.runs += 1; if (ok) { vm.ok += 1; vm.pts += pts; } else vm.fail += 1;
             total.runs += 1; if (ok) total.ok += 1; else total.fail += 1; total.pts += pts;
             hourRuns[h] += 1; if (ok) hourOk[h] += 1; hourPts[h] += pts;
+            wdRuns[wd] += 1; if (ok) wdOk[wd] += 1; wdPts[wd] += pts;
             const dm = dayMap[day] || (dayMap[day] = { day: day, pts: 0, runs: 0, ok: 0 });
             dm.runs += 1; if (ok) { dm.ok += 1; dm.pts += pts; }
         });
+        const viaRows = function (m) {
+            return Object.keys(m).map(function (k) {
+                const v = m[k];
+                return { via: v.via, runs: v.runs, ok: v.ok, fail: v.fail, pts: v.pts, okRate: v.runs ? Math.round(v.ok / v.runs * 100) : 0 };
+            }).sort(function (a, b) { return (b.okRate - a.okRate) || (b.runs - a.runs) || (a.via < b.via ? -1 : 1); });
+        };
         const list = Object.keys(types).map(function (k) {
             const r = types[k];
             const errKeys = Object.keys(r.errs).sort(function (a, b) { return (r.errs[b] - r.errs[a]) || (a < b ? -1 : 1); });
@@ -592,7 +637,9 @@
                 lastAt: r.lastAt, lastOk: r.lastOk,
                 topErr: errKeys.length ? errKeys[0] : '',
                 errs: errKeys.map(function (e) { return { err: e, n: r.errs[e], why: AGENT_ERR_WHY[e] || 'the task failed' }; }),
-                hours: r.hours, days: r.days
+                hours: r.hours, days: r.days,
+                vias: viaRows(r.vias),
+                recovered: r.ok > 0 && r.fail > 0 && r.lastOkAt > r.firstFailAt
             };
         });
         list.sort(function (a, b) { return (b.pts - a.pts) || (b.runs - a.runs) || (a.t < b.t ? -1 : 1); });
@@ -605,7 +652,41 @@
         const dayKeys = Object.keys(dayMap).sort();
         const byDay = dayKeys.slice(-14).map(function (k) { return dayMap[k]; });
         const bestDays = byDay.slice().sort(function (a, b) { return (b.pts - a.pts) || (a.day < b.day ? 1 : -1); }).slice(0, 3).filter(function (x) { return x.pts > 0; }).map(function (x) { return { day: x.day, pts: x.pts }; });
-        return { total: total, types: list, top: top, failing: failing, byHour: byHour, bestHours: bestHours, byDay: byDay, bestDays: bestDays };
+        const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const byWeekday = wdPts.map(function (pts, d) { return { d: d, label: WD[d], pts: pts, runs: wdRuns[d], ok: wdOk[d] }; });
+        const bestWeekday = byWeekday.filter(function (x) { return x.pts > 0; }).sort(function (a, b) { return (b.pts - a.pts) || (a.d - b.d); }).map(function (x) { return { d: x.d, label: x.label, pts: x.pts }; })[0] || null;
+        const byVia = viaRows(viaMap);
+        // 3.2.0: the trend (last 7 days vs the 7 before), the points lost to
+        // failures and the tasks that failed and then worked again.
+        const base = new Date(now == null ? Date.now() : Number(now));
+        const keyBack = function (back) { const d = new Date(base.getTime()); d.setDate(d.getDate() - back); return agentDayKey(d.getTime()); };
+        let last7 = 0;
+        let prev7 = 0;
+        for (let b = 0; b < 14; b += 1) {
+            const dm = dayMap[keyBack(b)];
+            if (!dm) continue;
+            if (b < 7) last7 += dm.pts; else prev7 += dm.pts;
+        }
+        const trend = { last7: last7, prev7: prev7, deltaPct: prev7 > 0 ? Math.round((last7 - prev7) / prev7 * 100) : null };
+        let lostPts = 0;
+        let lostTop = null;
+        list.forEach(function (x) {
+            if (!x.fail || !x.avg) return;
+            const pts = x.fail * x.avg;
+            lostPts += pts;
+            if (!lostTop || pts > lostTop.pts) lostTop = { t: x.t, label: x.label, pts: pts };
+        });
+        const lost = { pts: lostPts, top: lostTop };
+        const recovered = list.filter(function (x) { return x.recovered; }).map(function (x) { return x.t; });
+        const insights = [];
+        if (top.length) insights.push(top[0].label + ' pays most: ' + top[0].avg + ' pts a task');
+        if (failing.length) insights.push(failing[0].label + ' fails ' + failing[0].fail + ' of ' + failing[0].runs + ': ' + failing[0].why);
+        const goodVia = byVia.filter(function (v) { return v.runs >= 2 && v.okRate >= 80; })[0];
+        if (goodVia) insights.push(goodVia.via + ' works ' + goodVia.okRate + '% (' + goodVia.runs + ' runs)');
+        if (trend.deltaPct != null) insights.push('points ' + (trend.deltaPct >= 0 ? 'up ' : 'down ') + Math.abs(trend.deltaPct) + '% vs last week');
+        if (bestHours.length) insights.push('best hour: ' + String(bestHours[0].h).padStart(2, '0') + ':00');
+        if (bestWeekday) insights.push('best day: ' + bestWeekday.label);
+        return { total: total, types: list, top: top, failing: failing, byHour: byHour, bestHours: bestHours, byDay: byDay, bestDays: bestDays, byVia: byVia, byWeekday: byWeekday, bestWeekday: bestWeekday, trend: trend, lost: lost, recovered: recovered, insights: insights };
     }
     function agentCfgDefault() {
         return { v: 1, version: 0, via: {}, gapMs: AGENT_GAP_DEFAULT, earn: { keep: false, secondPass: -1 } };
@@ -795,6 +876,10 @@
         fix('daily', ['stale-action', 'server-false', 'no-action-id', 'no-rsc'], 'fix:daily:dom', 'dom', 'Daily set: use the page cards', 'The server action failed. The page cards are clicked on the page instead.');
         fix('more', ['stale-action', 'server-false', 'no-action-id'], 'fix:more:flyout', 'flyout', 'More activities: use the flyout report', 'The server action failed. The flyout report endpoint is tried instead.');
         fix('explore', ['not-credited'], 'fix:explore:page', 'page', 'Explore: open the search page', 'The background report did not credit the card. The search page is opened instead.');
+        // 3.2.0: if the other path is already in and still fails, try the first one again.
+        if (via.daily === 'dom') fix('daily', ['stale-action', 'server-false', 'no-action-id', 'no-rsc'], 'fix:daily:rsc', 'rsc', 'Daily set: use the server action', 'The page cards failed. The server action is tried again.');
+        if (via.more === 'flyout') fix('more', ['stale-action', 'server-false', 'no-action-id'], 'fix:more:rsc', 'rsc', 'More activities: use the server action', 'The flyout report failed. The server action is tried again.');
+        if (via.explore === 'page') fix('explore', ['not-credited'], 'fix:explore:flyout', 'flyout', 'Explore: use the background report', 'The search page did not credit the card. The background report is tried again.');
         if (rec.claim && rec.claim.fail >= AGENT_MIN_FAILS && topErrOf(rec.claim) === 'not-claimed') {
             const to = via.claim === 'edge' ? 'cta' : 'edge';
             add({ id: 'fix:claim:' + to, kind: 'fix', type: 'claim', err: 'not-claimed', title: to === 'edge' ? 'Claim: use the server action' : 'Claim: use the claim button', detail: to === 'edge' ? 'The claim button did not credit. The server claim action is tried instead.' : 'The server claim did not credit. The claim button on the page is tried instead.', why: 'Claim failed ' + rec.claim.fail + ' of ' + (rec.claim.ok + rec.claim.fail) + ' times: ' + whyOf('not-claimed') + '.', change: { key: 'via.claim', from: via.claim || 'cta', to: to } });
@@ -804,6 +889,13 @@
         if (slowType && cfg.gapMs !== AGENT_GAP_SLOW) {
             const r = rec[slowType];
             add({ id: 'fix:gap:slow', kind: 'fix', type: slowType, err: topErrOf(r), title: 'Reports: slow down', detail: 'Wait 2.5 s between report calls instead of 1.2 s.', why: labelOf(slowType) + ' failed ' + r.fail + ' of ' + (r.ok + r.fail) + ' times: ' + whyOf(topErrOf(r)) + '.', change: { key: 'gap', from: cfg.gapMs || AGENT_GAP_DEFAULT, to: AGENT_GAP_SLOW } });
+        }
+        // 3.2.0: the slow gap goes back to normal after 5 clean reports.
+        const reportTypes = ['daily', 'more', 'punch', 'quest'];
+        const recentReports = items.filter(function (it) { return it && reportTypes.indexOf(it.t) >= 0 && (Number(it.at) || 0) >= cut; });
+        const lastReports = recentReports.slice(-5);
+        if (cfg.gapMs === AGENT_GAP_SLOW && lastReports.length >= 5 && lastReports.every(function (it) { return it.ok === true; })) {
+            add({ id: 'timing:gap:fast', kind: 'timing', type: 'daily', title: 'Reports: back to the normal gap', detail: 'Wait 1.2 s between report calls again: the last reports all worked.', why: 'The last 5 reports worked with the slow gap.', change: { key: 'gap', from: AGENT_GAP_SLOW, to: AGENT_GAP_DEFAULT } });
         }
         // ---- better timing: wider gaps after searches that did not count or a captcha ----
         const sr = rec.search;
@@ -992,12 +1084,18 @@
         const fail = att.failing && att.failing.length ? att.failing[0] : null;
         const lastLearned = learned.length ? learned[learned.length - 1] : null;
         const learnedLine = lastLearned ? ('learned: ' + (lastLearned.title || lastLearned.id) + ' (' + (lastLearned.why || '') + ')') : (fail ? (fail.label + ' fails: ' + fail.why) : (top ? (top.label + ' pays most: ' + top.avg + ' pts a task') : 'no tasks yet'));
+        const insights = Array.isArray(att.insights) ? att.insights : [];
+        const insightLine = insights.slice(0, 3).join(' · ');
         return {
             round: mem.round,
             version: mem.version,
             learnedCount: learned.length,
             learned: learned.slice(-3).map(function (x) { return { id: x.id, title: x.title || x.id, why: x.why || '' }; }),
             learnedLine: learnedLine,
+            insightLine: insightLine,
+            insights: insights.slice(0, 4),
+            trend: att.trend || null,
+            lost: att.lost || null,
             top: top ? { label: top.label, pts: top.pts, avg: top.avg } : null,
             failing: fail ? { label: fail.label, fail: fail.fail, why: fail.why } : null,
             last: last ? { round: last.round, at: last.at, entered: last.entered, learned: last.learned, rolled: last.rolled || 0, proposals: (last.proposals || []).map(function (p) { return { id: p.id, kind: p.kind, title: p.title, result: p.result, why: p.why2 || p.why || '' }; }) } : null,
@@ -6589,7 +6687,7 @@
             state.progress[p.phase] = Math.min(limit, state.progress[p.phase] + 1);
             p.credited = true;
             if (typeof bumpDaySearches === 'function') bumpDaySearches();
-            try { journalNote('search', true, (typeof pointsPerSearchOf === 'function' ? pointsPerSearchOf(stats) : 5), why || 'page', ''); } catch (e) { /* optional */ }
+            try { journalNote('search', true, (typeof pointsPerSearchOf === 'function' ? pointsPerSearchOf(stats) : 5), why || 'page', '', { dur: Date.now() - (Number(p.at) || Date.now()) }); } catch (e) { /* optional */ }
         }
         state.pending = null;
         state.pendingSince = 0;
@@ -13688,11 +13786,13 @@
         const show = st.round > 0 || st.learnedCount > 0;
         refs.agentCard.hidden = !show;
         if (!show) return;
-        const sig = JSON.stringify([st.round, st.version, st.learnedLine, st.result, st.last ? st.last.proposals : null]);
+        const sig = JSON.stringify([st.round, st.version, st.learnedLine, st.insightLine, st.result, st.last ? st.last.proposals : null]);
         if (sig === agentSig) return;
         agentSig = sig;
         refs.agRound.textContent = 'round ' + st.round + (st.version ? ' · v' + st.version : '');
         refs.agLearned.textContent = st.learnedLine;
+        refs.agInsight.textContent = st.insightLine || '';
+        refs.agInsight.hidden = !st.insightLine;
         refs.agList.textContent = '';
         const props = st.last && Array.isArray(st.last.proposals) ? st.last.proposals : [];
         props.forEach(function (p) {
@@ -13764,6 +13864,21 @@
         };
         try {
             const p = copyText(text);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
+    // 3.2.0: copy the appeal text from the appeal helper card.
+    let appealFlashTimer = 0;
+    function copyAppeal() {
+        const flash = function (ok) {
+            if (refs.apSay) refs.apSay.textContent = ok ? 'copied' : 'copy failed';
+            if (appealFlashTimer) { try { clearTimeout(appealFlashTimer); } catch (e) { /* optional */ } }
+            appealFlashTimer = setTimeout(function () { appealFlashTimer = 0; if (refs.apSay) refs.apSay.textContent = ''; }, 1900);
+        };
+        try {
+            const p = copyText(APPEAL_TEXT);
             if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
         } catch (e) { /* fall through */ }
         flash(false);
@@ -14859,6 +14974,21 @@
         '.ag-row[data-result="entered"] .ag-chip{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}',
         '.ag-row[data-result="learned"] .ag-chip{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}',
         '.ag-result{margin-top:5px;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
+        '.ag-insight{font-size:11px;line-height:1.4;color:var(--dim);margin:-2px 0 5px}',
+        '.ag-insight[hidden]{display:none}',
+        '.appealcard{margin:8px 14px 0;padding:11px 12px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 34%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 9%,var(--panel)) 0%,var(--panel) 60%)}',
+        '.appealcard[hidden]{display:none}',
+        '.ap-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}',
+        '.ap-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}',
+        '.ap-copy{font-size:10.5px;font-weight:700;color:var(--brass);background:transparent;border:1px solid color-mix(in srgb,var(--brass) 40%,var(--line));border-radius:8px;padding:2px 8px;cursor:pointer}',
+        '.ap-copy:hover{background:color-mix(in srgb,var(--brass) 14%,transparent)}',
+        '.ap-say{font-size:10.5px;font-weight:700;color:var(--ok);margin-left:auto}',
+        '.ap-steps{margin:0 0 7px;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
+        '.ap-steps li{font-size:11.5px;line-height:1.4;color:var(--ink)}',
+        '.ap-text{margin:0;padding:8px 9px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,var(--panel));color:var(--dim);font:500 10.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}',
+        '.ap-link{display:inline-block;margin-top:7px;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
+        '.ap-link:hover{text-decoration:underline}',
+        '.card[data-ui="simple"] .whatsnew{margin-top:4px;padding:3px 8px 3px 9px}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -15394,6 +15524,17 @@
             el('div', { class: 'susp-sub', text: 'Microsoft suspended this Rewards account. The automator is off and will not retry.' }),
             el('a', { class: 'susp-link', href: 'https://rewards.bing.com/support', target: '_blank', rel: 'noopener', text: 'How to appeal →' })
         );
+        // 3.2.0: the appeal helper: the steps, the ready-to-copy text and the
+        // support link. Shown only when the account is suspended.
+        const apSay = el('span', { class: 'ap-say', role: 'status', 'aria-live': 'polite', text: '' });
+        const apCopy = el('button', { class: 'ap-copy', type: 'button', text: 'copy appeal text', title: 'Copy the appeal text', 'aria-label': 'Copy the appeal text', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyAppeal(); } } });
+        const apSteps = el('ol', { class: 'ap-steps' }, APPEAL_STEPS.map(function (st) { return el('li', { text: st }); }));
+        const appealCard = el('section', { class: 'appealcard', hidden: true, 'aria-label': 'Appeal helper' },
+            el('div', { class: 'ap-head' }, el('span', { class: 'ap-title', text: 'Appeal helper' }), apCopy, apSay),
+            apSteps,
+            el('pre', { class: 'ap-text', text: APPEAL_TEXT }),
+            el('a', { class: 'ap-link', href: APPEAL_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
+        );
         // 3.0.0: the what's new note: the last rounds in plain words, shown
         // once per version until the user clicks "got it".
         const wnText = el('span', { class: 'wn-text' }, el('b', { text: 'New in ' + VERSION }), el('span', { text: ': ' + WHATS_NEW.map(function (it) { return it.text; }).join(' · ') }));
@@ -15603,11 +15744,12 @@
         const agRound = el('span', { class: 'ag-round', text: 'round 0' });
         const agRun = el('button', { class: 'ag-run', type: 'button', text: 'run now', title: 'Run an AI agent round now', 'aria-label': 'Run an AI agent round now', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); agentRunNow(); } } });
         const agLearned = el('div', { class: 'ag-learned', text: '' });
+        const agInsight = el('div', { class: 'ag-insight', text: '' });
         const agList = el('div', { class: 'ag-list', role: 'list', 'aria-label': 'AI agent round proposals' });
         const agResult = el('div', { class: 'ag-result', text: '' });
         const agentCard = el('section', { class: 'agentcard', hidden: true, 'aria-label': 'AI agent' },
             el('div', { class: 'ag-head' }, el('span', { class: 'ag-title', text: 'AI agent' }), agRound, agRun),
-            agLearned, agList, agResult);
+            agLearned, agInsight, agList, agResult);
         // 2.97.0: Simple shows the report card of the day: what was done
         // today, the points earned and the time saved. Advanced hides it.
         const rcBadge = el('span', { class: 'rc-badge', text: '' });
@@ -15681,6 +15823,7 @@
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode, 'data-theme': themeOf(themeMode) },
             head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
+        card.insertBefore(appealCard, signinWarn);
         card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
         card.insertBefore(riskLine, lastAct);
@@ -15726,7 +15869,7 @@
         wrap.appendChild(edgeCard);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agList: agList, agResult: agResult, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -16241,6 +16384,7 @@
         const suspNow = (typeof suspendedNow === 'function' && !!suspendedNow()) || !!state.suspended || state.paused === 'suspended';
         if (refs.suspBanner) refs.suspBanner.hidden = !suspNow;
         if (refs.cta) refs.cta.hidden = suspNow;
+        if (refs.appealCard) refs.appealCard.hidden = !suspNow;
         refs.card.setAttribute('data-suspended', suspNow ? 'true' : 'false');
         if (refs.ball) refs.ball.setAttribute('data-suspended', suspNow ? 'true' : 'false');
 
@@ -16432,6 +16576,7 @@
                     dailySetDone: stats.dailySetDone != null ? Number(stats.dailySetDone) : null,
                     dailySetMax: stats.dailySetMax != null ? Number(stats.dailySetMax) : null,
                     signedIn: stats.signedIn !== false,
+                    streak: stats.streak != null ? Number(stats.streak) : null,
                     edge: !!(typeof EDGE_API !== 'undefined' && EDGE_API),
                     edgeBlocked: (typeof edgeBlockedNow === 'function' ? edgeBlockedNow() : false),
                     suspended: !!(typeof suspendedNow === 'function' && suspendedNow()),
@@ -16592,6 +16737,7 @@
             window.__RA_AGENT__ = {
                 version: VERSION,
                 gate: AGENT_GATE,
+                render: render,
                 agentRound: agentRound,
                 agentGate: agentGate,
                 agentApply: agentApply,

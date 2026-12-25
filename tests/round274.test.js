@@ -216,8 +216,8 @@ test('3.0.3: a wait from another Bing day is ignored', async () => {
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.1\.0/);
-  assert.match(source, /const VERSION = '3\.1\.0';/);
+  assert.match(source, /@version\s+3\.2\.0/);
+  assert.match(source, /const VERSION = '3\.2\.0';/);
   assert.match(source, /const PUNCH_WAIT_KEY = 'ra_punch_wait_v1';/);
   assert.match(source, /const PUNCH_WAIT_MS = 30 \* 60000;/);
   assert.match(source, /function readPunchWait\(day\)/);

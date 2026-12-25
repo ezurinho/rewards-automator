@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.1.0",
+ "version": "3.2.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.1.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.2.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -28,7 +28,7 @@
   {
    "name": "journal",
    "ok": true,
-   "detail": "{\"e1\":{\"at\":1798187307508,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798187307518,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+   "detail": "{\"e1\":{\"at\":1798197187911,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798197187918,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
   },
   {
    "name": "attribution",
@@ -61,6 +61,26 @@
    "detail": "{\"r3\":{\"ok\":false,\"why\":\"probe: the server claim is not available\",\"learned\":true},\"via\":\"\"}"
   },
   {
+   "name": "journalDur",
+   "ok": true,
+   "detail": "{\"at\":1798197187927,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
+  },
+  {
+   "name": "insights",
+   "ok": true,
+   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 00:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
+  },
+  {
+   "name": "reverseFix",
+   "ok": true,
+   "detail": "{\"daily\":[\"fix:daily:rsc\"],\"more\":[\"fix:more:rsc\"],\"explore\":[\"fix:explore:flyout\"]}"
+  },
+  {
+   "name": "gapReset",
+   "ok": true,
+   "detail": "{\"ids\":[\"timing:gap:fast\"],\"gate\":{\"ok\":true,\"why\":\"\"}}"
+  },
+  {
    "name": "runRound",
    "ok": true,
    "detail": "{\"round\":1,\"entered\":2,\"learned\":2,\"proposals\":[\"fix:search:frame:entered\",\"fix:daily:dom:entered\",\"fix:more:flyout:learned\",\"earn:keep:learned\"],\"version\":2}"
@@ -69,6 +89,11 @@
    "name": "card",
    "ok": true,
    "detail": "{\"advShown\":true,\"simpleShown\":false,\"roundTxt\":\"round 1 · v2\",\"learnedTxt\":\"learned: Keep earning: claim in the daily pass (max changes this round)\",\"resultTxt\":\"2 in · 2 learned\",\"chips\":[\"in\",\"in\",\"learned\",\"learned\"]}"
+  },
+  {
+   "name": "appeal",
+   "ok": true,
+   "detail": "{\"apHiddenBefore\":true,\"apShown\":true,\"apSteps\":4,\"apCopy\":\"copy appeal text\",\"apLink\":\"https://rewards.bing.com/support\",\"apHiddenAfter\":true,\"text\":\"Hello Microsoft Rewards Support,\\n\\nMy Mic\"}"
   },
   {
    "name": "secondPass",

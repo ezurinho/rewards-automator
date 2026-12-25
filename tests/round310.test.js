@@ -116,7 +116,7 @@ test('3.1.0: the task journal records every task with type, result, points, time
   for (const t of ['daily', 'more', 'explore', 'punch', 'quest', 'search', 'claim', 'keep', 'read', 'checkin', 'discovery']) {
     assert.match(source, new RegExp("journalNote\\('" + t + "', (?:true|false)"), 'the ' + t + ' task writes the journal');
   }
-  assert.match(source, /journalNote\('search', true, \(typeof pointsPerSearchOf === 'function' \? pointsPerSearchOf\(stats\) : 5\), why \|\| 'page', ''\)/);
+  assert.match(source, /journalNote\('search', true, \(typeof pointsPerSearchOf === 'function' \? pointsPerSearchOf\(stats\) : 5\), why \|\| 'page', '', \{ dur: Date\.now\(\) - \(Number\(p\.at\) \|\| Date\.now\(\)\) \}\)/);
   assert.match(source, /journalNote\('daily', false, 0, 'reportActivity', \(reportActionStale \? 'stale-action' : \(reportActionAnswered \? 'server-false' : 'network'\)\)\)/);
   assert.match(source, /journalNote\('search', false, 0, 'http', 'http-fail'\)/);
   assert.match(source, /journalNote\('search', false, 0, 'page', 'no-credit'\)/);
@@ -247,9 +247,9 @@ test('3.1.0: the agent proposes fixes for failing tasks, better timing and new w
   assert.deepEqual(ids(r), []);
   r = round([{ at: NOW - 3600000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' }, { at: NOW - 7200000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' }], null, {}, { learned: [], applied: [{ id: 'fix:daily:dom' }] });
   assert.deepEqual(ids(r), []);
-  // the current path is never proposed again
+  // the current path is never proposed again: the other path is proposed instead
   r = round([{ at: NOW - 3600000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' }, { at: NOW - 7200000, t: 'daily', ok: false, pts: 0, via: 'reportActivity', err: 'stale-action' }], null, {}, { learned: [], applied: [] }, Object.assign(fns.agentCfgDefault(), { via: { daily: 'dom' } }));
-  assert.deepEqual(ids(r), []);
+  assert.deepEqual(ids(r), ['fix:daily:rsc']);
   // at most 4 proposals in one round
   r = round([
     { at: NOW - 3600000, t: 'search', ok: false, pts: 0, via: 'http', err: 'http-fail' }, { at: NOW - 7200000, t: 'search', ok: false, pts: 0, via: 'http', err: 'http-fail' },
@@ -549,14 +549,14 @@ test('3.1.0: the AI agent card shows what it learned, the round proposals and th
 
 test('3.1.0: the extension package is 3.1.0 and the popup shows the AI agent card', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.1.0');
+  assert.equal(manifest.version, '3.2.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.1\.0';/);
-  assert.match(ext('popup.html'), /v3\.1\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.1\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.1\.0';/);
-  assert.match(source, /\/\/ @version\s+3\.1\.0/);
-  assert.match(source, /const VERSION = '3\.1\.0';/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.2\.0';/);
+  assert.match(ext('popup.html'), /v3\.2\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.2\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.2\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.2\.0/);
+  assert.match(source, /const VERSION = '3\.2\.0';/);
   assert.match(source, /\{ v: '3\.1\.0', text: 'AI agent, task journal, safer fixes' \}/);
 });
 

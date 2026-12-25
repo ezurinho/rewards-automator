@@ -9,7 +9,26 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.1.0';
+let version = '3.2.0';
+const APPEAL_TEXT = [
+  'Hello Microsoft Rewards Support,',
+  '',
+  'My Microsoft Rewards account was suspended on or around [DATE]. The account had about [POINTS] points and a streak of [DAYS] days.',
+  '',
+  'I want to be honest with you: I used a browser script that did Bing searches and some Rewards tasks for me. I understand now that this breaks the Microsoft Rewards rules, which say not to use programs, bots or macros to search. I have turned the script off and removed it. I will not use it again.',
+  '',
+  'Please review my account by hand. I am sorry for the trouble, and I would like to earn points the normal way again. I can give you any more information you need.',
+  '',
+  'Thank you for your time,',
+  '[YOUR NAME]',
+  '[THE EMAIL OF THE ACCOUNT]'
+].join('\n');
+const APPEAL_STEPS = [
+  'Open the support page and sign in with the suspended account.',
+  'Pick the Rewards account topic (Account suspended).',
+  'Paste the text below, fill the date, points and streak, then send.',
+  'Keep the confirmation number. Support answers by email in a few days.'
+];
 
 function fmt(n) {
   if (n == null || !Number.isFinite(Number(n))) return '–';
@@ -72,11 +91,36 @@ function paint() {
   const mode = $('mode');
   mode.hidden = !(st && st.edge && !blocked && !suspended);
   $('susp').hidden = !suspended;
+  $('appeal').hidden = !suspended;
 
   $('today').textContent = st && st.today != null ? fmt(st.today) : '–';
   $('left').textContent = st && st.leftPoints != null ? fmt(st.leftPoints) + ' pts' : (st && st.left != null ? st.left + ' left' : '–');
   $('dset').textContent = st && st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–';
   $('claim').textContent = st && st.claimable != null ? fmt(st.claimable) + ' pts' : '–';
+
+  const todayN = st && st.today != null ? Number(st.today) : null;
+  const leftN = st && st.leftPoints != null ? Number(st.leftPoints) : null;
+  const totalN = todayN != null && leftN != null ? todayN + leftN : 0;
+  const rail = $('rail');
+  const railFill = $('railFill');
+  if (rail && railFill) {
+    const showRail = totalN > 0 && todayN != null;
+    rail.hidden = !showRail;
+    if (showRail) {
+      const pct = Math.max(0, Math.min(100, Math.round(todayN / totalN * 100)));
+      railFill.style.width = pct + '%';
+      rail.title = 'today ' + fmt(todayN) + ' of ' + fmt(totalN) + ' pts';
+      rail.setAttribute('aria-label', rail.title);
+    }
+  }
+  const meta = $('meta');
+  if (meta) {
+    const parts = [];
+    if (st && st.streak != null) parts.push('streak ' + fmt(st.streak) + ' days');
+    if (st && st.points != null) parts.push(fmt(st.points) + ' pts');
+    meta.hidden = parts.length === 0;
+    meta.textContent = parts.join(' · ');
+  }
 
   const line = $('status');
   let text = '';
@@ -104,6 +148,7 @@ function paint() {
   if (ag && ag.round) {
     $('agentRound').textContent = 'round ' + ag.round + (ag.version ? ' · v' + ag.version : '');
     $('agentLearned').textContent = ag.learnedLine || '–';
+    $('agentInsight').textContent = ag.insightLine || '–';
     $('agentLast').textContent = ag.last ? ag.result + ' · ' + (ag.last.proposals || []).map(function (p) { return p.title + ' (' + p.result + ')'; }).join(' · ') : 'no round yet';
   }
 
@@ -208,5 +253,30 @@ $('check').addEventListener('click', async function () {
 $('upd').addEventListener('click', function () {
   if (updateInfo && updateInfo.state === 'newer') chrome.tabs.create({ url: chrome.runtime.getURL('update.html') });
 });
+$('appealCopy').addEventListener('click', async function () {
+  const btn = $('appealCopy');
+  let ok = false;
+  try { await navigator.clipboard.writeText(APPEAL_TEXT); ok = true; } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = APPEAL_TEXT;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = !!document.execCommand('copy');
+      ta.remove();
+    } catch (e2) { ok = false; }
+  }
+  btn.textContent = ok ? 'copied ✓' : 'copy failed';
+  setTimeout(function () { btn.textContent = 'copy appeal text'; }, 1800);
+});
+(function () {
+  const box = $('appealSteps');
+  if (!box) return;
+  APPEAL_STEPS.forEach(function (s) { const li = document.createElement('li'); li.textContent = s; box.appendChild(li); });
+})();
 
 init();

@@ -19,6 +19,8 @@ Every task attempt writes one entry to `ra_journal_v1`:
 
 The journal keeps the last 400 entries. A repeat of the exact same entry within 1.2 s is dropped, so a task that calls the hook twice is counted once.
 
+3.2.0 adds two optional fields: `dur` (how long the task took, in ms, capped at 10 minutes) and `note` (a short text, 60 chars). `journalNote(type, ok, pts, via, err, extra)` takes them in the `extra` object. The search credit hook passes the real duration (`Date.now() - p.at`).
+
 ## The attribution engine
 
 `agentAttribution(journal, now)` is a pure function over the journal. It returns:
@@ -31,6 +33,12 @@ The journal keeps the last 400 entries. A repeat of the exact same entry within 
 - `bestHours`: the three best hours by points.
 - `byDay`: the last 14 days with points, runs and ok.
 - `bestDays`: the three best days by points.
+- `byVia`: every endpoint or selector with runs, ok, fail, points and ok rate, sorted by ok rate then runs. Each task type also carries its own `vias` list.
+- `byWeekday` and `bestWeekday`: points, runs and ok per weekday (Sun to Sat) and the best one.
+- `trend`: points in the last 7 days (`last7`), the 7 days before (`prev7`) and `deltaPct` (null when there is no earlier week).
+- `lost`: points lost to failures (`fail * avg` per task type), with the top task.
+- `recovered`: the task types that failed and later worked again.
+- `insights`: up to 6 short lines in plain words: the top payer, the top failing task with the reason, a path that works (2 or more runs, 80% ok rate or more), the trend, the best hour and the best day.
 
 ## The agent round
 
@@ -44,6 +52,8 @@ The journal keeps the last 400 entries. A repeat of the exact same entry within 
   - Explore failed with `not-credited`: open the search page (`via.explore` → `page`).
   - Claim failed with `not-claimed`: use the other claim path (`via.claim` → `edge` or `cta`).
   - Punch card or quest failed with `stale-action`, `server-false` or `no-action-id`: slow the reports down (`gap` → 2500 ms).
+  - **Reverse fixes (3.2.0):** when the other path is already in and still fails, the agent proposes the first one again: Daily set `dom` → `rsc` (`fix:daily:rsc`), More activities `flyout` → `rsc` (`fix:more:rsc`), Explore `page` → `flyout` (`fix:explore:flyout`). A rolled back change is learned, so the agent never ping-pongs between two paths.
+  - **Gap reset (3.2.0):** when the report gap is 2.5 s and the last 5 reports in the last 3 days all worked, the agent proposes the normal gap again (`timing:gap:fast`, `gap` 2500 → 1200).
 - **Better timing**:
   - Two or more searches that did not count or a captcha in the last 3 days: wait longer (`timing` → min + 15 s, max + 30 s, inside 45 to 300 s).
   - The agent widened the gap and the last 5 searches all counted: go back to 45 to 150 s (`timing:reset`).
@@ -90,10 +100,11 @@ The panel shows the **AI agent** card in Advanced (Simple stays clean). It shows
 
 - the round number and the config version (`round 3 · v2`);
 - what it learned: the newest learned failure with the reason, else the failing task and why, else the task that pays most;
+- an insight line (3.2.0): the first three attribution insights joined with ` · ` (for example `Claim pays most: 423 pts a task · Daily set fails 2 of 2: the server action id was old · best hour: 07:00`);
 - the proposals of the last round with a chip: `in` for an entered change, `learned` for a refused one;
 - the result: `2 in · 1 learned` (and `· 1 rolled back` when a change was rolled back);
 - a **run now** button that runs a round right away.
 
-The extension popup shows the same card in a small form: the round and version, the learned line and the last round result with the proposal titles.
+The extension popup shows the same card in a small form: the round and version, the learned line, the insight line and the last round result with the proposal titles.
 
 The card is hidden until the agent has run at least once.

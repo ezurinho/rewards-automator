@@ -11,6 +11,7 @@
   --ok: #67d391;
   --warn: #f0c55a;
   --bad: #ef7b6b;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: var(--bg); }
@@ -161,3 +162,23 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .agent-round { margin-left: auto; font: 700 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--dim); }
 .agent-learned { font-size: 11.5px; line-height: 1.4; color: var(--ink); }
 .agent-last { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--dim); }
+
+.rail { height: 4px; margin: 7px 14px 0; border-radius: 999px; background: var(--line); overflow: hidden; }
+.rail[hidden] { display: none; }
+.rail-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #f3c66d 0%, var(--brass) 100%); transition: width .35s ease; }
+.meta { margin: 6px 14px 0; font-size: 11px; font-weight: 600; color: var(--dim); }
+.meta[hidden] { display: none; }
+.agent-insight { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--dim); }
+.appeal { margin: 8px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba(233, 176, 74, .34); background: linear-gradient(160deg, rgba(233, 176, 74, .09) 0%, var(--panel) 62%); }
+.appeal[hidden] { display: none; }
+.appeal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.appeal-title { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--brass); }
+.appeal-copy { margin-left: auto; font: 700 10.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--brass); background: transparent; border: 1px solid rgba(233, 176, 74, .42); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+.appeal-copy:hover { background: rgba(233, 176, 74, .14); }
+.appeal-copy:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.appeal-steps { margin: 0 0 6px; padding-left: 17px; display: flex; flex-direction: column; gap: 2px; }
+.appeal-steps li { font-size: 11px; line-height: 1.4; color: var(--ink); }
+.appeal-link { font-size: 11.5px; font-weight: 800; color: var(--brass); text-decoration: none; }
+.appeal-link:hover { text-decoration: underline; }
+.susp-link:focus-visible, .appeal-link:focus-visible, .menu button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .pill[data-state="running"]::before { animation: none; } .btn, .rail-fill { transition: none; } }

@@ -1,0 +1,56 @@
+# Suspension risk and how to avoid it
+
+Microsoft Rewards can suspend an account when its automated systems see activity that looks like a bot, a macro or a script. A suspension freezes the points and the streak. This page explains the risk in plain words and what you can do to lower it.
+
+## What Microsoft says
+
+The official help page ("Limiting your searches in Microsoft Rewards") lists the signs:
+
+- Searches that come back to back with no pause.
+- Searches that always wait the same time.
+- Spamming letters, numbers or the same word.
+- Clicking through articles or cards very fast.
+- Using programs, bots or macros to search.
+
+It also says repeated violations can suspend the account and invalidate the points. The full rules are on the Microsoft Support site.
+
+## What the automator does to stay safe
+
+- **Slow, random gaps.** Searches wait 45 to 150 seconds by default, with a real break of 6 to 18 minutes after every 4 searches.
+- **A daily cap.** Safe mode stops at 30 searches a day.
+- **Natural queries.** Searches use a large list of everyday topics and Bing suggestions, with no repeats in the same day.
+- **No app-only calls.** The Bing app channel (the Android token and the `prod.rewardsplatform.microsoft.com` endpoints) is off. The script only uses the same Bing and Rewards pages and API calls the site itself uses.
+- **Stops on a captcha.** A verification page stops the run. Nothing retries by itself: solve it in Bing and press Start again.
+- **Stops on a suspension.** When the Rewards page or an API answer says the account is suspended, the script and the extension stop every task at once, turn auto off and show a red banner. Nothing retries.
+- **The AI agent stays inside the safe range.** It can only change paths, the report gap (1.2 or 2.5 s), the search gap inside 45 to 300 seconds, and two earn options. It never touches the daily cap, the safety settings, points, redeem or the account. It makes at most 2 changes per round, and a change that does not help is rolled back after 2 days.
+
+## How to lower the risk
+
+1. **Keep the safe defaults.** Do not lower the search gap below 45 seconds or raise the daily cap. The script moves old fast settings back to the safe range on load for a reason.
+2. **Do not run it all day.** A few passes a day is enough. The daily cap and the breaks are there to look like a normal person.
+3. **One account per person.** Multiple accounts in one household is one of the reasons Microsoft lists for a suspension.
+4. **No VPN, no proxy, no country hopping.** Use the same network and the same browser you always use.
+5. **Do not run other bots or scripts on the same account.** Two automators on one account look twice as bad.
+6. **Keep the account normal.** Use Bing and Rewards by hand now and then (read a card, check the dashboard). A real person uses the account too.
+7. **Do not share the account.** One person, one sign in.
+8. **Watch the status line.** If Bing asks for verification, stop and solve it by hand. If the panel shows the red banner, the account is suspended: stop and read [APPEAL.md](APPEAL.md).
+9. **Update the script.** New versions carry the latest safety fixes. Tampermonkey updates by itself; the extension checks GitHub every 6 hours.
+
+## Signs of a suspension
+
+- The dashboard shows "Your Microsoft Rewards account has been suspended".
+- The points do not move and the Daily set does not open.
+- The panel or the popup shows the red banner **Account suspended — automation stopped**.
+
+## What to do if it happens
+
+1. The automator stops by itself. Do not start it again.
+2. Open the **Appeal helper** in the panel or the popup: it has the steps, the ready-to-copy appeal text and the support link.
+3. Follow [APPEAL.md](APPEAL.md): open `https://rewards.bing.com/support`, pick the account topic, paste the text, fill the date, the points and the streak, and send the form once.
+4. Wait for the email answer. Do not send the same form many times a day.
+5. While you wait: no VPN, no second account, no new bot.
+
+## After the account is back
+
+- The suspension flag stays in storage until you clear it. Remove the `ra_suspended_v1` key (Tampermonkey storage or the extension storage) or reinstall the script, then sign in again.
+- Keep the safe defaults. If you want to be extra careful, run the Daily set and the claims by hand for a while and let the script do only the searches with the slow gap.
