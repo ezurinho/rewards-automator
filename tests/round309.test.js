@@ -212,13 +212,13 @@ test('3.0.9: rewardsFetch retries a failed GET once and never retries a POST', a
 
 test('3.0.9: the extension package is 3.0.9 and carries the notice and update page hooks', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.10.0');
+  assert.equal(manifest.version, '3.11.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.10\.0';/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.11\.0';/);
   assert.match(ext('popup.html'), /id="mode"/);
-  assert.match(ext('popup.html'), /v3\.10\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.10\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.10\.0';/);
+  assert.match(ext('popup.html'), /v3\.11\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.11\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.11\.0';/);
   assert.match(ext('background.js'), /ra-open-update/);
   assert.match(ext('background.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(ext('popup.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
@@ -240,9 +240,9 @@ test('3.0.9: the README, CHANGELOG and research doc cover 3.0.9', () => {
   assert.match(doc, /Edge 159/);
   assert.match(doc, /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(doc, /Edge mode/);
-  assert.match(source, /\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \}/);
-  assert.match(source, /\/\/ @version\s+3\.10\.0/);
-  assert.match(source, /const VERSION = '3\.10\.0';/);
+  assert.match(source, /\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \}/);
+  assert.match(source, /\/\/ @version\s+3\.11\.0/);
+  assert.match(source, /const VERSION = '3\.11\.0';/);
 });
 
 test('3.0.9: a suspended account stops every task at once and shows the banner', () => {

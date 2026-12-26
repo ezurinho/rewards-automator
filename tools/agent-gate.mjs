@@ -47,11 +47,19 @@ const init = ({ source }) => {
   }
   window.Date = FakeDate;
   window.__raAdvance = (ms) => { fixedNow += Number(ms) || 0; };
+  // 3.11.0: hold the slow background timers while the checks run, so a slow
+  // machine never pulls the state in the middle of a check.
+  const realSetInterval = window.setInterval.bind(window);
+  window.__raGateHold = false;
+  window.setInterval = function (fn, ms) {
+    const args = Array.prototype.slice.call(arguments, 2);
+    return realSetInterval(function () { if (!window.__raGateHold) fn.apply(window, args); }, ms);
+  };
   const P = 'gm:';
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.10.0';
+  window.__RA_EXT__ = '3.11.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -82,16 +90,17 @@ const init = ({ source }) => {
 const runChecks = async () => {
   const A = window.__RA_AGENT__;
   const out = [];
-  const add = (name, ok, detail) => out.push({ name, ok: !!ok, detail: String(detail == null ? '' : detail).slice(0, 400) });
+  const add = (name, ok, detail) => out.push({ name, ok: !!ok, detail: String(detail == null ? '' : detail).slice(0, 1400) });
   const NOW = Date.now();
   const sh = document.querySelector('#ra-host') ? document.querySelector('#ra-host').shadowRoot : null;
   const shown = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).display !== 'none';
   const uiClick = () => { const u = sh && sh.querySelector('.uimode'); if (u) u.click(); };
   const uiOf = () => { const c = sh && sh.querySelector('.card'); return c ? c.getAttribute('data-ui') : ''; };
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
+  window.__raGateHold = true;
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.10.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.11.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -366,7 +375,7 @@ const runChecks = async () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.10.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.11.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -475,7 +484,7 @@ const runChecks = async () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.10.0:daily target, weekend off, pause until tomorrow, polish|3.9.0:quiet hours, year in points, polish|3.8.0:yearly report, related searches, polish',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.11.0:snooze, weekly target, settings backup, gap presets|3.10.0:daily target, weekend off, pause until tomorrow, polish|3.9.0:quiet hours, year in points, polish',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -908,6 +917,142 @@ const runChecks = async () => {
   add('pauseUntil', puBefore.shown === true && puBefore.text === 'pause until tomorrow' && puBefore.pressed === 'false' && puBefore.on === false && puUntil > Date.now() && puAfter.paused === true && puAfter.stored === puUntil && puAfter.pressed === 'true' && puAfter.on === true && /^Paused until tomorrow · resumes at \d\d:\d\d \(\d+h \d\dm\)\.$/.test(puAfter.status) && puEarly === false && puStill === true && puBack === true && puDone.paused === false && puDone.stored === 0 && puDone.autoDaily === true,
     JSON.stringify({ puBefore, puUntil, puAfter, puEarly, puStill, puBack, puDone }));
 
+  // 44. 3.11.0: snooze: pause auto for one hour, the button, the status and the auto resume
+  const keepSN = { autoDaily: A.state.autoDaily, autoPaused: A.state.autoPaused, pausedUntil: A.state.pausedUntil, pausedKind: A.state.pausedKind, paused: A.state.paused, pausedAt: A.state.pausedAt, autoCooldownUntil: A.state.autoCooldownUntil, running: A.state.running, dailyOnly: A.state.dailyOnly, workTab: A.state.workTab, weeklyTarget: A.state.weeklyTarget, dailyTarget: A.state.dailyTarget, weekendOff: A.state.weekendOff, lastNoCreditAt: A.state.lastNoCreditAt };
+  A.state.autoDaily = true; A.state.autoPaused = false; A.state.pausedUntil = 0; A.state.pausedKind = ''; A.state.paused = ''; A.state.pausedAt = 0; A.state.autoCooldownUntil = 0; A.state.running = false; A.state.dailyOnly = false; A.state.workTab = false; A.state.weeklyTarget = 0; A.state.dailyTarget = 0; A.state.weekendOff = false; A.state.lastNoCreditAt = 0;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const snBtn = sh.querySelector('.snooze');
+  const snBefore = { shown: shown(snBtn), text: snBtn ? snBtn.textContent : '', pressed: snBtn ? snBtn.getAttribute('aria-pressed') : '', on: snBtn ? snBtn.classList.contains('on') : null };
+  const snUntil = A.snoozeAuto();
+  const snAfter = { until: snUntil, paused: A.state.autoPaused, stored: A.state.pausedUntil, kind: A.state.pausedKind, pressed: sh.querySelector('.snooze').getAttribute('aria-pressed'), on: sh.querySelector('.snooze').classList.contains('on'), status: sh.querySelector('.status').textContent };
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const snSimple = { btn: shown(sh.querySelector('.snooze')), status: sh.querySelector('.status').textContent };
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const snEarly = A.autoRetryPaused(snUntil - 1000);
+  const snStill = A.state.autoPaused;
+  const snBack = A.autoRetryPaused(snUntil);
+  const snDone = { paused: A.state.autoPaused, stored: A.state.pausedUntil, kind: A.state.pausedKind, autoDaily: A.state.autoDaily };
+  const snTomUntil = A.pauseUntilTomorrow();
+  const snTom = { kind: A.state.pausedKind, status: sh.querySelector('.status').textContent };
+  const snTomBack = A.autoRetryPaused(snTomUntil);
+  A.state.autoDaily = keepSN.autoDaily; A.state.autoPaused = keepSN.autoPaused; A.state.pausedUntil = keepSN.pausedUntil; A.state.pausedKind = keepSN.pausedKind; A.state.paused = keepSN.paused; A.state.pausedAt = keepSN.pausedAt; A.state.autoCooldownUntil = keepSN.autoCooldownUntil; A.state.running = keepSN.running; A.state.dailyOnly = keepSN.dailyOnly; A.state.workTab = keepSN.workTab; A.state.weeklyTarget = keepSN.weeklyTarget; A.state.dailyTarget = keepSN.dailyTarget; A.state.weekendOff = keepSN.weekendOff; A.state.lastNoCreditAt = keepSN.lastNoCreditAt;
+  A.render();
+  add('snooze', snBefore.shown === true && snBefore.text === 'pause 1 hour' && snBefore.pressed === 'false' && snBefore.on === false && A.SNOOZE_MS === 3600000 && snUntil === Date.now() + 3600000 && snAfter.paused === true && snAfter.stored === snUntil && snAfter.kind === 'snooze' && snAfter.pressed === 'true' && snAfter.on === true && /^Paused for 1 hour · resumes at 13:00 \(1h 00m\)\.$/.test(snAfter.status) && snSimple.btn === false && snSimple.status === 'Paused for 1 hour' && snEarly === false && snStill === true && snBack === true && snDone.paused === false && snDone.stored === 0 && snDone.kind === '' && snDone.autoDaily === true && snTom.kind === 'tomorrow' && /^Paused until tomorrow · resumes at \d\d:\d\d \(\d+h \d\dm\)\.$/.test(snTom.status) && snTomBack === true,
+    JSON.stringify({ snBefore, snUntil, snAfter, snSimple, snEarly, snStill, snBack, snDone, snTom, snTomBack }));
+
+  // 45. 3.11.0: weekly target: hit when the week reaches it, the field and the status
+  const wHist2 = {};
+  for (let b = 13; b >= 0; b -= 1) {
+    const d = new Date(NOW); d.setDate(d.getDate() - b);
+    const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    wHist2[k] = { points: 3200 - b * 100, lifetime: 40000 - b * 100, today: b >= 7 ? 100 : (b === 3 ? 180 : 120) };
+  }
+  const wtFri = new Date(2026, 11, 25, 12, 0, 0, 0).getTime();
+  const wtSat = new Date(2026, 11, 26, 12, 0, 0, 0).getTime();
+  const wtSun = new Date(2026, 11, 27, 23, 30, 0, 0).getTime();
+  const wtMon = new Date(2026, 11, 28, 0, 0, 0, 0).getTime();
+  const wtNextMon = new Date(2027, 0, 4, 0, 0, 0, 0).getTime();
+  const wtHit = A.weeklyTargetHit(900, 900);
+  const wtLow = A.weeklyTargetHit(899, 900);
+  const wtOff = A.weeklyTargetHit(900, 0);
+  const wtNull = A.weeklyTargetHit(null, 900);
+  const wtFriAt = A.weekResetAt(wtFri);
+  const wtSatAt = A.weekResetAt(wtSat);
+  const wtSunAt = A.weekResetAt(wtSun);
+  const wtMonAt = A.weekResetAt(new Date(2026, 11, 28, 10, 0, 0, 0).getTime());
+  const keepWT = { weeklyTarget: A.state.weeklyTarget, dailyTarget: A.state.dailyTarget, weekendOff: A.state.weekendOff, autoDaily: A.state.autoDaily, autoPaused: A.state.autoPaused, pausedUntil: A.state.pausedUntil, pausedKind: A.state.pausedKind, paused: A.state.paused, pausedAt: A.state.pausedAt, autoCooldownUntil: A.state.autoCooldownUntil, running: A.state.running, dailyOnly: A.state.dailyOnly, workTab: A.state.workTab, lastNoCreditAt: A.state.lastNoCreditAt, today: A.stats.today, signedIn: A.stats.signedIn };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist2));
+  A.stats.signedIn = true; A.stats.today = 120;
+  A.state.weeklyTarget = 900; A.state.dailyTarget = 0; A.state.weekendOff = false; A.state.autoDaily = false; A.state.autoPaused = false; A.state.pausedUntil = 0; A.state.pausedKind = ''; A.state.paused = ''; A.state.pausedAt = 0; A.state.autoCooldownUntil = 0; A.state.running = false; A.state.dailyOnly = false; A.state.workTab = false; A.state.lastNoCreditAt = 0;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const wtField = sh.querySelector('.field.weekly');
+  const wtInput = wtField ? wtField.querySelector('input') : null;
+  const wtAdv = { shown: shown(wtField), label: wtField ? wtField.querySelector('label span').textContent : '', value: wtInput ? wtInput.value : '', max: wtInput ? wtInput.getAttribute('max') : '', step: wtInput ? wtInput.getAttribute('step') : '', status: sh.querySelector('.status').textContent };
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const wtSimple = { field: shown(sh.querySelector('.field.weekly')), status: sh.querySelector('.status').textContent };
+  if (uiOf() !== 'advanced') uiClick();
+  A.state.weeklyTarget = 0;
+  A.render();
+  const wtOffStatus = sh.querySelector('.status').textContent;
+  A.state.weeklyTarget = keepWT.weeklyTarget; A.state.dailyTarget = keepWT.dailyTarget; A.state.weekendOff = keepWT.weekendOff; A.state.autoDaily = keepWT.autoDaily; A.state.autoPaused = keepWT.autoPaused; A.state.pausedUntil = keepWT.pausedUntil; A.state.pausedKind = keepWT.pausedKind; A.state.paused = keepWT.paused; A.state.pausedAt = keepWT.pausedAt; A.state.autoCooldownUntil = keepWT.autoCooldownUntil; A.state.running = keepWT.running; A.state.dailyOnly = keepWT.dailyOnly; A.state.workTab = keepWT.workTab; A.state.lastNoCreditAt = keepWT.lastNoCreditAt; A.stats.today = keepWT.today; A.stats.signedIn = keepWT.signedIn;
+  window.GM_deleteValue('ra_pts_v1');
+  A.render();
+  add('weeklyTarget', wtHit === true && wtLow === false && wtOff === false && wtNull === false && wtFriAt === wtMon && wtSatAt === wtMon && wtSunAt === wtMon && wtMonAt === wtNextMon && wtAdv.shown === true && wtAdv.label === 'Weekly target (0 = off)' && wtAdv.value === '900' && wtAdv.max === '5000' && wtAdv.step === '50' && /^Weekly target reached · 900 pts · resumes Mon 00:00 \(2d 11h 5[89]m\)\.$/.test(wtAdv.status) && wtSimple.field === false && wtSimple.status === 'Weekly target reached' && !/^Weekly target reached/.test(wtOffStatus),
+    JSON.stringify({ wtHit, wtLow, wtOff, wtNull, wtFriAt, wtSatAt, wtSunAt, wtMonAt, wtAdv, wtSimple, wtOffStatus }));
+
+  // 46. 3.11.0: settings backup: copy and paste the settings and the goal as text
+  const sbGoal = { kind: 'reward', id: 'g1', title: 'Test goal', points: 500 };
+  const sbTxt = A.settingsExport(A.state, sbGoal, { theme: 'dark', ui: 'advanced', rgb: 'off' });
+  let sbJson = null; try { sbJson = JSON.parse(sbTxt); } catch (e) { sbJson = null; }
+  const sbKeys = A.SETTINGS_KEYS.join(',');
+  const sbBack = A.settingsImport(sbTxt);
+  const sbBad = A.settingsImport('not json');
+  const sbOther = A.settingsImport('{"app":"other","v":1}');
+  const sbClamp = A.settingsImport(JSON.stringify({ app: 'rewards-automator', v: 1, state: { dailyTarget: 9999, weeklyTarget: 99999, minMs: 1000, maxMs: 500, quietFrom: 30, quietTo: 99, desktopCount: 999, mobileCount: -5, bogus: 1 }, goal: { title: '', points: 0 } }));
+  const sbNoProg = !!sbJson && sbJson.state && sbJson.state.points === undefined && sbJson.state.history === undefined && sbJson.state.runs === undefined && sbJson.state.log === undefined;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const sbCopy = sh.querySelector('.copysettings');
+  const sbPaste = sh.querySelector('.pastesettings');
+  const sbBtns = { copyShown: shown(sbCopy), copyText: sbCopy ? sbCopy.textContent : '', pasteShown: shown(sbPaste), pasteText: sbPaste ? sbPaste.textContent : '' };
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const sbSimple = { copy: shown(sh.querySelector('.copysettings')), paste: shown(sh.querySelector('.pastesettings')) };
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const waitFlash = async (want) => {
+    let txt = '';
+    for (let i = 0; i < 30; i += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+      txt = sh.querySelector('.status').textContent;
+      if (want.indexOf(txt) >= 0) return txt;
+    }
+    return txt;
+  };
+  if (sbCopy) sbCopy.click();
+  const sbCopied = await waitFlash(['Settings copied', 'Copy failed']);
+  if (sbPaste) sbPaste.click();
+  const sbRestored = await waitFlash(['Settings restored', 'Clipboard blocked', 'Not rewards-automator settings']);
+  add('settingsBackup', sbKeys === 'autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify' && !!sbJson && sbJson.app === 'rewards-automator' && sbJson.v === 1 && sbJson.version === '3.11.0' && sbJson.goal && sbJson.goal.title === 'Test goal' && sbJson.goal.points === 500 && sbJson.theme === 'dark' && sbJson.ui === 'advanced' && sbJson.rgb === 'off' && sbNoProg === true && sbBack.ok === true && sbBack.state.dailyTarget === A.state.dailyTarget && sbBack.state.weeklyTarget === A.state.weeklyTarget && sbBack.state.minMs === A.state.minMs && sbBack.state.maxMs === A.state.maxMs && sbBack.state.quietFrom === A.state.quietFrom && sbBack.state.quietTo === A.state.quietTo && sbBack.state.autoDaily === A.state.autoDaily && sbBack.goal && sbBack.goal.title === 'Test goal' && sbBack.goal.points === 500 && sbBack.extra.theme === 'dark' && sbBack.extra.ui === 'advanced' && sbBack.extra.rgb === 'off' && sbBad.ok === false && sbBad.error === 'Not rewards-automator settings' && sbOther.ok === false && sbClamp.ok === true && sbClamp.state.dailyTarget === 1000 && sbClamp.state.weeklyTarget === 5000 && sbClamp.state.minMs === 45000 && sbClamp.state.maxMs === 45000 && sbClamp.state.quietFrom === 23 && sbClamp.state.quietTo === 24 && sbClamp.state.desktopCount === 100 && sbClamp.state.mobileCount === 0 && sbClamp.state.bogus === undefined && sbClamp.goal === null && sbBtns.copyShown === true && sbBtns.copyText === 'copy settings' && sbBtns.pasteShown === true && sbBtns.pasteText === 'paste settings' && sbSimple.copy === false && sbSimple.paste === false && sbCopied === 'Settings copied' && sbRestored === 'Settings restored',
+    JSON.stringify({ sbKeys, sbJson: sbJson && { app: sbJson.app, v: sbJson.v, version: sbJson.version, goal: sbJson.goal, theme: sbJson.theme, ui: sbJson.ui, rgb: sbJson.rgb }, sbNoProg, sbBack: sbBack && { ok: sbBack.ok, goal: sbBack.goal, extra: sbBack.extra }, sbBad, sbOther, sbClamp, sbBtns, sbSimple, sbCopied, sbRestored }));
+
+  // 47. 3.11.0: gap presets: one click sets Min (ms) and Max (ms)
+  const gp0 = A.gapPresetText(45000, 90000);
+  const gp1 = A.gapPresetText(60000, 120000);
+  const gp2 = A.gapPresetText(90000, 180000);
+  const gpAt0 = A.gapPresetAt(45000, 90000);
+  const gpAt1 = A.gapPresetAt(60000, 120000);
+  const gpAt2 = A.gapPresetAt(90000, 180000);
+  const gpNone = A.gapPresetAt(50000, 100000);
+  const gpList = A.GAP_PRESETS.map((p) => p[0] + '-' + p[1]).join('|');
+  const keepGP = { minMs: A.state.minMs, maxMs: A.state.maxMs };
+  A.state.minMs = 45000; A.state.maxMs = 90000;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const gpSel = sh.querySelector('.gappreset');
+  const gpField = sh.querySelector('.field.gap');
+  const gpOpts = gpSel ? Array.from(gpSel.querySelectorAll('option')).map((o) => o.textContent) : [];
+  const gpBefore = { shown: shown(gpSel), fieldShown: shown(gpField), label: gpField ? gpField.querySelector('label span').textContent : '', value: gpSel ? gpSel.value : '', text: gpSel && gpSel.selectedOptions[0] ? gpSel.selectedOptions[0].textContent : '', opts: gpOpts };
+  if (gpSel) { gpSel.value = '2'; gpSel.dispatchEvent(new Event('change', { bubbles: true })); }
+  const gpAfter = { min: A.state.minMs, max: A.state.maxMs, value: sh.querySelector('.gappreset').value, text: sh.querySelector('.gappreset').selectedOptions[0].textContent };
+  A.state.minMs = 50000; A.state.maxMs = 100000;
+  A.render();
+  const gpCustom = { value: sh.querySelector('.gappreset').value, text: sh.querySelector('.gappreset').selectedOptions[0].textContent };
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const gpSimple = shown(sh.querySelector('.gappreset'));
+  if (uiOf() !== 'advanced') uiClick();
+  A.state.minMs = keepGP.minMs; A.state.maxMs = keepGP.maxMs;
+  A.render();
+  add('gapPresets', gp0 === '45–90 s' && gp1 === '60–120 s' && gp2 === '90–180 s' && gpAt0 === 0 && gpAt1 === 1 && gpAt2 === 2 && gpNone === -1 && gpList === '45000-90000|60000-120000|90000-180000' && gpBefore.shown === true && gpBefore.fieldShown === true && gpBefore.label === 'Gap preset' && gpBefore.value === '0' && gpBefore.text === '45–90 s' && gpBefore.opts.join('|') === 'custom|45–90 s|60–120 s|90–180 s' && gpAfter.min === 90000 && gpAfter.max === 180000 && gpAfter.value === '2' && gpAfter.text === '90–180 s' && gpCustom.value === 'custom' && gpCustom.text === 'custom' && gpSimple === false,
+    JSON.stringify({ gp0, gp1, gp2, gpAt0, gpAt1, gpAt2, gpNone, gpList, gpBefore, gpAfter, gpCustom, gpSimple }));
+
+  window.__raGateHold = false;
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };
 

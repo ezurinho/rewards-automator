@@ -109,6 +109,41 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Snooze, weekly target, settings backup and gap presets (3.11.0)
+
+Snooze helpers:
+
+- `SNOOZE_MS = 3600000`.
+- `pauseUntil(until, kind, now)`: stops a running run, sets `state.autoPaused = true`, `state.pausedUntil = Math.max(now + 1000, until)` and `state.pausedKind = kind === 'snooze' ? 'snooze' : 'tomorrow'`, saves and renders. It returns the timestamp. `pauseAuto`, `resumeAuto` and `autoRetryPaused` clear `pausedKind`.
+- `pauseUntilTomorrow(now)` calls `pauseUntil(dailyDayResetAt(now), 'tomorrow', now)`; `snoozeAuto(now)` calls `pauseUntil(now + SNOOZE_MS, 'snooze', now)`.
+- `statusText` says `Paused for 1 hour · resumes at 15:32 (59m 30s).` for a snooze and `Paused until tomorrow · resumes at 07:00 (4h 12m).` for the day pause; `simpleStatusText` shows `Paused for 1 hour` or `Paused until tomorrow`.
+- The Advanced button `.autoday.snooze` toggles it and the menu adds `Pause for 1 hour`. The hook payload adds `pausedKind`; the popup pill shows `paused 1h` with `data-state="snooze"`.
+
+Weekly target helpers (all pure):
+
+- `weeklyTargetHit(weekPoints, target)`: true when `target` is above 0, `weekPoints` is a number and `weekPoints >= target`. `0` means off.
+- `weekResetAt(now)`: the timestamp of the next Monday 00:00 local (a Monday waits 7 days; Sunday night waits 1 day).
+- `startNextSearch` checks `weeklyTargetHit(weekPts(readPtsHistory(), todayKey()), state.weeklyTarget)` after the daily target: when it is hit, `state.nextAt = weekResetAt(now)`, saves, renders and returns. `startRun` flashes `Weekly target reached · resumes Monday`; `resumeAuto` runs the daily tasks if any are left.
+- `statusText` adds `Weekly target reached · 900 pts · resumes Mon 00:00 (2d 5h 00m).`; `simpleStatusText` shows `Weekly target reached`.
+- The Advanced field `.field.weekly` (`Weekly target (0 = off)`, 0 to 5000, step 50) writes `state.weeklyTarget`. The hook payload adds `weekTarget: { on, points, hit, weekPoints }`; the popup pill shows `weekly target` with `data-state="week"` while hit.
+
+Settings backup helpers:
+
+- `SETTINGS_KEYS` lists the settings that travel: `autoDaily`, `dailyTarget`, `weeklyTarget`, `weekendOff`, `quietHours`, `quietFrom`, `quietTo`, `minMs`, `maxMs`, `desktopCount`, `mobileCount`, `tabTitle`, `showGoals`, `hideDone`, `notify`.
+- `settingsExport(st, goal, extra)` returns JSON text: `{ app: 'rewards-automator', v: 1, version, state, goal, theme?, ui?, rgb? }`. Progress, history and logs never go in.
+- `settingsImport(text)` returns `{ ok: true, state, goal, extra }` or `{ ok: false, error: 'Not rewards-automator settings' }`. It drops unknown keys, clamps every number (`dailyTarget` 0–1000, `weeklyTarget` 0–5000, `quietFrom` 0–23, `quietTo` 0–24, `minMs` 45000–120000, `maxMs` 45000–300000, counts 0–100), keeps `maxMs >= minMs` and drops a goal without points.
+- The Advanced buttons `.autoday.copysettings` and `.autoday.pastesettings` copy and paste the text; the status flashes `Settings copied`, `Settings restored`, `Copy failed`, `Clipboard blocked` or the import error.
+
+Gap presets:
+
+- `GAP_PRESETS = [[45000, 90000], [60000, 120000], [90000, 180000]]`.
+- `gapPresetText(min, max)` returns `45–90 s`; `gapPresetAt(min, max)` returns the preset index or `-1` for a custom gap.
+- The Advanced select `.gappreset` in the grid sets `state.minMs` and `state.maxMs`; any other gap shows `custom`.
+
+Simple countdown:
+
+- While a run waits between searches, `simpleStatusText` returns `Next search in 1m 30s` (from `state.nextAt` and `fmtClock`) instead of `Searching…`.
+
 ## Daily target, weekend off and pause until tomorrow (3.10.0)
 
 Daily target helpers (all pure):
