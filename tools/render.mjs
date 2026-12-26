@@ -3109,7 +3109,7 @@ for (const kind of ['same', 'error']) {
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const t = sh.querySelector('.tiercard'); if (c && t) { const cr = c.getBoundingClientRect(); const tr = t.getBoundingClientRect(); c.scrollTop += tr.top - cr.top - 80; } });
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(outDir, 'panel-level-advanced-1440x900.png') });
-  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const s = sh.querySelector('.wordpack'); if (s) { s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); } });
+  const packStatus = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const s = sh.querySelector('.wordpack'); if (s) { s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); } return sh.querySelector('.status').textContent; });
   await page.waitForTimeout(200);
   const pack = await metrics(page);
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const f = sh.querySelector('.field.custom'); if (c && f) { const cr = c.getBoundingClientRect(); const fr = f.getBoundingClientRect(); c.scrollTop += fr.top - cr.top - 300; } });
@@ -3135,7 +3135,7 @@ for (const kind of ['same', 'error']) {
   result.wordPacksLevel = {
     simple: { ui: simple.ui, tierCardShown: simple.tierCardShown, customFieldShown: simple.customFieldShown, wordPackShown: simple.wordPackShown, inside: simple.inside, overflow: simple.overflow },
     advanced: { ui: advanced.ui, tierCardShown: advanced.tierCardShown, tierTitle: advanced.tierTitle, tierName: advanced.tierName, tierLine: advanced.tierLine, tierLevel: advanced.tierLevel, customFieldShown: advanced.customFieldShown, customFieldValue: advanced.customFieldValue, customCount: advanced.customCount, wordPackShown: advanced.wordPackShown, wordPackValue: advanced.wordPackValue, wordPackOptions: advanced.wordPackOptions, inside: advanced.inside, overflow: advanced.overflow },
-    pack: { customFieldValue: pack.customFieldValue, customCount: pack.customCount, wordPackValue: pack.wordPackValue, status: pack.statusText },
+    pack: { customFieldValue: pack.customFieldValue, customCount: pack.customCount, wordPackValue: pack.wordPackValue, status: packStatus },
     typed: { customFieldValue: typed.customFieldValue, customCount: typed.customCount, wordPackValue: typed.wordPackValue },
     one: { customCount: one.customCount },
     cleared: { customCount: cleared.customCount, wordPackValue: cleared.wordPackValue },
