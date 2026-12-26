@@ -109,6 +109,32 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Yearly report, related searches and thinking pause (3.8.0)
+
+`yearRecap(history, today, streak, goal)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day this year or last year was recorded and there is no streak. Otherwise it returns `{ range, thisYear, lastYear, days, prevDays, delta, deltaKind, deltaText, deltaPct, avg, best, bestMonth, streakDays, atRisk, yearMonths, goal, text }`:
+
+- `range`: `2026` (the calendar year).
+- `thisYear` and `lastYear`: the points earned from January 1 to today and in the whole previous year, from `dayEarned`.
+- `delta`, `deltaKind` (`up`, `down`, `same`, `first`) and `deltaText` (`+200 pts vs last year`, `-60 pts vs last year`, `same as last year`, `first year`).
+- `avg`: the points of the window divided by the recorded days in it (`avg 124/day`). `weekRecap` and `monthRecap` add the same field and put it in `text` after the points.
+- `best`: `{ key, label, earned }` for the best day this year; `bestMonth`: `{ key, label, earned }` for the best month this year.
+- `yearMonths`: 12 rows `{ key, label, earned, recorded, current }` (January to December).
+- `goal`: the goal tracker from `goalTracker(goal, day)`.
+- `text`: `this year +1,860 pts · avg 124/day · first year · best month Dec 1,860 pts · streak 111 days`.
+
+`yearReport(wk, history, today, todayRep)` adds the tasks done, the time saved and the active days this year from the week log (`ra_week_v1`, kept for 366 days by `writeWeekLog`). `recapText(rec, wk, money, view)` handles `view === 'year'`: the title `Yearly report · 2026`, `+N pts · avg N/day · N tasks done · ~X min saved · ≈ $Y` (the money uses the live rate on `thisYear`), the goal line and one line per month with data (`Dec · +1,860 pts · 12 tasks`).
+
+The panel flips the report card with `.wr-view` (`toggleRecapView`, week → month → year → week, saved in `ra_recap_view_v1`) and copies it with `.wr-copy` (`copyRecap`, `copyText`). The popup does the same with `#weekView` and `#weekCopy` (saved in `ra_week_view_v1`). The hook payload adds `year` (the `yearRecap` result, with `yearMonths`).
+
+Human search helpers added in 3.8.0 (all pure):
+
+- `relatedQueries(html)`: the related searches on a Bing results page (anchors with `FORM=QSRE` or inside a `b_rs` block), `q` decoded and cleaned, up to 6.
+- `noteRelated(html)`: fills `state.relatedQueue` (last 6) with the related searches that were not seen before; returns how many were added.
+- `takeRelated()`: pops a fresh related search from the queue, or `''`.
+- `thinkingPause(rnd)`: the short pause before the search goes out, 200 to 600 ms.
+
+`pickQueryNow` tries `takeRelated()` 35% of the time (`RELATED_PICK_CHANCE`), then `takeSuggestion()`, then `corpusPick()`. `humanAfterSearch` calls `noteRelated(body)` and `tickFrame` calls `noteRelated(doc.documentElement.innerHTML)` when the results are ready. `humanType` waits `thinkingPause()` after the last typed chunk; the guard is 3.2 s.
+
 ## Monthly report, copy report and goal in dollars (3.7.0)
 
 `monthRecap(history, today, streak, goal)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day this month or last month was recorded and there is no streak. Otherwise it returns `{ range, thisMonth, lastMonth, days, prevDays, delta, deltaKind, deltaText, deltaPct, best, streakDays, atRisk, monthDays, goal, text }`:

@@ -212,13 +212,13 @@ test('3.0.9: rewardsFetch retries a failed GET once and never retries a POST', a
 
 test('3.0.9: the extension package is 3.0.9 and carries the notice and update page hooks', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.7.0');
+  assert.equal(manifest.version, '3.8.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.7\.0';/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.8\.0';/);
   assert.match(ext('popup.html'), /id="mode"/);
-  assert.match(ext('popup.html'), /v3\.7\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.7\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.7\.0';/);
+  assert.match(ext('popup.html'), /v3\.8\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.8\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.8\.0';/);
   assert.match(ext('background.js'), /ra-open-update/);
   assert.match(ext('background.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(ext('popup.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
@@ -240,9 +240,9 @@ test('3.0.9: the README, CHANGELOG and research doc cover 3.0.9', () => {
   assert.match(doc, /Edge 159/);
   assert.match(doc, /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(doc, /Edge mode/);
-  assert.match(source, /\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \},\s*\{ v: '3\.5\.0', text: 'weekly report, update card, polish' \}/);
-  assert.match(source, /\/\/ @version\s+3\.7\.0/);
-  assert.match(source, /const VERSION = '3\.7\.0';/);
+  assert.match(source, /\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}/);
+  assert.match(source, /\/\/ @version\s+3\.8\.0/);
+  assert.match(source, /const VERSION = '3\.8\.0';/);
 });
 
 test('3.0.9: a suspended account stops every task at once and shows the banner', () => {
@@ -337,7 +337,7 @@ test('3.0.9: safer search pacing (45 to 150 s gaps, a break every 4, 30 searches
   assert.equal(DEFAULTS.maxMs, 150000);
   assert.equal(DEFAULTS.captchaStop, false);
   const clampInt = (v, lo, hi, fallback) => { let n = Number(v); if (!Number.isFinite(n)) n = fallback; n = Math.round(n); if (n < lo) n = lo; if (n > hi) n = hi; return n; };
-  const mkLoad = (stored) => new Function('DEFAULTS', 'clone', 'clampInt', 'GM_getValue', 'STORE_KEY', 'MAX_COUNT', 'MIN_DELAY', 'SUGGEST_QUEUE_MAX', 'ROOT_KEY', 'RUNS_KEY', extractFn('loadState') + '\nreturn loadState;')(DEFAULTS, (v) => JSON.parse(JSON.stringify(v)), clampInt, (k, d) => (k === 'ra_state_v1' ? stored : d), 'ra_state_v1', 100, 45000, 24, 'ra_state', 'ra_runs_v1');
+  const mkLoad = (stored) => new Function('DEFAULTS', 'clone', 'clampInt', 'GM_getValue', 'STORE_KEY', 'MAX_COUNT', 'MIN_DELAY', 'SUGGEST_QUEUE_MAX', 'RELATED_QUEUE_MAX', 'ROOT_KEY', 'RUNS_KEY', extractFn('loadState') + '\nreturn loadState;')(DEFAULTS, (v) => JSON.parse(JSON.stringify(v)), clampInt, (k, d) => (k === 'ra_state_v1' ? stored : d), 'ra_state_v1', 100, 45000, 24, 6, 'ra_state', 'ra_runs_v1');
   const old = mkLoad(JSON.stringify({ minMs: 8000, maxMs: 16000 }))();
   assert.equal(old.minMs, 45000, 'old fast min moves to the safe floor');
   assert.equal(old.maxMs, 150000, 'old fast max moves to the safe range');

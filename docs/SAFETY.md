@@ -77,6 +77,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal in dollars** line shows the missing points at the live catalog rate (`5,654 pts to go ≈ $4.71 · ~48 days at 120/day`). It is only a reading of the same catalog the points value row uses; it never redeems or spends anything.
 - The new human search touches stay small: the scroll plan sometimes scrolls back up a bit, the hidden frame moves the mouse along a short path before it clicks the first result, the read pause grows with the number of results on the page (about 1 to 2 seconds) and the typing plan now and then types a wrong letter and fixes it. The same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Yearly report, related searches and thinking pause
+
+- The **Yearly report** is the same report card flipped to the year: the `month ›` button goes week → month → year → week in the panel and the popup. It shows this year vs last year points, the best month, the streak and the goal tracker. The choice is remembered (`ra_recap_view_v1` in the panel, `ra_week_view_v1` in the popup). It only reads the points history the script already saves (`ra_pts_v1`) and the week log (`ra_week_v1`, now kept for 366 days); it makes no new request and touches nothing on the account.
+- Every report adds the daily average (`avg 120/day`) in the card title and in the copy text. The `copy year` button copies the yearly report as plain text with one line per month (`Dec · +1,860 pts · 12 tasks`). Nothing is sent anywhere; the text stays on your computer.
+- **Related searches**: the script reads the "Related searches" block from the results page it already loads (the HTTP runner from the results HTML, the hidden frame runner from the frame document) and keeps a small queue (`state.relatedQueue`, last 6). Now and then (35% of the time) the next query is one of those related searches, like a person clicking one. Seen queries are skipped, so nothing repeats. No new request is made for this.
+- **Thinking pause**: after typing the last chunk of a query, the script waits 200 to 600 ms before the search goes out, like a person pausing before pressing Enter. The typing guard is 3.2 s. The same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

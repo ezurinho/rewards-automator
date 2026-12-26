@@ -124,7 +124,7 @@ test('3.0.3: weekReport adds up the last 7 days', () => {
   assert.equal(bad.dateLabel, '');
 });
 
-test('3.0.3: noteWeekDay stores today and writeWeekLog keeps the last 62 days', () => {
+test('3.0.3: noteWeekDay stores today and writeWeekLog keeps the last 366 days', () => {
   const code = [
     'const WEEK_KEY = "ra_week_v1";',
     'const store = deps.store;',
@@ -152,13 +152,14 @@ test('3.0.3: noteWeekDay stores today and writeWeekLog keeps the last 62 days', 
   fns.noteWeekDay({ ready: false, actions: 0, savedSec: 0, items: [] }, '2026-12-24');
   assert.equal(deps.writes.length, 2, 'a report that is not ready is not stored');
   deps.store.ra_week_v1 = { days: {
+    '2025-12-01': { actions: 9, savedSec: 10, items: [] },
     '2026-12-10': { actions: 1, savedSec: 20, items: [] },
     '2026-12-11': { actions: 2, savedSec: 40, items: [] },
     '2026-12-24': { actions: 3, savedSec: 60, items: [] },
     '2026-12-25': { actions: 4, savedSec: 80, items: [] }
   } };
   const pruned = fns.writeWeekLog(deps.store.ra_week_v1, '2026-12-24');
-  assert.deepEqual(Object.keys(pruned.days).sort(), ['2026-12-10', '2026-12-11', '2026-12-24'], 'days older than 62 days and future days are dropped');
+  assert.deepEqual(Object.keys(pruned.days).sort(), ['2026-12-10', '2026-12-11', '2026-12-24'], 'days older than 366 days and future days are dropped');
   deps.store.ra_week_v1 = 'oops';
   assert.deepEqual(fns.readWeekLog(), { days: {} }, 'bad data: no days');
   deps.store.ra_week_v1 = { days: 'x' };
@@ -291,6 +292,6 @@ test('3.0.3: the research doc covers the weekly report card', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.7\.0/);
-  assert.match(source, /const VERSION = '3\.7\.0';/);
+  assert.match(source, /@version\s+3\.8\.0/);
+  assert.match(source, /const VERSION = '3\.8\.0';/);
 });

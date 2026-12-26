@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.7.0",
+ "version": "3.8.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.7.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.8.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -28,7 +28,7 @@
   {
    "name": "journal",
    "ok": true,
-   "detail": "{\"e1\":{\"at\":1798236564698,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798236564710,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+   "detail": "{\"e1\":{\"at\":1798251113649,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798251113655,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
   },
   {
    "name": "attribution",
@@ -63,12 +63,12 @@
   {
    "name": "journalDur",
    "ok": true,
-   "detail": "{\"at\":1798236564727,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
+   "detail": "{\"at\":1798251113665,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
   },
   {
    "name": "insights",
    "ok": true,
-   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 11:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
+   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 15:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
   },
   {
    "name": "reverseFix",
@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798236564614,\"until\":1798495764614},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798236564614,\"until\":1798495764614},\"w3\":"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798251113610,\"until\":1798510313610},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798251113610,\"until\":1798510313610},\"w3\":"
   },
   {
    "name": "warmupSkip",
@@ -123,7 +123,7 @@
   {
    "name": "back",
    "ok": true,
-   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.7.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.8.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
   },
   {
    "name": "forecast",
@@ -133,7 +133,7 @@
   {
    "name": "streakRisk",
    "ok": true,
-   "detail": "{\"info\":{\"days\":111,\"atRisk\":true,\"doneToday\":false,\"resetIn\":1800274,\"text\":\"streak 111 days · at risk\"},\"zero\":{\"level\":\"risk\",\"title\":\"streak at risk\",\"time\":\"resets in 30m 01s\",\"sub\":\"today 0 pts — do the daily set first\",\"zero\":true,\"cards\":\"daily set: 2 cards left\",\"prot\":\"protection is off\",\"protWarn\":true,\"resetIn\":1800274,\"cardsLeft\":2},\"some\":\"do 1 search or the daily set to keep it\",\"gD"
+   "detail": "{\"info\":{\"days\":111,\"atRisk\":true,\"doneToday\":false,\"resetIn\":1799560,\"text\":\"streak 111 days · at risk\"},\"zero\":{\"level\":\"risk\",\"title\":\"streak at risk\",\"time\":\"resets in 30m 00s\",\"sub\":\"today 0 pts — do the daily set first\",\"zero\":true,\"cards\":\"daily set: 2 cards left\",\"prot\":\"protection is off\",\"protWarn\":true,\"resetIn\":1799560,\"cardsLeft\":2},\"some\":\"do 1 search or the daily set to keep it\",\"gD"
   },
   {
    "name": "forecastCard",
@@ -143,12 +143,12 @@
   {
    "name": "weekRecap",
    "ok": true,
-   "detail": "{\"wRec\":{\"thisWeek\":900,\"lastWeek\":700,\"delta\":200,\"deltaText\":\"+200 pts vs last week\",\"best\":{\"key\":\"2026-12-22\",\"label\":\"12/22\",\"earned\":180},\"streak\":111,\"goal\":{\"title\":\"1 month Game Pass Ultimate\",\"have\":3200,\"need\":15000,\"missing\":11800,\"percent\":21.3,\"days\":99,\"pace\":120,\"reached\":false,\"reachedWithCoupon\":false,\"coupon\":0,\"date\":\"Apr 3, 2027\",\"dateKey\":\"2027-04-03\",\"moneyText\":\"\",\"pctText\""
+   "detail": "{\"wRec\":{\"thisWeek\":900,\"lastWeek\":700,\"delta\":200,\"deltaText\":\"+200 pts vs last week\",\"avg\":129,\"best\":{\"key\":\"2026-12-22\",\"label\":\"12/22\",\"earned\":180},\"streak\":111,\"goal\":{\"title\":\"1 month Game Pass Ultimate\",\"have\":3200,\"need\":15000,\"missing\":11800,\"percent\":21.3,\"days\":99,\"pace\":120,\"reached\":false,\"reachedWithCoupon\":false,\"coupon\":0,\"date\":\"Apr 3, 2027\",\"dateKey\":\"2027-04-03\",\"moneyText\":\"\""
   },
   {
    "name": "weekCard",
    "ok": true,
-   "detail": "{\"wShown\":true,\"wDelta\":\"+200 pts vs last week\",\"wDeltaKind\":\"up\",\"wThis\":\"+900 pts\",\"wPrev\":\"+700 pts\",\"wBest\":\"180 pts\",\"wBestLabel\":\"best · 12/22\",\"wStreak\":\"111 days\",\"wGoalTitle\":\"no goal yet\",\"wGoalBtn\":\"set goal\",\"wOldLine\":false,\"wOldCard\":false,\"wCsv\":\"export CSV\",\"wFormOpen\":true,\"wGoalOpen\":true,\"wAdvShown\":true,\"wAdvOld\":false,\"wTitle\":\"this week +900 pts · last week +700 pts · +200 pt"
+   "detail": "{\"wShown\":true,\"wDelta\":\"+200 pts vs last week\",\"wDeltaKind\":\"up\",\"wThis\":\"+900 pts\",\"wPrev\":\"+700 pts\",\"wBest\":\"180 pts\",\"wBestLabel\":\"best · 12/22\",\"wStreak\":\"111 days\",\"wGoalTitle\":\"no goal yet\",\"wGoalBtn\":\"set goal\",\"wOldLine\":false,\"wOldCard\":false,\"wCsv\":\"export CSV\",\"wFormOpen\":true,\"wGoalOpen\":true,\"wAdvShown\":true,\"wAdvOld\":false,\"wTitle\":\"this week +900 pts · avg 129/day · last week +700"
   },
   {
    "name": "money",
@@ -173,12 +173,12 @@
   {
    "name": "monthCard",
    "ok": true,
-   "detail": "{\"moWeekTitle\":\"Weekly report\",\"moWeekCopy\":\"copy week\",\"moTitle\":\"Monthly report\",\"moThisLabel\":\"this month\",\"moPrevLabel\":\"last month\",\"moThis\":\"+1,600 pts\",\"moPrev\":\"+0 pts\",\"moDelta\":\"first month\",\"moViewTxt\":\"week\",\"moCopyTxt\":\"copy month\",\"moRange\":\"Dec 1 – Dec 25\",\"moBackTitle\":\"Weekly report\",\"moBackCopy\":\"copy week\"}"
+   "detail": "{\"moWeekTitle\":\"Weekly report\",\"moWeekCopy\":\"copy week\",\"moTitle\":\"Monthly report\",\"moThisLabel\":\"this month\",\"moPrevLabel\":\"last month\",\"moThis\":\"+1,600 pts\",\"moPrev\":\"+0 pts\",\"moDelta\":\"first month\",\"moViewTxt\":\"year\",\"moCopyTxt\":\"copy month\",\"moRange\":\"Dec 1 – Dec 25\",\"moYearTitle\":\"Yearly report\",\"moBackTitle\":\"Weekly report\",\"moBackCopy\":\"copy week\"}"
   },
   {
    "name": "copyRecap",
    "ok": true,
-   "detail": "{\"cFlash\":\"copied\",\"cCopied\":\"yes\",\"cLive\":\"Report copied\",\"cClip\":\"Weekly report · Dec 19 – Dec 25\\r\\n+900 pts · ≈ $0.90\\r\\n\\r\\n12/19 · +120 pts\\r\\n12/20 ·\",\"cText\":\"Weekly report · Dec 19 – Dec 25\\n+900 pts · ≈ $0.90\\n\\n12/19 · +120 pts\\n12/20 · +12\",\"cMonthText\":\"Monthly report · Dec 1 – Dec 25\\n+1,600 pts · ≈ $1.60\\n\\n12/12 · +100 pts\\n12/13 · +\"}"
+   "detail": "{\"cFlash\":\"copied\",\"cCopied\":\"yes\",\"cLive\":\"Report copied\",\"cClip\":\"Weekly report · Dec 19 – Dec 25\\r\\n+900 pts · avg 129/day · ≈ $0.90\\r\\n\\r\\n12/19 · +12\",\"cText\":\"Weekly report · Dec 19 – Dec 25\\n+900 pts · avg 129/day · ≈ $0.90\\n\\n12/19 · +120 p\",\"cMonthText\":\"Monthly report · Dec 1 – Dec 25\\n+1,600 pts · avg 114/day · ≈ $1.60\\n\\n12/12 · +100\"}"
   },
   {
    "name": "humanMouse",
@@ -189,6 +189,26 @@
    "name": "goalMoney",
    "ok": true,
    "detail": "{\"gm\":{\"title\":\"1 month Game Pass Ultimate\",\"have\":9346,\"need\":15000,\"missing\":5654,\"percent\":62.3,\"days\":48,\"pace\":120,\"reached\":false,\"reachedWithCoupon\":false,\"coupon\":0,\"date\":\"Feb 11, 2027\",\"dateKey\":\"2027-02-11\",\"moneyText\":\"≈ $4.71\",\"pctText\":\"62%\",\"line\":\"5,654 pts to go ≈ $4.71 · ~48 days at 120/day\"},\"gmNo\":\"5,654 pts to go · ~48 days at 120/day\",\"gmDone\":\"goal reached · 15,000 pts\"}"
+  },
+  {
+   "name": "yearRecap",
+   "ok": true,
+   "detail": "{\"yRec\":{\"thisYear\":550,\"lastYear\":100,\"days\":4,\"prevDays\":1,\"deltaText\":\"+450 pts vs last year\",\"avg\":138,\"best\":{\"key\":\"2026-02-14\",\"label\":\"02/14\",\"earned\":200},\"bestMonth\":{\"key\":\"2026-12\",\"label\":\"Dec\",\"earned\":300},\"months\":12,\"text\":\"this year +550 pts · avg 138/day · last year +100 pts · +450 pts vs last year · best month Dec 300 pts · streak 111 days\"},\"ySame\":\"same as last year\",\"yNone\":"
+  },
+  {
+   "name": "yearCard",
+   "ok": true,
+   "detail": "{\"yTitle\":\"Yearly report\",\"yThisLabel\":\"this year\",\"yPrevLabel\":\"last year\",\"yThis\":\"+1,600 pts\",\"yPrev\":\"+0 pts\",\"yBest\":\"1,600 pts\",\"yBestLabel\":\"best · Dec\",\"yDelta\":\"first year\",\"yRange\":\"2026\",\"yViewTxt\":\"week\",\"yCopyTxt\":\"copy year\",\"yTitleTip\":\"this year +1,600 pts · avg 114/day · first year · best month Dec 1,600 pts · streak 111 days · 2026\",\"yBackTitle\":\"Weekly report\",\"yBackCopy\":\"copy "
+  },
+  {
+   "name": "copyYear",
+   "ok": true,
+   "detail": "{\"cyFlash\":\"copied\",\"cyCopied\":\"yes\",\"cyLive\":\"Report copied\",\"cyClip\":\"Yearly report · 2026\\r\\n+1,600 pts · avg 114/day · ≈ $1.60\\r\\n\\r\\nDec · +1,600 pts\",\"cyText\":\"Yearly report · 2026\\n+1,600 pts · avg 114/day · ≈ $1.60\\n\\nDec · +1,600 pts\"}"
+  },
+  {
+   "name": "relatedSearch",
+   "ok": true,
+   "detail": "{\"relList\":[\"weather today radar\",\"weather today map\",\"weather today\"],\"relNone\":[],\"relAdded\":3,\"relQueue\":[\"weather today radar\",\"weather today map\",\"weather today\"],\"relAgain\":0,\"relTake\":\"weather today radar\",\"relLeft\":[\"weather today map\",\"weather today\"],\"relPick\":\"weather today map\",\"tp0\":200,\"tp5\":400,\"tp1\":600}"
   }
  ],
  "errors": []

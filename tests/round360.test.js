@@ -1,22 +1,22 @@
 'use strict';
 
-// 3.7.0 checks (no browser, no network):
+// 3.8.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) moneySummary: month, week and total in dollars with the live rate or the default 1,000 pts = $1;
 // 3) moneySummary edge cases (no rate, no month, balance fallback, nothing to show);
 // 4) the panel has the money row in the weekly report card (Simple and Advanced);
 // 5) the hook payload carries money and the agent exports the money and human search helpers;
-// 6) the extension version is 3.7.0 everywhere;
+// 6) the extension version is 3.8.0 everywhere;
 // 7) the extension popup shows the points value card;
 // 8) human search helpers: typing steps, pauses, scroll, result pick, no repeats;
 // 9) the HTTP runner types the query in small steps, reads, scrolls and sometimes opens a result;
 // 10) the frame runner scrolls the results and sometimes opens the first result;
 // 11) queries never repeat across days and vary when the corpus runs out;
-// 12) the docs cover 3.7.0;
+// 12) the docs cover 3.8.0;
 // 13) the Edge gate tool covers the money row and the human search helpers;
 // 14) the popup gate tool checks the points value card in Edge;
 // 15) the render tool covers the money row;
-// 16) the package covers 3.7.0.
+// 16) the package covers 3.8.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -93,17 +93,17 @@ function humanLib() {
   return new Function(code)();
 }
 
-test('3.7.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.7\.0/);
-  assert.match(source, /const VERSION = '3\.7\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\n\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \},\n\s*\{ v: '3\.5\.0', text: 'weekly report, update card, polish' \}\n\s*\];/);
+test('3.8.0: the version and the what\'s new list', () => {
+  assert.match(source, /\/\/ @version\s+3\.8\.0/);
+  assert.match(source, /const VERSION = '3\.8\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\n\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}\n\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.7.0', '3.6.0', '3.5.0']);
-  assert.equal(whats[0].text, 'monthly report, copy report, goal in dollars, polish');
+  assert.deepEqual(whats.map((w) => w.v), ['3.8.0', '3.7.0', '3.6.0']);
+  assert.equal(whats[0].text, 'yearly report, related searches, polish');
   assert.match(source, /function whatsNewText\(\) \{\n\s*return 'New in ' \+ VERSION \+ ': ' \+ WHATS_NEW\.map\(function \(it\) \{ return it\.text; \}\)\.join\(' · '\);/);
 });
 
-test('3.7.0: moneySummary shows this month, this week and total in dollars', () => {
+test('3.8.0: moneySummary shows this month, this week and total in dollars', () => {
   const lib = moneyLib();
   const hist = mkHist('2026-12-25', 14, (b) => ({ points: 3200, lifetime: 40000, today: b >= 7 ? 100 : (b === 3 ? 180 : 120) }));
   const stats = { month: 1860, lifetime: 50120, points: 9346 };
@@ -140,7 +140,7 @@ test('3.7.0: moneySummary shows this month, this week and total in dollars', () 
   assert.equal(pound.rate.text, '1,000 pts ≈ £1');
 });
 
-test('3.7.0: moneySummary edge cases', () => {
+test('3.8.0: moneySummary edge cases', () => {
   const lib = moneyLib();
   const hist = mkHist('2026-12-25', 14, (b) => ({ points: 3200, lifetime: 40000, today: b >= 7 ? 100 : (b === 3 ? 180 : 120) }));
   const noMonth = lib.moneySummary(hist, '2026-12-25', { lifetime: 50120, points: 9346 }, null);
@@ -170,7 +170,7 @@ test('3.7.0: moneySummary edge cases', () => {
   assert.equal(onlyHist.text, 'this month ≈ $0.30 · this week ≈ $0.30 · 1,000 pts ≈ $1');
 });
 
-test('3.7.0: the panel has the money row in the weekly report card', () => {
+test('3.8.0: the panel has the money row in the weekly report card', () => {
   assert.match(source, /const wrMoneyMonth = el\('b', \{ class: 'wr-money-v', text: '—' \}\);/);
   assert.match(source, /const wrMoneyWeek = el\('b', \{ class: 'wr-money-v', text: '—' \}\);/);
   assert.match(source, /const wrMoneyTotal = el\('b', \{ class: 'wr-money-v', text: '—' \}\);/);
@@ -179,7 +179,7 @@ test('3.7.0: the panel has the money row in the weekly report card', () => {
   assert.match(source, /wrMoney,\n\s*wrGoal,\n\s*el\('div', \{ class: 'wr-foot' \}, wrTasks, wrCopy, wrSay, wrCsv\)\);/);
   assert.match(source, /refs\.wrMoney = wrMoney;\n\s*refs\.wrMoneyMonth = wrMoneyMonth;\n\s*refs\.wrMoneyWeek = wrMoneyWeek;\n\s*refs\.wrMoneyTotal = wrMoneyTotal;\n\s*refs\.wrMoneyRate = wrMoneyRate;/);
   assert.match(source, /const money = signedOut \? null : moneySummary\(hist, today, stats, rate\);/);
-  assert.match(source, /const sig = JSON\.stringify\(\[d\.view, rec\.range, rec\.thisWeek, rec\.lastWeek, rec\.thisMonth, rec\.lastMonth, rec\.deltaText, rec\.best, rec\.streakDays, rec\.atRisk, rec\.days7 \? rec\.days7\.map\(function \(x\) \{ return x\.earned; \}\) : null, rec\.monthDays \? rec\.monthDays\.map\(function \(x\) \{ return x\.earned; \}\) : null, rec\.goal, d\.money, tasks && tasks\.actions, tasks && tasks\.savedText, Date\.now\(\) < csvFlashUntil \? csvFlashText : '', flashOn \? wrCopyFlashText : ''\]\);/);
+  assert.match(source, /const sig = JSON\.stringify\(\[d\.view, rec\.range, rec\.thisWeek, rec\.lastWeek, rec\.thisMonth, rec\.lastMonth, rec\.thisYear, rec\.lastYear, rec\.deltaText, rec\.best, rec\.bestMonth, rec\.streakDays, rec\.atRisk, rec\.days7 \? rec\.days7\.map\(function \(x\) \{ return x\.earned; \}\) : null, rec\.monthDays \? rec\.monthDays\.map\(function \(x\) \{ return x\.earned; \}\) : null, rec\.yearMonths \? rec\.yearMonths\.map\(function \(x\) \{ return x\.earned; \}\) : null, rec\.goal, d\.money, tasks && tasks\.actions, tasks && tasks\.savedText, Date\.now\(\) < csvFlashUntil \? csvFlashText : '', flashOn \? wrCopyFlashText : ''\]\);/);
   assert.match(source, /if \(refs\.wrMoney\) \{\n\s*refs\.wrMoney\.hidden = !d\.money;\n\s*if \(d\.money\) \{\n\s*refs\.wrMoneyMonth\.textContent = d\.money\.month \? d\.money\.month\.text : '—';\n\s*refs\.wrMoneyWeek\.textContent = d\.money\.week \? d\.money\.week\.text : '—';\n\s*refs\.wrMoneyTotal\.textContent = d\.money\.total \? d\.money\.total\.text : '—';\n\s*refs\.wrMoneyRate\.textContent = d\.money\.rate\.text;\n\s*refs\.wrMoney\.title = d\.money\.text;/);
   assert.match(source, /'\.wr-money\{display:flex;align-items:center;gap:5px;min-width:0;padding:2px 7px;border-radius:9px;border:1px solid color-mix\(in srgb,var\(--ok\) 22%,var\(--line-soft\)\);background:color-mix\(in srgb,var\(--ok\) 6%,transparent\)\}',/);
   assert.match(source, /'\.wr-money\[hidden\]\{display:none\}',/);
@@ -201,27 +201,27 @@ test('3.7.0: the panel has the money row in the weekly report card', () => {
   assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(css.slice(0, css.indexOf("].join('\\n')"))), false, 'the money row CSS has no hex colors');
 });
 
-test('3.7.0: the hook payload carries money and the agent exports the helpers', () => {
+test('3.8.0: the hook payload carries money and the agent exports the helpers', () => {
   assert.match(source, /money: \(typeof moneySummary === 'function' && stats\.signedIn !== false\) \? moneySummary\(readPtsHistory\(\), todayKey\(\), stats, catalogDollarRate\(catalog\)\) : null,/);
-  assert.match(source, /moneySummary: moneySummary,\n\s*moneyRateText: moneyRateText,\n\s*typingChunks: typingChunks,\n\s*typingDelays: typingDelays,\n\s*pickResultLink: pickResultLink,\n\s*shouldScroll: shouldScroll,\n\s*shouldOpenResult: shouldOpenResult,\n\s*scrollSteps: scrollSteps,\n\s*scrollPlan: scrollPlan,\n\s*mousePath: mousePath,\n\s*resultCount: resultCount,\n\s*readDelay: readDelay,\n\s*typingPlan: typingPlan,\n\s*typoOf: typoOf,\n\s*httpScrollUrl: httpScrollUrl,\n\s*queryKey: queryKey,\n\s*querySeen: querySeen,/);
+  assert.match(source, /moneySummary: moneySummary,\n\s*moneyRateText: moneyRateText,\n\s*typingChunks: typingChunks,\n\s*typingDelays: typingDelays,\n\s*pickResultLink: pickResultLink,\n\s*shouldScroll: shouldScroll,\n\s*shouldOpenResult: shouldOpenResult,\n\s*scrollSteps: scrollSteps,\n\s*scrollPlan: scrollPlan,\n\s*mousePath: mousePath,\n\s*resultCount: resultCount,\n\s*readDelay: readDelay,\n\s*typingPlan: typingPlan,\n\s*typoOf: typoOf,\n\s*thinkingPause: thinkingPause,\n\s*relatedQueries: relatedQueries,\n\s*noteRelated: noteRelated,\n\s*takeRelated: takeRelated,\n\s*pickQueryNow: pickQueryNow,\n\s*httpScrollUrl: httpScrollUrl,\n\s*queryKey: queryKey,\n\s*querySeen: querySeen,/);
 });
 
-test('3.7.0: the extension version is 3.7.0 everywhere', () => {
+test('3.8.0: the extension version is 3.8.0 everywhere', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.7.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.7\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.7\.0';/);
-  assert.match(ext('update.js'), /Rewards Automator 3\.7\.0 - update page\./);
-  assert.match(ext('background.js'), /Rewards Automator 3\.7\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.7\.0 - Edge extension content script/);
-  assert.match(ext('popup.html'), /v3\.7\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.7\.0';/);
+  assert.equal(manifest.version, '3.8.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.8\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.8\.0';/);
+  assert.match(ext('update.js'), /Rewards Automator 3\.8\.0 - update page\./);
+  assert.match(ext('background.js'), /Rewards Automator 3\.8\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.8\.0 - Edge extension content script/);
+  assert.match(ext('popup.html'), /v3\.8\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.8\.0';/);
   const copy = fs.readFileSync(path.join(root, 'extension', 'rewards-automator.user.js'), 'utf8');
-  assert.match(copy, /\/\/ @version\s+3\.7\.0/);
-  assert.match(copy, /const VERSION = '3\.7\.0';/);
+  assert.match(copy, /\/\/ @version\s+3\.8\.0/);
+  assert.match(copy, /const VERSION = '3\.8\.0';/);
 });
 
-test('3.7.0: the extension popup shows the points value card', () => {
+test('3.8.0: the extension popup shows the points value card', () => {
   const html = ext('popup.html');
   assert.match(html, /<section class="money" id="money" hidden aria-label="Points value">/);
   assert.match(html, /<div class="money-head"><span class="money-title">Points value<\/span><span class="money-rate" id="moneyRate">1,000 pts ≈ \$1<\/span><\/div>/);
@@ -229,7 +229,7 @@ test('3.7.0: the extension popup shows the points value card', () => {
   assert.match(html, /<b class="money-val" id="moneyWeek">–<\/b><span class="money-label">this week<\/span>/);
   assert.match(html, /<b class="money-val" id="moneyTotal">–<\/b><span class="money-label">total<\/span>/);
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\n\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \},\n\s*\{ v: '3\.5\.0', text: 'weekly report, update card, polish' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\n\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}\n\];/);
   assert.match(js, /const mn = st && st\.money \? st\.money : null;\n\s*const mnBox = \$\('money'\);\n\s*if \(mnBox\) \{\n\s*mnBox\.hidden = !mn;\n\s*if \(mn\) \{\n\s*\$\('moneyRate'\)\.textContent = mn\.rate \? mn\.rate\.text : '';\n\s*\$\('moneyMonth'\)\.textContent = mn\.month \? mn\.month\.text : '–';\n\s*\$\('moneyWeek'\)\.textContent = mn\.week \? mn\.week\.text : '–';\n\s*\$\('moneyTotal'\)\.textContent = mn\.total \? mn\.total\.text : '–';/);
   const css = ext('popup.css');
   assert.match(css, /\.money \{ margin: 8px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba\(103, 211, 145, \.3\); background: linear-gradient\(160deg, rgba\(103, 211, 145, \.08\) 0%, var\(--panel\) 62%\); \}/);
@@ -238,7 +238,7 @@ test('3.7.0: the extension popup shows the points value card', () => {
   assert.match(css, /\.money-label \{ font-size: 8px; font-weight: 700; letter-spacing: \.03em; text-transform: uppercase; color: var\(--dim\); line-height: 1\.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
 });
 
-test('3.7.0: human search helpers: typing steps, pauses, scroll, result pick', () => {
+test('3.8.0: human search helpers: typing steps, pauses, scroll, result pick', () => {
   const lib = humanLib();
   assert.deepEqual(lib.typingChunks('weather today'), ['weath', 'weather t', 'weather today']);
   assert.deepEqual(lib.typingChunks('how to make pizza'), ['how', 'how to', 'how to make', 'how to make pizza']);
@@ -262,7 +262,7 @@ test('3.7.0: human search helpers: typing steps, pauses, scroll, result pick', (
   assert.equal(lib.httpScrollUrl('weather today'), 'https://www.bing.com/search?q=weather%20today&first=11&FORM=PERE');
 });
 
-test('3.7.0: the HTTP runner types the query in small steps, reads, scrolls and sometimes opens a result', () => {
+test('3.8.0: the HTTP runner types the query in small steps, reads, scrolls and sometimes opens a result', () => {
   const make = (opts) => {
     const calls = [];
     const timers = [];
@@ -308,6 +308,8 @@ test('3.7.0: the HTTP runner types the query in small steps, reads, scrolls and 
       'const HUMAN_RESULT_MS = 1500;',
       'const HUMAN_SCROLL_CHANCE = 0.45;',
       'const HUMAN_OPEN_CHANCE = 0.22;',
+      'const THINKING_MIN_MS = 200;',
+      'const THINKING_MAX_MS = 600;',
       extractFn('cleanQuery'),
       extractFn('suggestUrl'),
       extractFn('httpSearchUrl'),
@@ -325,6 +327,7 @@ test('3.7.0: the HTTP runner types the query in small steps, reads, scrolls and 
       extractFn('readDelay'),
       extractFn('typoOf'),
       extractFn('typingPlan'),
+      extractFn('thinkingPause'),
       extractFn('httpScrollUrl'),
       extractFn('humanGet'),
       extractFn('humanType'),
@@ -382,7 +385,7 @@ test('3.7.0: the HTTP runner types the query in small steps, reads, scrolls and 
   assert.match(source, /if \(typeof humanAfterSearch === 'function'\) \{\n\s*humanAfterSearch\(query, phase, body, function \(\) \{ httpSearchCredit\(query, ig, phase, finish\); \}\);/);
 });
 
-test('3.7.0: the frame runner scrolls the results and sometimes opens the first result', () => {
+test('3.8.0: the frame runner scrolls the results and sometimes opens the first result', () => {
   const make = (opts) => {
     const calls = { credit: [], scroll: [], click: 0 };
     const doc = {
@@ -436,10 +439,10 @@ test('3.7.0: the frame runner scrolls the results and sometimes opens the first 
   assert.equal(timeout.calls.credit.length, 1);
   assert.equal(timeout.calls.credit[0].why, 'timeout');
   assert.deepEqual(timeout.calls.scroll, [], 'no scroll when the page has no results');
-  assert.match(source, /if \(typeof frameScroll === 'function' && frameScroll\(doc, p\.query\)\) return;\n\s*creditPending\(p, 'results'\);\n\s*if \(typeof creditSearchReport === 'function'\) creditSearchReport\(doc, p\.query\);\n\s*if \(typeof frameOpenResult === 'function'\) frameOpenResult\(doc\);/);
+  assert.match(source, /if \(typeof frameScroll === 'function' && frameScroll\(doc, p\.query\)\) return;\n\s*if \(typeof noteRelated === 'function' && doc\.documentElement && typeof doc\.documentElement\.innerHTML === 'string'\) noteRelated\(doc\.documentElement\.innerHTML\);\n\s*creditPending\(p, 'results'\);\n\s*if \(typeof creditSearchReport === 'function'\) creditSearchReport\(doc, p\.query\);\n\s*if \(typeof frameOpenResult === 'function'\) frameOpenResult\(doc\);/);
 });
 
-test('3.7.0: queries never repeat across days and vary when the corpus runs out', () => {
+test('3.8.0: queries never repeat across days and vary when the corpus runs out', () => {
   const make = (state) => {
     const prefetched = [];
     const code = [
@@ -507,22 +510,22 @@ test('3.7.0: queries never repeat across days and vary when the corpus runs out'
   assert.deepEqual(d.fns.recentQueries(), ['weather today']);
 });
 
-test('3.7.0: the docs cover 3.7.0', () => {
+test('3.8.0: the docs cover 3.8.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs/SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
-  const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.7.0.md'), 'utf8');
-  assert.match(readme, /## What 3\.7\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.7\.0\.zip/);
+  const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.8.0.md'), 'utf8');
+  assert.match(readme, /## What 3\.8\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.8\.0\.zip/);
   assert.match(readme, /Points value, human searches/);
   assert.match(readme, /moneySummary\(history, today, stats, rate\)/);
   assert.match(readme, /typingChunks\(query\)/);
   assert.match(readme, /pickResultLink\(html\)/);
-  assert.match(readme, /New in 3\.7\.0: monthly report, copy report, goal in dollars, polish · dollar value, human searches, polish · weekly report, update card, polish/);
+  assert.match(readme, /New in 3\.8\.0: yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish · dollar value, human searches, polish/);
   assert.match(readme, /tests\/round360\.test\.js/);
   assert.match(readme, /\d+ checks/);
-  assert.match(changelog, /^## 3\.7\.0 - 2026-12-25/m);
+  assert.match(changelog, /^## 3\.8\.0 - 2026-12-25/m);
   assert.match(changelog, /moneySummary\(history, today, stats, rate\)/);
   assert.match(changelog, /typingChunks\(query\)/);
   assert.match(changelog, /pickResultLink\(html\)/);
@@ -533,19 +536,19 @@ test('3.7.0: the docs cover 3.7.0', () => {
   assert.match(agentDoc, /moneySummary\(history, today, stats, rate\)/);
   assert.match(agentDoc, /typingChunks\(query\)/);
   assert.match(agentDoc, /pickResultLink\(html\)/);
-  assert.match(doc, /# Round 3\.7\.0 — monthly report, copy report, goal in dollars, polish/);
+  assert.match(doc, /# Round 3\.8\.0 — yearly report, related searches, thinking pause, polish/);
   assert.match(doc, /## 1\. Research/);
   assert.match(doc, /## 2\. Design/);
-  assert.match(doc, /### Monthly report/);
+  assert.match(doc, /### Yearly report/);
   assert.match(doc, /### Copy report/);
-  assert.match(doc, /### Goal in dollars/);
-  assert.match(doc, /### Human searches/);
+  assert.match(doc, /### Related searches/);
+  assert.match(doc, /### Thinking pause/);
   assert.match(doc, /tools\/agent-gate\.mjs/);
 });
 
-test('3.7.0: the Edge gate tool covers the money row and the human search helpers', () => {
+test('3.8.0: the Edge gate tool covers the money row and the human search helpers', () => {
   const tool = fs.readFileSync(path.join(root, 'tools/agent-gate.mjs'), 'utf8');
-  assert.match(tool, /window\.__RA_EXT__ = '3\.7\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.8\.0';/);
   assert.match(tool, /add\('money',/);
   assert.match(tool, /add\('moneyCard',/);
   assert.match(tool, /add\('humanSearch',/);
@@ -555,42 +558,42 @@ test('3.7.0: the Edge gate tool covers the money row and the human search helper
   assert.match(tool, /A\.typingChunks\('weather today'\)/);
   assert.match(tool, /A\.pickResultLink\(rHtml\)/);
   assert.match(tool, /A\.httpScrollUrl\('weather today'\)/);
-  assert.match(tool, /ext\.version === '3\.7\.0'/);
-  assert.match(tool, /A\.version === '3\.7\.0'/);
+  assert.match(tool, /ext\.version === '3\.8\.0'/);
+  assert.match(tool, /A\.version === '3\.8\.0'/);
   const gate = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
-  assert.equal(gate.version, '3.7.0');
+  assert.equal(gate.version, '3.8.0');
   assert.deepEqual(gate.errors, []);
   const names = gate.checks.map((c) => c.name);
   for (const n of ['money', 'moneyCard', 'humanSearch']) assert.ok(names.includes(n), 'gate check ' + n);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every gate check passes');
-  assert.ok(gate.checks.length >= 36, 'at least 31 gate checks');
+  assert.ok(gate.checks.length >= 40, 'at least 31 gate checks');
 });
 
-test('3.7.0: the popup gate tool checks the points value card in Edge', () => {
+test('3.8.0: the popup gate tool checks the points value card in Edge', () => {
   const tool = fs.readFileSync(path.join(root, 'tools/popup-gate.mjs'), 'utf8');
   assert.match(tool, /msedge\.exe/);
   assert.match(tool, /popup-gate\.json/);
   assert.match(tool, /extension', 'popup\.html'/);
   assert.match(tool, /window\.__RA_EXT_HOOK__\.status\(\)/);
-  assert.match(tool, /window\.__RA_EXT__ = '3\.7\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.8\.0';/);
   assert.match(tool, /add\('popupMoney',/);
   assert.match(tool, /payload\.money\.month\.text === '≈ \$1\.40'/);
   const gate = JSON.parse(fs.readFileSync(path.join(root, 'popup-gate.json'), 'utf8'));
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
   assert.equal(gate.browser, '159.0.4402.78');
-  assert.equal(gate.version, '3.7.0');
+  assert.equal(gate.version, '3.8.0');
   assert.deepEqual(gate.errors, []);
-  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
+  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every popup gate check passes');
 });
 
-test('3.7.0: the render tool covers the money row', () => {
+test('3.8.0: the render tool covers the money row', () => {
   const render = fs.readFileSync(path.join(root, 'tools/render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.7\.0: monthly report, copy report, goal in dollars, polish · dollar value, human searches, polish · weekly report, update card, polish'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.7\.0'/);
+  assert.match(render, /'New in 3\.8\.0: yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish · dollar value, human searches, polish'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.8\.0'/);
   assert.match(render, /weekRecapMoneyShown: shown\(sh\.querySelector\('\.weekrecap \.wr-money'\)\),/);
   assert.match(render, /weekRecapMoneyMonth: sh\.querySelectorAll\('\.weekrecap \.wr-money-v'\)\[0\] && sh\.querySelectorAll\('\.weekrecap \.wr-money-v'\)\[0\]\.textContent,/);
   assert.match(render, /weekRecapMoneyRate: sh\.querySelector\('\.weekrecap \.wr-money-rate'\) && sh\.querySelector\('\.weekrecap \.wr-money-rate'\)\.textContent,/);
@@ -600,15 +603,15 @@ test('3.7.0: the render tool covers the money row', () => {
   assert.match(render, /result\.weekRecap\.simple\.moneyRate === '1,200 pts ≈ \$1'/);
   assert.match(render, /result\.weekRecap\.advanced\.moneyMonth === '≈ \$1\.55'/);
   assert.match(render, /result\.weekRecap\.none\.moneyTotal === '≈ \$41\.77'/);
-  assert.match(render, /Rewards Automator v3\\\.7\\\.0/);
+  assert.match(render, /Rewards Automator v3\\\.8\\\.0/);
 });
 
-test('3.7.0: the package covers 3.7.0', () => {
+test('3.8.0: the package covers 3.8.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.7\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.7.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.7.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.8\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.8.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.8.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.7\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.8\.0\.zip/);
   assert.match(sums, /rewards-automator\.user\.js/);
 });
