@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.8.0';
+let version = '3.9.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.9.0', text: 'quiet hours, year in points, polish' },
   { v: '3.8.0', text: 'yearly report, related searches, polish' },
-  { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' },
-  { v: '3.6.0', text: 'dollar value, human searches, polish' }
+  { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -169,10 +169,11 @@ function paint() {
   else if (st && st.paused) state = 'paused';
   else if (st && st.running) state = 'running';
   else if (st && st.dailyOnly) state = 'daily';
+  const quiet = !!(state === 'running' && st && st.quiet && st.quiet.active);
   $('wrap').setAttribute('data-state', state);
   const pill = $('pill');
-  pill.setAttribute('data-state', state);
-  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
+  pill.setAttribute('data-state', quiet ? 'quiet' : state);
+  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : quiet ? 'quiet hours' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
   const mode = $('mode');
   mode.hidden = !(st && st.edge && !blocked && !suspended);
   $('susp').hidden = !suspended;

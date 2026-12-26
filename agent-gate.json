@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.8.0",
+ "version": "3.9.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.8.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.9.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -28,7 +28,7 @@
   {
    "name": "journal",
    "ok": true,
-   "detail": "{\"e1\":{\"at\":1798251113649,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798251113655,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
+   "detail": "{\"e1\":{\"at\":1798221600000,\"t\":\"daily\",\"ok\":true,\"pts\":10,\"via\":\"reportActivity\",\"err\":\"\"},\"e2\":{\"at\":1798221600000,\"t\":\"search\",\"ok\":false,\"pts\":0,\"via\":\"http\",\"err\":\"http-fail\"},\"n\":2}"
   },
   {
    "name": "attribution",
@@ -63,12 +63,12 @@
   {
    "name": "journalDur",
    "ok": true,
-   "detail": "{\"at\":1798251113665,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
+   "detail": "{\"at\":1798221600000,\"t\":\"search\",\"ok\":true,\"pts\":5,\"via\":\"http\",\"err\":\"\",\"dur\":1234,\"note\":\"fast\"}"
   },
   {
    "name": "insights",
    "ok": true,
-   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 15:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
+   "detail": "{\"byVia\":[\"frame:100\",\"claim-cta:100\",\"reportActivity:0\"],\"insights\":[\"Claim pays most: 423 pts a task\",\"Daily set fails 2 of 2: the server action id was old\",\"frame works 100% (2 runs)\",\"best hour: 07:00\",\"best day: Fri\"],\"trend\":{\"last7\":433,\"prev7\":0,\"deltaPct\":null},\"lost\":{\"pts\":0,\"top\":null}}"
   },
   {
    "name": "reverseFix",
@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798251113610,\"until\":1798510313610},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798251113610,\"until\":1798510313610},\"w3\":"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":"
   },
   {
    "name": "warmupSkip",
@@ -123,7 +123,7 @@
   {
    "name": "back",
    "ok": true,
-   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.8.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.9.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
   },
   {
    "name": "forecast",
@@ -209,6 +209,26 @@
    "name": "relatedSearch",
    "ok": true,
    "detail": "{\"relList\":[\"weather today radar\",\"weather today map\",\"weather today\"],\"relNone\":[],\"relAdded\":3,\"relQueue\":[\"weather today radar\",\"weather today map\",\"weather today\"],\"relAgain\":0,\"relTake\":\"weather today radar\",\"relLeft\":[\"weather today map\",\"weather today\"],\"relPick\":\"weather today map\",\"tp0\":200,\"tp5\":400,\"tp1\":600}"
+  },
+  {
+   "name": "quietHours",
+   "ok": true,
+   "detail": "{\"qIn\":true,\"qOut\":false,\"qWrap\":true,\"qWrapOut\":false,\"qEmpty\":false,\"qEnd\":1798203600000,\"qEndWrap\":1798286400000,\"qOn\":1798203600000,\"qOff\":0,\"qDayNow\":0}"
+  },
+  {
+   "name": "yearMap",
+   "ok": true,
+   "detail": "{\"weeks\":53,\"cells\":370,\"total\":24800,\"days\":124,\"best\":{\"key\":\"2025-12-21\",\"label\":\"Dec 21\",\"earned\":300},\"months\":12,\"start\":\"2025-12-21\",\"end\":\"2026-12-25\",\"ymNone\":null,\"ymShown\":true,\"domCells\":370,\"domMonths\":12,\"ymToday\":1,\"sum\":\"24,800 pts · 124 days · best 300\",\"ymInside\":true,\"gridW\":317,\"boxW\":370,\"cardW\":400,\"ymSimpleHidden\":true}"
+  },
+  {
+   "name": "goalGlow",
+   "ok": true,
+   "detail": "{\"ggFirst\":true,\"ggSecond\":false,\"ggReset\":false,\"ggAgain\":true,\"ggOther\":true,\"ggNone\":false,\"ggReachedCls\":true,\"ggReadyShown\":true,\"ggReadyTxt\":\"you can redeem it now\",\"ggCelebrated\":\"Test reward\"}"
+  },
+  {
+   "name": "distraction",
+   "ok": true,
+   "detail": "{\"dp0\":0,\"dpEdge\":0,\"dpMin\":60000,\"dpMax\":180000,\"dpRand\":0}"
   }
  ],
  "errors": []

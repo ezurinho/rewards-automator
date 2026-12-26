@@ -124,7 +124,7 @@ test('2.53.0: Simple hides the mode picker and phase chips, Advanced keeps them'
   assert.match(source, /const settingsHead = el\('div', \{ class: 'section-label', text: 'Settings' \}\);/);
   assert.match(source, /const weekHead = el\('div', \{ class: 'section-label', text: 'Last 7 days' \}\);/);
   assert.match(source, /progress, modes, cta, status, goalBox, todayBox, resetNode/);
-  assert.match(source, /settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot/);
+  assert.match(source, /settingsHead, grid, autoDay, tabTitleBtn, quietBtn, debugLine, changelog, foot/);
   assert.match(source, /weekHead, weekNode, weekNoteNode/);
   assert.match(css, /\.section-label\{margin:14px 14px 0;font-size:11px;font-weight:800;color:var\(--dim\)/);
 });
@@ -169,6 +169,6 @@ test('2.44.0: short plain copy and no filler words', () => {
 });
 
 test('2.44.0: version pins', () => {
-  assert.match(source, /@version\s+3\.8\.0/);
-  assert.match(source, /const VERSION = '3.8.0';/);
+  assert.match(source, /@version\s+3\.9\.0/);
+  assert.match(source, /const VERSION = '3.9.0';/);
 });

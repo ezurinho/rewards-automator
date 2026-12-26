@@ -37,11 +37,21 @@ const fixture = `<!doctype html>
 </body></html>`;
 
 const init = ({ source }) => {
+  // 3.9.0: the gate runs on a fixed clock (Dec 25, 2026, noon local) so the
+  // day counts and the dates in the checks never depend on when it runs.
+  let fixedNow = new Date(2026, 11, 25, 12, 0, 0, 0).getTime();
+  const RealDate = Date;
+  class FakeDate extends RealDate {
+    constructor(...args) { if (args.length === 0) super(fixedNow); else super(...args); }
+    static now() { return fixedNow; }
+  }
+  window.Date = FakeDate;
+  window.__raAdvance = (ms) => { fixedNow += Number(ms) || 0; };
   const P = 'gm:';
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.8.0';
+  window.__RA_EXT__ = '3.9.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -81,7 +91,7 @@ const runChecks = async () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.8.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.9.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -356,7 +366,7 @@ const runChecks = async () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.8.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.9.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -465,7 +475,7 @@ const runChecks = async () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.8.0:yearly report, related searches, polish|3.7.0:monthly report, copy report, goal in dollars, polish|3.6.0:dollar value, human searches, polish',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.9.0:quiet hours, year in points, polish|3.8.0:yearly report, related searches, polish|3.7.0:monthly report, copy report, goal in dollars, polish',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -619,6 +629,7 @@ const runChecks = async () => {
 
   // 33. 3.8.0: the report card flips week, month and year
   await new Promise((r) => setTimeout(r, 2000));
+  window.__raAdvance(2000);
   const keepY = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
   window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
   A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
@@ -697,6 +708,106 @@ const runChecks = async () => {
   const tp1 = A.thinkingPause(() => 1);
   add('relatedSearch', relList.join('|') === 'weather today radar|weather today map|weather today' && relNone.length === 0 && relAdded === 3 && relQueue.join('|') === 'weather today radar|weather today map|weather today' && relAgain === 0 && relTake === 'weather today radar' && relLeft.join('|') === 'weather today map|weather today' && relPick === 'weather today map' && tp0 === 200 && tp5 === 400 && tp1 === 600,
     JSON.stringify({ relList, relNone, relAdded, relQueue, relAgain, relTake, relLeft, relPick, tp0, tp5, tp1 }));
+
+  // 36. 3.9.0: quiet hours: the window, the wrap past midnight and the next end
+  const qNow = new Date(2026, 11, 25, 3, 30, 0, 0).getTime();
+  const qDay = new Date(2026, 11, 25, 12, 0, 0, 0).getTime();
+  const qLate = new Date(2026, 11, 25, 23, 0, 0, 0).getTime();
+  const qIn = A.inQuietHours(qNow, 0, 7);
+  const qOut = A.inQuietHours(qDay, 0, 7);
+  const qWrap = A.inQuietHours(qLate, 22, 6);
+  const qWrapOut = A.inQuietHours(qDay, 22, 6);
+  const qEmpty = A.inQuietHours(qNow, 5, 5);
+  const qEnd = A.quietEndAt(qNow, 0, 7);
+  const qEndWrap = A.quietEndAt(qLate, 22, 6);
+  const qOn = A.quietNow(qNow, { quietHours: true, quietFrom: 0, quietTo: 7 });
+  const qOff = A.quietNow(qNow, { quietHours: false, quietFrom: 0, quietTo: 7 });
+  const qDayNow = A.quietNow(qDay, { quietHours: true, quietFrom: 0, quietTo: 7 });
+  add('quietHours', qIn === true && qOut === false && qWrap === true && qWrapOut === false && qEmpty === false && qEnd === new Date(2026, 11, 25, 7, 0, 0, 0).getTime() && qEndWrap === new Date(2026, 11, 26, 6, 0, 0, 0).getTime() && qOn === qEnd && qOff === 0 && qDayNow === 0,
+    JSON.stringify({ qIn, qOut, qWrap, qWrapOut, qEmpty, qEnd, qEndWrap, qOn, qOff, qDayNow }));
+
+  // 37. 3.9.0: the year in points: 53 weeks of cells and the Advanced box
+  const ymHist = {};
+  for (let b = 0; b < 400; b += 1) {
+    const d = new Date(2026, 11, 25, 12, 0, 0, 0); d.setDate(d.getDate() - b);
+    const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (b % 3 === 0) ymHist[k] = { today: 100 + (b % 5) * 50 };
+  }
+  const ym = A.yearHeatmap(ymHist, '2026-12-25');
+  const ymNone = A.yearHeatmap({}, '2026-12-25');
+  const keepYM = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today, signedIn: A.stats.signedIn };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(ymHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const ymBox = sh && sh.querySelector('.yearmap');
+  const ymHead = sh && sh.querySelector('.yearmap-head');
+  const ymCells = ymBox ? ymBox.querySelectorAll('.ym-grid .ym-cell') : [];
+  const ymMonths = ymBox ? ymBox.querySelectorAll('.ym-months .ym-m') : [];
+  const ymSum = ymBox ? ymBox.querySelector('.ym-sum') : null;
+  const ymRect = ymBox ? ymBox.getBoundingClientRect() : null;
+  const ymGrid = ymBox ? ymBox.querySelector('.ym-grid') : null;
+  const ymGridRect = ymGrid ? ymGrid.getBoundingClientRect() : null;
+  const ymCard = sh && sh.querySelector('.card');
+  const ymCardRect = ymCard ? ymCard.getBoundingClientRect() : null;
+  const ymShown = shown(ymBox) && shown(ymHead);
+  const ymInside = !!ymRect && !!ymGridRect && !!ymCardRect && ymGridRect.left >= ymRect.left - 0.5 && ymGridRect.right <= ymRect.right + 0.5 && ymGridRect.right <= ymCardRect.right + 0.5;
+  const ymToday = ymBox ? ymBox.querySelectorAll('.ym-grid .ym-cell.today').length : 0;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const ymSimpleHidden = !shown(sh && sh.querySelector('.yearmap')) && !shown(sh && sh.querySelector('.yearmap-head'));
+  A.stats.points = keepYM.points; A.stats.streak = keepYM.streak; A.stats.today = keepYM.today; A.stats.signedIn = keepYM.signedIn;
+  window.GM_deleteValue('ra_pts_v1');
+  A.render();
+  add('yearMap', !!ym && ym.weeks.length === 53 && ym.cells.length === ym.weeks.reduce((n, w) => n + w.length, 0) && ym.cells.length >= 365 && ym.cells.length <= 371 && ym.total > 0 && ym.days > 0 && !!ym.best && ym.best.earned === ym.max && ym.months.length >= 12 && ym.start <= ym.end && ym.end === '2026-12-25' && ymNone === null && ymShown && ymCells.length === ym.cells.length && ymMonths.length === ym.months.length && ymToday === 1 && !!ymSum && ymSum.textContent.indexOf(A.fmtPts(ym.total) + ' pts') === 0 && ymInside && ymSimpleHidden,
+    JSON.stringify({ weeks: ym && ym.weeks.length, cells: ym && ym.cells.length, total: ym && ym.total, days: ym && ym.days, best: ym && ym.best, months: ym && ym.months.length, start: ym && ym.start, end: ym && ym.end, ymNone, ymShown, domCells: ymCells.length, domMonths: ymMonths.length, ymToday, sum: ymSum && ymSum.textContent, ymInside, gridW: ymGridRect && Math.round(ymGridRect.width), boxW: ymRect && Math.round(ymRect.width), cardW: ymCardRect && Math.round(ymCardRect.width), ymSimpleHidden }));
+
+  // 38. 3.9.0: the goal glow: one celebration per goal and the reached class
+  const ggState = { goalCelebrated: '' };
+  const ggGoal = { id: 'g1', title: '1 month Game Pass Ultimate' };
+  const ggHit = { reached: true, percent: 100 };
+  const ggFirst = A.goalCelebrate(ggState, ggGoal, ggHit);
+  const ggSecond = A.goalCelebrate(ggState, ggGoal, ggHit);
+  const ggReset = A.goalCelebrate(ggState, ggGoal, { reached: false, percent: 80 });
+  const ggAgain = A.goalCelebrate(ggState, ggGoal, ggHit);
+  const ggOther = A.goalCelebrate(ggState, { id: 'g2', title: 'Other' }, ggHit);
+  const ggNone = A.goalCelebrate(ggState, null, ggHit);
+  const keepGG = { points: A.stats.points, signedIn: A.stats.signedIn, goalCelebrated: A.state.goalCelebrated };
+  A.stats.points = 5000; A.stats.signedIn = true;
+  A.state.goalCelebrated = '';
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const ggEdit = sh && sh.querySelector('.goal-edit');
+  if (ggEdit) ggEdit.click();
+  const ggName = sh && sh.querySelector('.goal-cname');
+  const ggPts = sh && sh.querySelector('.goal-cpts');
+  const ggSel = sh && sh.querySelector('.goal-select');
+  const ggSave = sh && sh.querySelector('.goal-save');
+  if (ggSel) { ggSel.value = 'custom'; ggSel.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (ggName) ggName.value = 'Test reward';
+  if (ggPts) ggPts.value = '1000';
+  if (ggSave) ggSave.click();
+  const ggBox = sh && sh.querySelector('.goal');
+  const ggReady = sh && sh.querySelector('.goal-ready');
+  const ggReachedCls = !!(ggBox && ggBox.classList.contains('reached'));
+  const ggReadyShown = shown(ggReady);
+  const ggReadyTxt = ggReady ? ggReady.textContent : '';
+  const ggCelebrated = A.state.goalCelebrated;
+  const ggClear = sh && sh.querySelector('.goal-clear');
+  if (ggClear) ggClear.click();
+  A.stats.points = keepGG.points; A.stats.signedIn = keepGG.signedIn; A.state.goalCelebrated = keepGG.goalCelebrated;
+  A.render();
+  add('goalGlow', ggFirst === true && ggSecond === false && ggReset === false && ggAgain === true && ggOther === true && ggNone === false && ggReachedCls && ggReadyShown && ggReadyTxt === 'you can redeem it now' && ggCelebrated === 'Test reward',
+    JSON.stringify({ ggFirst, ggSecond, ggReset, ggAgain, ggOther, ggNone, ggReachedCls, ggReadyShown, ggReadyTxt, ggCelebrated }));
+
+  // 39. 3.9.0: the distraction pause: 0 most of the time, 60 to 180 seconds now and then
+  const dp0 = A.distractionPause(() => 0.5);
+  const dpEdge = A.distractionPause(() => 0.08);
+  const dpMin = A.distractionPause((() => { let i = 0; return () => (i++ === 0 ? 0.01 : 0); })());
+  const dpMax = A.distractionPause((() => { let i = 0; return () => (i++ === 0 ? 0.01 : 1); })());
+  const dpRand = A.distractionPause();
+  add('distraction', dp0 === 0 && dpEdge === 0 && dpMin === 60000 && dpMax === 180000 && dpRand >= 0 && dpRand <= 180000,
+    JSON.stringify({ dp0, dpEdge, dpMin, dpMax, dpRand }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

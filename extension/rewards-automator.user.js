@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.8.0
+// @version      3.9.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.8.0';
+    const VERSION = '3.9.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.9.0', text: 'quiet hours, year in points, polish' },
         { v: '3.8.0', text: 'yearly report, related searches, polish' },
-        { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' },
-        { v: '3.6.0', text: 'dollar value, human searches, polish' }
+        { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -251,6 +251,10 @@
         used: { date: '', queries: [] },
         suggestQueue: [],    // 2.49.0: fresh queries from Bing autosuggest, used before the corpus
         relatedQueue: [],    // 3.8.0: related searches read from the results page, used now and then as the next query
+        quietHours: false,   // 3.9.0: no searches at night (daily set and claims still run)
+        quietFrom: 0,        // 3.9.0: quiet hours start (local hour, 0-23)
+        quietTo: 7,          // 3.9.0: quiet hours end (local hour, 0-24)
+        goalCelebrated: '',  // 3.9.0: the goal id already celebrated, so the glow and the note show once
         pos: null,
         panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
         notify: false,       // 2.43.0: notifications off by default (silent mode)
@@ -323,6 +327,10 @@
         out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
         out.suggestQueue = Array.isArray(out.suggestQueue) ? out.suggestQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-SUGGEST_QUEUE_MAX) : [];
         out.relatedQueue = Array.isArray(out.relatedQueue) ? out.relatedQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-RELATED_QUEUE_MAX) : [];
+        out.quietHours = s && typeof s === 'object' ? s.quietHours === true : false;
+        out.quietFrom = clampInt(s && typeof s === 'object' && s.quietFrom != null ? s.quietFrom : 0, 0, 23, 0);
+        out.quietTo = clampInt(s && typeof s === 'object' && s.quietTo != null ? s.quietTo : 7, 0, 24, 7);
+        out.goalCelebrated = s && typeof s === 'object' && typeof s.goalCelebrated === 'string' ? s.goalCelebrated.slice(0, 80) : '';
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
         out.hideDone = s && typeof s === 'object' ? s.hideDone === true : false;
@@ -2285,6 +2293,9 @@
     const HUMAN_OPEN_CHANCE = 0.22;    // open the first result on some searches
     const THINKING_MIN_MS = 200;       // 3.8.0: short pause before the search goes out
     const THINKING_MAX_MS = 600;
+    const DISTRACTION_CHANCE = 0.08;   // 3.9.0: now and then a person gets distracted
+    const DISTRACTION_MIN_MS = 60000;
+    const DISTRACTION_MAX_MS = 180000;
     function typingChunks(query) {
         const q = cleanQuery(query);
         if (!q) return [];
@@ -2831,6 +2842,42 @@
         tickWorker = null;
     }
 
+    // 3.9.0: quiet hours. A person sleeps: when the window is on, searches
+    // wait until the quiet hours end. The daily set and the claims still run.
+    function inQuietHours(now, from, to) {
+        const f = Math.max(0, Math.min(23, Math.floor(Number(from) || 0)));
+        const t = Math.max(0, Math.min(24, Math.floor(Number(to) || 0)));
+        if (f === t) return false;
+        const d = new Date(now == null ? Date.now() : now);
+        const h = d.getHours() + d.getMinutes() / 60;
+        if (f < t) return h >= f && h < t;
+        return h >= f || h < t;
+    }
+    function quietEndAt(now, from, to) {
+        const f = Math.max(0, Math.min(23, Math.floor(Number(from) || 0)));
+        const t = Math.max(0, Math.min(24, Math.floor(Number(to) || 0)));
+        const d = new Date(now == null ? Date.now() : now);
+        const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), t, 0, 0, 0);
+        if (f > t) {
+            const h = d.getHours() + d.getMinutes() / 60;
+            if (h >= f) end.setDate(end.getDate() + 1);
+        }
+        return end.getTime();
+    }
+    function quietNow(now, st) {
+        const s = st || {};
+        if (!s.quietHours) return 0;
+        const t = now == null ? Date.now() : now;
+        if (!inQuietHours(t, s.quietFrom, s.quietTo)) return 0;
+        return quietEndAt(t, s.quietFrom, s.quietTo);
+    }
+    // 3.9.0: now and then a person gets distracted for a minute or two.
+    function distractionPause(rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        if (r() >= DISTRACTION_CHANCE) return 0;
+        return DISTRACTION_MIN_MS + Math.round(r() * (DISTRACTION_MAX_MS - DISTRACTION_MIN_MS));
+    }
+
     // 2.52.0: long-tail human delay: most waits are short, some are long, all
     // stay inside the Min/Max range.
     function delayForNext() {
@@ -3098,11 +3145,13 @@
         // leaves the keyboard for a while.
         if (done > 0 && done % BREAK_EVERY === 0 && !state.breakUntil && typeof breakDelay === 'function') state.breakUntil = now + breakDelay();
         const nextDelay = Math.max(0, state.breakUntil - now);
+        // 3.9.0: now and then a person gets distracted for a minute or two.
+        const extra = typeof distractionPause === 'function' ? distractionPause() : 0;
         if (nextDelay > 0 && done % BREAK_EVERY === 0) {
             state.breakUntil = 0; // consumed by this step
-            state.nextAt = now + Math.max(delayForNext(), nextDelay);
+            state.nextAt = now + Math.max(delayForNext(), nextDelay) + extra;
         } else {
-            state.nextAt = now + delayForNext();
+            state.nextAt = now + delayForNext() + extra;
         }
     }
 
@@ -7130,6 +7179,17 @@
             save();
             return;
         }
+        // 3.9.0: quiet hours: no searches at night; the next search waits for
+        // the window to end. The daily set and the claims still run.
+        if (typeof quietNow === 'function') {
+            const quietUntil = quietNow(now, state);
+            if (quietUntil) {
+                state.nextAt = quietUntil;
+                save();
+                render();
+                return;
+            }
+        }
         const phase = nextPhase();
         if (!phase) { finishRun(); return; }
         // A pending search that is still fresh: do not stack another one.
@@ -8544,6 +8604,18 @@
             line: line
         };
     }
+    // 3.9.0: celebrate a reached goal once. Returns true the first time the
+    // goal is reached, then false until the goal changes or the points drop
+    // below it again (after a redeem).
+    function goalCelebrate(st, goal, reached) {
+        const s = st || {};
+        const key = goal ? String(goal.id || goal.title || '') : '';
+        const hit = !!(reached && reached.reached && key);
+        if (!hit) { if (s.goalCelebrated) s.goalCelebrated = ''; return false; }
+        if (s.goalCelebrated === key) return false;
+        s.goalCelebrated = key;
+        return true;
+    }
     // 3.5.0: the weekly report: this week vs last week, the best day, the
     // streak and the goal tracker (percent and days left). `goal` is
     // { title, have, need, pace, coupon, rate } or null. Null when there is no
@@ -8791,6 +8863,55 @@
             if (k < firstKey) earlier = true;
         });
         return { year: y, month: m + 1, title: monthNames[m] + ' ' + y, weeks: weeks, cells: cells, doneCount: doneCount, streakDays: streak, todayDone: !!doneToday, offset: off, canPrev: off > -6 && earlier, canNext: off < 0, hasData: hasData };
+    }
+    // 3.9.0: the year in points: 53 weeks of small cells (Sunday first) ending
+    // today, colored by the points earned that day. Null when no day earned
+    // points.
+    function yearHeatmap(history, today) {
+        const h = history && typeof history === 'object' ? history : {};
+        const dayKey = String(today || todayKey());
+        const base = new Date(dayKey + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const keyOf = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const end = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 12);
+        const start = new Date(end.getTime());
+        start.setDate(start.getDate() - start.getDay() - 52 * 7);
+        const cells = [];
+        let total = 0;
+        let days = 0;
+        let best = null;
+        let max = 0;
+        const d = new Date(start.getTime());
+        while (d <= end) {
+            const key = keyOf(d);
+            const earned = dayEarned(h, key);
+            const recorded = !!h[key];
+            if (earned > 0) {
+                total += earned;
+                days += 1;
+                if (!best || earned > best.earned) best = { key: key, label: monthShort[d.getMonth()] + ' ' + d.getDate(), earned: earned };
+                if (earned > max) max = earned;
+            }
+            cells.push({ key: key, earned: earned, recorded: recorded, today: key === dayKey, month: d.getMonth(), day: d.getDate() });
+            d.setDate(d.getDate() + 1);
+        }
+        if (!days) return null;
+        cells.forEach(function (c) {
+            c.level = c.earned > 0 ? Math.max(1, Math.min(4, Math.ceil(c.earned / max * 4))) : 0;
+            const label = monthShort[c.month] + ' ' + c.day;
+            if (c.today) c.title = label + ': today' + (c.earned > 0 ? ' · +' + fmtPts(c.earned) + ' pts' : ' · not done yet');
+            else if (c.earned > 0) c.title = label + ': +' + fmtPts(c.earned) + ' pts';
+            else c.title = label + ': ' + (c.recorded ? 'no points' : 'no data');
+        });
+        const weeks = [];
+        for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+        const months = [];
+        let lastMonth = -1;
+        cells.forEach(function (c, i) {
+            if (c.day <= 7 && c.month !== lastMonth) { lastMonth = c.month; months.push({ label: monthShort[c.month], col: Math.floor(i / 7) }); }
+        });
+        return { weeks: weeks, cells: cells, months: months, total: total, days: days, best: best, max: max, start: keyOf(start), end: dayKey };
     }
     // 3.0.2: the Simple streak line: the live streak, the state of today and
     // how many days of this month are done. Null when there is nothing to show.
@@ -14098,6 +14219,32 @@
         }
     }
 
+    // 3.9.0: the year in points: 53 weeks of small cells colored by the points
+    // earned that day. Advanced only.
+    function paintYearMap() {
+        if (!refs.yearMap) return;
+        const signedOut = stats.signedIn === false;
+        const hist = readPtsHistory();
+        const map = (uiMode === 'advanced' && !signedOut) ? yearHeatmap(hist, todayKey()) : null;
+        const show = !!(map && map.days > 0);
+        refs.yearMap.hidden = !show;
+        if (refs.yearMapHead) refs.yearMapHead.hidden = !show;
+        if (!show) return;
+        if (refs.yearMapSum) refs.yearMapSum.textContent = fmtPts(map.total) + ' pts · ' + map.days + (map.days === 1 ? ' day' : ' days') + ' · best ' + fmtPts(map.best.earned);
+        if (refs.yearMapMonths) {
+            refs.yearMapMonths.textContent = '';
+            map.months.forEach(function (m) {
+                refs.yearMapMonths.appendChild(el('span', { class: 'ym-m', text: m.label, style: 'grid-column:' + (m.col + 1) }));
+            });
+        }
+        if (refs.yearMapGrid) {
+            refs.yearMapGrid.textContent = '';
+            map.cells.forEach(function (c) {
+                refs.yearMapGrid.appendChild(el('span', { class: 'ym-cell' + (c.today ? ' today' : ''), 'data-level': String(c.level), title: c.title, 'aria-label': c.title }));
+            });
+        }
+    }
+
     // 2.19.0: live numbers exactly as the Rewards dashboard shows them: a head
     // line (points, today, streak, ready to claim) and a breakdown line (search
     // progress, daily set, month, year, lifetime, pending activities). Nothing
@@ -14602,6 +14749,11 @@
             reached = goalMath(stats.points, goalPointsLive(goal), paceOf(readPtsHistory(), stats.today, todayKey()), couponPts);
         }
         refs.goalBox.classList.toggle('reached', !!(reached && reached.reached));
+        // 3.9.0: the goal is reached: a soft glow (CSS) and one notification.
+        if (typeof goalCelebrate === 'function' && goalCelebrate(state, goal, reached)) {
+            try { notify('Goal reached', goalTitleLive(goal) + ' — you can redeem it now.'); } catch (e) { /* optional */ }
+            try { save(); } catch (e) { /* optional */ }
+        }
         // 2.58.0: Simple hides the goal box until a goal is set.
         if (refs.card) refs.card.classList.toggle('has-goal', !!goal);
         refs.goalName.textContent = goal ? goalTitleLive(goal) : 'no goal set';
@@ -16402,6 +16554,33 @@
         '.card[data-ui="simple"] .foot{margin-top:1px}',
         '.card[data-ui="simple"].goal-open .goal{display:block}',
         '@media (prefers-reduced-motion:reduce){.wr-goal-fill,.wr-goal-btn{transition:none}}',
+        // 3.9.0: the year in points (Advanced only): 53 weeks of small cells,
+        // colored by the points earned that day. Theme tokens only.
+        '.yearmap{margin:8px 14px 0;padding:10px 10px 9px;border-radius:16px;border:1px solid var(--line);background:var(--panel)}',
+        '.yearmap[hidden]{display:none}',
+        '.card[data-ui="simple"] .yearmap,.card[data-ui="simple"] .yearmap-head{display:none}',
+        '.ym-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;margin-bottom:6px}',
+        '.ym-title{font-size:12px;font-weight:800;color:var(--ink);letter-spacing:-.1px}',
+        '.ym-sum{font-size:10.5px;font-weight:800;color:var(--brass);white-space:nowrap;margin-left:auto}',
+        '.ym-months{display:grid;grid-template-columns:repeat(53,5px);gap:1px;height:11px;margin-bottom:3px}',
+        '.ym-m{font-size:8.5px;font-weight:800;letter-spacing:.2px;color:var(--dim);white-space:nowrap;line-height:1}',
+        '.ym-grid{display:grid;grid-template-rows:repeat(7,5px);grid-auto-flow:column;grid-auto-columns:5px;gap:1px;width:max-content}',
+        '.ym-cell{width:5px;height:5px;border-radius:1.5px;background:color-mix(in srgb,var(--dim) 14%,transparent)}',
+        '.ym-cell[data-level="1"]{background:color-mix(in srgb,var(--brass) 26%,transparent)}',
+        '.ym-cell[data-level="2"]{background:color-mix(in srgb,var(--brass) 48%,transparent)}',
+        '.ym-cell[data-level="3"]{background:color-mix(in srgb,var(--brass) 72%,transparent)}',
+        '.ym-cell[data-level="4"]{background:var(--brass)}',
+        '.ym-cell.today{box-shadow:0 0 0 1px var(--brass)}',
+        '.ym-legend{display:flex;align-items:center;gap:3px;margin-top:7px;font-size:9.5px;font-weight:700;color:var(--dim)}',
+        '.ym-legend .ym-cell{width:8px;height:8px;border-radius:2px}',
+        '.ym-legend span:first-child{margin-right:2px}',
+        '.ym-legend span:last-child{margin-left:2px}',
+        // 3.9.0: the goal glow: a soft ring and a small pop on the ready pill
+        // the first time the goal is reached.
+        '.goal.reached{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px color-mix(in srgb,var(--ok) 40%,transparent),0 0 18px color-mix(in srgb,var(--ok) 22%,transparent);transition:box-shadow .45s ease}',
+        '@keyframes goalPop{0%{transform:scale(1)}35%{transform:scale(1.08)}100%{transform:scale(1)}}',
+        '.goal.reached .goal-ready{animation:goalPop .5s ease-out}',
+        '@media (prefers-reduced-motion:reduce){.goal.reached{transition:none}.goal.reached .goal-ready{animation:none}}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -17145,6 +17324,23 @@
         // streak days and the points days marked.
         const streakCalHead = el('div', { class: 'section-label streakcal-head', text: 'Streak calendar' });
         const streakCal = el('section', { class: 'streakcal', hidden: true, 'aria-label': 'Streak calendar' });
+        // 3.9.0: Advanced shows the year in points: 53 weeks of small cells
+        // colored by the points earned that day.
+        const yearMapHead = el('div', { class: 'section-label yearmap-head', text: 'Year in points' });
+        const yearMapSum = el('span', { class: 'ym-sum', text: '' });
+        const yearMapMonths = el('div', { class: 'ym-months', 'aria-hidden': 'true' });
+        const yearMapGrid = el('div', { class: 'ym-grid', role: 'img', 'aria-label': 'Points earned on the last 53 weeks' });
+        const yearMapLegend = el('div', { class: 'ym-legend', 'aria-hidden': 'true' },
+            el('span', { text: 'less' }),
+            el('span', { class: 'ym-cell', 'data-level': '0' }),
+            el('span', { class: 'ym-cell', 'data-level': '1' }),
+            el('span', { class: 'ym-cell', 'data-level': '2' }),
+            el('span', { class: 'ym-cell', 'data-level': '3' }),
+            el('span', { class: 'ym-cell', 'data-level': '4' }),
+            el('span', { text: 'more' }));
+        const yearMap = el('section', { class: 'yearmap', hidden: true, 'aria-label': 'Year in points' },
+            el('div', { class: 'ym-top' }, el('span', { class: 'ym-title', text: 'Last 53 weeks' }), yearMapSum),
+            yearMapMonths, yearMapGrid, yearMapLegend);
         const valueHead = el('div', { class: 'section-label', text: 'Best value' });
         const valueNode = el('div', { class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
@@ -17156,6 +17352,11 @@
         // 2.17.0: optional title tab counter, advanced only, off by default.
         const tabTitleBtn = el('button', { class: 'autoday tabtitle', type: 'button', 'aria-pressed': 'false', title: 'Show the searches left today in the browser tab title' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'searches left in tab title' }));
+        // 3.9.0: Advanced only: quiet hours. Searches wait for the window to
+        // end; the daily set and the claims still run.
+        const quietLabel = el('span', { text: 'quiet hours 00–07' });
+        const quietBtn = el('button', { class: 'autoday quiethours', type: 'button', 'aria-pressed': 'false', title: 'Do not search at night: searches wait until the quiet hours end (the daily set and the claims still run)' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), quietLabel);
         // 2.78.0: Advanced only: do the Daily set, the open activities and the
         // claims right now, the same as the Tampermonkey menu item.
         const runNow = el('button', { class: 'autoday runnow', type: 'button', title: 'Do the Daily set, the open activities and the claims now' },
@@ -17327,7 +17528,7 @@
         // 2.50.0: the main number and the main button come first: hero, mode
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode, 'data-theme': themeOf(themeMode) },
-            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, debugLine, changelog, foot);
+            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, debugLine, changelog, foot);
         card.insertBefore(appealCard, signinWarn);
         card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
@@ -17343,6 +17544,8 @@
         card.insertBefore(valueNode, settingsHead);
         card.insertBefore(streakCalHead, historyHead);
         card.insertBefore(streakCal, historyHead);
+        card.insertBefore(yearMapHead, streakCalHead);
+        card.insertBefore(yearMap, streakCalHead);
         card.insertBefore(guardLine, riskLine);
         card.insertBefore(streakBar, guardLine);
         const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
@@ -17461,6 +17664,13 @@
         refs.streakBar = streakBar;
         refs.streakCal = streakCal;
         refs.streakCalHead = streakCalHead;
+        refs.quietBtn = quietBtn;
+        refs.quietLabel = quietLabel;
+        refs.yearMap = yearMap;
+        refs.yearMapHead = yearMapHead;
+        refs.yearMapSum = yearMapSum;
+        refs.yearMapMonths = yearMapMonths;
+        refs.yearMapGrid = yearMapGrid;
         refs.pills = pills;
 
         // ---- events ----
@@ -17613,6 +17823,11 @@
             save();
             render();
             if (refs.tabTitleBtn) refs.tabTitleBtn.classList.toggle('on', !!state.tabTitle);
+        });
+        quietBtn.addEventListener('click', function () {
+            state.quietHours = !state.quietHours;
+            save();
+            render();
         });
 
         minBtn.addEventListener('click', function (ev) {
@@ -17843,6 +18058,11 @@
         if (state.breakUntil && now < state.breakUntil) {
             return 'Break for cooldown: ' + done + '/' + total + ' done. Resumes at ' + formatTime(state.breakUntil) + ' (' + fmtClock(state.breakUntil - now) + ').';
         }
+        // 3.9.0: quiet hours: searches wait for the window to end.
+        if (typeof quietNow === 'function') {
+            const quietUntil = quietNow(now, state);
+            if (quietUntil) return 'Quiet hours · resumes at ' + formatTime(quietUntil) + ' (' + fmtClock(quietUntil - now) + ').';
+        }
         const ptsLeft = searchPointsLeft(stats);
         const leftTxt = ptsLeft != null && ptsLeft > 0 ? fmtPts(ptsLeft) + ' pts left · ' : '';
         if (state.nextAt && now < state.nextAt) {
@@ -17858,7 +18078,7 @@
         if (state.paused === 'signin') return 'Paused: sign in to Bing';
         if (state.paused === 'captcha') return 'Paused: check Bing';
         if (state.paused || state.autoPaused) return 'Paused';
-        if (state.running) return 'Searching…';
+        if (state.running) return (typeof quietNow === 'function' && quietNow(Date.now(), state)) ? 'Quiet hours' : 'Searching…';
         if (state.dailyOnly) return 'Working…';
         const now = Date.now();
         if (state.lastNoCreditAt && state.autoCooldownUntil && now < state.autoCooldownUntil && now - state.lastNoCreditAt < NO_CREDIT_COOLDOWN_MS) return 'Searches are not counting now.';
@@ -17992,6 +18212,7 @@
         paintReset();
         paintDebug();
         paintStreakCal();
+        paintYearMap();
         paintDiag();
         paintEarnMore();
         paintAgent();
@@ -18006,6 +18227,11 @@
         if (refs.tabTitleBtn) {
             refs.tabTitleBtn.setAttribute('aria-pressed', state.tabTitle ? 'true' : 'false');
             refs.tabTitleBtn.classList.toggle('on', !!state.tabTitle);
+        }
+        if (refs.quietBtn) {
+            refs.quietBtn.setAttribute('aria-pressed', state.quietHours ? 'true' : 'false');
+            refs.quietBtn.classList.toggle('on', !!state.quietHours);
+            if (refs.quietLabel) refs.quietLabel.textContent = 'quiet hours ' + String(state.quietFrom).padStart(2, '0') + '–' + String(state.quietTo).padStart(2, '0');
         }
         tickPing();
 
@@ -18174,6 +18400,11 @@
                         return { title: goalTitleLive(g), missing: m.missing, need: m.need, percent: m.percent, reached: m.reached, forecast: fc ? fc.text : '', moneyText: money };
                     })(),
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
+                    quiet: (function () {
+                        const now = Date.now();
+                        const until = (typeof quietNow === 'function' ? quietNow(now, state) : 0);
+                        return { on: !!state.quietHours, from: state.quietFrom, to: state.quietTo, active: !!until, until: until };
+                    })(),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };
@@ -18384,6 +18615,12 @@
                 monthRecap: monthRecap,
                 yearRecap: yearRecap,
                 goalTracker: goalTracker,
+                goalCelebrate: goalCelebrate,
+                yearHeatmap: yearHeatmap,
+                inQuietHours: inQuietHours,
+                quietEndAt: quietEndAt,
+                quietNow: quietNow,
+                distractionPause: distractionPause,
                 recapText: recapText,
                 weekReport: weekReport,
                 monthReport: monthReport,

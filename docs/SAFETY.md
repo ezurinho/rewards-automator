@@ -84,6 +84,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - **Related searches**: the script reads the "Related searches" block from the results page it already loads (the HTTP runner from the results HTML, the hidden frame runner from the frame document) and keeps a small queue (`state.relatedQueue`, last 6). Now and then (35% of the time) the next query is one of those related searches, like a person clicking one. Seen queries are skipped, so nothing repeats. No new request is made for this.
 - **Thinking pause**: after typing the last chunk of a query, the script waits 200 to 600 ms before the search goes out, like a person pausing before pressing Enter. The typing guard is 3.2 s. The same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Quiet hours, year in points and goal glow
+
+- **Quiet hours** are off by default. Turn them on in Advanced (`quiet hours 00–07`): while the window is on, searches wait for it to end, so nothing searches at night. The Daily set, the open activities and the claims still run. The window wraps midnight (`22` to `06` works too). The status line says when the run comes back (`Quiet hours · resumes at 07:00 (4 h 12 min).`) and the popup pill shows `quiet hours`. It only changes when the next search starts; it makes no new request.
+- The **Year in points** box in Advanced is a heatmap of the last 53 weeks from the points history the script already saves (`ra_pts_v1`): one small cell per day, colored by the points earned that day. It reads local data only and touches nothing on the account.
+- The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
+- The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

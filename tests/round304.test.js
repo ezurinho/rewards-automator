@@ -121,7 +121,7 @@ test('3.0.4: paintDiag shows and hides the box, and render calls it', () => {
   assert.match(source, /const diagBox = el\('div', \{ class: 'diagbox', hidden: true, role: 'status', 'aria-live': 'polite', text: '' \}\);/);
   assert.match(source, /card\.insertBefore\(diagBox, goalBox\);/);
   assert.match(source, /refs\.diagBox = diagBox;\n        refs\.diagBtn = diagBtn;/);
-  assert.match(source, /paintDebug\(\);\n        paintStreakCal\(\);\n        paintDiag\(\);/);
+  assert.match(source, /paintDebug\(\);\n        paintStreakCal\(\);\n        paintYearMap\(\);\n        paintDiag\(\);/);
   assert.match(source, /function paintDiag\(\) \{\n        if \(!refs\.diagBox\) return;\n        if \(!diagOpen\) \{ refs\.diagBox\.hidden = true; refs\.diagBox\.textContent = ''; return; \}\n        refs\.diagBox\.hidden = false;\n        refs\.diagBox\.textContent = diagLines\(\)\.join\('\\n'\);\n    \}/);
 
   const paintFn = (open, box) => {
@@ -195,10 +195,10 @@ test('3.0.4: the research doc covers Edge, Tampermonkey and Diagnose', () => {
 });
 
 test('3.0.4: version pins', () => {
-  assert.match(source, /@version\s+3\.8\.0/);
-  assert.match(source, /const VERSION = '3\.8\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}\s*\];/);
+  assert.match(source, /@version\s+3\.9\.0/);
+  assert.match(source, /const VERSION = '3\.9\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \}\s*\];/);
   assert.match(source, /console\.log\('\[rewards-automator\] v' \+ VERSION \+ ' running on ' \+ location\.href\)/);
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-  assert.match(changelog, /^# Changelog\n## 3\.8\.0 - 2026-12-25\n/);
+  assert.match(changelog, /^# Changelog\n## 3\.9\.0 - 2026-12-25\n/);
 });
