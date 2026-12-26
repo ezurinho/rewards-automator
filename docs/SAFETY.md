@@ -91,6 +91,12 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Word packs, your level and the run done note
+
+- The **word packs** only fill the `My search words` field. They are plain search words, the same as typing them by hand: the same slow gap, the same daily cap and the same recent-query check still apply. Nothing new is sent to the account.
+- The **Your level** card only reads the level the Rewards page shows (`stats.tier`). It makes no new request and changes nothing on the account. The caps (Member 15, Silver 30, Gold 60 points a day from searches) and the monthly coupon (Silver 100, Gold 200 points off one reward) come from the Microsoft Rewards status levels page.
+- The **run done note** only reads the points the script already counted today (`stats.today`). It is a note on your computer; it is not sent anywhere.
+
 ## My search words, weekly target progress, reset settings and snooze presets
 
 - **My search words** (Advanced) are your own search words. They are only search text: the script sends them to Bing like the built-in searches, with the same slow gap and the same daily cap. Leave the field empty to use only the built-in searches. The words travel in the settings backup, so paste only text you copied from your own panel.

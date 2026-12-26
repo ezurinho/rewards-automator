@@ -59,7 +59,7 @@ test('3.0.3: the Star bonus goal is done when the month Star bonus is COMPLETE',
 
 test('3.0.3: the Edge Browsing Streak is off on Bing pages too when its toggle is deactivated', () => {
   const code = [
-    'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+    'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
     "const DAILY_RESET_TZ = 'America/Los_Angeles';",
     extractFn('dailyDayKey'),
     extractFn('tierOf'),
@@ -179,8 +179,8 @@ test('3.0.3: readEarnGoals reads status labels that follow a number with no spac
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
   assert.match(source, /const starDone = !!\(mb && mb\.star && mb\.star\.done === true\);/);
   assert.match(source, /status: \(sd >= sm \|\| starDone\) \? 'done' : 'pending'/);
   assert.match(source, /const starDone = !!\(s\.monthlyBonuses && s\.monthlyBonuses\.star && s\.monthlyBonuses\.star\.done === true\);/);

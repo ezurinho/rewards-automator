@@ -24,7 +24,7 @@ const extractFn = (name) => {
 const goalFns = new Function(extractFn('goalMath') + '\nreturn { goalMath: goalMath };')();
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   'const TIER_COUPON = { 1: 0, 2: 100, 3: 200 };',
   extractFn('tierOf'),
   extractFn('flyoutNum'),
@@ -161,6 +161,6 @@ test('3.0.3: the research doc covers the 2026 Rewards changes', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
 });

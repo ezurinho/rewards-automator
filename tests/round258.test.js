@@ -241,7 +241,7 @@ test('2.58.0: the RSC copy from page load never overwrites a live flyout read', 
 });
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   extractFn('tierOf'),
   extractFn('flyoutNum'),
   extractFn('flyoutTrue'),
@@ -677,7 +677,7 @@ test('2.58.0: goals are optional: the Goals button hides and shows the list', ()
 });
 
 test('2.58.0: version pins and the Bing connect grant', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
   assert.match(source, /@connect\s+www\.bing\.com/);
 });

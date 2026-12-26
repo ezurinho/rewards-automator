@@ -28,7 +28,7 @@ const extractFn = (name) => {
 };
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   extractFn('tierOf'),
   extractFn('flyoutNum'),
   extractFn('flyoutTrue'),
@@ -224,7 +224,7 @@ test('2.56.0: fetchFlyoutStats merges the flyout data, notes the catalog and thr
     'const recordPointsSnapshot = () => {};',
     'const maybeClaim = () => {};',
     'const render = () => { deps.renders += 1; };',
-    'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+    'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
     extractFn('tierOf'),
     extractFn('catalogItemsFrom'),
     extractFn('flyoutHostOk'),

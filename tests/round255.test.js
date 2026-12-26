@@ -30,10 +30,10 @@ const flightHtml = (obj) => '<script>self.__next_f.push([1,' + JSON.stringify('x
 const hashOf = (ch) => ch.repeat(32);
 
 test('2.55.0: tierOf and parseLevelInfo read the 2026 Rewards level', () => {
-  const fns = new Function('const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };\n' + extractFn('tierOf') + '\n' + extractFn('parseLevelInfo') + '\nreturn { tierOf: tierOf, parseLevelInfo: parseLevelInfo };')();
-  assert.deepEqual(fns.tierOf('Gold'), { level: 3, name: 'Gold', cap: 100 });
-  assert.deepEqual(fns.tierOf('Silver'), { level: 2, name: 'Silver', cap: 50 });
-  assert.deepEqual(fns.tierOf('Member'), { level: 1, name: 'Member', cap: 25 });
+  const fns = new Function('const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };\n' + extractFn('tierOf') + '\n' + extractFn('parseLevelInfo') + '\nreturn { tierOf: tierOf, parseLevelInfo: parseLevelInfo };')();
+  assert.deepEqual(fns.tierOf('Gold'), { level: 3, name: 'Gold', cap: 60 });
+  assert.deepEqual(fns.tierOf('Silver'), { level: 2, name: 'Silver', cap: 30 });
+  assert.deepEqual(fns.tierOf('Member'), { level: 1, name: 'Member', cap: 15 });
   assert.equal(fns.tierOf('newLevel2').name, 'Silver');
   assert.equal(fns.tierOf('Level3').name, 'Gold');
   assert.equal(fns.tierOf('2').name, 'Silver');
@@ -53,7 +53,7 @@ test('2.55.0: tierOf and parseLevelInfo read the 2026 Rewards level', () => {
 test('2.55.0: parseRewardsText reads the tier from the page text', () => {
   const code = [
     'const toInt = (t) => { const n = parseInt(String(t == null ? "" : t).replace(/,/g, ""), 10); return Number.isFinite(n) ? n : null; };',
-    'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+    'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
     extractFn('tierOf'),
     extractFn('parseRewardsText'),
     'return parseRewardsText;'
@@ -66,7 +66,7 @@ test('2.55.0: parseRewardsText reads the tier from the page text', () => {
 
 test('2.55.0: statsFromFlight and mergeStats store the tier', () => {
   const code = [
-    'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+    'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
     extractFn('flightText'), extractFn('normalizeOfferDate'), extractFn('claimableFromText'), extractFn('jsonBlockAt'),
     extractFn('tierOf'), extractFn('parseLevelInfo'), extractFn('parsePointsCounters'), extractFn('parseOffersRsc'),
     extractFn('bonusOfferBase'), extractFn('bonusOffersFromRsc'), extractFn('punchStem'), extractFn('punchCardsFromOffers'),

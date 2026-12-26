@@ -1,4 +1,14 @@
 # Changelog
+## 3.13.0 - 2026-12-26
+
+- **Word packs.** Advanced adds a `Word pack` select under `My search words` with 6 packs of 8 words: `Food`, `Travel`, `Tech`, `Sports`, `Movies` and `Nature` (`WORD_PACKS`, `wordPackWords(i)`, `wordPackAt(text)`). Picking a pack fills the field, saves it and flashes `Word pack added`. The select shows `custom` when the words are your own. The label shows the word count: `no words`, `1 word` or `3 words`.
+- **Your level.** A `Your level` card shows the 2026 status level, the daily search cap and the monthly coupon: `Gold` with `60 pts/day from searches · coupon 200 pts off one reward this month`, `Silver` with `30 pts/day` and `coupon 100 pts`, `Member` with `15 pts/day` (`tierInfo(tier, level)`, `TIER_CAPS` 15 / 30 / 60). The card hides in Simple and when the level is unknown. The popup header shows the level name with the line in the title; the hook payload adds `tier`.
+- **Run done note.** The finish note adds today's points: `Run finished: 5/5 searches · +120 pts today.` (`runDoneText(done, planned, today)`). With no points yet it reads `Run finished: 5/5 searches.`.
+- **UI and docs.** The word count sits at the right of the `My search words` label; the word pack select sits under the field; the level card sits above the points value box. `docs/SAFETY.md` has a **Word packs, your level and the run done note** section; `docs/AGENT.md` covers `WORD_PACKS`, `wordPackWords`, `wordPackAt`, `tierInfo` and `runDoneText`; `docs/research/round-3.13.0.md` has the research and design.
+- **Edge gates.** `tools/agent-gate.mjs` adds 3 checks: `wordPacks`, `tierInfo` and `runDoneText` (59 total). `tools/popup-gate.mjs` adds 1 check: `popupTier` (37 total). `tools/render.mjs` adds the word packs and level card checks and two screenshots (`panel-level-advanced-1440x900.png`, `panel-word-packs-advanced-1440x900.png`).
+- **What's new note.** The note now reads `New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets`.
+- **Tests:** 959 checks (17 new in `tests/round3130.test.js`). Offline only. Research: `docs/research/round-3.13.0.md`.
+
 ## 3.12.0 - 2026-12-26
 
 - **My search words.** Advanced adds a `My search words` field (up to 300 characters). `parseCustomQueries(text)` splits the text on commas, semicolons or new lines, trims it, drops repeats and keeps up to 20 words of 60 characters. `corpusPick` mixes the fresh words into the built-in pool 35% of the time (`CUSTOM_QUERY_CHANCE`). The words travel in the settings backup (`state.customQueries`).
