@@ -109,6 +109,29 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Quiet hours, year in points and goal glow (3.9.0)
+
+Quiet hours helpers (all pure):
+
+- `inQuietHours(now, from, to)`: true when the local time is inside the window. `from` and `to` are hours 0–23 and 0–24; a window that wraps midnight (`22` to `06`) works, and `from === to` is an empty window (false).
+- `quietEndAt(now, from, to)`: the timestamp of the next window end (today at `to`, or tomorrow when the window wraps and the time is already past `from`).
+- `quietNow(now, st)`: `0` when `st.quietHours` is off or the time is outside the window, else the quiet-end timestamp.
+
+`startNextSearch` checks `quietNow(now, state)` after the cooldown break: when quiet, `state.nextAt = quietUntil`, saves, renders and returns. The Daily set and the claims still run. `statusText` adds `Quiet hours · resumes at 07:00 (4 h 12 min).` and `simpleStatusText` shows `Quiet hours` while running and quiet. The Advanced toggle `.autoday.quiethours` flips `state.quietHours`; the label follows the window (`quiet hours 00–07`). The hook payload adds `quiet: { on, from, to, active, until }` and the popup pill shows `quiet hours` with `data-state="quiet"` while `active`.
+
+`yearHeatmap(history, today)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day in the range earned points. Otherwise it returns `{ weeks, cells, months, total, days, best, max, start, end }`:
+
+- 53 weeks, Sunday first, ending today; `cells` has one row per day `{ key, earned, recorded, today, month, day, level, title }`.
+- `level` is `0` for a day without points, else `1` to `4` by `ceil(earned / max * 4)`.
+- `months` has `{ label, col }` for each month label (`Jan` ... `Dec`).
+- `best` is `{ key, label, earned }` for the best day; `total` and `days` sum the days with points.
+
+The Advanced panel adds `.yearmap` (hidden in Simple): `.ym-top` with the title `Last 53 weeks` and the sum (`12,345 pts · 120 days · best 500`), `.ym-months`, `.ym-grid` (7 rows, column flow, 5 px cells, 1 px gap) and `.ym-legend` (`less` to `more`). `paintYearMap` fills it on every render. The colors use `color-mix` with the theme tokens only.
+
+`goalCelebrate(st, goal, reached)` returns true once per goal: it stores `state.goalCelebrated = goal.id || goal.title` and resets it when the goal is not reached. `paintGoal` calls it, sends the note `Goal reached` / `<goal> — you can redeem it now.` and saves. CSS: `.goal.reached` adds a soft ring and glow; `@keyframes goalPop` pops `.goal-ready` once; the reduced-motion rule turns both off.
+
+`distractionPause(rnd)` returns `0` most of the time, else 60 to 180 seconds (`DISTRACTION_CHANCE = 0.08`, `DISTRACTION_MIN_MS = 60000`, `DISTRACTION_MAX_MS = 180000`). `planAfterCredit` adds it to `state.nextAt` after the normal wait (and after a cooldown break).
+
 ## Yearly report, related searches and thinking pause (3.8.0)
 
 `yearRecap(history, today, streak, goal)` is a pure function over the points history (`ra_pts_v1`). It returns `null` when no day this year or last year was recorded and there is no streak. Otherwise it returns `{ range, thisYear, lastYear, days, prevDays, delta, deltaKind, deltaText, deltaPct, avg, best, bestMonth, streakDays, atRisk, yearMonths, goal, text }`:

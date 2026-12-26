@@ -167,6 +167,6 @@ test('2.41.1: every Bing and Rewards tab gets live stats and the Daily set', () 
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+3\.8\.0/);
-  assert.match(source, /const VERSION = '3.8.0';/);
+  assert.match(source, /@version\s+3\.9\.0/);
+  assert.match(source, /const VERSION = '3.9.0';/);
 });

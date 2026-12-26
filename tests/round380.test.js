@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.8.0 checks (no browser, no network):
+// 3.9.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) yearRecap: this year vs last year, the best month, the best day and the goal;
 // 3) yearRecap edge cases (same, down, first year, streak only, null);
@@ -12,13 +12,13 @@
 // 9) thinkingPause: 200 to 600 ms before the search goes out;
 // 10) the frame runner notes the related searches from the results page;
 // 11) the HTTP runner notes the related searches and pauses before the search;
-// 12) the extension version is 3.8.0 everywhere;
+// 12) the extension version is 3.9.0 everywhere;
 // 13) the extension popup shows the year view and copies the yearly report;
-// 14) the docs cover 3.8.0;
+// 14) the docs cover 3.9.0;
 // 15) the Edge gate tool covers the yearly report, related searches and the thinking pause;
 // 16) the popup gate tool checks the year view and the yearly copy in Edge;
 // 17) the render tool covers the year view;
-// 18) the package covers 3.8.0.
+// 18) the package covers 3.9.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -73,13 +73,13 @@ function relatedLib() {
 
 const relHtml = '<html><body><div class="b_rs"><h2>Related searches</h2><ul><li><a href="/search?q=weather+today+radar&amp;FORM=QSRE1">Weather today radar</a></li><li><a href="/search?q=weather+today+map&amp;FORM=QSRE2">Weather today map</a></li></ul></div><a href="/search?q=weather+today&amp;FORM=QSRE3">Weather today</a><a href="/search?q=weather+today+radar&amp;FORM=QSRE4">Again</a><a href="/search?q=ab">Too short</a><a href="/images?q=weather+today">Images</a></body></html>';
 
-test('3.8.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.8\.0/);
-  assert.match(source, /const VERSION = '3\.8\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\n\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}\n\s*\];/);
+test('3.9.0: the version and the what\'s new list', () => {
+  assert.match(source, /\/\/ @version\s+3\.9\.0/);
+  assert.match(source, /const VERSION = '3\.9\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \}\n\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.8.0', '3.7.0', '3.6.0']);
-  assert.equal(whats[0].text, 'yearly report, related searches, polish');
+  assert.deepEqual(whats.map((w) => w.v), ['3.9.0', '3.8.0', '3.7.0']);
+  assert.equal(whats[0].text, 'quiet hours, year in points, polish');
   assert.match(source, /function whatsNewText\(\) \{\n\s*return 'New in ' \+ VERSION \+ ': ' \+ WHATS_NEW\.map\(function \(it\) \{ return it\.text; \}\)\.join\(' · '\);/);
   assert.match(source, /const RELATED_QUEUE_MAX = 6;/);
   assert.match(source, /const RELATED_PICK_CHANCE = 0\.35;/);
@@ -87,7 +87,7 @@ test('3.8.0: the version and the what\'s new list', () => {
   assert.match(source, /const THINKING_MAX_MS = 600;/);
 });
 
-test('3.8.0: yearRecap shows this year vs last year, the best month, the best day and the goal', () => {
+test('3.9.0: yearRecap shows this year vs last year, the best month, the best day and the goal', () => {
   const lib = recapLib();
   const yHist = { '2025-12-20': { today: 100 }, '2026-01-10': { today: 50 }, '2026-02-14': { today: 200 }, '2026-12-24': { today: 120 }, '2026-12-25': { today: 180 } };
   const yGoal = { title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1300, symbol: '$' } };
@@ -117,7 +117,7 @@ test('3.8.0: yearRecap shows this year vs last year, the best month, the best da
   assert.equal(rec.text, 'this year +550 pts · avg 138/day · last year +100 pts · +450 pts vs last year · best month Dec 300 pts · streak 111 days');
 });
 
-test('3.8.0: yearRecap edge cases', () => {
+test('3.9.0: yearRecap edge cases', () => {
   const lib = recapLib();
   const same = lib.yearRecap({ '2025-12-20': { today: 100 }, '2026-12-24': { today: 50 }, '2026-12-25': { today: 50 } }, '2026-12-25', null, null);
   assert.equal(same.thisYear, 100);
@@ -164,7 +164,7 @@ test('3.8.0: yearRecap edge cases', () => {
   assert.equal(lib.yearRecap({}, 'bad', null, null), null, 'bad date: null');
 });
 
-test('3.8.0: recapText writes the yearly report as plain text', () => {
+test('3.9.0: recapText writes the yearly report as plain text', () => {
   const lib = recapLib();
   const yHist = { '2025-12-20': { today: 100 }, '2026-01-10': { today: 50 }, '2026-02-14': { today: 200 }, '2026-12-24': { today: 120 }, '2026-12-25': { today: 180 } };
   const yGoal = { title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1300, symbol: '$' } };
@@ -176,7 +176,7 @@ test('3.8.0: recapText writes the yearly report as plain text', () => {
   assert.equal(lib.recapText(null, wk, money, 'year'), '');
 });
 
-test('3.8.0: yearReport sums the tasks done and the time saved this year', () => {
+test('3.9.0: yearReport sums the tasks done and the time saved this year', () => {
   const lib = recapLib();
   const yHist = { '2025-12-20': { today: 100 }, '2026-01-10': { today: 50 }, '2026-02-14': { today: 200 }, '2026-12-24': { today: 120 }, '2026-12-25': { today: 180 } };
   const wk = { days: { '2026-01-10': { actions: 2, savedSec: 60 }, '2026-02-14': { actions: 1, savedSec: 30 }, '2026-12-24': { actions: 3, savedSec: 90 }, '2026-12-25': { actions: 2, savedSec: 60 } } };
@@ -195,7 +195,7 @@ test('3.8.0: yearReport sums the tasks done and the time saved this year', () =>
   assert.equal(bad.ready, false);
 });
 
-test('3.8.0: the panel has the year view in the report card', () => {
+test('3.9.0: the panel has the year view in the report card', () => {
   assert.match(source, /const RECAP_VIEW_KEY = 'ra_recap_view_v1'; \/\/ 3\.7\.0: 'week' \(default\), 'month' or 'year' \(3\.8\.0\), remembered/);
   assert.match(source, /recapView = rv === 'month' \|\| rv === 'year' \? rv : 'week';/);
   assert.match(source, /function toggleRecapView\(\) \{\n\s*recapView = recapView === 'week' \? 'month' : \(recapView === 'month' \? 'year' : 'week'\);/);
@@ -216,7 +216,7 @@ test('3.8.0: the panel has the year view in the report card', () => {
   assert.match(source, /const text = recapText\(d\.rec, readWeekLog\(\), d\.money, d\.view\);/);
 });
 
-test('3.8.0: the hook payload carries year and the agent exports the helpers', () => {
+test('3.9.0: the hook payload carries year and the agent exports the helpers', () => {
   assert.match(source, /year: \(typeof yearRecap === 'function' && stats\.signedIn !== false\) \? yearRecap\(readPtsHistory\(\), todayKey\(\), recapInfo\(\), recapGoal\(\)\) : null,/);
   assert.match(source, /yearRecap: yearRecap,\n\s*goalTracker: goalTracker,/);
   assert.match(source, /monthReport: monthReport,\n\s*yearReport: yearReport,\n\s*weekSummary: weekSummary,/);
@@ -225,7 +225,7 @@ test('3.8.0: the hook payload carries year and the agent exports the helpers', (
   assert.match(source, /out\.relatedQueue = Array\.isArray\(out\.relatedQueue\) \? out\.relatedQueue\.filter\(function \(x\) \{ return typeof x === 'string' && x\.trim\(\); \}\)\.map\(function \(x\) \{ return x\.slice\(0, 80\); \}\)\.slice\(-RELATED_QUEUE_MAX\) : \[\];/);
 });
 
-test('3.8.0: relatedQueries, noteRelated and takeRelated: the related searches queue', () => {
+test('3.9.0: relatedQueries, noteRelated and takeRelated: the related searches queue', () => {
   const { lib, deps } = relatedLib();
   assert.deepEqual(lib.relatedQueries(relHtml), ['weather today radar', 'weather today map', 'weather today']);
   assert.deepEqual(lib.relatedQueries('<html><body>no related searches</body></html>'), []);
@@ -259,7 +259,7 @@ test('3.8.0: relatedQueries, noteRelated and takeRelated: the related searches q
   assert.deepEqual(deps.state.relatedQueue, ['q2', 'q3', 'q4', 'q5', 'query six', 'query seven'], 'the queue keeps the last 6');
 });
 
-test('3.8.0: thinkingPause waits 200 to 600 ms before the search goes out', () => {
+test('3.9.0: thinkingPause waits 200 to 600 ms before the search goes out', () => {
   const code = [
     'const THINKING_MIN_MS = 200;',
     'const THINKING_MAX_MS = 600;',
@@ -276,7 +276,7 @@ test('3.8.0: thinkingPause waits 200 to 600 ms before the search goes out', () =
   assert.match(source, /const guard = setTimeout\(finish, 3200\);/);
 });
 
-test('3.8.0: the frame runner notes the related searches from the results page', () => {
+test('3.9.0: the frame runner notes the related searches from the results page', () => {
   assert.match(source, /if \(typeof noteRelated === 'function' && doc\.documentElement && typeof doc\.documentElement\.innerHTML === 'string'\) noteRelated\(doc\.documentElement\.innerHTML\);/);
   assert.match(source, /if \(typeof noteRelated === 'function'\) noteRelated\(body\);/);
   assert.match(source, /if \(typeof takeRelated === 'function' && Math\.random\(\) < RELATED_PICK_CHANCE\) query = takeRelated\(\);/);
@@ -285,7 +285,7 @@ test('3.8.0: the frame runner notes the related searches from the results page',
   assert.match(source, /if \(typeof rememberQuery === 'function'\) rememberQuery\(query\);/);
 });
 
-test('3.8.0: the HTTP runner notes the related searches and pauses before the search', () => {
+test('3.9.0: the HTTP runner notes the related searches and pauses before the search', () => {
   const code = [
     'const SUGGEST_URL = "https://api.bing.com/osjson.aspx?query=";',
     'const HUMAN_TYPE_GAP_MS = 90;',
@@ -356,24 +356,24 @@ test('3.8.0: the HTTP runner notes the related searches and pauses before the se
   assert.equal(notes[0], body);
 });
 
-test('3.8.0: the extension version is 3.8.0 everywhere', () => {
+test('3.9.0: the extension version is 3.9.0 everywhere', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.8.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.8\.0';/);
-  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.8\.0<\/span>/);
-  assert.match(ext('popup.html'), /<div class="update-line" id="updateLine">v3\.8\.0<\/div>/);
-  assert.match(ext('popup.html'), /<span class="upd" id="upd">v3\.8\.0<\/span>/);
+  assert.equal(manifest.version, '3.9.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.9\.0';/);
+  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.9\.0<\/span>/);
+  assert.match(ext('popup.html'), /<div class="update-line" id="updateLine">v3\.9\.0<\/div>/);
+  assert.match(ext('popup.html'), /<span class="upd" id="upd">v3\.9\.0<\/span>/);
   const js = ext('popup.js');
-  assert.match(js, /let version = '3\.8\.0';/);
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\n\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}\n\];/);
-  assert.match(ext('update.js'), /\/\/ Rewards Automator 3\.8\.0 - update page\./);
-  assert.match(ext('update.js'), /let version = '3\.8\.0';/);
-  assert.match(ext('background.js'), /^\/\/ Rewards Automator 3\.8\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /^\/\/ Rewards Automator 3\.8\.0 - Edge extension content script/);
+  assert.match(js, /let version = '3\.9\.0';/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \}\n\];/);
+  assert.match(ext('update.js'), /\/\/ Rewards Automator 3\.9\.0 - update page\./);
+  assert.match(ext('update.js'), /let version = '3\.9\.0';/);
+  assert.match(ext('background.js'), /^\/\/ Rewards Automator 3\.9\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /^\/\/ Rewards Automator 3\.9\.0 - Edge extension content script/);
   assert.equal(ext('rewards-automator.user.js'), fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8'), 'the extension userscript copy matches the userscript');
 });
 
-test('3.8.0: the extension popup shows the year view and copies the yearly report', () => {
+test('3.9.0: the extension popup shows the year view and copies the yearly report', () => {
   const html = ext('popup.html');
   assert.match(html, /<button class="week-view" id="weekView" type="button" title="Show the monthly report" aria-label="Show the monthly report">month ›<\/button>/);
   const js = ext('popup.js');
@@ -403,21 +403,21 @@ test('3.8.0: the extension popup shows the year view and copies the yearly repor
   assert.match(js, /const m = money \? \(year \? \{ text: worthText\(pts, money\.rate\) \} : \(month \? money\.month : money\.week\)\) : null;/);
 });
 
-test('3.8.0: the docs cover 3.8.0', () => {
+test('3.9.0: the docs cover 3.9.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs/SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
-  const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.8.0.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.8\.0\.zip/);
-  assert.match(readme, /\*\*Yearly report, related searches, thinking pause\*\* \(3\.8\.0\)/);
-  assert.match(readme, /## What 3\.8\.0 changes/);
+  const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.9.0.md'), 'utf8');
+  assert.match(readme, /rewards-automator-extension-3\.9\.0\.zip/);
+  assert.match(readme, /\*\*Quiet hours, year in points, goal glow\*\* \(3\.9\.0\)/);
+  assert.match(readme, /## What 3\.9\.0 changes/);
   assert.match(readme, /yearRecap\(history, today, streak, goal\)/);
   assert.match(readme, /relatedQueries\(html\)/);
   assert.match(readme, /thinkingPause\(rnd\)/);
-  assert.match(readme, /New in 3\.8\.0: yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish · dollar value, human searches, polish/);
+  assert.match(readme, /New in 3\.9\.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish/);
   assert.match(readme, /872 checks \(18 new in `tests\/round380\.test\.js`\)/);
-  assert.match(changelog, /## 3\.8\.0 - 2026-12-25/);
+  assert.match(changelog, /## 3\.9\.0 - 2026-12-25/);
   assert.match(changelog, /yearRecap\(history, today, streak, goal\)/);
   assert.match(changelog, /yearReport\(wk, history, today, todayRep\)/);
   assert.match(changelog, /relatedQueries\(html\)/);
@@ -426,7 +426,7 @@ test('3.8.0: the docs cover 3.8.0', () => {
   assert.match(safety, /## Yearly report, related searches and thinking pause/);
   assert.match(safety, /related searches/);
   assert.match(safety, /thinking pause/);
-  assert.match(agentDoc, /## Yearly report, related searches and thinking pause \(3\.8\.0\)/);
+  assert.match(agentDoc, /## Quiet hours, year in points and goal glow \(3\.9\.0\)/);
   assert.match(agentDoc, /yearRecap\(history, today, streak, goal\)/);
   assert.match(agentDoc, /yearReport\(wk, history, today, todayRep\)/);
   assert.match(agentDoc, /recapText\(rec, wk, money, view\)/);
@@ -434,22 +434,22 @@ test('3.8.0: the docs cover 3.8.0', () => {
   assert.match(agentDoc, /noteRelated\(html\)/);
   assert.match(agentDoc, /takeRelated\(\)/);
   assert.match(agentDoc, /thinkingPause\(rnd\)/);
-  assert.match(doc, /# Round 3\.8\.0 — yearly report, related searches, thinking pause, polish/);
+  assert.match(doc, /# Round 3\.9\.0 — quiet hours, year in points, goal glow, distraction pause/);
   assert.match(doc, /## 1\. Research/);
   assert.match(doc, /## 2\. Design/);
-  assert.match(doc, /### Yearly report/);
-  assert.match(doc, /### Report pace/);
-  assert.match(doc, /### Related searches/);
-  assert.match(doc, /### Thinking pause/);
-  assert.match(doc, /### Copy report/);
+  assert.match(doc, /### Quiet hours/);
+  assert.match(doc, /### Year in points/);
+  assert.match(doc, /### Goal glow/);
+  assert.match(doc, /### Distraction pause/);
+  assert.match(doc, /### UI and docs/);
   assert.match(doc, /### UI and docs/);
 });
 
-test('3.8.0: the Edge gate tool covers the yearly report, related searches and the thinking pause', () => {
+test('3.9.0: the Edge gate tool covers the yearly report, related searches and the thinking pause', () => {
   const gate = fs.readFileSync(path.join(root, 'tools/agent-gate.mjs'), 'utf8');
-  assert.match(gate, /window\.__RA_EXT__ = '3\.8\.0';/);
-  assert.match(gate, /A\.version === '3\.8\.0'/);
-  assert.match(gate, /ext\.version === '3\.8\.0'/);
+  assert.match(gate, /window\.__RA_EXT__ = '3\.9\.0';/);
+  assert.match(gate, /A\.version === '3\.9\.0'/);
+  assert.match(gate, /ext\.version === '3\.9\.0'/);
   assert.match(gate, /add\('yearRecap',/);
   assert.match(gate, /add\('yearCard',/);
   assert.match(gate, /add\('copyYear',/);
@@ -462,15 +462,15 @@ test('3.8.0: the Edge gate tool covers the yearly report, related searches and t
   assert.match(gate, /A\.pickQueryNow\(\)/);
   const out = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   assert.equal(out.ok, true);
-  assert.equal(out.version, '3.8.0');
-  assert.ok(out.checks.length >= 40, 'the gate has at least 40 checks');
+  assert.equal(out.version, '3.9.0');
+  assert.ok(out.checks.length >= 44, 'the gate has at least 40 checks');
   assert.deepEqual(out.checks.filter((c) => !c.ok), []);
   for (const name of ['yearRecap', 'yearCard', 'copyYear', 'relatedSearch']) assert.ok(out.checks.some((c) => c.name === name && c.ok), name + ' passed in Edge');
 });
 
-test('3.8.0: the popup gate tool checks the year view and the yearly copy in Edge', () => {
+test('3.9.0: the popup gate tool checks the year view and the yearly copy in Edge', () => {
   const gate = fs.readFileSync(path.join(root, 'tools/popup-gate.mjs'), 'utf8');
-  assert.match(gate, /window\.__RA_EXT__ = '3\.8\.0';/);
+  assert.match(gate, /window\.__RA_EXT__ = '3\.9\.0';/);
   assert.match(gate, /add\('popupYear',/);
   assert.match(gate, /add\('popupCopyYear',/);
   assert.match(gate, /payload\.year\.thisYear === 1680/);
@@ -480,16 +480,16 @@ test('3.8.0: the popup gate tool checks the year view and the yearly copy in Edg
   assert.match(gate, /pcy\.clip/);
   const out = JSON.parse(fs.readFileSync(path.join(root, 'popup-gate.json'), 'utf8'));
   assert.equal(out.ok, true);
-  assert.equal(out.version, '3.8.0');
-  assert.ok(out.checks.length >= 29, 'the popup gate has at least 29 checks');
+  assert.equal(out.version, '3.9.0');
+  assert.ok(out.checks.length >= 30, 'the popup gate has at least 30 checks');
   assert.deepEqual(out.checks.filter((c) => !c.ok), []);
   for (const name of ['popupYear', 'popupCopyYear']) assert.ok(out.checks.some((c) => c.name === name && c.ok), name + ' passed in Edge');
 });
 
-test('3.8.0: the render tool covers the year view', () => {
+test('3.9.0: the render tool covers the year view', () => {
   const render = fs.readFileSync(path.join(root, 'tools/render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.8\.0: yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish · dollar value, human searches, polish'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.8\.0'/);
+  assert.match(render, /'New in 3\.9\.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.9\.0'/);
   assert.match(render, /panel-weekrecap-year-1440x900\.png/);
   assert.match(render, /result\.weekRecap\.year\.title === 'Yearly report'/);
   assert.match(render, /result\.weekRecap\.year\.thisYear === '\+1,860 pts'/);
@@ -505,18 +505,18 @@ test('3.8.0: the render tool covers the year view', () => {
   assert.match(render, /result\.weekRecap\.month\.view === 'year'/);
 });
 
-test('3.8.0: the package covers 3.8.0', () => {
+test('3.9.0: the package covers 3.9.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.8\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.8.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.8.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.9\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.9.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.9.0 extension zip');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.7.0.zip')), false, 'the old 3.7.0 zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.8\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.9\.0\.zip/);
   assert.match(sums, /rewards-automator\.user\.js/);
   const relSums = fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8');
   assert.equal(relSums, sums);
   const relScript = fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8');
   assert.equal(relScript, fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8'));
-  assert.match(relScript, /\/\/ @version\s+3\.8\.0/);
+  assert.match(relScript, /\/\/ @version\s+3\.9\.0/);
 });

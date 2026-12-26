@@ -163,8 +163,8 @@ test('3.0.3: the streak calendar and the line are wired in the panel', () => {
   assert.match(source, /const streakCal = el\('section', \{ class: 'streakcal', hidden: true, 'aria-label': 'Streak calendar' \}\);/);
   assert.match(source, /const pills = el\('div', \{ class: 'pills' \}, simpleStat, leftStat\);\n        card\.insertBefore\(pills, weekLine\);/);
   assert.match(source, /card\.insertBefore\(guardLine, riskLine\);\n        card\.insertBefore\(streakBar, guardLine\);/);
-  assert.match(source, /card\.insertBefore\(valueNode, settingsHead\);\n        card\.insertBefore\(streakCalHead, historyHead\);\n        card\.insertBefore\(streakCal, historyHead\);\n        card\.insertBefore\(guardLine, riskLine\);/);
-  assert.match(source, /refs\.streakBar = streakBar;\n        refs\.streakCal = streakCal;\n        refs\.streakCalHead = streakCalHead;\n        refs\.pills = pills;/);
+  assert.match(source, /card\.insertBefore\(valueNode, settingsHead\);\n        card\.insertBefore\(streakCalHead, historyHead\);\n        card\.insertBefore\(streakCal, historyHead\);\n        card\.insertBefore\(yearMapHead, streakCalHead\);\n        card\.insertBefore\(yearMap, streakCalHead\);\n        card\.insertBefore\(guardLine, riskLine\);/);
+  assert.match(source, /refs\.streakBar = streakBar;\n        refs\.streakCal = streakCal;\n        refs\.streakCalHead = streakCalHead;\n        refs\.quietBtn = quietBtn;\n        refs\.quietLabel = quietLabel;\n        refs\.yearMap = yearMap;\n        refs\.yearMapHead = yearMapHead;\n        refs\.yearMapSum = yearMapSum;\n        refs\.yearMapMonths = yearMapMonths;\n        refs\.yearMapGrid = yearMapGrid;\n        refs\.pills = pills;/);
   assert.match(source, /paintWeek\(\);\n        paintHistory\(\);\n        paintDaily\(\);\n        paintReset\(\);\n        paintDebug\(\);\n        paintStreakCal\(\);/);
   assert.match(source, /if \(refs\.pills\) refs\.pills\.hidden = !!\(refs\.simpleStat && refs\.simpleStat\.hidden\) && !!\(refs\.leftStat && refs\.leftStat\.hidden\);/);
   assert.match(source, /flame: 'M12 2c\.6 3 2\.9 4\.6 4\.3 6\.6 1 1\.4 1\.7 3 1\.7 4\.9A6 6 0 0 1 12 19\.5a6 6 0 0 1-6-6c0-1\.9\.7-3\.5 1\.7-4\.9C9\.1 6\.6 11\.4 5 12 2z/);
@@ -180,7 +180,7 @@ test('3.0.3: the streak calendar and the line are wired in the panel', () => {
   assert.match(source, /el\('span', \{ class: 'sc-lg today' \}, el\('i', \{ 'aria-hidden': 'true' \}\), el\('span', \{ text: 'today' \}\)\)/);
   assert.match(source, /const show = !!\(cal && \(cal\.streakDays > 0 \|\| cal\.doneCount > 0 \|\| cal\.hasData\)\);/);
   assert.match(source, /if \(refs\.streakCalHead\) refs\.streakCalHead\.hidden = !show;/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \},\s*\{ v: '3\.6\.0', text: 'dollar value, human searches, polish' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \}\s*\];/);
 });
 
 test('3.0.3: the Simple pill drops the streak text and the pills share one row', () => {
@@ -240,6 +240,6 @@ test('3.0.3: the research doc covers the streak calendar and the line', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.8\.0/);
-  assert.match(source, /const VERSION = '3\.8\.0';/);
+  assert.match(source, /@version\s+3\.9\.0/);
+  assert.match(source, /const VERSION = '3\.9\.0';/);
 });
