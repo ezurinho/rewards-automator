@@ -109,6 +109,14 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Word packs, your level and the run done note (3.13.0)
+
+- `WORD_PACKS`: 6 packs of 8 words, each `[id, label, words]`: `food` (`Food`), `travel` (`Travel`), `tech` (`Tech`), `sports` (`Sports`), `movies` (`Movies`), `nature` (`Nature`). `wordPackWords(i)` returns the words of pack `i` or `''`; `wordPackAt(text)` returns the pack index when the text has the same words (any case, any spacing) or -1.
+- The Advanced select `.wordpack` (`custom` plus the 6 labels) sits under the `My search words` field. Picking a pack writes `state.customQueries`, saves, renders and flashes `Word pack added`. The label `.customq-count` shows `no words`, `1 word` or `N words` and updates as you type.
+- `TIER_CAPS = { 1: 15, 2: 30, 3: 60 }` and `TIER_COUPON = { 1: 0, 2: 100, 3: 200 }`. `tierInfo(tier, level)` returns `{ on, name, level, cap, coupon, line }`: `line` reads `60 pts/day from searches · coupon 200 pts off one reward this month` for Gold, `30 pts/day from searches · coupon 100 pts off one reward this month` for Silver and `15 pts/day from searches` for Member; `on` is false when the level is unknown.
+- The `.tiercard` card (`Your level`, `.tier-name`, `.tier-line`, `data-level`) sits above the points value box. It hides in Simple and when `tierInfo` is off. The popup header `#tier` shows the level name with the line in the title; the hook payload adds `tier`.
+- `runDoneText(done, planned, today)` returns `Run finished: 5/5 searches · +120 pts today.`; with no points today it returns `Run finished: 5/5 searches.`. The finish notification uses it.
+
 ## My search words, weekly target progress, reset settings and snooze presets (3.12.0)
 
 - `parseCustomQueries(text)`: splits on commas, semicolons and new lines, trims, drops repeats (case-insensitive), keeps up to 20 words of 60 characters. Returns an array.

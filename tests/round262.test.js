@@ -32,7 +32,7 @@ const extractFn = (name) => {
 };
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   "const DAILY_RESET_TZ = 'America/Los_Angeles';",
   extractFn('dailyDayKey'),
   extractFn('tierOf'),
@@ -290,8 +290,8 @@ test('2.62.0: dayWorkLeft ignores the multi-day progress goals', () => {
 });
 
 test('2.62.0: version pins', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
   assert.match(source, /signedIn: null, starBonus: null, moreOffers: null, levelTasks: null, monthlyBonuses: null, dapi: null, liveAt: 0/);
   assert.match(source, /'streakBonus', 'checkIn', 'levelProgress', 'moreOffers', 'levelTasks', 'monthlyBonuses'\]/);
   assert.match(source, /function flyoutMoreOffers\(promos, morePromos\)/);

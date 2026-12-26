@@ -27,7 +27,7 @@ const extractFn = (name) => {
 };
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   extractFn('tierOf'),
   extractFn('flyoutNum'),
   extractFn('flyoutTrue'),
@@ -281,8 +281,8 @@ test('2.61.0: Simple mode shows only points today, the goal, Start/Stop and the 
 });
 
 test('2.61.0: version pins', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
   assert.match(source, /function flyoutExploreReport\(data\)/);
   assert.match(source, /function exploreReportFor\(title, cards\)/);
   assert.match(source, /function reportFlyoutActivity\(win, entry, report\)/);

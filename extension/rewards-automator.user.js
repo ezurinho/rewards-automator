@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.12.0
+// @version      3.13.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.12.0';
+    const VERSION = '3.13.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.13.0', text: 'word packs, your level, run done note' },
         { v: '3.12.0', text: 'my search words, target bar, reset, snooze' },
-        { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' },
-        { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' }
+        { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -2996,6 +2996,40 @@
         }
         return -1;
     }
+    // 3.13.0: word packs: one click fills My search words with a pack of words.
+    const WORD_PACKS = [
+        ['food', 'Food', 'pasta recipes, street food, coffee beans, quick dinner, chocolate cake, sushi near me, taco recipe, breakfast ideas'],
+        ['travel', 'Travel', 'cheap flights, beach towns, road trip ideas, train travel, city guide, packing list, national parks, island hopping'],
+        ['tech', 'Tech', 'new laptops, phone reviews, coding tips, smart home, electric cars, gaming pc, ai tools, battery life'],
+        ['sports', 'Sports', 'football scores, basketball news, tennis results, running tips, gym workout, cycling routes, swimming drills, golf swing'],
+        ['movies', 'Movies', 'new movies, movie reviews, best series, cinema tickets, film history, anime list, documentary picks, oscar winners'],
+        ['nature', 'Nature', 'hiking trails, bird watching, garden ideas, house plants, weather forecast, mountain views, ocean facts, wildlife photos']
+    ];
+    function wordPackWords(i) {
+        if (typeof i !== 'number' && typeof i !== 'string') return '';
+        if (String(i).trim() === '') return '';
+        const p = WORD_PACKS[Number(i)];
+        return p ? p[2] : '';
+    }
+    function wordPackAt(text) {
+        const norm = function (s) {
+            return String(s == null ? '' : s).toLowerCase().split(/[,;\n]+/).map(function (w) { return w.replace(/\s+/g, ' ').trim(); }).filter(Boolean).join(', ');
+        };
+        const want = norm(text);
+        if (!want) return -1;
+        for (let i = 0; i < WORD_PACKS.length; i += 1) {
+            if (norm(WORD_PACKS[i][2]) === want) return i;
+        }
+        return -1;
+    }
+    // 3.13.0: the run done note: the searches done and the points earned today.
+    function runDoneText(done, planned, today) {
+        const d = Math.max(0, Number(done) || 0);
+        const p = Math.max(0, Number(planned) || 0);
+        const t = Number(today);
+        const pts = Number.isFinite(t) && t > 0 ? ' · +' + fmtPts(Math.round(t)) + ' pts today' : '';
+        return 'Run finished: ' + d + '/' + p + ' searches' + pts + '.';
+    }
     // 3.12.0: the user's own search words: comma, semicolon or new line
     // separated, trimmed, no repeats, up to 20 words of 60 characters.
     function parseCustomQueries(text) {
@@ -3181,7 +3215,7 @@
         markDailyDone();
         recordRun(totalDone(), totalPlanned(), runExtra());
         save();
-        notify('Rewards Automator', 'Run finished: ' + totalDone() + '/' + totalPlanned() + ' searches.');
+        notify('Rewards Automator', runDoneText(totalDone(), totalPlanned(), stats.today));
         // 2.17.0: the batch is done: the hidden work window closes itself.
         if (workerHere) shutdownWorker();
     }
@@ -12660,7 +12694,9 @@
     // levelInfo.activeLevel (or userStatus.level); the page text says
     // "Silver benefits through ...". The daily search cap is a hint only: the
     // live counters on the page are the real cap.
-    const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };
+    // 3.13.0: the 2026 status levels: Member 15, Silver 30, Gold 60 points a day
+    // from searches (Microsoft Rewards status levels page).
+    const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };
     // 2.91.0: the 2026 redemption discount coupon: Silver 100, Gold 200 points
     // off one reward each month (Member has none).
     const TIER_COUPON = { 1: 0, 2: 100, 3: 200 };
@@ -12671,6 +12707,15 @@
         if (/silver|newlevel2|level\s*2|^2$/i.test(s)) return { level: 2, name: 'Silver', cap: TIER_CAPS[2] };
         if (/member|bronze|newlevel1|level\s*1|^1$/i.test(s)) return { level: 1, name: 'Member', cap: TIER_CAPS[1] };
         return null;
+    }
+    // 3.13.0: the level card: the 2026 tier, the daily search cap and the monthly coupon.
+    function tierInfo(tier, level) {
+        const t = tierOf(tier != null && String(tier).trim() !== '' ? tier : level);
+        if (!t) return { on: false, name: '', level: 0, cap: 0, coupon: 0, line: '' };
+        const coupon = TIER_COUPON[t.level] || 0;
+        const parts = [t.cap + ' pts/day from searches'];
+        if (coupon > 0) parts.push('coupon ' + coupon + ' pts off one reward this month');
+        return { on: true, name: t.name, level: t.level, cap: t.cap, coupon: coupon, line: parts.join(' · ') };
     }
     function parseLevelInfo(html) {
         const raw = (typeof flightText === 'function' ? flightText(html) : '') || String(html == null ? '' : html);
@@ -16965,6 +17010,16 @@
         '.wr-target-line{font-size:10px;font-weight:700;line-height:1.3;color:var(--dim);text-wrap:pretty;overflow-wrap:anywhere}',
         '.wr-target[data-hit="true"] .wr-target-line{color:var(--ok)}',
         '@media (prefers-reduced-motion:reduce){.wr-target-fill{transition:none}}',
+        '.customq-count{margin-left:auto;font-size:10px;font-weight:700;color:var(--dim);white-space:nowrap}',
+        '.wordpack{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;outline:none;transition:border-color .16s ease,box-shadow .16s ease}',
+        '.wordpack:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.tiercard{margin:10px 14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel) 70%,transparent)}',
+        '.tiercard[hidden]{display:none}',
+        '.card[data-ui="simple"] .tiercard{display:none}',
+        '.tier-head{display:flex;align-items:center;gap:8px}',
+        '.tier-title{flex:1;min-width:0;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}',
+        '.tier-name{font:800 12px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass)}',
+        '.tier-line{margin-top:4px;font-size:11px;font-weight:700;line-height:1.35;color:var(--dim);text-wrap:pretty}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -17624,7 +17679,12 @@
         // 3.12.0: the user's own search words: comma separated, mixed into the
         // searches now and then. Advanced only, like the rest of the grid.
         const customInput = el('input', { class: 'customq', type: 'text', autocomplete: 'off', maxlength: '300', placeholder: 'e.g. recipes, football, python', title: 'Your own search words, comma separated. They mix with the built-in searches.', value: state.customQueries || '' });
-        const customField = el('div', { class: 'field custom' }, el('label', {}, icon('globe', 13), el('span', { text: 'My search words' })), customInput);
+        // 3.13.0: the word count and the word packs: one click fills the field.
+        const customCount = el('span', { class: 'customq-count', text: '' });
+        const wordPackSel = el('select', { class: 'wordpack', 'aria-label': 'Word pack', title: 'Fill the field with a pack of search words' },
+            el('option', { value: 'custom', text: 'custom' }),
+            WORD_PACKS.map(function (p, i) { return el('option', { value: String(i), text: p[1] }); }));
+        const customField = el('div', { class: 'field custom' }, el('label', {}, icon('globe', 13), el('span', { text: 'My search words' }), customCount), customInput, wordPackSel);
         const grid = el('div', { class: 'grid' },
             field('Desktop', 'monitor', 'desktopCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
             field('Mobile', 'phone', 'mobileCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
@@ -17746,6 +17806,13 @@
         const yearMap = el('section', { class: 'yearmap', hidden: true, 'aria-label': 'Year in points' },
             el('div', { class: 'ym-top' }, el('span', { class: 'ym-title', text: 'Last 53 weeks' }), yearMapSum),
             yearMapMonths, yearMapGrid, yearMapLegend);
+        // 3.13.0: the level card: the 2026 tier, the daily search cap and the
+        // monthly coupon. Advanced only; hidden when the tier is unknown.
+        const tierName = el('span', { class: 'tier-name', text: '' });
+        const tierLine = el('div', { class: 'tier-line', text: '' });
+        const tierCard = el('section', { class: 'tiercard', hidden: true, 'aria-label': 'Your level' },
+            el('div', { class: 'tier-head' }, el('span', { class: 'tier-title', text: 'Your level' }), tierName),
+            tierLine);
         const valueHead = el('div', { class: 'section-label', text: 'Best value' });
         const valueNode = el('div', { class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
@@ -17984,6 +18051,7 @@
         card.insertBefore(historyNode, dailyNode);
         card.insertBefore(valueHead, settingsHead);
         card.insertBefore(valueNode, settingsHead);
+        card.insertBefore(tierCard, valueHead);
         card.insertBefore(streakCalHead, historyHead);
         card.insertBefore(streakCal, historyHead);
         card.insertBefore(yearMapHead, streakCalHead);
@@ -18129,6 +18197,11 @@
         refs.resetSettingsBtn = resetSettingsBtn;
         refs.gapPreset = gapSel;
         refs.customQueries = customInput;
+        refs.customCount = customCount;
+        refs.wordPack = wordPackSel;
+        refs.tierCard = tierCard;
+        refs.tierName = tierName;
+        refs.tierLine = tierLine;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -18358,6 +18431,23 @@
         customInput.addEventListener('input', function () {
             state.customQueries = String(customInput.value || '').slice(0, 300);
             save();
+            if (refs.customCount) {
+                const cw = parseCustomQueries(state.customQueries).length;
+                refs.customCount.textContent = cw === 0 ? 'no words' : (cw + (cw === 1 ? ' word' : ' words'));
+            }
+            if (refs.wordPack) {
+                const wi = wordPackAt(state.customQueries);
+                refs.wordPack.value = wi >= 0 ? String(wi) : 'custom';
+            }
+        });
+        wordPackSel.addEventListener('change', function () {
+            if (wordPackSel.value === 'custom') return;
+            const words = wordPackWords(Number(wordPackSel.value));
+            if (!words) return;
+            state.customQueries = words;
+            save();
+            render();
+            flashStatus('Word pack added');
         });
         resetSettingsBtn.addEventListener('click', function () {
             if (Date.now() < resetArmUntil) {
@@ -18860,6 +18950,23 @@
             if (rl) rl.textContent = armed ? 'press again to reset' : 'reset settings';
         }
         if (refs.customQueries && refs.customQueries.value !== (state.customQueries || '')) refs.customQueries.value = state.customQueries || '';
+        if (refs.customCount) {
+            const cw = parseCustomQueries(state.customQueries).length;
+            refs.customCount.textContent = cw === 0 ? 'no words' : (cw + (cw === 1 ? ' word' : ' words'));
+        }
+        if (refs.wordPack) {
+            const wi = wordPackAt(state.customQueries);
+            refs.wordPack.value = wi >= 0 ? String(wi) : 'custom';
+        }
+        if (refs.tierCard) {
+            const ti = tierInfo(stats.tier, stats.tierLevel);
+            refs.tierCard.hidden = !ti.on;
+            if (ti.on) {
+                refs.tierName.textContent = ti.name;
+                refs.tierLine.textContent = ti.line;
+                refs.tierCard.setAttribute('data-level', String(ti.level));
+            }
+        }
         if (refs.gapPreset) {
             const gi = gapPresetAt(state.minMs, state.maxMs);
             refs.gapPreset.value = gi >= 0 ? String(gi) : 'custom';
@@ -19051,6 +19158,7 @@
                     pausedUntil: Math.max(0, Number(state.pausedUntil) || 0),
                     pausedKind: state.pausedKind || '',
                     snoozeMin: clampInt(state.snoozeMin, 5, 720, 60),
+                    tier: (typeof tierInfo === 'function' ? tierInfo(stats.tier, stats.tierLevel) : null),
                     weekTarget: (function () {
                         const t = Math.max(0, Number(state.weeklyTarget) || 0);
                         const pts = (typeof weekPts === 'function') ? weekPts(readPtsHistory(), todayKey()) : null;
@@ -19336,6 +19444,11 @@
                 snoozeLabel: snoozeLabel,
                 snoozePresetAt: snoozePresetAt,
                 parseCustomQueries: parseCustomQueries,
+                WORD_PACKS: WORD_PACKS,
+                wordPackWords: wordPackWords,
+                wordPackAt: wordPackAt,
+                tierInfo: tierInfo,
+                runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,
                 resetSettings: resetSettings,
                 state: state,

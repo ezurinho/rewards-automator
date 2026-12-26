@@ -59,7 +59,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.12.0';
+  window.__RA_EXT__ = '3.13.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -100,7 +100,7 @@ const runChecks = async () => {
   window.__raGateHold = true;
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.12.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.13.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -375,7 +375,7 @@ const runChecks = async () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.12.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.13.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -484,7 +484,7 @@ const runChecks = async () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.12.0:my search words, target bar, reset, snooze|3.11.0:snooze, weekly target, settings backup, gap presets|3.10.0:daily target, weekend off, pause until tomorrow, polish',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.13.0:word packs, your level, run done note|3.12.0:my search words, target bar, reset, snooze|3.11.0:snooze, weekly target, settings backup, gap presets',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -1018,7 +1018,7 @@ const runChecks = async () => {
   const sbCopied = await waitFlash(['Settings copied', 'Copy failed']);
   if (sbPaste) sbPaste.click();
   const sbRestored = await waitFlash(['Settings restored', 'Clipboard blocked', 'Not rewards-automator settings']);
-  add('settingsBackup', sbKeys === 'autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries' && !!sbJson && sbJson.app === 'rewards-automator' && sbJson.v === 1 && sbJson.version === '3.12.0' && sbJson.goal && sbJson.goal.title === 'Test goal' && sbJson.goal.points === 500 && sbJson.theme === 'dark' && sbJson.ui === 'advanced' && sbJson.rgb === 'off' && sbNoProg === true && sbBack.ok === true && sbBack.state.dailyTarget === A.state.dailyTarget && sbBack.state.weeklyTarget === A.state.weeklyTarget && sbBack.state.minMs === A.state.minMs && sbBack.state.maxMs === A.state.maxMs && sbBack.state.quietFrom === A.state.quietFrom && sbBack.state.quietTo === A.state.quietTo && sbBack.state.autoDaily === A.state.autoDaily && sbBack.goal && sbBack.goal.title === 'Test goal' && sbBack.goal.points === 500 && sbBack.extra.theme === 'dark' && sbBack.extra.ui === 'advanced' && sbBack.extra.rgb === 'off' && sbBad.ok === false && sbBad.error === 'Not rewards-automator settings' && sbOther.ok === false && sbClamp.ok === true && sbClamp.state.dailyTarget === 1000 && sbClamp.state.weeklyTarget === 5000 && sbClamp.state.minMs === 45000 && sbClamp.state.maxMs === 45000 && sbClamp.state.quietFrom === 23 && sbClamp.state.quietTo === 24 && sbClamp.state.desktopCount === 100 && sbClamp.state.mobileCount === 0 && sbClamp.state.bogus === undefined && sbClamp.goal === null && sbBtns.copyShown === true && sbBtns.copyText === 'copy settings' && sbBtns.pasteShown === true && sbBtns.pasteText === 'paste settings' && sbSimple.copy === false && sbSimple.paste === false && sbCopied === 'Settings copied' && sbRestored === 'Settings restored',
+  add('settingsBackup', sbKeys === 'autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries' && !!sbJson && sbJson.app === 'rewards-automator' && sbJson.v === 1 && sbJson.version === '3.13.0' && sbJson.goal && sbJson.goal.title === 'Test goal' && sbJson.goal.points === 500 && sbJson.theme === 'dark' && sbJson.ui === 'advanced' && sbJson.rgb === 'off' && sbNoProg === true && sbBack.ok === true && sbBack.state.dailyTarget === A.state.dailyTarget && sbBack.state.weeklyTarget === A.state.weeklyTarget && sbBack.state.minMs === A.state.minMs && sbBack.state.maxMs === A.state.maxMs && sbBack.state.quietFrom === A.state.quietFrom && sbBack.state.quietTo === A.state.quietTo && sbBack.state.autoDaily === A.state.autoDaily && sbBack.goal && sbBack.goal.title === 'Test goal' && sbBack.goal.points === 500 && sbBack.extra.theme === 'dark' && sbBack.extra.ui === 'advanced' && sbBack.extra.rgb === 'off' && sbBad.ok === false && sbBad.error === 'Not rewards-automator settings' && sbOther.ok === false && sbClamp.ok === true && sbClamp.state.dailyTarget === 1000 && sbClamp.state.weeklyTarget === 5000 && sbClamp.state.minMs === 45000 && sbClamp.state.maxMs === 45000 && sbClamp.state.quietFrom === 23 && sbClamp.state.quietTo === 24 && sbClamp.state.desktopCount === 100 && sbClamp.state.mobileCount === 0 && sbClamp.state.bogus === undefined && sbClamp.goal === null && sbBtns.copyShown === true && sbBtns.copyText === 'copy settings' && sbBtns.pasteShown === true && sbBtns.pasteText === 'paste settings' && sbSimple.copy === false && sbSimple.paste === false && sbCopied === 'Settings copied' && sbRestored === 'Settings restored',
     JSON.stringify({ sbKeys, sbJson: sbJson && { app: sbJson.app, v: sbJson.v, version: sbJson.version, goal: sbJson.goal, theme: sbJson.theme, ui: sbJson.ui, rgb: sbJson.rgb }, sbNoProg, sbBack: sbBack && { ok: sbBack.ok, goal: sbBack.goal, extra: sbBack.extra }, sbBad, sbOther, sbClamp, sbBtns, sbSimple, sbCopied, sbRestored }));
 
   // 47. 3.11.0: gap presets: one click sets Min (ms) and Max (ms)
@@ -1194,6 +1194,74 @@ const runChecks = async () => {
   A.render();
   add('snoozePresets', spList === '15:15 min|60:1 hour|240:4 hours' && spLabel15 === '15 min' && spLabel60 === '1 hour' && spLabel240 === '4 hours' && spLabel45 === '45 min' && spLabel120 === '2 hours' && spMs15 === 900000 && spMs60 === 3600000 && spAt15 === 0 && spAt60 === 1 && spAt240 === 2 && spAtNone === -1 && spBefore.shown === true && spBefore.value === '1' && spBefore.opts.join('|') === '15 min|1 hour|4 hours' && spBefore.btn === 'pause 1 hour' && spAfter.min === 15 && spAfter.value === '0' && spAfter.btn === 'pause 15 min' && spPaused.until === Date.now() + 900000 && spPaused.kind === 'snooze' && /^Paused for 15 min · resumes at 12:15 \(15m 00s\)\.$/.test(spPaused.status) && spSimple.sel === false && spSimple.status === 'Paused for 15 min' && spCustom.value === 'custom' && spCustom.text === '45 min' && spCustom.btn === 'pause 45 min',
     JSON.stringify({ spList, spLabel15, spLabel60, spLabel240, spLabel45, spLabel120, spMs15, spMs60, spAt15, spAt60, spAt240, spAtNone, spBefore, spAfter, spPaused, spSimple, spCustom }));
+
+  // 52. 3.13.0: word packs: one click fills My search words
+  const wpList = A.WORD_PACKS.map((p) => p[0] + ':' + p[1]).join('|');
+  const wpWords0 = A.wordPackWords(0);
+  const wpWords1 = A.wordPackWords(1);
+  const wpWordsBad = A.wordPackWords(99);
+  const wpAt0 = A.wordPackAt(wpWords0);
+  const wpAtSpaced = A.wordPackAt('  ' + wpWords0.toUpperCase().replace(/, /g, ' ,  ') + ' ');
+  const wpAtOther = A.wordPackAt('my own words');
+  const wpAtEmpty = A.wordPackAt('');
+  const keepWP = { customQueries: A.state.customQueries };
+  A.state.customQueries = '';
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const wpSel = sh.querySelector('.wordpack');
+  const wpOpts = wpSel ? Array.from(wpSel.querySelectorAll('option')).map((o) => o.textContent) : [];
+  const wpBefore = { shown: shown(wpSel), value: wpSel ? wpSel.value : '', opts: wpOpts, count: sh.querySelector('.customq-count') ? sh.querySelector('.customq-count').textContent : '' };
+  if (wpSel) { wpSel.value = '1'; wpSel.dispatchEvent(new Event('change', { bubbles: true })); }
+  const wpAfter = { value: A.state.customQueries, sel: sh.querySelector('.wordpack').value, input: sh.querySelector('.customq').value, count: sh.querySelector('.customq-count').textContent, status: sh.querySelector('.status').textContent };
+  A.state.customQueries = 'alpha, beta';
+  A.render();
+  const wpCustom = { sel: sh.querySelector('.wordpack').value, count: sh.querySelector('.customq-count').textContent };
+  A.state.customQueries = 'alpha';
+  A.render();
+  const wpOne = sh.querySelector('.customq-count').textContent;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const wpSimple = shown(sh.querySelector('.field.custom'));
+  if (uiOf() !== 'advanced') uiClick();
+  A.state.customQueries = keepWP.customQueries;
+  A.render();
+  add('wordPacks', wpList === 'food:Food|travel:Travel|tech:Tech|sports:Sports|movies:Movies|nature:Nature' && /^pasta recipes, street food/.test(wpWords0) && /^cheap flights, beach towns/.test(wpWords1) && wpWordsBad === '' && wpAt0 === 0 && wpAtSpaced === 0 && wpAtOther === -1 && wpAtEmpty === -1 && wpBefore.shown === true && wpBefore.value === 'custom' && wpBefore.opts.join('|') === 'custom|Food|Travel|Tech|Sports|Movies|Nature' && wpBefore.count === 'no words' && wpAfter.value === wpWords1 && wpAfter.sel === '1' && wpAfter.input === wpWords1 && wpAfter.count === '8 words' && wpAfter.status === 'Word pack added' && wpCustom.sel === 'custom' && wpCustom.count === '2 words' && wpOne === '1 word' && wpSimple === false,
+    JSON.stringify({ wpList, wpWords0: wpWords0.slice(0, 40), wpWords1: wpWords1.slice(0, 40), wpWordsBad, wpAt0, wpAtSpaced, wpAtOther, wpAtEmpty, wpBefore, wpAfter, wpCustom, wpOne, wpSimple }));
+
+  // 53. 3.13.0: the level card: the 2026 tier, the daily search cap and the coupon
+  const tiGold = A.tierInfo('Gold');
+  const tiSilver = A.tierInfo('Silver');
+  const tiMember = A.tierInfo('Member');
+  const tiLevel = A.tierInfo('', 3);
+  const tiNone = A.tierInfo(null);
+  const tiJunk = A.tierInfo('junk');
+  const keepTI = { tier: A.stats.tier, tierLevel: A.stats.tierLevel };
+  A.stats.tier = 'Gold'; A.stats.tierLevel = 3;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const tiCard = sh.querySelector('.tiercard');
+  const tiRead = () => ({ shown: shown(tiCard), name: tiCard ? tiCard.querySelector('.tier-name').textContent : '', line: tiCard ? tiCard.querySelector('.tier-line').textContent : '', level: tiCard ? tiCard.getAttribute('data-level') : '', title: tiCard ? tiCard.querySelector('.tier-title').textContent : '' });
+  const tiAdv = tiRead();
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const tiSimple = tiRead();
+  if (uiOf() !== 'advanced') uiClick();
+  A.stats.tier = ''; A.stats.tierLevel = 0;
+  A.render();
+  const tiOff = tiRead();
+  A.stats.tier = keepTI.tier; A.stats.tierLevel = keepTI.tierLevel;
+  A.render();
+  add('tierInfo', tiGold.on === true && tiGold.name === 'Gold' && tiGold.level === 3 && tiGold.cap === 60 && tiGold.coupon === 200 && tiGold.line === '60 pts/day from searches · coupon 200 pts off one reward this month' && tiSilver.name === 'Silver' && tiSilver.cap === 30 && tiSilver.coupon === 100 && tiSilver.line === '30 pts/day from searches · coupon 100 pts off one reward this month' && tiMember.name === 'Member' && tiMember.cap === 15 && tiMember.coupon === 0 && tiMember.line === '15 pts/day from searches' && tiLevel.name === 'Gold' && tiNone.on === false && tiNone.line === '' && tiJunk.on === false && tiAdv.shown === true && tiAdv.title === 'Your level' && tiAdv.name === 'Gold' && tiAdv.line === '60 pts/day from searches · coupon 200 pts off one reward this month' && tiAdv.level === '3' && tiSimple.shown === false && tiOff.shown === false,
+    JSON.stringify({ tiGold, tiSilver, tiMember, tiLevel, tiNone, tiJunk, tiAdv, tiSimple, tiOff }));
+
+  // 54. 3.13.0: the run done note: the searches and today's points
+  const rd1 = A.runDoneText(5, 5, 120);
+  const rd2 = A.runDoneText(5, 5, null);
+  const rd3 = A.runDoneText(0, 0, 0);
+  const rd4 = A.runDoneText(3, 5, 1234);
+  const rd5 = A.runDoneText('x', null, 'abc');
+  add('runDoneText', rd1 === 'Run finished: 5/5 searches · +120 pts today.' && rd2 === 'Run finished: 5/5 searches.' && rd3 === 'Run finished: 0/0 searches.' && rd4 === 'Run finished: 3/5 searches · +1,234 pts today.' && rd5 === 'Run finished: 0/0 searches.',
+    JSON.stringify({ rd1, rd2, rd3, rd4, rd5 }));
 
   window.__raGateHold = false;
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };

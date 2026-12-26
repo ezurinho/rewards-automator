@@ -154,7 +154,7 @@ test('3.0.3: the flyout catalog replaces a redeem page list, the redeem list nev
     'const recordPointsSnapshot = () => {};',
     'const maybeClaim = () => {};',
     'const render = () => { deps.renders += 1; };',
-    'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+    'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
     extractFn('tierOf'),
     extractFn('catalogItemsFrom'),
     extractFn('flyoutHostOk'),
@@ -273,6 +273,6 @@ test('3.0.3: the Done button hides the done goals and saves the choice', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
 });

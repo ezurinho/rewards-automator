@@ -27,7 +27,7 @@ const extractFn = (name) => {
 };
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   extractFn('tierOf'),
   extractFn('flyoutNum'),
   extractFn('flyoutTrue'),
@@ -301,8 +301,8 @@ test('2.60.0: a quest step the server answers false is marked tried for the day'
 });
 
 test('2.60.0: version pins', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
   assert.match(source, /function flyoutStarBonus\(promos\)/);
   assert.match(source, /if \(star\) out\.starBonus = star;/);
   assert.match(source, /'exploreCards', 'starBonus', 'streaks'/);

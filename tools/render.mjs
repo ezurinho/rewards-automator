@@ -663,6 +663,15 @@ async function metrics(page) {
       customFieldLabel: sh.querySelector('.field.custom label span') && sh.querySelector('.field.custom label span').textContent,
       customFieldValue: sh.querySelector('.field.custom input') && sh.querySelector('.field.custom input').value,
       customFieldW: sh.querySelector('.field.custom') ? Math.round(sh.querySelector('.field.custom').getBoundingClientRect().width) : 0,
+      wordPackShown: shown(sh.querySelector('.wordpack')),
+      wordPackValue: sh.querySelector('.wordpack') && sh.querySelector('.wordpack').value,
+      wordPackOptions: Array.from(sh.querySelectorAll('.wordpack option')).map((n) => n.textContent),
+      customCount: sh.querySelector('.customq-count') && sh.querySelector('.customq-count').textContent,
+      tierCardShown: shown(sh.querySelector('.tiercard')),
+      tierTitle: sh.querySelector('.tiercard .tier-title') && sh.querySelector('.tiercard .tier-title').textContent,
+      tierName: sh.querySelector('.tiercard .tier-name') && sh.querySelector('.tiercard .tier-name').textContent,
+      tierLine: sh.querySelector('.tiercard .tier-line') && sh.querySelector('.tiercard .tier-line').textContent,
+      tierLevel: sh.querySelector('.tiercard') && sh.querySelector('.tiercard').getAttribute('data-level'),
       snoozeWinShown: shown(sh.querySelector('.snoozewin')),
       snoozeWinValue: sh.querySelector('.snoozewin') && sh.querySelector('.snoozewin').value,
       snoozeWinText: sh.querySelector('.snoozewin') && sh.querySelector('.snoozewin').selectedOptions && sh.querySelector('.snoozewin').selectedOptions[0] ? sh.querySelector('.snoozewin').selectedOptions[0].textContent : '',
@@ -2378,7 +2387,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.12.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.13.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -3043,6 +3052,8 @@ for (const kind of ['same', 'error']) {
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
   await page.waitForTimeout(350);
   const advanced = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const f = sh.querySelector('.field.custom'); if (c && f) { const cr = c.getBoundingClientRect(); const fr = f.getBoundingClientRect(); c.scrollTop += fr.top - cr.top - 300; } });
+  await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(outDir, 'panel-search-words-advanced-1440x900.png') });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const i = sh.querySelector('.customq'); if (i) { i.value = 'alpha, beta'; i.dispatchEvent(new Event('input', { bubbles: true })); } });
   await page.waitForTimeout(200);
@@ -3063,6 +3074,8 @@ for (const kind of ['same', 'error']) {
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.resetsettings'); if (b) b.click(); });
   await page.waitForTimeout(200);
   const armed = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const b = sh.querySelector('.resetsettings'); if (c && b) { const cr = c.getBoundingClientRect(); const br = b.getBoundingClientRect(); c.scrollTop += br.top - cr.top - 300; } });
+  await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(outDir, 'panel-reset-settings-advanced-1440x900.png') });
   await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.resetsettings'); if (b && !b.classList.contains('armed')) b.click(); });
   await page.waitForTimeout(120);
@@ -3079,6 +3092,56 @@ for (const kind of ['same', 'error']) {
     snoozeSimple: { status: snoozeSimple.statusText, snoozeWinShown: snoozeSimple.snoozeWinShown },
     armed: { resetSettingsText: armed.resetSettingsText, resetSettingsPressed: armed.resetSettingsPressed, resetSettingsArmed: armed.resetSettingsArmed, customFieldValue: armed.customFieldValue },
     reset: { statusSync: resetStatus, customFieldValue: reset.customFieldValue, snoozeWinValue: reset.snoozeWinValue, snoozeBtnText: reset.snoozeBtnText, weeklyFieldValue: reset.weeklyFieldValue, gapPresetValue: reset.gapPresetValue, gapPresetText: reset.gapPresetText, resetSettingsText: reset.resetSettingsText, resetSettingsArmed: reset.resetSettingsArmed, wrTargetShown: reset.wrTargetShown }
+  };
+}
+
+// 3.13.0: word packs, the word count and the level card. The fixture has no
+// level, so the case sets Gold. The pack fills My search words in one click.
+{
+  const seed = JSON.stringify({ customQueries: 'recipes, football, python', autoDaily: false });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, state: seed, wait: 1800, noClaim: true });
+  const simple = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.tier = 'Gold'; A.stats.tierLevel = 3; A.render(); });
+  await page.waitForTimeout(150);
+  const advanced = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const t = sh.querySelector('.tiercard'); if (c && t) { const cr = c.getBoundingClientRect(); const tr = t.getBoundingClientRect(); c.scrollTop += tr.top - cr.top - 80; } });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(outDir, 'panel-level-advanced-1440x900.png') });
+  const packStatus = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const s = sh.querySelector('.wordpack'); if (s) { s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); } return sh.querySelector('.status').textContent; });
+  await page.waitForTimeout(200);
+  const pack = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const f = sh.querySelector('.field.custom'); if (c && f) { const cr = c.getBoundingClientRect(); const fr = f.getBoundingClientRect(); c.scrollTop += fr.top - cr.top - 300; } });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(outDir, 'panel-word-packs-advanced-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const i = sh.querySelector('.customq'); if (i) { i.value = 'alpha, beta'; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+  await page.waitForTimeout(200);
+  const typed = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const i = sh.querySelector('.customq'); if (i) { i.value = 'alpha'; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+  await page.waitForTimeout(200);
+  const one = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const i = sh.querySelector('.customq'); if (i) { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+  await page.waitForTimeout(200);
+  const cleared = await metrics(page);
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.tier = ''; A.stats.tierLevel = 0; A.render(); });
+  await page.waitForTimeout(150);
+  const off = await metrics(page);
+  const info = await page.evaluate(() => { const A = window.__RA_AGENT__; return { gold: A.tierInfo('Gold'), silver: A.tierInfo('Silver'), member: A.tierInfo('Member'), none: A.tierInfo(null), level: A.tierInfo('', 3), run: A.runDoneText(5, 5, 120), runNoPts: A.runDoneText(5, 5, null) }; });
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.tier = 'Gold'; A.stats.tierLevel = 3; A.render(); const sh = document.querySelector('#ra-host').shadowRoot; sh.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
+  const simpleGold = await metrics(page);
+  await ctx.close();
+  result.wordPacksLevel = {
+    simple: { ui: simple.ui, tierCardShown: simple.tierCardShown, customFieldShown: simple.customFieldShown, wordPackShown: simple.wordPackShown, inside: simple.inside, overflow: simple.overflow },
+    advanced: { ui: advanced.ui, tierCardShown: advanced.tierCardShown, tierTitle: advanced.tierTitle, tierName: advanced.tierName, tierLine: advanced.tierLine, tierLevel: advanced.tierLevel, customFieldShown: advanced.customFieldShown, customFieldValue: advanced.customFieldValue, customCount: advanced.customCount, wordPackShown: advanced.wordPackShown, wordPackValue: advanced.wordPackValue, wordPackOptions: advanced.wordPackOptions, inside: advanced.inside, overflow: advanced.overflow },
+    pack: { customFieldValue: pack.customFieldValue, customCount: pack.customCount, wordPackValue: pack.wordPackValue, status: packStatus },
+    typed: { customFieldValue: typed.customFieldValue, customCount: typed.customCount, wordPackValue: typed.wordPackValue },
+    one: { customCount: one.customCount },
+    cleared: { customCount: cleared.customCount, wordPackValue: cleared.wordPackValue },
+    off: { tierCardShown: off.tierCardShown },
+    info: info,
+    simpleGold: { tierCardShown: simpleGold.tierCardShown, customFieldShown: simpleGold.customFieldShown, wordPackShown: simpleGold.wordPackShown }
   };
 }
 
@@ -3137,7 +3200,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === false && v.simple.weekRecapShown === true && v.simple.weekRecapH > 90 && v.simple.weekRecapH < 150
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.12.0' && v.simple.whatsNewText === 'New in 3.12.0: my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.13.0' && v.simple.whatsNewText === 'New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -3163,7 +3226,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.weekRecapShown === true && v.advanced.weekRecapThis === '+840 pts' && v.advanced.weekRecapGoalBtn === 'change goal' && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.12.0' && v.advanced.whatsNewText === 'New in 3.12.0: my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.13.0' && v.advanced.whatsNewText === 'New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -3459,8 +3522,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === false && result.report.weekRecapShown === true && result.report.weekRecapThis === '+1,491 pts' && result.report.weekRecapPrev === '+900 pts' && result.report.weekRecapDelta === '+591 pts vs last week' && result.report.weekRecapDeltaKind === 'up' && result.report.weekRecapBest === '771 pts' && /^best · \d\d\/\d\d$/.test(result.report.weekRecapBestLabel || '') && result.report.weekRecapStreak === '108 days' && result.report.weekRecapGoalKind === 'open' && result.report.weekRecapGoalTitle === '$10 Xbox gift card' && result.report.weekRecapGoalBtn === 'change goal' && result.report.weekRecapTasks === '53 tasks done · ~21 min saved' && /^this week \+1,491 pts · avg \d+\/day · last week \+900 pts · \+591 pts vs last week · best day 771 pts on \d\d\/\d\d · streak 108 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekRecapTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.12.0' && result.whatsNew.first.text === 'New in 3.12.0: my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.12.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.13.0' && result.whatsNew.first.text === 'New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.13.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -3496,7 +3559,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.12\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.13\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -3552,6 +3615,15 @@ const ok = result.errors.length === 0
   && result.customSnooze.snoozeSimple.status === 'Paused for 15 min' && result.customSnooze.snoozeSimple.snoozeWinShown === false
   && result.customSnooze.armed.resetSettingsText === 'press again to reset' && result.customSnooze.armed.resetSettingsPressed === 'true' && result.customSnooze.armed.resetSettingsArmed === true && result.customSnooze.armed.customFieldValue === 'alpha, beta'
   && result.customSnooze.reset.statusSync === 'Settings reset' && result.customSnooze.reset.customFieldValue === '' && result.customSnooze.reset.snoozeWinValue === '1' && result.customSnooze.reset.snoozeBtnText === 'pause 1 hour' && result.customSnooze.reset.weeklyFieldValue === '0' && result.customSnooze.reset.gapPresetValue === '3' && result.customSnooze.reset.gapPresetText === '45–150 s' && result.customSnooze.reset.resetSettingsText === 'reset settings' && result.customSnooze.reset.resetSettingsArmed === false && result.customSnooze.reset.wrTargetShown === false
+  && result.wordPacksLevel.simple.ui === 'simple' && result.wordPacksLevel.simple.tierCardShown === false && result.wordPacksLevel.simple.customFieldShown === false && result.wordPacksLevel.simple.wordPackShown === false && result.wordPacksLevel.simple.inside && result.wordPacksLevel.simple.overflow <= 1
+  && result.wordPacksLevel.advanced.ui === 'advanced' && result.wordPacksLevel.advanced.tierCardShown === true && result.wordPacksLevel.advanced.tierTitle === 'Your level' && result.wordPacksLevel.advanced.tierName === 'Gold' && result.wordPacksLevel.advanced.tierLine === '60 pts/day from searches · coupon 200 pts off one reward this month' && result.wordPacksLevel.advanced.tierLevel === '3' && result.wordPacksLevel.advanced.customFieldShown === true && result.wordPacksLevel.advanced.customFieldValue === 'recipes, football, python' && result.wordPacksLevel.advanced.customCount === '3 words' && result.wordPacksLevel.advanced.wordPackShown === true && result.wordPacksLevel.advanced.wordPackValue === 'custom' && result.wordPacksLevel.advanced.wordPackOptions.join('|') === 'custom|Food|Travel|Tech|Sports|Movies|Nature' && result.wordPacksLevel.advanced.inside && result.wordPacksLevel.advanced.overflow <= 1
+  && result.wordPacksLevel.pack.customFieldValue === 'cheap flights, beach towns, road trip ideas, train travel, city guide, packing list, national parks, island hopping' && result.wordPacksLevel.pack.customCount === '8 words' && result.wordPacksLevel.pack.wordPackValue === '1' && result.wordPacksLevel.pack.status === 'Word pack added'
+  && result.wordPacksLevel.typed.customFieldValue === 'alpha, beta' && result.wordPacksLevel.typed.customCount === '2 words' && result.wordPacksLevel.typed.wordPackValue === 'custom'
+  && result.wordPacksLevel.one.customCount === '1 word'
+  && result.wordPacksLevel.cleared.customCount === 'no words' && result.wordPacksLevel.cleared.wordPackValue === 'custom'
+  && result.wordPacksLevel.off.tierCardShown === false
+  && result.wordPacksLevel.info.gold.on === true && result.wordPacksLevel.info.gold.cap === 60 && result.wordPacksLevel.info.gold.coupon === 200 && result.wordPacksLevel.info.silver.cap === 30 && result.wordPacksLevel.info.silver.coupon === 100 && result.wordPacksLevel.info.silver.line === '30 pts/day from searches · coupon 100 pts off one reward this month' && result.wordPacksLevel.info.member.cap === 15 && result.wordPacksLevel.info.member.coupon === 0 && result.wordPacksLevel.info.member.line === '15 pts/day from searches' && result.wordPacksLevel.info.none.on === false && result.wordPacksLevel.info.level.name === 'Gold' && result.wordPacksLevel.info.run === 'Run finished: 5/5 searches · +120 pts today.' && result.wordPacksLevel.info.runNoPts === 'Run finished: 5/5 searches.'
+  && result.wordPacksLevel.simpleGold.tierCardShown === false && result.wordPacksLevel.simpleGold.customFieldShown === false && result.wordPacksLevel.simpleGold.wordPackShown === false
 ;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));

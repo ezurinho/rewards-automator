@@ -18,8 +18,8 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 
 test('the userscript parses and its metadata is 2.32.0', () => {
   assert.doesNotThrow(() => new Function(source));
-  assert.match(source, /@version\s+3.12.0/);
-  assert.match(source, /const VERSION = '3.12.0';/);
+  assert.match(source, /@version\s+3.13.0/);
+  assert.match(source, /const VERSION = '3.13.0';/);
   assert.match(source, /@connect\s+objects\.githubusercontent\.com/);
   assert.match(source, /@connect\s+release-assets\.githubusercontent\.com/);
   assert.match(source, /@match\s+https:\/\/rewards\.microsoft\.com\/\*/);
@@ -1163,7 +1163,7 @@ test('2.17.0: every exit path of the hidden worker shuts it down', () => {
   assert.match(source, /closeRequested: 0,/, 'the close request survives reloads in the shared state');
   assert.match(source, /function shutdownWorker\(\)/);
   assert.match(source, /function clearEngineTimers\(\)/);
-  assert.match(source, /Run finished: '[^\n]*\);\s*\/\/ 2\.17\.0: the batch is done[^\n]*\n\s*if \(workerHere\) shutdownWorker\(\);/); // finishRun
+  assert.match(source, /runDoneText\(totalDone\(\), totalPlanned\(\), stats\.today\)\);\s*\/\/ 2\.17\.0: the batch is done[^\n]*\n\s*if \(workerHere\) shutdownWorker\(\);/); // finishRun
   assert.match(source, /Paused: verification page detected[^\n]*\n\s*\/\/ 2\.17\.0: a failed\/paused run never leaves[^\n]*\n\s*if \(workerHere\) shutdownWorker\(\);/); // pauseRun
   assert.match(source, /if \(workerHere\) shutdownWorker\(\); else save\(\);/); // stopRun
   assert.match(source, /\/\/ 2\.17\.0: shutdownWorker clears every timer and closes it for real\.\s*shutdownWorker\(\);/); // daily set done

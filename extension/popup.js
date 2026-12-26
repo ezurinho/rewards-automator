@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.12.0';
+let version = '3.13.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.13.0', text: 'word packs, your level, run done note' },
   { v: '3.12.0', text: 'my search words, target bar, reset, snooze' },
-  { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' },
-  { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' }
+  { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -183,6 +183,13 @@ function paint() {
   pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : weekend ? 'weekend off' : targetHit ? 'target reached' : weekHit ? 'weekly target' : quiet ? 'quiet hours' : snooze ? snoozeTxt : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
   const mode = $('mode');
   mode.hidden = !(st && st.edge && !blocked && !suspended);
+  const tierEl = $('tier');
+  if (tierEl) {
+    const ti = st && st.tier && st.tier.on ? st.tier : null;
+    tierEl.hidden = !ti;
+    tierEl.textContent = ti ? ti.name : '';
+    if (ti) tierEl.title = ti.line || '';
+  }
   $('susp').hidden = !suspended;
   $('appeal').hidden = !suspended;
   $('suspBack').hidden = !suspended;

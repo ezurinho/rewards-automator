@@ -52,7 +52,7 @@ const levelInfo = (extra) => ({
 });
 
 const flyoutCode = [
-  'const TIER_CAPS = { 1: 25, 2: 50, 3: 100 };',
+  'const TIER_CAPS = { 1: 15, 2: 30, 3: 60 };',
   "const DAILY_RESET_TZ = 'America/Los_Angeles';",
   extractFn('dailyDayKey'),
   extractFn('tierOf'),
@@ -217,8 +217,8 @@ test('3.0.3: readEarnGoals skips the HVA cards (the wallpaper card) and keeps th
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.12\.0/);
-  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /@version\s+3\.13\.0/);
+  assert.match(source, /const VERSION = '3\.13\.0';/);
   assert.match(source, /function earnCardHva\(card\)/);
   assert.match(source, /if \(earnCardHva\(card\)\) continue;/);
   assert.match(source, /function flyoutMonthlyBonuses\(promos\)/);
