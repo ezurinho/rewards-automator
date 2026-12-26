@@ -41,7 +41,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.7.0';
+  window.__RA_EXT__ = '3.8.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -81,7 +81,7 @@ const runChecks = async () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.7.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.8.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -356,7 +356,7 @@ const runChecks = async () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.7.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.8.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -427,8 +427,8 @@ const runChecks = async () => {
   const wRec = A.weekRecap(wHist, wToday, { days: 111, atRisk: false }, { title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0 });
   const wDown = A.weekRecap({ '2026-12-24': { today: 50 }, '2026-12-25': { today: 50 } }, '2026-12-25', null, null);
   const wNone = A.weekRecap({}, '2026-12-25', null, null);
-  add('weekRecap', !!wRec && wRec.thisWeek === 900 && wRec.lastWeek === 700 && wRec.delta === 200 && wRec.deltaKind === 'up' && wRec.deltaText === '+200 pts vs last week' && wRec.deltaPct === 29 && !!wRec.best && wRec.best.earned === 180 && wRec.streakDays === 111 && !!wRec.goal && wRec.goal.title === '1 month Game Pass Ultimate' && wRec.goal.percent === 21.3 && wRec.goal.days === 99 && wRec.goal.pctText === '21%' && wRec.goal.line === '11,800 pts to go · ~99 days at 120/day' && wRec.range.length > 5 && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days$/.test(wRec.text) && !!wDown && wDown.deltaKind === 'first' && wDown.deltaText === 'first week' && wNone === null,
-    JSON.stringify({ wRec: wRec && { thisWeek: wRec.thisWeek, lastWeek: wRec.lastWeek, delta: wRec.delta, deltaText: wRec.deltaText, best: wRec.best, streak: wRec.streakDays, goal: wRec.goal, text: wRec.text }, wDown: wDown && wDown.deltaText, wNone }));
+  add('weekRecap', !!wRec && wRec.thisWeek === 900 && wRec.lastWeek === 700 && wRec.delta === 200 && wRec.deltaKind === 'up' && wRec.deltaText === '+200 pts vs last week' && wRec.deltaPct === 29 && wRec.avg === 129 && !!wRec.best && wRec.best.earned === 180 && wRec.streakDays === 111 && !!wRec.goal && wRec.goal.title === '1 month Game Pass Ultimate' && wRec.goal.percent === 21.3 && wRec.goal.days === 99 && wRec.goal.pctText === '21%' && wRec.goal.line === '11,800 pts to go · ~99 days at 120/day' && wRec.range.length > 5 && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days$/.test(wRec.text) && !!wDown && wDown.deltaKind === 'first' && wDown.deltaText === 'first week' && wNone === null,
+    JSON.stringify({ wRec: wRec && { thisWeek: wRec.thisWeek, lastWeek: wRec.lastWeek, delta: wRec.delta, deltaText: wRec.deltaText, avg: wRec.avg, best: wRec.best, streak: wRec.streakDays, goal: wRec.goal, text: wRec.text }, wDown: wDown && wDown.deltaText, wNone }));
 
   // 23. 3.5.0: the weekly report card in Simple and Advanced, the goal picker and the what's new list
   const keepW = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
@@ -465,7 +465,7 @@ const runChecks = async () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.7.0:monthly report, copy report, goal in dollars, polish|3.6.0:dollar value, human searches, polish|3.5.0:weekly report, update card, polish',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.8.0:yearly report, related searches, polish|3.7.0:monthly report, copy report, goal in dollars, polish|3.6.0:dollar value, human searches, polish',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -528,10 +528,11 @@ const runChecks = async () => {
   const moRec = A.monthRecap(wHist, wToday, { days: 111, atRisk: false }, moGoal);
   const moSame = A.monthRecap({ '2026-11-20': { today: 100 }, '2026-12-24': { today: 50 }, '2026-12-25': { today: 50 } }, '2026-12-25', null, null);
   const moNone = A.monthRecap({}, '2026-12-25', null, null);
-  add('monthRecap', !!moRec && moRec.thisMonth === 1600 && moRec.lastMonth === 0 && moRec.deltaKind === 'first' && moRec.deltaText === 'first month' && moRec.days === 14 && moRec.monthDays.length === 25 && !!moRec.best && moRec.best.earned === 180 && moRec.streakDays === 111 && moRec.range === 'Dec 1 – Dec 25' && !!moRec.goal && moRec.goal.moneyText === '≈ $9.08' && moRec.goal.line === '11,800 pts to go ≈ $9.08 · ~99 days at 120/day' && /^this month \+1,600 pts · first month · best day 180 pts on \d\d\/\d\d · streak 111 days$/.test(moRec.text) && !!moSame && moSame.thisMonth === 100 && moSame.lastMonth === 100 && moSame.delta === 0 && moSame.deltaKind === 'same' && moSame.deltaText === 'same as last month' && moNone === null,
+  add('monthRecap', !!moRec && moRec.thisMonth === 1600 && moRec.lastMonth === 0 && moRec.deltaKind === 'first' && moRec.deltaText === 'first month' && moRec.days === 14 && moRec.avg === 114 && moRec.monthDays.length === 25 && !!moRec.best && moRec.best.earned === 180 && moRec.streakDays === 111 && moRec.range === 'Dec 1 – Dec 25' && !!moRec.goal && moRec.goal.moneyText === '≈ $9.08' && moRec.goal.line === '11,800 pts to go ≈ $9.08 · ~99 days at 120/day' && /^this month \+1,600 pts · avg 114\/day · first month · best day 180 pts on \d\d\/\d\d · streak 111 days$/.test(moRec.text) && !!moSame && moSame.thisMonth === 100 && moSame.lastMonth === 100 && moSame.delta === 0 && moSame.deltaKind === 'same' && moSame.deltaText === 'same as last month' && moNone === null,
     JSON.stringify({ moRec: moRec && { thisMonth: moRec.thisMonth, lastMonth: moRec.lastMonth, deltaText: moRec.deltaText, days: moRec.days, monthDays: moRec.monthDays && moRec.monthDays.length, best: moRec.best, range: moRec.range, goal: moRec.goal, text: moRec.text }, moSame: moSame && moSame.deltaText, moNone }));
 
   // 28. 3.7.0: the report card flips between the weekly and the monthly report
+  // 3.8.0: the flip button cycles week, month and year
   const keepMo = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
   window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
   A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
@@ -553,13 +554,15 @@ const runChecks = async () => {
   const moCopyTxt = moCopyBtn ? moCopyBtn.textContent : '';
   const moRange = moCard && moCard.querySelector('.wr-range') ? moCard.querySelector('.wr-range').textContent : '';
   if (moViewBtn) moViewBtn.click();
+  const moYearTitle = moCard && moCard.querySelector('.wr-title') ? moCard.querySelector('.wr-title').textContent : '';
+  if (moViewBtn) moViewBtn.click();
   const moBackTitle = moCard && moCard.querySelector('.wr-title') ? moCard.querySelector('.wr-title').textContent : '';
   const moBackCopy = moCopyBtn ? moCopyBtn.textContent : '';
   A.stats.points = keepMo.points; A.stats.streak = keepMo.streak; A.stats.today = keepMo.today;
   window.GM_deleteValue('ra_pts_v1');
   A.render();
-  add('monthCard', moWeekTitle === 'Weekly report' && moWeekCopy === 'copy week' && moTitle === 'Monthly report' && moThisLabel === 'this month' && moPrevLabel === 'last month' && moThis === '+1,600 pts' && moPrev === '+0 pts' && moDelta === 'first month' && moViewTxt === 'week' && moCopyTxt === 'copy month' && moRange === 'Dec 1 – Dec 25' && moBackTitle === 'Weekly report' && moBackCopy === 'copy week',
-    JSON.stringify({ moWeekTitle, moWeekCopy, moTitle, moThisLabel, moPrevLabel, moThis, moPrev, moDelta, moViewTxt, moCopyTxt, moRange, moBackTitle, moBackCopy }));
+  add('monthCard', moWeekTitle === 'Weekly report' && moWeekCopy === 'copy week' && moTitle === 'Monthly report' && moThisLabel === 'this month' && moPrevLabel === 'last month' && moThis === '+1,600 pts' && moPrev === '+0 pts' && moDelta === 'first month' && moViewTxt === 'year' && moCopyTxt === 'copy month' && moRange === 'Dec 1 – Dec 25' && moYearTitle === 'Yearly report' && moBackTitle === 'Weekly report' && moBackCopy === 'copy week',
+    JSON.stringify({ moWeekTitle, moWeekCopy, moTitle, moThisLabel, moPrevLabel, moThis, moPrev, moDelta, moViewTxt, moCopyTxt, moRange, moYearTitle, moBackTitle, moBackCopy }));
 
   // 29. 3.7.0: the copy button copies the report as plain text
   const keepC = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
@@ -583,7 +586,7 @@ const runChecks = async () => {
   A.stats.points = keepC.points; A.stats.streak = keepC.streak; A.stats.today = keepC.today;
   window.GM_deleteValue('ra_pts_v1');
   A.render();
-  add('copyRecap', /^Weekly report · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}\n\+900 pts · ≈ \$0\.90\n/.test(cText) && /^Monthly report · Dec 1 – Dec 25\n\+1,600 pts · ≈ \$1\.60\n/.test(cMonthText) && cFlash === 'copied' && cCopied === 'yes' && cLive === 'Report copied' && cClip.replace(/\r\n/g, '\n') === cText,
+  add('copyRecap', /^Weekly report · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}\n\+900 pts · avg 129\/day · ≈ \$0\.90\n/.test(cText) && /^Monthly report · Dec 1 – Dec 25\n\+1,600 pts · avg 114\/day · ≈ \$1\.60\n/.test(cMonthText) && cFlash === 'copied' && cCopied === 'yes' && cLive === 'Report copied' && cClip.replace(/\r\n/g, '\n') === cText,
     JSON.stringify({ cFlash, cCopied, cLive, cClip: cClip.slice(0, 80), cText: cText.slice(0, 80), cMonthText: cMonthText.slice(0, 80) }));
 
   // 30. 3.7.0: human search extras: scroll plan with an up step, mouse path, read delay, typing plan with a typo
@@ -604,6 +607,96 @@ const runChecks = async () => {
   const gmDone = A.goalTracker({ title: '1 month Game Pass Ultimate', have: 15000, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1200, symbol: '$' } }, '2026-12-25');
   add('goalMoney', !!gm && gm.missing === 5654 && gm.moneyText === '≈ $4.71' && gm.line === '5,654 pts to go ≈ $4.71 · ~48 days at 120/day' && !!gmNo && gmNo.moneyText === '' && gmNo.line === '5,654 pts to go · ~48 days at 120/day' && !!gmDone && gmDone.moneyText === '' && gmDone.line === 'goal reached · 15,000 pts',
     JSON.stringify({ gm, gmNo: gmNo && gmNo.line, gmDone: gmDone && gmDone.line }));
+
+  // 32. 3.8.0: the yearly report: this year vs last year, the best month, the best day and the goal
+  const yGoal = { title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0, rate: { perDollar: 1300, symbol: '$' } };
+  const yHist = { '2025-12-20': { today: 100 }, '2026-01-10': { today: 50 }, '2026-02-14': { today: 200 }, '2026-12-24': { today: 120 }, '2026-12-25': { today: 180 } };
+  const yRec = A.yearRecap(yHist, '2026-12-25', { days: 111, atRisk: false }, yGoal);
+  const ySame = A.yearRecap({ '2025-12-20': { today: 100 }, '2026-12-24': { today: 50 }, '2026-12-25': { today: 50 } }, '2026-12-25', null, null);
+  const yNone = A.yearRecap({}, '2026-12-25', null, null);
+  add('yearRecap', !!yRec && yRec.range === '2026' && yRec.thisYear === 550 && yRec.lastYear === 100 && yRec.days === 4 && yRec.prevDays === 1 && yRec.delta === 450 && yRec.deltaKind === 'up' && yRec.deltaText === '+450 pts vs last year' && yRec.deltaPct === 450 && yRec.avg === 138 && !!yRec.best && yRec.best.earned === 200 && yRec.best.label === '02/14' && !!yRec.bestMonth && yRec.bestMonth.label === 'Dec' && yRec.bestMonth.earned === 300 && yRec.yearMonths.length === 12 && yRec.yearMonths[0].key === '2026-01' && yRec.yearMonths[0].earned === 50 && yRec.yearMonths[1].earned === 200 && yRec.yearMonths[11].earned === 300 && yRec.yearMonths[11].current === true && yRec.streakDays === 111 && !!yRec.goal && yRec.goal.moneyText === '≈ $9.08' && yRec.goal.line === '11,800 pts to go ≈ $9.08 · ~99 days at 120/day' && yRec.text === 'this year +550 pts · avg 138/day · last year +100 pts · +450 pts vs last year · best month Dec 300 pts · streak 111 days' && !!ySame && ySame.deltaKind === 'same' && ySame.deltaText === 'same as last year' && yNone === null,
+    JSON.stringify({ yRec: yRec && { thisYear: yRec.thisYear, lastYear: yRec.lastYear, days: yRec.days, prevDays: yRec.prevDays, deltaText: yRec.deltaText, avg: yRec.avg, best: yRec.best, bestMonth: yRec.bestMonth, months: yRec.yearMonths && yRec.yearMonths.length, text: yRec.text }, ySame: ySame && ySame.deltaText, yNone }));
+
+  // 33. 3.8.0: the report card flips week, month and year
+  await new Promise((r) => setTimeout(r, 2000));
+  const keepY = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const yCard = sh && sh.querySelector('.weekrecap');
+  const yViewBtn = yCard && yCard.querySelector('.wr-view');
+  const yCopyBtn = yCard && yCard.querySelector('.wr-copy');
+  if (yViewBtn) yViewBtn.click();
+  if (yViewBtn) yViewBtn.click();
+  const yTitle = yCard && yCard.querySelector('.wr-title') ? yCard.querySelector('.wr-title').textContent : '';
+  const yThisLabel = yCard && yCard.querySelector('.wr-stat:nth-child(1) .wr-label') ? yCard.querySelector('.wr-stat:nth-child(1) .wr-label').textContent : '';
+  const yPrevLabel = yCard && yCard.querySelector('.wr-stat:nth-child(2) .wr-label') ? yCard.querySelector('.wr-stat:nth-child(2) .wr-label').textContent : '';
+  const yThis = yCard && yCard.querySelector('.wr-val.pts') ? yCard.querySelector('.wr-val.pts').textContent : '';
+  const yPrev = yCard && yCard.querySelector('.wr-val.prev') ? yCard.querySelector('.wr-val.prev').textContent : '';
+  const yBest = yCard && yCard.querySelector('.wr-val.best') ? yCard.querySelector('.wr-val.best').textContent : '';
+  const yBestLabel = yCard && yCard.querySelector('.wr-stat:nth-child(3) .wr-label') ? yCard.querySelector('.wr-stat:nth-child(3) .wr-label').textContent : '';
+  const yDelta = yCard && yCard.querySelector('.wr-delta') ? yCard.querySelector('.wr-delta').textContent : '';
+  const yRange = yCard && yCard.querySelector('.wr-range') ? yCard.querySelector('.wr-range').textContent : '';
+  const yViewTxt = yViewBtn ? yViewBtn.textContent : '';
+  const yCopyTxt = yCopyBtn ? yCopyBtn.textContent : '';
+  const yTitleTip = yCard ? yCard.title : '';
+  if (yViewBtn) yViewBtn.click();
+  const yBackTitle = yCard && yCard.querySelector('.wr-title') ? yCard.querySelector('.wr-title').textContent : '';
+  const yBackCopy = yCopyBtn ? yCopyBtn.textContent : '';
+  A.stats.points = keepY.points; A.stats.streak = keepY.streak; A.stats.today = keepY.today;
+  window.GM_deleteValue('ra_pts_v1');
+  A.render();
+  add('yearCard', yTitle === 'Yearly report' && yThisLabel === 'this year' && yPrevLabel === 'last year' && yThis === '+1,600 pts' && yPrev === '+0 pts' && yBest === '1,600 pts' && yBestLabel === 'best · Dec' && yDelta === 'first year' && yRange === '2026' && yViewTxt === 'week' && yCopyTxt === 'copy year' && /^this year \+1,600 pts · avg 114\/day · first year · best month Dec 1,600 pts · streak 111 days · 2026$/.test(yTitleTip) && yBackTitle === 'Weekly report' && yBackCopy === 'copy week',
+    JSON.stringify({ yTitle, yThisLabel, yPrevLabel, yThis, yPrev, yBest, yBestLabel, yDelta, yRange, yViewTxt, yCopyTxt, yTitleTip, yBackTitle, yBackCopy }));
+
+  // 34. 3.8.0: the copy button copies the yearly report as plain text
+  const keepCY = { points: A.stats.points, streak: A.stats.streak, today: A.stats.today };
+  window.GM_setValue('ra_pts_v1', JSON.stringify(wHist));
+  A.stats.points = 3200; A.stats.signedIn = true; A.stats.today = 120; A.stats.streak = 111;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const cyCard = sh && sh.querySelector('.weekrecap');
+  const cyView = cyCard && cyCard.querySelector('.wr-view');
+  if (cyView) cyView.click();
+  if (cyView) cyView.click();
+  const cyBtn = cyCard && cyCard.querySelector('.wr-copy');
+  const cySay = cyCard && cyCard.querySelector('.wr-say');
+  const cyMoney = A.moneySummary(wHist, wToday, A.stats, null);
+  const cyText = A.recapText(A.yearRecap(wHist, wToday, { days: 111, atRisk: false }, null), { days: {} }, cyMoney, 'year');
+  if (cyBtn) cyBtn.click();
+  await new Promise((r) => setTimeout(r, 120));
+  const cyFlash = cyBtn ? cyBtn.textContent : '';
+  const cyCopied = cyBtn ? cyBtn.getAttribute('data-copied') : '';
+  const cyLive = cySay ? cySay.textContent : '';
+  let cyClip = '';
+  try { cyClip = await navigator.clipboard.readText(); } catch (e) { cyClip = ''; }
+  A.stats.points = keepCY.points; A.stats.streak = keepCY.streak; A.stats.today = keepCY.today;
+  window.GM_deleteValue('ra_pts_v1');
+  A.render();
+  add('copyYear', /^Yearly report · 2026\n\+1,600 pts · avg 114\/day · ≈ \$1\.60\n/.test(cyText) && cyFlash === 'copied' && cyCopied === 'yes' && cyLive === 'Report copied' && cyClip.replace(/\r\n/g, '\n') === cyText,
+    JSON.stringify({ cyFlash, cyCopied, cyLive, cyClip: cyClip.slice(0, 80), cyText: cyText.slice(0, 80) }));
+
+  // 35. 3.8.0: related searches from the results page and the thinking pause
+  const relHtml = '<html><body><div class="b_rs"><h2>Related searches</h2><ul><li><a href="/search?q=weather+today+radar&amp;FORM=QSRE1">Weather today radar</a></li><li><a href="/search?q=weather+today+map&amp;FORM=QSRE2">Weather today map</a></li></ul></div><a href="/search?q=weather+today&amp;FORM=QSRE3">Weather today</a><a href="/search?q=other&amp;FORM=QBRE">other</a></body></html>';
+  const relList = A.relatedQueries(relHtml);
+  const relNone = A.relatedQueries('<html><body>no related searches</body></html>');
+  A.state.relatedQueue = [];
+  const relAdded = A.noteRelated(relHtml);
+  const relQueue = (A.state.relatedQueue || []).slice();
+  const relAgain = A.noteRelated(relHtml);
+  const relTake = A.takeRelated();
+  const relLeft = (A.state.relatedQueue || []).slice();
+  const realRnd = Math.random;
+  Math.random = () => 0.1;
+  const relPick = A.pickQueryNow();
+  Math.random = realRnd;
+  A.state.relatedQueue = [];
+  const tp0 = A.thinkingPause(() => 0);
+  const tp5 = A.thinkingPause(() => 0.5);
+  const tp1 = A.thinkingPause(() => 1);
+  add('relatedSearch', relList.join('|') === 'weather today radar|weather today map|weather today' && relNone.length === 0 && relAdded === 3 && relQueue.join('|') === 'weather today radar|weather today map|weather today' && relAgain === 0 && relTake === 'weather today radar' && relLeft.join('|') === 'weather today map|weather today' && relPick === 'weather today map' && tp0 === 200 && tp5 === 400 && tp1 === 600,
+    JSON.stringify({ relList, relNone, relAdded, relQueue, relAgain, relTake, relLeft, relPick, tp0, tp5, tp1 }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

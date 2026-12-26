@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.7.0
+// @version      3.8.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.7.0';
+    const VERSION = '3.8.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -101,7 +101,7 @@
     const UI_MODE_KEY = 'ra_ui_mode_v1'; // 'simple' (default) or 'advanced', remembered
     const RGB_KEY = 'ra_rgb_v1'; // 2.39.0: 'on' cycles the accent hue, 'off' (default) keeps brass
     const THEME_KEY = 'ra_theme_v1'; // 3.0.1: 'dark' (default) or 'light', remembered
-    const RECAP_VIEW_KEY = 'ra_recap_view_v1'; // 3.7.0: 'week' (default) or 'month', remembered
+    const RECAP_VIEW_KEY = 'ra_recap_view_v1'; // 3.7.0: 'week' (default), 'month' or 'year' (3.8.0), remembered
     const AUTO_FALLBACK_DELAY_MS = 9000;     // 2.41.0: wait for live counters before the default plan
     const AUTO_FALLBACK_SEARCHES = 40;       // 2.53.0: 200 pts a day at 5 pts a search (the fallback plan)
     const AUTO_CAPTCHA_RETRY_MS = 10 * 60000; // 2.41.0: retry by itself after a verification pause
@@ -120,6 +120,10 @@
     const SUGGEST_URL = 'https://api.bing.com/osjson.aspx?query=';
     const SUGGEST_MAX = 10;
     const SUGGEST_QUEUE_MAX = 24;
+    // 3.8.0: related searches read from the results page fill a small queue and
+    // are used now and then as the next query, like a person clicking one.
+    const RELATED_QUEUE_MAX = 6;
+    const RELATED_PICK_CHANCE = 0.35;
     const STREAK_RISK_MS = 6 * 3600 * 1000; // warn when the Bing day ends in 6 hours or less
     // 2.52.0: stop a run when Bing stops counting searches (cap reached, a
     // cooldown or a bot check). Auto tries again after 30 minutes.
@@ -199,12 +203,12 @@
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
     const GOALS_SEEN_KEY = 'ra_goals_seen_v1'; // 2.29.0: { items: { id: { title, firstSeen, lastSeen } } } goals and Daily set cards already seen
     const ACTLOG_KEY = 'ra_actlog_v1';   // 2.77.0: { day, items: [{ at, text, pts }] } what the script did today
-    const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 62 days (3.7.0: the monthly report reads it)
+    const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.8.0', text: 'yearly report, related searches, polish' },
         { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' },
-        { v: '3.6.0', text: 'dollar value, human searches, polish' },
-        { v: '3.5.0', text: 'weekly report, update card, polish' }
+        { v: '3.6.0', text: 'dollar value, human searches, polish' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -246,6 +250,7 @@
         paused: '',
         used: { date: '', queries: [] },
         suggestQueue: [],    // 2.49.0: fresh queries from Bing autosuggest, used before the corpus
+        relatedQueue: [],    // 3.8.0: related searches read from the results page, used now and then as the next query
         pos: null,
         panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
         notify: false,       // 2.43.0: notifications off by default (silent mode)
@@ -274,7 +279,7 @@
     let themeMode = 'dark';
     try { if (typeof GM_getValue === 'function') themeMode = themeOf(GM_getValue(THEME_KEY, 'dark')); } catch (e) { themeMode = 'dark'; }
     let recapView = 'week';
-    try { if (typeof GM_getValue === 'function') recapView = GM_getValue(RECAP_VIEW_KEY, 'week') === 'month' ? 'month' : 'week'; } catch (e) { recapView = 'week'; }
+    try { if (typeof GM_getValue === 'function') { const rv = String(GM_getValue(RECAP_VIEW_KEY, 'week') || 'week'); recapView = rv === 'month' || rv === 'year' ? rv : 'week'; } } catch (e) { recapView = 'week'; }
 
     // ---- storage -----------------------------------------------------------
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -317,6 +322,7 @@
         }
         out.goalNews = Array.isArray(out.goalNews) ? out.goalNews.filter(function (n) { return n && typeof n === 'object' && n.id; }).slice(0, 5) : [];
         out.suggestQueue = Array.isArray(out.suggestQueue) ? out.suggestQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-SUGGEST_QUEUE_MAX) : [];
+        out.relatedQueue = Array.isArray(out.relatedQueue) ? out.relatedQueue.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.slice(0, 80); }).slice(-RELATED_QUEUE_MAX) : [];
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
         out.hideDone = s && typeof s === 'object' ? s.hideDone === true : false;
@@ -1748,6 +1754,72 @@
         state.suggestQueue = [];
         return '';
     }
+    // 3.8.0: related searches. Bing shows a "Related searches" block at the
+    // bottom of the results page; a person clicks one now and then. The block
+    // links carry FORM=QSRE (or sit in a b_rs box). relatedQueries reads them,
+    // noteRelated keeps a small queue and takeRelated pops a fresh one.
+    function relatedQueries(html) {
+        const s = String(html || '');
+        const out = [];
+        const seen = {};
+        const push = function (href) {
+            const h = String(href || '').replace(/&amp;/g, '&');
+            const qm = h.match(/[?&]q=([^&#]+)/);
+            if (!qm) return;
+            let q = '';
+            try { q = decodeURIComponent(qm[1].replace(/\+/g, ' ')); } catch (e) { q = qm[1].replace(/\+/g, ' '); }
+            q = cleanQuery(q);
+            if (!q || q.length < 3) return;
+            const key = q.toLowerCase();
+            if (seen[key]) return;
+            seen[key] = true;
+            out.push(q);
+        };
+        const blocks = s.match(/<div[^>]*class="[^"]*\bb_rs\b[^"]*"[^>]*>[\s\S]{0,4000}?<\/div>/gi) || [];
+        blocks.forEach(function (b) {
+            const re = /<a\b[^>]*href="([^"]+)"/gi;
+            let m;
+            while ((m = re.exec(b)) && out.length < RELATED_QUEUE_MAX) push(m[1]);
+        });
+        const re2 = /<a\b[^>]*href="([^"]*[?&](?:amp;)?FORM=QSRE[^"]*)"[^>]*>/gi;
+        let m2;
+        while ((m2 = re2.exec(s)) && out.length < RELATED_QUEUE_MAX) push(m2[1]);
+        return out;
+    }
+    function noteRelated(html) {
+        const list = relatedQueries(html);
+        if (!list.length) return 0;
+        const seen = typeof recentQueries === 'function' ? recentQueries() : [];
+        const queue = Array.isArray(state.relatedQueue) ? state.relatedQueue.slice() : [];
+        const have = {};
+        queue.forEach(function (q) { have[String(q).toLowerCase()] = true; });
+        let added = 0;
+        list.forEach(function (q) {
+            const key = String(q).toLowerCase();
+            if (have[key]) return;
+            if (typeof querySeen === 'function' ? querySeen(q, seen) : false) return;
+            have[key] = true;
+            queue.push(q);
+            added += 1;
+        });
+        state.relatedQueue = queue.slice(-RELATED_QUEUE_MAX);
+        if (added > 0) { try { save(); } catch (e) { /* storage blocked */ } }
+        return added;
+    }
+    function takeRelated() {
+        const queue = Array.isArray(state.relatedQueue) ? state.relatedQueue.slice() : [];
+        if (!queue.length) return '';
+        const seen = typeof recentQueries === 'function' ? recentQueries() : [];
+        while (queue.length) {
+            const q = cleanQuery(queue.shift());
+            if (!q) continue;
+            if (typeof querySeen === 'function' ? querySeen(q, seen) : false) continue;
+            state.relatedQueue = queue;
+            return q;
+        }
+        state.relatedQueue = [];
+        return '';
+    }
     function prefetchSuggestions(query) {
         if (suggestBusy) return false;
         const q = cleanQuery(query);
@@ -1783,10 +1855,13 @@
     // Synchronous pick so a query ALWAYS exists; the run never waits on a
     // suggestion request that can stall for many seconds. 2.49.0: a queued
     // Bing suggestion goes first, then the corpus. The next suggestion is
-    // fetched in the background after the pick.
+    // fetched in the background after the pick. 3.8.0: now and then a related
+    // search from the last results page goes first, like a person clicking one.
     function pickQueryNow() {
         rotateUsed();
-        let query = takeSuggestion();
+        let query = '';
+        if (typeof takeRelated === 'function' && Math.random() < RELATED_PICK_CHANCE) query = takeRelated();
+        if (!query) query = takeSuggestion();
         if (!query) query = corpusPick();
         state.used.queries.push(query);
         if (typeof rememberQuery === 'function') rememberQuery(query);
@@ -2208,6 +2283,8 @@
     const HUMAN_RESULT_MS = 1500;      // pause on an opened result
     const HUMAN_SCROLL_CHANCE = 0.45;  // scroll down on some searches
     const HUMAN_OPEN_CHANCE = 0.22;    // open the first result on some searches
+    const THINKING_MIN_MS = 200;       // 3.8.0: short pause before the search goes out
+    const THINKING_MAX_MS = 600;
     function typingChunks(query) {
         const q = cleanQuery(query);
         if (!q) return [];
@@ -2326,6 +2403,11 @@
         out.push.apply(out, chunks.slice(i + 1));
         return out;
     }
+    // 3.8.0: a person pauses a moment before pressing Enter.
+    function thinkingPause(rnd) {
+        const r = typeof rnd === 'function' ? rnd : Math.random;
+        return THINKING_MIN_MS + Math.round(r() * (THINKING_MAX_MS - THINKING_MIN_MS));
+    }
     function humanGet(url, phase, headers, cb) {
         let done = false;
         const finish = function () { if (done) return; done = true; cb(); };
@@ -2345,10 +2427,10 @@
         let i = 0;
         let done = false;
         const finish = function () { if (done) return; done = true; clearTimeout(guard); cb(); };
-        const guard = setTimeout(finish, 2600);
+        const guard = setTimeout(finish, 3200);
         const next = function () {
             if (done) return;
-            if (i >= chunks.length) { finish(); return; }
+            if (i >= chunks.length) { setTimeout(finish, thinkingPause()); return; }
             const chunk = chunks[i];
             const wait = delays[i] || HUMAN_TYPE_GAP_MS;
             i += 1;
@@ -2368,6 +2450,7 @@
         const guard = setTimeout(done, 7000);
         const headers = { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' };
         if (phase === 'mobile') headers['user-agent'] = MOBILE_SEARCH_UA;
+        if (typeof noteRelated === 'function') noteRelated(body);
         const read = readDelay(body);
         const afterRead = function () {
             const link = pickResultLink(body);
@@ -7368,6 +7451,7 @@
                 if (ready) {
                     if (hasResults(doc)) {
                         if (typeof frameScroll === 'function' && frameScroll(doc, p.query)) return;
+                        if (typeof noteRelated === 'function' && doc.documentElement && typeof doc.documentElement.innerHTML === 'string') noteRelated(doc.documentElement.innerHTML);
                         creditPending(p, 'results');
                         if (typeof creditSearchReport === 'function') creditSearchReport(doc, p.query);
                         if (typeof frameOpenResult === 'function') frameOpenResult(doc);
@@ -8483,6 +8567,7 @@
         else if (delta > 0) { deltaKind = 'up'; deltaText = '+' + fmtPts(delta) + ' pts vs last week'; }
         else if (delta < 0) { deltaKind = 'down'; deltaText = fmtPts(delta) + ' pts vs last week'; }
         const deltaPct = prev.pts > 0 ? Math.round(delta / prev.pts * 100) : null;
+        const avg = cur.days ? Math.round(cur.pts / cur.days) : null;
         const best = sum && sum.best ? { key: sum.best.key, label: sum.best.label, earned: sum.best.earned } : null;
         const tracker = goalTracker(goal, day);
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -8490,6 +8575,7 @@
         first.setDate(first.getDate() - 6);
         const range = months[first.getMonth()] + ' ' + first.getDate() + ' – ' + months[base.getMonth()] + ' ' + base.getDate();
         const bits = ['this week +' + fmtPts(cur.pts) + ' pts'];
+        if (avg != null) bits.push('avg ' + fmtPts(avg) + '/day');
         if (prev.days) bits.push('last week +' + fmtPts(prev.pts) + ' pts');
         bits.push(deltaText);
         if (best) bits.push('best day ' + fmtPts(best.earned) + ' pts on ' + best.label);
@@ -8498,7 +8584,7 @@
             range: range,
             thisWeek: cur.pts, lastWeek: prev.pts, days: cur.days, prevDays: prev.days,
             delta: delta, deltaKind: deltaKind, deltaText: deltaText, deltaPct: deltaPct,
-            best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
+            avg: avg, best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
             days7: days7, goal: tracker, text: bits.join(' · ')
         };
     }
@@ -8548,10 +8634,12 @@
         else if (delta > 0) { deltaKind = 'up'; deltaText = '+' + fmtPts(delta) + ' pts vs last month'; }
         else if (delta < 0) { deltaKind = 'down'; deltaText = fmtPts(delta) + ' pts vs last month'; }
         const deltaPct = prevPts > 0 ? Math.round(delta / prevPts * 100) : null;
+        const avg = curDays ? Math.round(curPts / curDays) : null;
         const tracker = goalTracker(goal, day);
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const range = months[m] + ' 1 – ' + months[m] + ' ' + base.getDate();
         const bits = ['this month +' + fmtPts(curPts) + ' pts'];
+        if (avg != null) bits.push('avg ' + fmtPts(avg) + '/day');
         if (prevDays) bits.push('last month +' + fmtPts(prevPts) + ' pts');
         bits.push(deltaText);
         if (best) bits.push('best day ' + fmtPts(best.earned) + ' pts on ' + best.label);
@@ -8560,8 +8648,80 @@
             range: range,
             thisMonth: curPts, lastMonth: prevPts, days: curDays, prevDays: prevDays,
             delta: delta, deltaKind: deltaKind, deltaText: deltaText, deltaPct: deltaPct,
-            best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
+            avg: avg, best: best, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
             monthDays: monthDays, goal: tracker, text: bits.join(' · ')
+        };
+    }
+    // 3.8.0: the yearly report: this calendar year vs last year, the best
+    // month, the best day, the streak and the goal tracker. Same shape as
+    // monthRecap, with yearMonths (12 rows) for the report text.
+    // Null when there is no recorded day in the two years and no streak.
+    function yearRecap(history, today, streak, goal) {
+        const h = history && typeof history === 'object' ? history : {};
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        if (isNaN(base.getTime())) return null;
+        const y = base.getFullYear();
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const labelOf = function (d) { return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0'); };
+        const curFirst = y + '-01-01';
+        const curLast = y + '-12-31';
+        const prevFirst = (y - 1) + '-01-01';
+        const prevLast = (y - 1) + '-12-31';
+        let curPts = 0;
+        let curDays = 0;
+        let prevPts = 0;
+        let prevDays = 0;
+        let best = null;
+        let bestMonth = null;
+        const yearMonths = months.map(function (label, i) {
+            return { key: y + '-' + String(i + 1).padStart(2, '0'), label: label, earned: 0, recorded: false, current: i === base.getMonth() };
+        });
+        Object.keys(h).sort().forEach(function (k) {
+            if (k < curFirst || k > curLast || k > day) return;
+            const earned = dayEarned(h, k);
+            curDays += 1;
+            curPts += earned;
+            const mi = Number(k.slice(5, 7)) - 1;
+            const row = yearMonths[mi];
+            if (row) { row.recorded = true; row.earned += earned; }
+            if (earned > 0) {
+                const dt = new Date(k + 'T12:00:00');
+                if (!isNaN(dt.getTime()) && (!best || earned > best.earned)) best = { key: k, label: labelOf(dt), earned: earned };
+            }
+        });
+        yearMonths.forEach(function (row) {
+            if (row.earned > 0 && (!bestMonth || row.earned > bestMonth.earned)) bestMonth = { key: row.key, label: row.label, earned: row.earned };
+        });
+        Object.keys(h).forEach(function (k) {
+            if (k < prevFirst || k > prevLast) return;
+            prevDays += 1;
+            prevPts += dayEarned(h, k);
+        });
+        const streakDays = streak && Number(streak.days) > 0 ? Math.floor(Number(streak.days)) : null;
+        if (!curDays && !prevDays && streakDays == null) return null;
+        const delta = curPts - prevPts;
+        let deltaKind = 'same';
+        let deltaText = 'same as last year';
+        if (!prevDays) { deltaKind = 'first'; deltaText = 'first year'; }
+        else if (delta > 0) { deltaKind = 'up'; deltaText = '+' + fmtPts(delta) + ' pts vs last year'; }
+        else if (delta < 0) { deltaKind = 'down'; deltaText = fmtPts(delta) + ' pts vs last year'; }
+        const deltaPct = prevPts > 0 ? Math.round(delta / prevPts * 100) : null;
+        const avg = curDays ? Math.round(curPts / curDays) : null;
+        const tracker = goalTracker(goal, day);
+        const range = String(y);
+        const bits = ['this year +' + fmtPts(curPts) + ' pts'];
+        if (avg != null) bits.push('avg ' + fmtPts(avg) + '/day');
+        if (prevDays) bits.push('last year +' + fmtPts(prevPts) + ' pts');
+        bits.push(deltaText);
+        if (bestMonth) bits.push('best month ' + bestMonth.label + ' ' + fmtPts(bestMonth.earned) + ' pts');
+        if (streakDays != null) bits.push('streak ' + streakDays + (streakDays === 1 ? ' day' : ' days'));
+        return {
+            range: range,
+            thisYear: curPts, lastYear: prevPts, days: curDays, prevDays: prevDays,
+            delta: delta, deltaKind: deltaKind, deltaText: deltaText, deltaPct: deltaPct,
+            avg: avg, best: best, bestMonth: bestMonth, streakDays: streakDays, atRisk: !!(streak && streak.atRisk),
+            yearMonths: yearMonths, goal: tracker, text: bits.join(' · ')
         };
     }
     // 3.0.2: the streak calendar for the current month: a grid of weeks
@@ -11243,31 +11403,49 @@
     // 3.7.0: the weekly or monthly report as plain text for the copy button:
     // the title and range, the summary line (points, tasks, time saved and
     // dollars), the goal line and one line per recorded day.
+    // 3.8.0: the yearly report too (one line per month) and the daily average.
     function recapText(rec, wk, money, view) {
         if (!rec) return '';
+        const year = view === 'year';
         const month = view === 'month';
-        const lines = [(month ? 'Monthly report' : 'Weekly report') + (rec.range ? ' · ' + rec.range : '')];
+        const lines = [(year ? 'Yearly report' : month ? 'Monthly report' : 'Weekly report') + (rec.range ? ' · ' + rec.range : '')];
         const days = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
-        const list = month ? (rec.monthDays || []) : (rec.days7 || []);
+        const list = year ? (rec.yearMonths || []) : (month ? (rec.monthDays || []) : (rec.days7 || []));
+        const rowOf = function (d) {
+            if (!year) return days[d.key] || null;
+            let actions = 0;
+            let savedSec = 0;
+            let any = false;
+            Object.keys(days).forEach(function (k) {
+                if (String(k).slice(0, 7) !== d.key) return;
+                const row = days[k] || {};
+                any = true;
+                actions += Math.max(0, Number(row.actions) || 0);
+                savedSec += Math.max(0, Number(row.savedSec) || 0);
+            });
+            return any ? { actions: actions, savedSec: savedSec } : null;
+        };
         let actions = 0;
         let savedSec = 0;
         list.forEach(function (d) {
-            const row = days[d.key];
+            const row = rowOf(d);
             if (!row) return;
             actions += Math.max(0, Number(row.actions) || 0);
             savedSec += Math.max(0, Number(row.savedSec) || 0);
         });
-        const bits = ['+' + fmtPts(month ? rec.thisMonth : rec.thisWeek) + ' pts'];
+        const pts = year ? rec.thisYear : (month ? rec.thisMonth : rec.thisWeek);
+        const bits = ['+' + fmtPts(pts) + ' pts'];
+        if (rec.avg > 0) bits.push('avg ' + fmtPts(rec.avg) + '/day');
         if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
         if (actions > 0 && savedSec > 0) bits.push(savedTimeText(savedSec) + ' saved');
-        const m = money ? (month ? money.month : money.week) : null;
+        const m = money ? (year ? { text: worthText(pts, money.rate) } : (month ? money.month : money.week)) : null;
         if (m && m.text) bits.push(m.text);
         lines.push(bits.join(' · '));
         if (rec.goal) lines.push('goal: ' + rec.goal.title + ' · ' + rec.goal.pctText + ' · ' + rec.goal.line);
         const rows = [];
         list.forEach(function (d) {
             if (!d.recorded && !(d.earned > 0)) return;
-            const row = days[d.key];
+            const row = rowOf(d);
             const parts = ['+' + fmtPts(d.earned) + ' pts'];
             if (row && Number(row.actions) > 0) parts.push(Number(row.actions) + (Number(row.actions) === 1 ? ' task' : ' tasks'));
             rows.push(d.label + ' · ' + parts.join(' · '));
@@ -11290,7 +11468,7 @@
         const src = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
         if (!isNaN(base.getTime())) {
             const from = new Date(base.getTime());
-            from.setDate(from.getDate() - 61);
+            from.setDate(from.getDate() - 365);
             const fromKey = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
             Object.keys(src).forEach(function (k) { if (k >= fromKey && k <= day) days[k] = src[k]; });
         } else {
@@ -11409,6 +11587,48 @@
         const bits = [];
         if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
         if (out.pts != null) bits.push('+' + fmtPts(out.pts) + ' pts this month');
+        if (out.savedText) bits.push(out.savedText + ' saved');
+        out.text = bits.join(' · ');
+        return out;
+    }
+    // 3.8.0: the yearly report of tasks and time saved: the same day log as
+    // weekReport, from January 1 to today. Used by the yearly view of the
+    // report card and by the copy button.
+    function yearReport(wk, history, today, todayRep) {
+        const day = String(today || todayKey());
+        const base = new Date(day + 'T12:00:00');
+        const out = { ready: false, actions: 0, pts: null, savedSec: 0, savedText: '', days: 0, text: '' };
+        if (isNaN(base.getTime())) return out;
+        const y = base.getFullYear();
+        const stored = wk && wk.days && typeof wk.days === 'object' ? wk.days : {};
+        let actions = 0;
+        let savedSec = 0;
+        let active = 0;
+        for (let m = 0; m < 12; m += 1) {
+            const dim = new Date(y, m + 1, 0).getDate();
+            for (let d = 1; d <= dim; d += 1) {
+                const k = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+                if (k > day) break;
+                let row = stored[k] || null;
+                if (k === day && todayRep && todayRep.ready) row = { actions: todayRep.actions, savedSec: todayRep.savedSec, items: todayRep.items };
+                if (!row) continue;
+                const a = Math.max(0, Number(row.actions) || 0);
+                const s = Math.max(0, Number(row.savedSec) || 0);
+                if (a > 0) active += 1;
+                actions += a;
+                savedSec += s;
+            }
+        }
+        out.actions = actions;
+        out.savedSec = savedSec;
+        out.savedText = savedTimeText(savedSec);
+        out.days = active;
+        const rec = yearRecap(history, day, null, null);
+        out.pts = rec ? rec.thisYear : null;
+        out.ready = actions > 0 || out.pts != null;
+        const bits = [];
+        if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
+        if (out.pts != null) bits.push('+' + fmtPts(out.pts) + ' pts this year');
         if (out.savedText) bits.push(out.savedText + ' saved');
         out.text = bits.join(' · ');
         return out;
@@ -14851,12 +15071,13 @@
         const goalIn = g ? { title: goalTitleLive(g), have: stats.points, need: goalPointsLive(g), pace: paceOf(hist, stats.today, today), coupon: couponPts, rate: rate } : null;
         const week = signedOut ? null : weekRecap(hist, today, info, goalIn);
         const month = signedOut ? null : monthRecap(hist, today, info, goalIn);
+        const year = signedOut ? null : yearRecap(hist, today, info, goalIn);
         const money = signedOut ? null : moneySummary(hist, today, stats, rate);
-        const view = recapView === 'month' && month ? 'month' : 'week';
-        return { signedOut: signedOut, today: today, hist: hist, week: week, month: month, money: money, view: view, rec: view === 'month' ? month : week };
+        const view = recapView === 'year' && year ? 'year' : (recapView === 'month' && month ? 'month' : 'week');
+        return { signedOut: signedOut, today: today, hist: hist, week: week, month: month, year: year, money: money, view: view, rec: view === 'year' ? year : (view === 'month' ? month : week) };
     }
     function toggleRecapView() {
-        recapView = recapView === 'month' ? 'week' : 'month';
+        recapView = recapView === 'week' ? 'month' : (recapView === 'month' ? 'year' : 'week');
         try { if (typeof GM_setValue === 'function') GM_setValue(RECAP_VIEW_KEY, recapView); } catch (e) { /* storage blocked */ }
         weekRecapSig = '';
         try { paintWeekRecap(); } catch (e) { /* optional */ }
@@ -14890,25 +15111,28 @@
         const log = readWeekLog();
         const wk = weekReport(log, d.hist, d.today, rep);
         const mo = monthReport(log, d.hist, d.today, rep);
+        const yr = yearReport(log, d.hist, d.today, rep);
+        const yearView = d.view === 'year';
         const monthView = d.view === 'month';
-        const tasks = monthView ? mo : wk;
+        const tasks = yearView ? yr : (monthView ? mo : wk);
+        const best = yearView ? rec.bestMonth : rec.best;
         const flashOn = Date.now() < wrCopyFlashUntil;
-        const sig = JSON.stringify([d.view, rec.range, rec.thisWeek, rec.lastWeek, rec.thisMonth, rec.lastMonth, rec.deltaText, rec.best, rec.streakDays, rec.atRisk, rec.days7 ? rec.days7.map(function (x) { return x.earned; }) : null, rec.monthDays ? rec.monthDays.map(function (x) { return x.earned; }) : null, rec.goal, d.money, tasks && tasks.actions, tasks && tasks.savedText, Date.now() < csvFlashUntil ? csvFlashText : '', flashOn ? wrCopyFlashText : '']);
+        const sig = JSON.stringify([d.view, rec.range, rec.thisWeek, rec.lastWeek, rec.thisMonth, rec.lastMonth, rec.thisYear, rec.lastYear, rec.deltaText, rec.best, rec.bestMonth, rec.streakDays, rec.atRisk, rec.days7 ? rec.days7.map(function (x) { return x.earned; }) : null, rec.monthDays ? rec.monthDays.map(function (x) { return x.earned; }) : null, rec.yearMonths ? rec.yearMonths.map(function (x) { return x.earned; }) : null, rec.goal, d.money, tasks && tasks.actions, tasks && tasks.savedText, Date.now() < csvFlashUntil ? csvFlashText : '', flashOn ? wrCopyFlashText : '']);
         if (sig === weekRecapSig) return;
         weekRecapSig = sig;
-        refs.wrTitle.textContent = monthView ? 'Monthly report' : 'Weekly report';
-        refs.wrView.textContent = monthView ? 'week' : 'month';
-        refs.wrView.title = monthView ? 'Show the weekly report' : 'Show the monthly report';
-        refs.wrView.setAttribute('aria-label', monthView ? 'Show the weekly report' : 'Show the monthly report');
+        refs.wrTitle.textContent = yearView ? 'Yearly report' : (monthView ? 'Monthly report' : 'Weekly report');
+        refs.wrView.textContent = yearView ? 'week' : (monthView ? 'year' : 'month');
+        refs.wrView.title = yearView ? 'Show the weekly report' : (monthView ? 'Show the yearly report' : 'Show the monthly report');
+        refs.wrView.setAttribute('aria-label', yearView ? 'Show the weekly report' : (monthView ? 'Show the yearly report' : 'Show the monthly report'));
         refs.wrRange.textContent = rec.range;
         refs.wrDelta.textContent = rec.deltaText;
         refs.wrDelta.setAttribute('data-kind', rec.deltaKind);
-        refs.wrThisLabel.textContent = monthView ? 'this month' : 'this week';
-        refs.wrPrevLabel.textContent = monthView ? 'last month' : 'last week';
-        refs.wrThis.textContent = '+' + fmtPts(monthView ? rec.thisMonth : rec.thisWeek) + ' pts';
-        refs.wrPrev.textContent = '+' + fmtPts(monthView ? rec.lastMonth : rec.lastWeek) + ' pts';
-        refs.wrBest.textContent = rec.best ? fmtPts(rec.best.earned) + ' pts' : '—';
-        refs.wrBestLabel.textContent = rec.best ? 'best · ' + rec.best.label : 'best day';
+        refs.wrThisLabel.textContent = yearView ? 'this year' : (monthView ? 'this month' : 'this week');
+        refs.wrPrevLabel.textContent = yearView ? 'last year' : (monthView ? 'last month' : 'last week');
+        refs.wrThis.textContent = '+' + fmtPts(yearView ? rec.thisYear : (monthView ? rec.thisMonth : rec.thisWeek)) + ' pts';
+        refs.wrPrev.textContent = '+' + fmtPts(yearView ? rec.lastYear : (monthView ? rec.lastMonth : rec.lastWeek)) + ' pts';
+        refs.wrBest.textContent = best ? fmtPts(best.earned) + ' pts' : '—';
+        refs.wrBestLabel.textContent = best ? 'best · ' + best.label : (yearView ? 'best month' : 'best day');
         refs.wrStreak.textContent = rec.streakDays != null ? rec.streakDays + (rec.streakDays === 1 ? ' day' : ' days') : '—';
         refs.wrStreak.setAttribute('data-risk', rec.atRisk ? 'true' : 'false');
         if (rec.goal) {
@@ -14929,9 +15153,9 @@
         const tasksOn = !!(tasks && tasks.actions > 0);
         refs.wrTasks.hidden = !tasksOn;
         refs.wrTasks.textContent = tasksOn ? tasks.actions + (tasks.actions === 1 ? ' task done' : ' tasks done') + (tasks.savedText ? ' · ' + tasks.savedText + ' saved' : '') : '';
-        refs.wrCopy.textContent = flashOn ? wrCopyFlashText : (monthView ? 'copy month' : 'copy week');
-        refs.wrCopy.title = monthView ? 'Copy the monthly report' : 'Copy the weekly report';
-        refs.wrCopy.setAttribute('aria-label', monthView ? 'Copy the monthly report' : 'Copy the weekly report');
+        refs.wrCopy.textContent = flashOn ? wrCopyFlashText : (yearView ? 'copy year' : (monthView ? 'copy month' : 'copy week'));
+        refs.wrCopy.title = yearView ? 'Copy the yearly report' : (monthView ? 'Copy the monthly report' : 'Copy the weekly report');
+        refs.wrCopy.setAttribute('aria-label', yearView ? 'Copy the yearly report' : (monthView ? 'Copy the monthly report' : 'Copy the weekly report'));
         refs.wrCopy.setAttribute('data-copied', flashOn ? (wrCopyFlashText === 'copied' ? 'yes' : 'no') : '');
         if (refs.wrSay) refs.wrSay.textContent = flashOn ? (wrCopyFlashText === 'copied' ? 'Report copied' : 'Copy failed') : '';
         refs.wrCsv.textContent = Date.now() < csvFlashUntil ? csvFlashText : 'export CSV';
@@ -17925,6 +18149,7 @@
                     forecast: (typeof pointsForecast === 'function' && stats.signedIn !== false) ? pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog) : null,
                     week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? weekRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     month: (typeof monthRecap === 'function' && stats.signedIn !== false) ? monthRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
+                    year: (typeof yearRecap === 'function' && stats.signedIn !== false) ? yearRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     weekDays: (function () {
                         if (typeof readWeekLog !== 'function') return {};
                         const log = readWeekLog();
@@ -18157,10 +18382,12 @@
                 weekPts: weekPts,
                 weekRecap: weekRecap,
                 monthRecap: monthRecap,
+                yearRecap: yearRecap,
                 goalTracker: goalTracker,
                 recapText: recapText,
                 weekReport: weekReport,
                 monthReport: monthReport,
+                yearReport: yearReport,
                 weekSummary: weekSummary,
                 dayEarned: dayEarned,
                 historyDays: historyDays,
@@ -18181,6 +18408,11 @@
                 readDelay: readDelay,
                 typingPlan: typingPlan,
                 typoOf: typoOf,
+                thinkingPause: thinkingPause,
+                relatedQueries: relatedQueries,
+                noteRelated: noteRelated,
+                takeRelated: takeRelated,
+                pickQueryNow: pickQueryNow,
                 httpScrollUrl: httpScrollUrl,
                 queryKey: queryKey,
                 querySeen: querySeen,

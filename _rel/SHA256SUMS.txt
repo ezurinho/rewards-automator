@@ -1,2 +1,2 @@
-22b6129183ab57808e8b92987a81d67ff56589895fc4ea30e7a8d7957e6649a7 *rewards-automator.user.js
-a3d09ec45acd2b169aa43300a47e134b79a76f2525539dd51f75ecb662e25380 *rewards-automator-extension-3.7.0.zip
+c4c7f10d76670bd5683b77d8a708ffd9b337a6dc2e7fff4a8a0eb2af0440b520 *rewards-automator.user.js
+9b04acbe85a93c7b9c714ba06cd5e1b63c685044afe8a53b5794c46bf9244851 *rewards-automator-extension-3.8.0.zip

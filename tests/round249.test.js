@@ -341,8 +341,8 @@ test('2.49.0: panel wiring, CSS and version pins', () => {
   assert.match(source, /\.streakline\[data-risk="true"\]\{border-color:color-mix\(in srgb,var\(--warn\) 60%,var\(--line\)\);color:var\(--warn\)\}/);
   assert.match(source, /\.todaypts\{border-color:color-mix\(in srgb,var\(--brass\) 45%,var\(--line\)\);color:var\(--brass\)\}/);
   assert.match(source, /\.streakline\[hidden\],\.todaypts\[hidden\]\{display:none\}/);
-  assert.match(source, /function pickQueryNow\(\) \{[\s\S]{0,400}let query = takeSuggestion\(\);[\s\S]{0,200}prefetchSuggestions\(query\);/);
+  assert.match(source, /function pickQueryNow\(\) \{[\s\S]{0,400}if \(!query\) query = takeSuggestion\(\);[\s\S]{0,200}prefetchSuggestions\(query\);/);
   assert.match(source, /suggestQueue: \[\],\s*\/\/ 2\.49\.0/);
-  assert.match(source, /@version\s+3\.7\.0/);
-  assert.match(source, /const VERSION = '3\.7\.0';/);
+  assert.match(source, /@version\s+3\.8\.0/);
+  assert.match(source, /const VERSION = '3\.8\.0';/);
 });

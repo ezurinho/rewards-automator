@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.7.0';
+let version = '3.8.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.8.0', text: 'yearly report, related searches, polish' },
   { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' },
-  { v: '3.6.0', text: 'dollar value, human searches, polish' },
-  { v: '3.5.0', text: 'weekly report, update card, polish' }
+  { v: '3.6.0', text: 'dollar value, human searches, polish' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -63,31 +63,55 @@ function savedTimeText(sec) {
   const r = m % 60;
   return '~' + h + ' h' + (r ? ' ' + r + ' min' : '');
 }
+function worthText(points, rate) {
+  if (points == null || !rate || !(rate.perDollar > 0)) return '';
+  const v = Number(points) / rate.perDollar;
+  if (!Number.isFinite(v) || v < 0) return '';
+  const sym = rate.symbol || '$';
+  return '≈ ' + sym + (/[A-Za-z]$/.test(sym) ? ' ' : '') + v.toFixed(2);
+}
 function recapText(rec, days, money, view) {
   if (!rec) return '';
+  const year = view === 'year';
   const month = view === 'month';
-  const lines = [(month ? 'Monthly report' : 'Weekly report') + (rec.range ? ' · ' + rec.range : '')];
+  const lines = [(year ? 'Yearly report' : month ? 'Monthly report' : 'Weekly report') + (rec.range ? ' · ' + rec.range : '')];
   const log = days && typeof days === 'object' ? days : {};
-  const list = month ? (rec.monthDays || []) : (rec.days7 || []);
+  const list = year ? (rec.yearMonths || []) : (month ? (rec.monthDays || []) : (rec.days7 || []));
+  const rowOf = function (d) {
+    if (!year) return log[d.key] || null;
+    let actions = 0;
+    let savedSec = 0;
+    let any = false;
+    Object.keys(log).forEach(function (k) {
+      if (String(k).slice(0, 7) !== d.key) return;
+      const row = log[k] || {};
+      any = true;
+      actions += Math.max(0, Number(row.actions) || 0);
+      savedSec += Math.max(0, Number(row.savedSec) || 0);
+    });
+    return any ? { actions: actions, savedSec: savedSec } : null;
+  };
   let actions = 0;
   let savedSec = 0;
   list.forEach(function (d) {
-    const row = log[d.key];
+    const row = rowOf(d);
     if (!row) return;
     actions += Math.max(0, Number(row.actions) || 0);
     savedSec += Math.max(0, Number(row.savedSec) || 0);
   });
-  const bits = ['+' + fmt(month ? rec.thisMonth : rec.thisWeek) + ' pts'];
+  const pts = year ? rec.thisYear : (month ? rec.thisMonth : rec.thisWeek);
+  const bits = ['+' + fmt(pts) + ' pts'];
+  if (rec.avg > 0) bits.push('avg ' + fmt(rec.avg) + '/day');
   if (actions > 0) bits.push(actions + (actions === 1 ? ' task done' : ' tasks done'));
   if (actions > 0 && savedSec > 0) bits.push(savedTimeText(savedSec) + ' saved');
-  const m = money ? (month ? money.month : money.week) : null;
+  const m = money ? (year ? { text: worthText(pts, money.rate) } : (month ? money.month : money.week)) : null;
   if (m && m.text) bits.push(m.text);
   lines.push(bits.join(' · '));
   if (rec.goal) lines.push('goal: ' + rec.goal.title + ' · ' + rec.goal.pctText + ' · ' + rec.goal.line);
   const rows = [];
   list.forEach(function (d) {
     if (!d.recorded && !(d.earned > 0)) return;
-    const row = log[d.key];
+    const row = rowOf(d);
     const parts = ['+' + fmt(d.earned) + ' pts'];
     if (row && Number(row.actions) > 0) parts.push(Number(row.actions) + (Number(row.actions) === 1 ? ' task' : ' tasks'));
     rows.push(d.label + ' · ' + parts.join(' · '));
@@ -308,22 +332,25 @@ function paint() {
   }
   const wk = st && st.week ? st.week : null;
   const mo = st && st.month ? st.month : null;
+  const yr = st && st.year ? st.year : null;
   const wkBox = $('week');
   if (wkBox) {
+    const yearView = weekView === 'year' && !!yr;
     const monthView = weekView === 'month' && !!mo;
-    const rec = monthView ? mo : wk;
+    const rec = yearView ? yr : (monthView ? mo : wk);
     wkBox.hidden = !rec;
     if (rec) {
-      $('weekTitle').textContent = monthView ? 'Monthly report' : 'Weekly report';
+      const best = yearView ? rec.bestMonth : rec.best;
+      $('weekTitle').textContent = yearView ? 'Yearly report' : (monthView ? 'Monthly report' : 'Weekly report');
       $('weekRange').textContent = rec.range || '';
       $('weekDelta').textContent = rec.deltaText || '';
       $('weekDelta').setAttribute('data-kind', rec.deltaKind || 'same');
-      $('weekThisLabel').textContent = monthView ? 'this month' : 'this week';
-      $('weekPrevLabel').textContent = monthView ? 'last month' : 'last week';
-      $('weekThis').textContent = '+' + fmt(monthView ? rec.thisMonth : rec.thisWeek) + ' pts';
-      $('weekPrev').textContent = '+' + fmt(monthView ? rec.lastMonth : rec.lastWeek) + ' pts';
-      $('weekBest').textContent = rec.best ? fmt(rec.best.earned) + ' pts' : '–';
-      $('weekBestLabel').textContent = rec.best ? 'best · ' + rec.best.label : 'best day';
+      $('weekThisLabel').textContent = yearView ? 'this year' : (monthView ? 'this month' : 'this week');
+      $('weekPrevLabel').textContent = yearView ? 'last year' : (monthView ? 'last month' : 'last week');
+      $('weekThis').textContent = '+' + fmt(yearView ? rec.thisYear : (monthView ? rec.thisMonth : rec.thisWeek)) + ' pts';
+      $('weekPrev').textContent = '+' + fmt(yearView ? rec.lastYear : (monthView ? rec.lastMonth : rec.lastWeek)) + ' pts';
+      $('weekBest').textContent = best ? fmt(best.earned) + ' pts' : '–';
+      $('weekBestLabel').textContent = best ? 'best · ' + best.label : (yearView ? 'best month' : 'best day');
       $('weekStreak').textContent = rec.streakDays != null ? rec.streakDays + (rec.streakDays === 1 ? ' day' : ' days') : '–';
       $('weekStreak').setAttribute('data-risk', rec.atRisk ? 'true' : 'false');
       const wg = rec.goal;
@@ -348,16 +375,16 @@ function paint() {
       }
       const vBtn = $('weekView');
       if (vBtn) {
-        vBtn.textContent = monthView ? '‹ week' : 'month ›';
-        vBtn.title = monthView ? 'Show the weekly report' : 'Show the monthly report';
-        vBtn.setAttribute('aria-label', monthView ? 'Show the weekly report' : 'Show the monthly report');
+        vBtn.textContent = yearView ? '‹ week' : (monthView ? 'year ›' : 'month ›');
+        vBtn.title = yearView ? 'Show the weekly report' : (monthView ? 'Show the yearly report' : 'Show the monthly report');
+        vBtn.setAttribute('aria-label', yearView ? 'Show the weekly report' : (monthView ? 'Show the yearly report' : 'Show the monthly report'));
       }
       const cBtn = $('weekCopy');
       if (cBtn) {
         const flashOn = Date.now() < weekCopyFlashUntil;
-        cBtn.textContent = flashOn ? weekCopyFlashText : (monthView ? 'copy month' : 'copy week');
-        cBtn.title = monthView ? 'Copy the monthly report' : 'Copy the weekly report';
-        cBtn.setAttribute('aria-label', monthView ? 'Copy the monthly report' : 'Copy the weekly report');
+        cBtn.textContent = flashOn ? weekCopyFlashText : (yearView ? 'copy year' : (monthView ? 'copy month' : 'copy week'));
+        cBtn.title = yearView ? 'Copy the yearly report' : (monthView ? 'Copy the monthly report' : 'Copy the weekly report');
+        cBtn.setAttribute('aria-label', yearView ? 'Copy the yearly report' : (monthView ? 'Copy the monthly report' : 'Copy the weekly report'));
         cBtn.setAttribute('data-copied', flashOn ? (weekCopyFlashText === 'copied' ? 'yes' : 'no') : '');
         const say = $('weekSay');
         if (say) say.textContent = flashOn ? (weekCopyFlashText === 'copied' ? 'Report copied' : 'Copy failed') : '';
@@ -513,7 +540,7 @@ async function init() {
   if (v && v.version) version = v.version;
   $('ver').textContent = 'v' + version;
   const savedView = await storageGet(['ra_week_view_v1']);
-  weekView = savedView && savedView.ra_week_view_v1 === 'month' ? 'month' : 'week';
+  weekView = savedView && (savedView.ra_week_view_v1 === 'month' || savedView.ra_week_view_v1 === 'year') ? savedView.ra_week_view_v1 : 'week';
   await loadUpdate();
   await refresh();
   setInterval(refresh, 1500);
@@ -559,15 +586,16 @@ $('weekGoalBtn').addEventListener('click', async function () {
   window.close();
 });
 $('weekView').addEventListener('click', function () {
-  weekView = weekView === 'month' ? 'week' : 'month';
+  weekView = weekView === 'week' ? 'month' : (weekView === 'month' ? 'year' : 'week');
   try { chrome.storage.local.set({ ra_week_view_v1: weekView }); } catch (e) { /* ignore */ }
   paint();
 });
 $('weekCopy').addEventListener('click', async function () {
   const st = status || {};
+  const yearView = weekView === 'year' && !!st.year;
   const monthView = weekView === 'month' && !!st.month;
-  const rec = monthView ? st.month : st.week;
-  const text = recapText(rec, st.weekDays || {}, st.money || null, monthView ? 'month' : 'week');
+  const rec = yearView ? st.year : (monthView ? st.month : st.week);
+  const text = recapText(rec, st.weekDays || {}, st.money || null, yearView ? 'year' : (monthView ? 'month' : 'week'));
   if (!text) return;
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
