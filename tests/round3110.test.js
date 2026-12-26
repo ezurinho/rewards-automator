@@ -40,7 +40,7 @@ function weekLib() {
 }
 
 function gapLib() {
-  const presets = source.match(/const GAP_PRESETS = \[\[45000, 90000\], \[60000, 120000\], \[90000, 180000\]\];/);
+  const presets = source.match(/const GAP_PRESETS = \[\[45000, 90000\], \[60000, 120000\], \[90000, 180000\], \[45000, 150000\]\];/);
   assert.ok(presets, 'GAP_PRESETS is in the userscript');
   const body = [
     presets[0],
@@ -55,7 +55,7 @@ function settingsLib() {
   const keys = source.match(/const SETTINGS_KEYS = \[[^\]]*\];/);
   assert.ok(keys, 'SETTINGS_KEYS is in the userscript');
   const body = [
-    "const VERSION = '3.11.0';",
+    "const VERSION = '3.12.0';",
     'const MIN_DELAY = 45000;',
     'const MAX_COUNT = 100;',
     keys[0],
@@ -70,6 +70,8 @@ function settingsLib() {
 function pauseLib(state) {
   const body = [
     'const SNOOZE_MS = 3600000;',
+    extractFn('clampInt'),
+    extractFn('snoozeMs'),
     extractFn('pauseUntil'),
     extractFn('pauseUntilTomorrow'),
     extractFn('snoozeAuto'),
@@ -80,12 +82,12 @@ function pauseLib(state) {
 }
 
 test('3.11.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.11\.0/);
-  assert.match(source, /const VERSION = '3\.11\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.12\.0/);
+  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.12\.0', text: 'my search words, target bar, reset, snooze' \},\n\s*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.11.0', '3.10.0', '3.9.0']);
-  assert.equal(whats[0].text, 'snooze, weekly target, settings backup, gap presets');
+  assert.deepEqual(whats.map((w) => w.v), ['3.12.0', '3.11.0', '3.10.0']);
+  assert.equal(whats[0].text, 'my search words, target bar, reset, snooze');
   assert.match(source, /pausedKind: '',\s*\/\/ 3\.11\.0: 'tomorrow' or 'snooze': what the pausedUntil pause is/);
   assert.match(source, /weeklyTarget: 0,\s*\/\/ 3\.11\.0: stop searching when this week's points reach this number \(0 = off\)/);
   assert.match(source, /out\.pausedKind = s && typeof s === 'object' && \(s\.pausedKind === 'tomorrow' \|\| s\.pausedKind === 'snooze'\) \? s\.pausedKind : '';/);
@@ -154,8 +156,8 @@ test('3.11.0: snoozeAuto and pauseUntil: pause for 1 hour, kind snooze, auto com
 });
 
 test('3.11.0: the snooze status lines and the Simple next search countdown', () => {
-  assert.match(source, /if \(state\.pausedUntil && now < state\.pausedUntil\) return \(state\.pausedKind === 'snooze' \? 'Paused for 1 hour' : 'Paused until tomorrow'\) \+ ' · resumes at ' \+ formatTime\(state\.pausedUntil\) \+ ' \(' \+ \(typeof fmtWait === 'function' \? fmtWait\(state\.pausedUntil - now\) : fmtClock\(state\.pausedUntil - now\)\) \+ '\)\.';/);
-  assert.match(source, /if \(state\.paused \|\| state\.autoPaused\) return \(state\.autoPaused && state\.pausedUntil && Date\.now\(\) < state\.pausedUntil\) \? \(state\.pausedKind === 'snooze' \? 'Paused for 1 hour' : 'Paused until tomorrow'\) : 'Paused';/);
+  assert.match(source, /if \(state\.pausedUntil && now < state\.pausedUntil\) return \(state\.pausedKind === 'snooze' \? 'Paused for ' \+ snoozeLabel\(state\.snoozeMin\) : 'Paused until tomorrow'\) \+ ' · resumes at ' \+ formatTime\(state\.pausedUntil\) \+ ' \(' \+ \(typeof fmtWait === 'function' \? fmtWait\(state\.pausedUntil - now\) : fmtClock\(state\.pausedUntil - now\)\) \+ '\)\.';/);
+  assert.match(source, /if \(state\.paused \|\| state\.autoPaused\) return \(state\.autoPaused && state\.pausedUntil && Date\.now\(\) < state\.pausedUntil\) \? \(state\.pausedKind === 'snooze' \? 'Paused for ' \+ snoozeLabel\(state\.snoozeMin\) : 'Paused until tomorrow'\) : 'Paused';/);
   assert.match(source, /if \(state\.running\) \{\n\s*if \(typeof quietNow === 'function' && quietNow\(Date\.now\(\), state\)\) return 'Quiet hours';\n\s*if \(state\.nextAt && Date\.now\(\) < state\.nextAt\) return 'Next search in ' \+ fmtClock\(state\.nextAt - Date\.now\(\)\);\n\s*return 'Searching…';\n\s*\}/);
   assert.match(source, /refs\.snoozeBtn\.setAttribute\('aria-pressed', sn \? 'true' : 'false'\);/);
   assert.match(source, /refs\.snoozeBtn\.classList\.toggle\('on', sn\);/);
@@ -163,10 +165,11 @@ test('3.11.0: the snooze status lines and the Simple next search countdown', () 
 
 test('3.11.0: gap presets: the list, the text and the index', () => {
   const lib = gapLib();
-  assert.equal(lib.GAP_PRESETS.length, 3);
+  assert.equal(lib.GAP_PRESETS.length, 4);
   assert.deepEqual(lib.GAP_PRESETS[0], [45000, 90000]);
   assert.deepEqual(lib.GAP_PRESETS[1], [60000, 120000]);
   assert.deepEqual(lib.GAP_PRESETS[2], [90000, 180000]);
+  assert.deepEqual(lib.GAP_PRESETS[3], [45000, 150000]);
   assert.equal(lib.gapPresetText(45000, 90000), '45–90 s');
   assert.equal(lib.gapPresetText(60000, 120000), '60–120 s');
   assert.equal(lib.gapPresetText(90000, 180000), '90–180 s');
@@ -174,7 +177,7 @@ test('3.11.0: gap presets: the list, the text and the index', () => {
   assert.equal(lib.gapPresetAt(45000, 90000), 0);
   assert.equal(lib.gapPresetAt(60000, 120000), 1);
   assert.equal(lib.gapPresetAt(90000, 180000), 2);
-  assert.equal(lib.gapPresetAt(45000, 150000), -1, 'the default gap is custom');
+  assert.equal(lib.gapPresetAt(45000, 150000), 3, 'the default gap is a preset');
   assert.equal(lib.gapPresetAt(0, 0), -1);
   assert.match(source, /gapSel\.addEventListener\('change', function \(\) \{\n\s*if \(gapSel\.value === 'custom'\) return;\n\s*const p = GAP_PRESETS\[Number\(gapSel\.value\)\] \|\| GAP_PRESETS\[0\];\n\s*state\.minMs = p\[0\];\n\s*state\.maxMs = p\[1\];\n\s*save\(\);\n\s*render\(\);\n\s*\}\);/);
   assert.match(source, /if \(refs\.gapPreset\) \{\n\s*const gi = gapPresetAt\(state\.minMs, state\.maxMs\);\n\s*refs\.gapPreset\.value = gi >= 0 \? String\(gi\) : 'custom';\n\s*\}/);
@@ -188,7 +191,7 @@ test('3.11.0: settingsExport and settingsImport: round trip, clamp and bad text'
   const o = JSON.parse(text);
   assert.equal(o.app, 'rewards-automator');
   assert.equal(o.v, 1);
-  assert.equal(o.version, '3.11.0');
+  assert.equal(o.version, '3.12.0');
   assert.equal(o.state.dailyTarget, 150);
   assert.equal(o.state.weeklyTarget, 900);
   assert.equal(o.state.weekendOff, true);
@@ -241,12 +244,12 @@ test('3.11.0: the panel has the weekly field, the gap preset select, snooze and 
   assert.match(source, /const gapSel = el\('select', \{ class: 'gappreset', 'aria-label': 'Search gap preset', title: 'Pick a search gap preset: it sets Min \(ms\) and Max \(ms\)' \},/);
   assert.match(source, /el\('option', \{ value: 'custom', text: 'custom' \}\),\n\s*GAP_PRESETS\.map\(function \(p, i\) \{ return el\('option', \{ value: String\(i\), text: gapPresetText\(p\[0\], p\[1\]\) \}\); \}\)\);/);
   assert.match(source, /const gapField = el\('div', \{ class: 'field gap' \}, el\('label', \{\}, icon\('hourglass', 13\), el\('span', \{ text: 'Gap preset' \}\)\), gapSel\);/);
-  assert.match(source, /dailyField,\n\s*weeklyField,\n\s*gapField\n\s*\);/);
-  assert.match(source, /const snoozeBtn = el\('button', \{ class: 'autoday snooze', type: 'button', 'aria-pressed': 'false', title: 'Stop auto for one hour; it turns back on by itself after that' \},/);
+  assert.match(source, /dailyField,\n\s*weeklyField,\n\s*gapField,\n\s*customField\n\s*\);/);
+  assert.match(source, /const snoozeBtn = el\('button', \{ class: 'autoday snooze', type: 'button', 'aria-pressed': 'false', title: 'Stop auto for a while; it turns back on by itself after that' \},/);
   assert.match(source, /const copySettingsBtn = el\('button', \{ class: 'autoday copysettings', type: 'button', title: 'Copy the settings as text: paste them on another browser or PC' \},/);
   assert.match(source, /const pasteSettingsBtn = el\('button', \{ class: 'autoday pastesettings', type: 'button', title: 'Paste settings text from another browser or PC' \},/);
-  assert.match(source, /pauseUntil, snoozeBtn, copySettingsBtn, pasteSettingsBtn, debugLine, changelog, foot\);/);
-  assert.match(source, /refs\.snoozeBtn = snoozeBtn;\n\s*refs\.copySettingsBtn = copySettingsBtn;\n\s*refs\.pasteSettingsBtn = pasteSettingsBtn;\n\s*refs\.gapPreset = gapSel;/);
+  assert.match(source, /pauseUntil, snoozeBtn, snoozeWin, copySettingsBtn, pasteSettingsBtn, resetSettingsBtn, debugLine, changelog, foot\);/);
+  assert.match(source, /refs\.snoozeBtn = snoozeBtn;\n\s*refs\.snoozeWin = snoozeWin;\n\s*refs\.copySettingsBtn = copySettingsBtn;\n\s*refs\.pasteSettingsBtn = pasteSettingsBtn;\n\s*refs\.resetSettingsBtn = resetSettingsBtn;\n\s*refs\.gapPreset = gapSel;\n\s*refs\.customQueries = customInput;/);
   assert.match(source, /\['desktopCount', 'mobileCount', 'minMs', 'maxMs', 'dailyTarget', 'weeklyTarget'\]\.forEach\(function \(key\) \{/);
   assert.match(source, /key === 'dailyTarget' \? 1000 : \(key === 'weeklyTarget' \? 5000 : 300000\)/);
   assert.match(source, /'\.grid \.field\.weekly\{grid-column:1\/-1\}',/);
@@ -257,28 +260,28 @@ test('3.11.0: the panel has the weekly field, the gap preset select, snooze and 
 test('3.11.0: the hook payload carries pausedKind and weekTarget and the agent exports the helpers', () => {
   assert.match(source, /pausedKind: state\.pausedKind \|\| '',/);
   assert.match(source, /weekTarget: \(function \(\) \{\n\s*const t = Math\.max\(0, Number\(state\.weeklyTarget\) \|\| 0\);\n\s*const pts = \(typeof weekPts === 'function'\) \? weekPts\(readPtsHistory\(\), todayKey\(\)\) : null;\n\s*const hit = \(typeof weeklyTargetHit === 'function'\) \? weeklyTargetHit\(pts, t\) : false;\n\s*return \{ on: t > 0, points: t, hit: !!hit, weekPoints: pts \};\n\s*\}\)\(\),/);
-  assert.match(source, /formatDayTime: formatDayTime,\n\s*snoozeAuto: snoozeAuto,\n\s*pauseUntil: pauseUntil,\n\s*SNOOZE_MS: SNOOZE_MS,\n\s*weeklyTargetHit: weeklyTargetHit,\n\s*weekResetAt: weekResetAt,\n\s*settingsExport: settingsExport,\n\s*settingsImport: settingsImport,\n\s*SETTINGS_KEYS: SETTINGS_KEYS,\n\s*GAP_PRESETS: GAP_PRESETS,\n\s*gapPresetAt: gapPresetAt,\n\s*gapPresetText: gapPresetText,\n\s*state: state,/);
+  assert.match(source, /formatDayTime: formatDayTime,\n\s*snoozeAuto: snoozeAuto,\n\s*pauseUntil: pauseUntil,\n\s*SNOOZE_MS: SNOOZE_MS,\n\s*weeklyTargetHit: weeklyTargetHit,\n\s*weekResetAt: weekResetAt,\n\s*settingsExport: settingsExport,\n\s*settingsImport: settingsImport,\n\s*SETTINGS_KEYS: SETTINGS_KEYS,\n\s*GAP_PRESETS: GAP_PRESETS,\n\s*gapPresetAt: gapPresetAt,\n\s*gapPresetText: gapPresetText,\n\s*SNOOZE_PRESETS: SNOOZE_PRESETS,\n\s*snoozeMs: snoozeMs,\n\s*snoozeLabel: snoozeLabel,\n\s*snoozePresetAt: snoozePresetAt,\n\s*parseCustomQueries: parseCustomQueries,\n\s*weeklyTargetInfo: weeklyTargetInfo,\n\s*resetSettings: resetSettings,\n\s*state: state,/);
 });
 
 test('3.11.0: the extension version is 3.11.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.11\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.11\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.11\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.11\.0</);
-  assert.match(ext('update.js'), /let version = '3\.11\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.11\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.11\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.12\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.12\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.12\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.12\.0</);
+  assert.match(ext('update.js'), /let version = '3\.12\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.12\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.12\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
 test('3.11.0: the extension popup shows the snooze and weekly target pills', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.12\.0', text: 'my search words, target bar, reset, snooze' \},\n\s*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \}\n\];/);
   assert.match(js, /else if \(st && \(st\.paused \|\| st\.autoPaused\)\) state = 'paused';/);
   assert.match(js, /const snooze = !!\(state === 'paused' && st && st\.autoPaused && st\.pausedKind === 'snooze'\);/);
   assert.match(js, /const weekHit = !!\(st && st\.weekTarget && st\.weekTarget\.on && st\.weekTarget\.hit\);/);
   assert.match(js, /const pillState = \(suspended \|\| blocked \|\| !tab \|\| !injected\) \? state : weekend \? 'weekend' : targetHit \? 'target' : weekHit \? 'week' : quiet \? 'quiet' : snooze \? 'snooze' : state;/);
-  assert.match(js, /weekHit \? 'weekly target' : quiet \? 'quiet hours' : snooze \? 'paused 1h' :/);
+  assert.match(js, /weekHit \? 'weekly target' : quiet \? 'quiet hours' : snooze \? snoozeTxt :/);
   const css = ext('popup.css');
   assert.match(css, /\.pill\[data-state="snooze"\] \{ color: var\(--warn\); border-color: rgba\(240, 197, 90, \.45\); background: rgba\(240, 197, 90, \.12\); \}/);
   assert.match(css, /\.pill\[data-state="week"\] \{ color: var\(--brass\); border-color: rgba\(233, 176, 74, \.45\); background: rgba\(233, 176, 74, \.12\); \}/);
@@ -292,7 +295,7 @@ test('3.11.0: the docs cover 3.11.0', () => {
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.11.0.md'), 'utf8');
   assert.match(readme, /\*\*Snooze, weekly target, settings backup, gap presets\*\* \(3\.11\.0\)/);
   assert.match(readme, /## What 3\.11\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.11\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.12\.0\.zip/);
   assert.match(changelog, /## 3\.11\.0 - 2026-12-26/);
   assert.match(changelog, /snoozeAuto\(now\)/);
   assert.match(changelog, /weeklyTargetHit\(weekPoints, target\)/);
@@ -307,7 +310,7 @@ test('3.11.0: the docs cover 3.11.0', () => {
 
 test('3.11.0: the Edge gate tool covers snooze, weekly target, settings backup and gap presets', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.11\.0'/);
+  assert.match(gate, /A\.version === '3\.12\.0'/);
   assert.match(gate, /A\.snoozeAuto\(\)/);
   assert.match(gate, /A\.weeklyTargetHit\(/);
   assert.match(gate, /A\.settingsExport\(/);
@@ -321,7 +324,7 @@ test('3.11.0: the Edge gate tool covers snooze, weekly target, settings backup a
 
 test('3.11.0: the popup gate tool checks snooze and weekly target in Edge', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.11\.0'/);
+  assert.match(gate, /payload\.version === '3\.12\.0'/);
   assert.match(gate, /payload\.pausedKind === ''/);
   assert.match(gate, /!!payload\.weekTarget && payload\.weekTarget\.on === false/);
   assert.match(gate, /add\('popupSnooze',/);
@@ -332,8 +335,8 @@ test('3.11.0: the popup gate tool checks snooze and weekly target in Edge', () =
 
 test('3.11.0: the render tool covers snooze, weekly target, settings backup and gap presets', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.11\.0: snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.11\.0'/);
+  assert.match(render, /'New in 3\.12\.0: my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.12\.0'/);
   assert.match(render, /panel-snooze-weekly-advanced-1440x900\.png/);
   assert.match(render, /panel-settings-backup-advanced-1440x900\.png/);
   assert.match(render, /result\.snoozeWeekly = \{/);
@@ -345,12 +348,12 @@ test('3.11.0: the render tool covers snooze, weekly target, settings backup and 
 
 test('3.11.0: the package covers 3.11.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.11\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.11.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.12\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.12.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.11.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.11\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.12\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
-  assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.10.0.zip')), false, 'the old zip is gone');
+  assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.11.0.zip')), false, 'the old zip is gone');
 });

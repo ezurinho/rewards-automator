@@ -109,6 +109,16 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## My search words, weekly target progress, reset settings and snooze presets (3.12.0)
+
+- `parseCustomQueries(text)`: splits on commas, semicolons and new lines, trims, drops repeats (case-insensitive), keeps up to 20 words of 60 characters. Returns an array.
+- `state.customQueries` (default `''`, up to 300 characters) is the raw text. `corpusPick` takes a fresh custom word 35% of the time (`CUSTOM_QUERY_CHANCE = 0.35`) before the built-in pool.
+- `weeklyTargetInfo(weekPoints, target)`: returns `{ on, hit, left, pct, pctText, line }`. `on` is false when `target <= 0`; `pct` is 0–100 for the bar; `pctText` is the real percent (`111%` over the target); `line` reads `840 of 900 pts · 60 to go` or `900 of 900 pts · hit`. The weekly report card shows it in `.wr-target` (`data-hit`), hidden in the month and year views and when off.
+- `resetSettings()`: copies the `DEFAULTS` value of every key in `SETTINGS_KEYS` into `state`, saves, renders and flashes `Settings reset`. The goal, the progress and the history stay. The Advanced button `.autoday.resetsettings` arms for 3 seconds on the first click (`press again to reset`, `.armed`) and resets on the second.
+- `SNOOZE_PRESETS = [[15, '15 min'], [60, '1 hour'], [240, '4 hours']]`. `snoozeMs(min)` is the length in ms (5–720 minutes, default 60); `snoozeLabel(min)` reads `15 min`, `1 hour`, `2 hours`, `45 min`; `snoozePresetAt(min)` is the preset index or -1. `state.snoozeMin` (default 60) is saved and travels in the backup. `snoozeAuto(now)` uses `snoozeMs(state.snoozeMin)`. The Advanced select `.snoozewin` picks the preset; the button reads `pause 15 min`; the status line says `Paused for 15 min · resumes at 12:15 (15m 00s).`; the hook payload adds `snoozeMin`; the popup pill shows `paused 15m`, `paused 1h` or `paused 4h`.
+- `GAP_PRESETS` adds `[45000, 150000]` (`45–150 s`), so the default gap is preset index 3.
+- `SETTINGS_KEYS` adds `snoozeMin` and `customQueries`; `settingsImport` clamps `snoozeMin` to 5–720 and slices `customQueries` to 300 characters.
+
 ## Snooze, weekly target, settings backup and gap presets (3.11.0)
 
 Snooze helpers:

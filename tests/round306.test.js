@@ -151,7 +151,7 @@ test('3.0.6: the README, CHANGELOG and research doc cover 3.0.6', () => {
   assert.match(doc, /SmartScreen/);
   assert.match(doc, /DevToolsActivePort/);
   assert.match(doc, /mobile/i);
-  assert.match(source, /\/\/ @version\s+3\.11\.0/);
-  assert.match(source, /const VERSION = '3\.11\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.12\.0/);
+  assert.match(source, /const VERSION = '3\.12\.0';/);
   assert.match(readme, /app fixes, mobile fallback/);
 });

@@ -209,8 +209,8 @@ test('3.0.3: maybeDiscovery is throttled to 45 s', () => {
 });
 
 test('3.0.3: version pins and wiring', () => {
-  assert.match(source, /@version\s+3\.11\.0/);
-  assert.match(source, /const VERSION = '3\.11\.0';/);
+  assert.match(source, /@version\s+3\.12\.0/);
+  assert.match(source, /const VERSION = '3\.12\.0';/);
   assert.match(source, /const DISCOVERY_TRIED_KEY = 'ra_discovery_tried_v1';/);
   assert.match(source, /function discoveryFromRsc\(html\) \{/);
   assert.match(source, /function discoveryButton\(doc, d\) \{/);

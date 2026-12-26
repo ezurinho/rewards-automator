@@ -91,6 +91,14 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## My search words, weekly target progress, reset settings and snooze presets
+
+- **My search words** (Advanced) are your own search words. They are only search text: the script sends them to Bing like the built-in searches, with the same slow gap and the same daily cap. Leave the field empty to use only the built-in searches. The words travel in the settings backup, so paste only text you copied from your own panel.
+- The **weekly target progress** in the weekly report card only reads the points history. It makes no new request.
+- **Reset settings** (Advanced) puts the targets, quiet hours, weekend off, gaps, counts, toggles, snooze length and search words back to the defaults. It keeps the goal, the progress and the history. The first click only arms the button for 3 seconds; nothing changes until the second click.
+- The **snooze presets** (`15 min`, `1 hour`, `4 hours`) only change how long the snooze lasts. Snooze still stops the run at once and makes no new request; auto turns back on by itself after that.
+- The default gap `45–150 s` is a preset now. It is the same gap the script always used.
+
 ## Snooze, weekly target and settings backup
 
 - **Snooze** (Advanced button `pause 1 hour` or the menu command) turns auto off for one hour and turns it back on by itself after that. It is the same as Pause auto, but you do not have to remember to resume. It stops the run at once; it makes no new request.
