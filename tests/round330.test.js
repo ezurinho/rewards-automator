@@ -537,12 +537,12 @@ test('3.3.0: healthScore is pure and scores gaps, fails, speed and hours', () =>
 
 test('3.3.0: the extension popup shows the warm-up and health cards and the I\'m back button', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.9.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.9\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.9\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.9\.0 - Edge extension background/);
+  assert.equal(manifest.version, '3.10.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.10\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.10\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.10\.0 - Edge extension background/);
   const html = ext('popup.html');
-  assert.match(html, /v3\.9\.0/);
+  assert.match(html, /v3\.10\.0/);
   assert.match(html, /<div class="susp-actions">/);
   assert.match(html, /<button class="susp-back" id="suspBack" type="button">I'm back<\/button>/);
   assert.match(html, /<section class="warmup" id="warmup" hidden aria-label="Warm-up">/);
@@ -557,7 +557,7 @@ test('3.3.0: the extension popup shows the warm-up and health cards and the I\'m
   assert.match(html, /<div class="health-parts" id="healthParts"><\/div>/);
   assert.match(html, /<div class="health-warn" id="healthWarn" hidden><\/div>/);
   const js = ext('popup.js');
-  assert.match(js, /let version = '3\.9\.0';/);
+  assert.match(js, /let version = '3\.10\.0';/);
   assert.match(js, /\$\('suspBack'\)\.hidden = !suspended;/);
   assert.match(js, /const wu = st && st\.warmup \? st\.warmup : null;/);
   assert.match(js, /\$\('warmupDay'\)\.textContent = 'day ' \+ wu\.day \+ ' of ' \+ wu\.days;/);
@@ -605,7 +605,7 @@ test('3.3.0: the docs cover 3.3.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.3.0.md'), 'utf8');
   assert.match(readme, /## What 3\.3\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.9\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.10\.0\.zip/);
   assert.match(readme, /Warm-up after a suspension/);
   assert.match(readme, /3-day warm-up/);
   assert.match(readme, /ra_warmup_v1/);
@@ -642,7 +642,7 @@ test('3.3.0: the docs cover 3.3.0', () => {
 
 test('3.3.0: the Edge gate tool covers the warm-up, the health score, the cards and the I\'m back button', () => {
   const tool = fs.readFileSync(path.join(root, 'tools/agent-gate.mjs'), 'utf8');
-  assert.match(tool, /window\.__RA_EXT__ = '3\.9\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.10\.0';/);
   assert.match(tool, /add\('warmup',/);
   assert.match(tool, /add\('warmupSkip',/);
   assert.match(tool, /add\('health',/);
@@ -651,16 +651,16 @@ test('3.3.0: the Edge gate tool covers the warm-up, the health score, the cards 
   assert.match(tool, /A\.warmupStart\('gate', NOW\)/);
   assert.match(tool, /A\.healthScore\(\{ items: hGood \}, NOW, A\.state\)/);
   assert.match(tool, /\.suspbanner \.susp-back/);
-  assert.match(tool, /ext\.version === '3\.9\.0'/);
+  assert.match(tool, /ext\.version === '3\.10\.0'/);
   const gate = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
-  assert.equal(gate.version, '3.9.0');
+  assert.equal(gate.version, '3.10.0');
   assert.deepEqual(gate.errors, []);
   const names = gate.checks.map((c) => c.name);
   for (const n of ['warmup', 'warmupSkip', 'health', 'cards', 'back']) assert.ok(names.includes(n), 'gate check ' + n);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every gate check passes');
-  assert.ok(gate.checks.length >= 44, 'at least 26 gate checks');
+  assert.ok(gate.checks.length >= 48, 'at least 26 gate checks');
 });
 
 test('3.3.0: the popup gate tool checks the real popup with the real payload in Edge', () => {
@@ -669,7 +669,7 @@ test('3.3.0: the popup gate tool checks the real popup with the real payload in 
   assert.match(tool, /popup-gate\.json/);
   assert.match(tool, /extension', 'popup\.html'/);
   assert.match(tool, /window\.__RA_EXT_HOOK__\.status\(\)/);
-  assert.match(tool, /window\.__RA_EXT__ = '3\.9\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.10\.0';/);
   assert.match(tool, /add\('payload',/);
   assert.match(tool, /add\('payloadSuspended',/);
   assert.match(tool, /add\('popup',/);
@@ -683,16 +683,16 @@ test('3.3.0: the popup gate tool checks the real popup with the real payload in 
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
   assert.equal(gate.browser, '159.0.4402.78');
-  assert.equal(gate.version, '3.9.0');
+  assert.equal(gate.version, '3.10.0');
   assert.deepEqual(gate.errors, []);
-  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupQuiet', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
+  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupQuiet', 'popupTarget', 'popupWeekend', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every popup gate check passes');
 });
 
 test('3.3.0: the render tool and the package cover 3.3.0', () => {
   const render = fs.readFileSync(path.join(root, 'tools/render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.9\.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.9\.0'/);
+  assert.match(render, /'New in 3\.10\.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.10\.0'/);
   assert.match(render, /ra_warmup_v1: JSON\.stringify\(\{ at: now, where: 'button' \}\)/);
   assert.match(render, /panel-warmup-1440x900\.png/);
   assert.match(render, /panel-warmup-advanced-1440x900\.png/);
@@ -706,10 +706,10 @@ test('3.3.0: the render tool and the package cover 3.3.0', () => {
   assert.match(render, /result\.health\.advanced\.parts\.join\('\|'\) === 'gaps:0\|fails:25\|speed:25\|hours:25'/);
   assert.match(render, /result\.health\.advanced\.warn === 'too fast: searches 5 s apart \(safe 45 s or more\)'/);
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.9\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.9.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.10\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.10.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.3.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.9\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.10\.0\.zip/);
   assert.match(sums, /rewards-automator\.user\.js/);
 });

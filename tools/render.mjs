@@ -159,7 +159,7 @@ const siteGoalHtml = () => {
   return '<!doctype html><html><body><script>self.__next_f.push([1,"{\\"href\\":\\"/redeem/sku/000418000051?section=shop\\",' + card.replace(/"/g, '\\"') + ',' + next.replace(/"/g, '\\"') + '}"])</script></body></html>';
 };
 
-const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, workerClose: {}, errors: [] };
+const result = { openCalls: [], views: {}, updateStates: {}, daily: {}, workerClose: {}, errors: [], navs: [] };
 const browser = RENDER_BROWSER === 'firefox'
   ? await firefox.launch({ headless: true })
   : await chromium.launch({ headless: true, executablePath: chrome, args: ['--disable-gpu'] });
@@ -175,6 +175,8 @@ async function pageFor(w, h, opts = {}) {
   await ctx.route('https://www.bing.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: searchHtml }));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => result.errors.push(String(e)));
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) result.navs.push({ url: f.url(), at: Date.now() }); });
+  page.on('crash', () => result.navs.push({ crash: true, at: Date.now() }));
   await page.goto(opts.url || (opts.work ? 'https://rewards.bing.com/?ra=work' : 'https://rewards.bing.com/'), { waitUntil: 'domcontentloaded' });
   await page.evaluate(({ seed, goal, signedOut: out, collapsed, autoDaily, noClaim, flyout, siteGoalHtml: siteHtml, noApi, dapi, extra, dashHtml, clockOffset }) => {
     // 2.87.0: shift Date.now so a scenario can sit close to the Bing day reset.
@@ -283,6 +285,7 @@ async function metrics(page) {
   return page.evaluate(() => {
     const host = document.getElementById('ra-host');
     const sh = host && host.shadowRoot;
+    if (!sh) return { noHost: true, href: location.href, ready: document.readyState, hasHost: !!host, hasShadow: !!(host && host.shadowRoot), nav: (performance.getEntriesByType('navigation')[0] || {}).type || '', bodyLen: document.body ? document.body.innerHTML.length : -1 };
     const card = sh && sh.querySelector('.card');
     const upd = sh && sh.querySelector('.upd');
     const changelog = sh && sh.querySelector('.changelog');
@@ -621,6 +624,27 @@ async function metrics(page) {
       quietBtnText: sh.querySelector('.quiethours') && sh.querySelector('.quiethours').textContent,
       quietBtnPressed: sh.querySelector('.quiethours') && sh.querySelector('.quiethours').getAttribute('aria-pressed'),
       quietBtnOn: sh.querySelector('.quiethours') ? sh.querySelector('.quiethours').classList.contains('on') : null,
+      dailyFieldShown: shown(sh.querySelector('.field.daily')),
+      dailyFieldLabel: sh.querySelector('.field.daily label span') && sh.querySelector('.field.daily label span').textContent,
+      dailyFieldValue: sh.querySelector('.field.daily input') && sh.querySelector('.field.daily input').value,
+      dailyFieldW: sh.querySelector('.field.daily') ? Math.round(sh.querySelector('.field.daily').getBoundingClientRect().width) : 0,
+      gridW: grid ? Math.round(grid.getBoundingClientRect().width) : 0,
+      quietWinShown: shown(sh.querySelector('.quietwin')),
+      quietWinValue: sh.querySelector('.quietwin') && sh.querySelector('.quietwin').value,
+      quietWinText: sh.querySelector('.quietwin') && sh.querySelector('.quietwin').selectedOptions && sh.querySelector('.quietwin').selectedOptions[0] ? sh.querySelector('.quietwin').selectedOptions[0].textContent : '',
+      quietWinOptions: Array.from(sh.querySelectorAll('.quietwin option')).map((n) => n.textContent),
+      weekendBtnShown: shown(sh.querySelector('.weekendoff')),
+      weekendBtnText: sh.querySelector('.weekendoff') && sh.querySelector('.weekendoff').textContent,
+      weekendBtnPressed: sh.querySelector('.weekendoff') && sh.querySelector('.weekendoff').getAttribute('aria-pressed'),
+      weekendBtnOn: sh.querySelector('.weekendoff') ? sh.querySelector('.weekendoff').classList.contains('on') : null,
+      pauseUntilShown: shown(sh.querySelector('.pauseuntil')),
+      pauseUntilText: sh.querySelector('.pauseuntil') && sh.querySelector('.pauseuntil').textContent,
+      pauseUntilPressed: sh.querySelector('.pauseuntil') && sh.querySelector('.pauseuntil').getAttribute('aria-pressed'),
+      pauseUntilOn: sh.querySelector('.pauseuntil') ? sh.querySelector('.pauseuntil').classList.contains('on') : null,
+      meterHit: sh.querySelector('.meter') && sh.querySelector('.meter').getAttribute('data-hit'),
+      ctaLabel: sh.querySelector('.ctalabel') && sh.querySelector('.ctalabel').textContent,
+      ringStroke: ring ? getComputedStyle(ring).stroke : '',
+      fillBg: sh.querySelector('.fill') ? getComputedStyle(sh.querySelector('.fill')).backgroundImage : '',
       streakBarH: sh.querySelector('.streakbar') ? Math.round(sh.querySelector('.streakbar').getBoundingClientRect().height) : null,
       streakBarOverflow: sh.querySelector('.streakbar') ? sh.querySelector('.streakbar').scrollWidth - sh.querySelector('.streakbar').clientWidth : null,
       installHelpShown: shown(sh.querySelector('.installhelp')),
@@ -2319,7 +2343,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.9.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.10.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2334,7 +2358,7 @@ for (const kind of ['same', 'error']) {
 // palette on the card and the chip, stores ra_theme_v1, and the light choice
 // survives a reload. The light Simple card still fits 1440x900.
 {
-  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, clockOffset: midDayOffset(), wait: 1600 });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, clockOffset: midDayOffset(), noClaim: true, wait: 1600 });
   const dark = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-theme-dark-1440x900.png') });
   await page.evaluate(() => { const b = document.querySelector('#ra-host').shadowRoot.querySelector('.themebtn'); if (b) b.click(); });
@@ -2347,7 +2371,7 @@ for (const kind of ['same', 'error']) {
   const advLight = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-theme-light-advanced-1440x900.png') });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_theme_v1: 'light' }, clockOffset: midDayOffset(), wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_theme_v1: 'light' }, clockOffset: midDayOffset(), noClaim: true, wait: 1600 });
   const reload = await metrics(again.page);
   await again.ctx.close();
   const pick = (m) => ({ shown: m.themeShown, text: m.themeText, pressed: m.themePressed, title: m.themeTitle, sun: m.themeSunShown, moon: m.themeMoonShown, wrap: m.wrapTheme, card: m.cardTheme, ball: m.ballTheme, wrapBg: m.wrapBg, cardBg: m.cardBg, ballBg: m.ballBg, ctaColor: m.ctaColor, offColor: m.streakCalOffColor, futureColor: m.streakCalFutureColor });
@@ -2364,7 +2388,7 @@ for (const kind of ['same', 'error']) {
 // done yet): the streak days fill the month up to yesterday, today gets the
 // ring, the future days stay dim. The light theme keeps the same marks.
 {
-  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, flyout: true, wait: 1800 });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, flyout: true, noClaim: true, wait: 1800 });
   const simple = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-streak-simple-1440x900.png') });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
@@ -2400,7 +2424,7 @@ for (const kind of ['same', 'error']) {
 // card, the arrows are easy to tap, the streak line stays on one line and the
 // light theme looks the same as the dark one.
 {
-  const { ctx, page } = await pageFor(390, 844, { goal: GOAL, flyout: true, wait: 1800 });
+  const { ctx, page } = await pageFor(390, 844, { goal: GOAL, flyout: true, noClaim: true, wait: 1800 });
   const simple = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-streak-mobile-390x844.png') });
   await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
@@ -2870,6 +2894,53 @@ for (const kind of ['same', 'error']) {
   };
 }
 
+// 3.10.0: the daily target, weekend off, pause until tomorrow and the quiet
+// hours presets. The clock sits on a Saturday noon local so weekend off is
+// active. The target is 150 with 120 points today (not hit yet); then the
+// target drops to 100 and the ring turns green (hit). Pause until tomorrow
+// shows the paused status. Simple hides the new controls.
+{
+  const now = new Date();
+  const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  sat.setDate(sat.getDate() + (sat.getDay() === 6 ? 0 : (6 - sat.getDay() + 7) % 7));
+  const clockOffset = sat.getTime() - Date.now();
+  const seed = JSON.stringify({ dailyTarget: 150, weekendOff: true, quietHours: true, quietFrom: 22, quietTo: 6, autoDaily: false });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, state: seed, clockOffset: clockOffset, wait: 1800 });
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.desktop = 120; A.stats.desktopMax = 200; A.stats.today = 120; A.render(); });
+  await page.waitForTimeout(150);
+  const simple = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-target-weekend-simple-1440x900.png') });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  const advanced = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-target-weekend-advanced-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.weekendoff'); if (b) b.click(); });
+  await page.waitForTimeout(250);
+  const weekendOff = await metrics(page);
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.state.dailyTarget = 100; A.render(); });
+  await page.waitForTimeout(250);
+  const hit = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-target-hit-advanced-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const s = sh.querySelector('.quietwin'); if (s) { s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); } });
+  await page.waitForTimeout(250);
+  const preset = await metrics(page);
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.state.autoDaily = true; A.render(); });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.pauseuntil'); if (b) b.click(); });
+  await page.waitForTimeout(250);
+  const paused = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-pause-until-advanced-1440x900.png') });
+  await ctx.close();
+  result.targetWeekend = {
+    simple: { ui: simple.ui, dailyFieldShown: simple.dailyFieldShown, quietWinShown: simple.quietWinShown, weekendBtnShown: simple.weekendBtnShown, pauseUntilShown: simple.pauseUntilShown, meterNum: simple.meterNum, meterOf: simple.meterOf, heroLabel: simple.heroLabel, meterHit: simple.meterHit, status: simple.statusText, inside: simple.inside, overflow: simple.overflow },
+    advanced: { ui: advanced.ui, dailyFieldShown: advanced.dailyFieldShown, dailyFieldLabel: advanced.dailyFieldLabel, dailyFieldValue: advanced.dailyFieldValue, dailyFieldW: advanced.dailyFieldW, gridW: advanced.gridW, quietWinShown: advanced.quietWinShown, quietWinValue: advanced.quietWinValue, quietWinText: advanced.quietWinText, quietWinOptions: advanced.quietWinOptions, weekendBtnShown: advanced.weekendBtnShown, weekendBtnText: advanced.weekendBtnText, weekendBtnPressed: advanced.weekendBtnPressed, weekendBtnOn: advanced.weekendBtnOn, pauseUntilShown: advanced.pauseUntilShown, pauseUntilText: advanced.pauseUntilText, pauseUntilPressed: advanced.pauseUntilPressed, pauseUntilOn: advanced.pauseUntilOn, meterNum: advanced.meterNum, meterOf: advanced.meterOf, heroLabel: advanced.heroLabel, meterHit: advanced.meterHit, ringStroke: advanced.ringStroke, fillBg: advanced.fillBg, status: advanced.statusText, inside: advanced.inside, overflow: advanced.overflow },
+    weekendOff: { weekendBtnPressed: weekendOff.weekendBtnPressed, weekendBtnOn: weekendOff.weekendBtnOn, status: weekendOff.statusText },
+    hit: { meterNum: hit.meterNum, meterOf: hit.meterOf, heroLabel: hit.heroLabel, meterHit: hit.meterHit, ringStroke: hit.ringStroke, fillBg: hit.fillBg, status: hit.statusText },
+    preset: { quietWinValue: preset.quietWinValue, quietWinText: preset.quietWinText, quietBtnText: preset.quietBtnText, quietWinOptions: preset.quietWinOptions },
+    paused: { pauseUntilPressed: paused.pauseUntilPressed, pauseUntilOn: paused.pauseUntilOn, status: paused.statusText, ctaLabel: paused.ctaLabel }
+  };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -2925,7 +2996,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === false && v.simple.weekRecapShown === true && v.simple.weekRecapH > 90 && v.simple.weekRecapH < 150
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.9.0' && v.simple.whatsNewText === 'New in 3.9.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.10.0' && v.simple.whatsNewText === 'New in 3.10.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -2951,7 +3022,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.weekRecapShown === true && v.advanced.weekRecapThis === '+840 pts' && v.advanced.weekRecapGoalBtn === 'change goal' && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.9.0' && v.advanced.whatsNewText === 'New in 3.9.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.10.0' && v.advanced.whatsNewText === 'New in 3.10.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -3247,8 +3318,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === false && result.report.weekRecapShown === true && result.report.weekRecapThis === '+1,491 pts' && result.report.weekRecapPrev === '+900 pts' && result.report.weekRecapDelta === '+591 pts vs last week' && result.report.weekRecapDeltaKind === 'up' && result.report.weekRecapBest === '771 pts' && /^best · \d\d\/\d\d$/.test(result.report.weekRecapBestLabel || '') && result.report.weekRecapStreak === '108 days' && result.report.weekRecapGoalKind === 'open' && result.report.weekRecapGoalTitle === '$10 Xbox gift card' && result.report.weekRecapGoalBtn === 'change goal' && result.report.weekRecapTasks === '53 tasks done · ~21 min saved' && /^this week \+1,491 pts · avg \d+\/day · last week \+900 pts · \+591 pts vs last week · best day 771 pts on \d\d\/\d\d · streak 108 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekRecapTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.9.0' && result.whatsNew.first.text === 'New in 3.9.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.9.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.10.0' && result.whatsNew.first.text === 'New in 3.10.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.10.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -3284,7 +3355,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.9\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.10\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -3319,7 +3390,13 @@ const ok = result.errors.length === 0
   && result.weekRecap.advanced.ui === 'advanced' && result.weekRecap.advanced.shown === true && result.weekRecap.advanced.thisWeek === '+840 pts' && result.weekRecap.advanced.goalKind === 'open' && result.weekRecap.advanced.goalBtn === 'change goal' && result.weekRecap.advanced.moneyShown === true && result.weekRecap.advanced.moneyMonth === '≈ $1.55' && result.weekRecap.advanced.moneyWeek === '≈ $0.70' && result.weekRecap.advanced.moneyTotal === '≈ $41.77' && result.weekRecap.advanced.moneyRate === '1,200 pts ≈ $1' && result.weekRecap.advanced.moneyOverflow <= 1 && result.weekRecap.advanced.inside && result.weekRecap.advanced.overflow <= 1
   && result.weekRecap.advanced.yearMap.shown === true && result.weekRecap.advanced.yearMap.headShown === true && result.weekRecap.advanced.yearMap.title === 'Last 53 weeks' && result.weekRecap.advanced.yearMap.sum === '1,860 pts · 15 days · best 180' && result.weekRecap.advanced.yearMap.cells >= 365 && result.weekRecap.advanced.yearMap.cells <= 371 && result.weekRecap.advanced.yearMap.months.length >= 12 && result.weekRecap.advanced.yearMap.today === 1 && /^[A-Z][a-z]{2} \d{1,2}: today · \+120 pts$/.test(result.weekRecap.advanced.yearMap.todayTitle || '') && result.weekRecap.advanced.yearMap.lit === 15 && result.weekRecap.advanced.yearMap.max === 1 && result.weekRecap.advanced.yearMap.legend.join('|') === '0|1|2|3|4' && result.weekRecap.advanced.yearMap.gridW === 317 && result.weekRecap.advanced.yearMap.gridH === 41 && result.weekRecap.advanced.yearMap.cellW === 5 && result.weekRecap.advanced.yearMap.cellH === 5 && result.weekRecap.advanced.yearMap.inside === true && result.weekRecap.advanced.yearMap.overflow <= 1 && /0\.14\)$/.test(result.weekRecap.advanced.yearMap.bg0 || '') && result.weekRecap.advanced.yearMap.bg4 === 'rgb(233, 176, 74)'
   && result.weekRecap.advanced.quiet.shown === true && result.weekRecap.advanced.quiet.text === 'quiet hours 00–07' && result.weekRecap.advanced.quiet.pressed === 'false' && result.weekRecap.advanced.quiet.on === false
-  && result.weekRecap.none.ui === 'simple' && result.weekRecap.none.shown === true && result.weekRecap.none.goalKind === 'open' && result.weekRecap.none.goalTitle === '$10 Xbox gift card' && result.weekRecap.none.goalPct === '78%' && result.weekRecap.none.goalFill === '78%' && result.weekRecap.none.goalLine === '2,654 pts to go ≈ $2.21 · ~23 days at 120/day' && result.weekRecap.none.goalBtn === 'change goal' && result.weekRecap.none.moneyShown === true && result.weekRecap.none.moneyMonth === '≈ $1.55' && result.weekRecap.none.moneyWeek === '≈ $0.70' && result.weekRecap.none.moneyTotal === '≈ $41.77' && result.weekRecap.none.moneyRate === '1,200 pts ≈ $1' && result.weekRecap.none.inside && result.weekRecap.none.overflow <= 1;
+  && result.weekRecap.none.ui === 'simple' && result.weekRecap.none.shown === true && result.weekRecap.none.goalKind === 'open' && result.weekRecap.none.goalTitle === '$10 Xbox gift card' && result.weekRecap.none.goalPct === '78%' && result.weekRecap.none.goalFill === '78%' && result.weekRecap.none.goalLine === '2,654 pts to go ≈ $2.21 · ~23 days at 120/day' && result.weekRecap.none.goalBtn === 'change goal' && result.weekRecap.none.moneyShown === true && result.weekRecap.none.moneyMonth === '≈ $1.55' && result.weekRecap.none.moneyWeek === '≈ $0.70' && result.weekRecap.none.moneyTotal === '≈ $41.77' && result.weekRecap.none.moneyRate === '1,200 pts ≈ $1' && result.weekRecap.none.inside && result.weekRecap.none.overflow <= 1
+  && result.targetWeekend.simple.ui === 'simple' && result.targetWeekend.simple.dailyFieldShown === false && result.targetWeekend.simple.quietWinShown === false && result.targetWeekend.simple.weekendBtnShown === false && result.targetWeekend.simple.pauseUntilShown === false && result.targetWeekend.simple.meterNum === '120' && result.targetWeekend.simple.meterOf === 'of 150 pts' && result.targetWeekend.simple.heroLabel === 'Daily target' && result.targetWeekend.simple.meterHit === 'false' && result.targetWeekend.simple.status === 'Weekend off' && result.targetWeekend.simple.inside && result.targetWeekend.simple.overflow <= 1
+  && result.targetWeekend.advanced.ui === 'advanced' && result.targetWeekend.advanced.dailyFieldShown === true && result.targetWeekend.advanced.dailyFieldLabel === 'Daily target (0 = off)' && result.targetWeekend.advanced.dailyFieldValue === '150' && result.targetWeekend.advanced.dailyFieldW >= result.targetWeekend.advanced.gridW - 30 && result.targetWeekend.advanced.quietWinShown === true && result.targetWeekend.advanced.quietWinValue === '1' && result.targetWeekend.advanced.quietWinText === '22–06' && result.targetWeekend.advanced.quietWinOptions.join('|') === '00–07|22–06|23–07|21–08' && result.targetWeekend.advanced.weekendBtnShown === true && result.targetWeekend.advanced.weekendBtnText === 'weekend off' && result.targetWeekend.advanced.weekendBtnPressed === 'true' && result.targetWeekend.advanced.weekendBtnOn === true && result.targetWeekend.advanced.pauseUntilShown === true && result.targetWeekend.advanced.pauseUntilText === 'pause until tomorrow' && result.targetWeekend.advanced.pauseUntilPressed === 'false' && result.targetWeekend.advanced.pauseUntilOn === false && result.targetWeekend.advanced.meterNum === '120' && result.targetWeekend.advanced.meterOf === 'of 150 pts' && result.targetWeekend.advanced.heroLabel === 'Daily target' && result.targetWeekend.advanced.meterHit === 'false' && result.targetWeekend.advanced.ringStroke === 'rgb(233, 176, 74)' && /^Weekend off · resumes Mon 00:00 \(1d 11h 5[89]m\)\.$/.test(result.targetWeekend.advanced.status || '') && result.targetWeekend.advanced.inside && result.targetWeekend.advanced.overflow <= 1
+  && result.targetWeekend.weekendOff.weekendBtnPressed === 'false' && result.targetWeekend.weekendOff.weekendBtnOn === false && result.targetWeekend.weekendOff.status === 'Auto is off. Switch it on: 30 pts left (6 searches).'
+  && result.targetWeekend.hit.meterNum === '120' && result.targetWeekend.hit.meterOf === 'of 100 pts' && result.targetWeekend.hit.heroLabel === 'Daily target' && result.targetWeekend.hit.meterHit === 'true' && result.targetWeekend.hit.ringStroke === 'rgb(103, 211, 145)' && /rgb\(103, 211, 145\)/.test(result.targetWeekend.hit.fillBg || '') && result.targetWeekend.hit.status === 'Daily target reached · 100 pts · resumes after reset.'
+  && result.targetWeekend.preset.quietWinValue === '2' && result.targetWeekend.preset.quietWinText === '23–07' && result.targetWeekend.preset.quietBtnText === 'quiet hours 23–07' && result.targetWeekend.preset.quietWinOptions.join('|') === '00–07|22–06|23–07|21–08'
+  && result.targetWeekend.paused.pauseUntilPressed === 'true' && result.targetWeekend.paused.pauseUntilOn === true && /^Paused until tomorrow · resumes at \d\d:\d\d \(\d+h \d\dm\)\.$/.test(result.targetWeekend.paused.status || '') && result.targetWeekend.paused.ctaLabel === 'Resume auto';
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));

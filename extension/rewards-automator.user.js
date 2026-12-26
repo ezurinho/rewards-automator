@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.9.0
+// @version      3.10.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.9.0';
+    const VERSION = '3.10.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' },
         { v: '3.9.0', text: 'quiet hours, year in points, polish' },
-        { v: '3.8.0', text: 'yearly report, related searches, polish' },
-        { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' }
+        { v: '3.8.0', text: 'yearly report, related searches, polish' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -254,6 +254,9 @@
         quietHours: false,   // 3.9.0: no searches at night (daily set and claims still run)
         quietFrom: 0,        // 3.9.0: quiet hours start (local hour, 0-23)
         quietTo: 7,          // 3.9.0: quiet hours end (local hour, 0-24)
+        dailyTarget: 0,      // 3.10.0: stop searching when today's points reach this number (0 = off)
+        weekendOff: false,   // 3.10.0: no searches on Saturday and Sunday (daily set and claims still run)
+        pausedUntil: 0,      // 3.10.0: pause until tomorrow: auto comes back by itself after this time
         goalCelebrated: '',  // 3.9.0: the goal id already celebrated, so the glow and the note show once
         pos: null,
         panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
@@ -330,6 +333,9 @@
         out.quietHours = s && typeof s === 'object' ? s.quietHours === true : false;
         out.quietFrom = clampInt(s && typeof s === 'object' && s.quietFrom != null ? s.quietFrom : 0, 0, 23, 0);
         out.quietTo = clampInt(s && typeof s === 'object' && s.quietTo != null ? s.quietTo : 7, 0, 24, 7);
+        out.dailyTarget = clampInt(s && typeof s === 'object' && s.dailyTarget != null ? s.dailyTarget : 0, 0, 1000, 0);
+        out.weekendOff = s && typeof s === 'object' ? s.weekendOff === true : false;
+        out.pausedUntil = s && typeof s === 'object' ? Math.max(0, Number(s.pausedUntil) || 0) : 0;
         out.goalCelebrated = s && typeof s === 'object' && typeof s.goalCelebrated === 'string' ? s.goalCelebrated.slice(0, 80) : '';
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
@@ -1360,6 +1366,8 @@
     function panelSettings() {
         const out = {};
         PANEL_SETTING_KEYS.forEach(function (k) { if (state[k] !== undefined) out[k] = state[k]; });
+        out.dailyTarget = state.dailyTarget;
+        out.weekendOff = state.weekendOff;
         return out;
     }
     function save() {
@@ -2870,6 +2878,58 @@
         const t = now == null ? Date.now() : now;
         if (!inQuietHours(t, s.quietFrom, s.quietTo)) return 0;
         return quietEndAt(t, s.quietFrom, s.quietTo);
+    }
+    // 3.10.0: quiet hours window presets. The select in Advanced picks one.
+    const QUIET_PRESETS = [[0, 7], [22, 6], [23, 7], [21, 8]];
+    function quietWindowText(from, to) {
+        const f = Math.max(0, Math.min(23, Math.floor(Number(from) || 0)));
+        const t = Math.max(0, Math.min(24, Math.floor(Number(to) || 0)));
+        return String(f).padStart(2, '0') + '–' + String(t).padStart(2, '0');
+    }
+    function quietPresetAt(from, to) {
+        const f = Math.max(0, Math.min(23, Math.floor(Number(from) || 0)));
+        const t = Math.max(0, Math.min(24, Math.floor(Number(to) || 0)));
+        for (let i = 0; i < QUIET_PRESETS.length; i += 1) {
+            if (QUIET_PRESETS[i][0] === f && QUIET_PRESETS[i][1] === t) return i;
+        }
+        return -1;
+    }
+    // 3.10.0: daily target. Stop searching when today's points reach the
+    // number the user set. 0 means off. The daily set and the claims still run.
+    function dailyTargetHit(today, target) {
+        const t = Math.floor(Number(target) || 0);
+        if (t <= 0) return false;
+        if (today == null) return false;
+        const n = Number(today);
+        return Number.isFinite(n) && n >= t;
+    }
+    // 3.10.0: weekend off. No searches on Saturday and Sunday (local time);
+    // the daily set and the claims still run. Returns the timestamp of the
+    // next Monday 00:00 while the weekend is on and it is the weekend now.
+    function weekendOffNow(now, st) {
+        const s = st || {};
+        if (!s.weekendOff) return 0;
+        const t = now == null ? Date.now() : now;
+        const d = new Date(t);
+        const day = d.getDay();
+        if (day !== 0 && day !== 6) return 0;
+        const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+        end.setDate(end.getDate() + (day === 6 ? 2 : 1));
+        return end.getTime();
+    }
+    // 3.10.0: a wait that can pass a day (weekend off, pause until tomorrow).
+    function fmtWait(ms) {
+        const total = Math.max(0, Math.ceil(ms / 1000));
+        const d = Math.floor(total / 86400);
+        const h = Math.floor((total % 86400) / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        if (d > 0) return d + 'd ' + h + 'h ' + String(m).padStart(2, '0') + 'm';
+        return fmtResetIn(ms);
+    }
+    function formatDayTime(ts) {
+        const d = new Date(ts);
+        const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+        return wd + ' ' + formatTime(ts);
     }
     // 3.9.0: now and then a person gets distracted for a minute or two.
     function distractionPause(rnd) {
@@ -7179,6 +7239,24 @@
             save();
             return;
         }
+        // 3.10.0: weekend off: no searches on Saturday and Sunday; the next
+        // search waits for Monday. The daily set and the claims still run.
+        if (typeof weekendOffNow === 'function') {
+            const weekendUntil = weekendOffNow(now, state);
+            if (weekendUntil) {
+                state.nextAt = weekendUntil;
+                save();
+                render();
+                return;
+            }
+        }
+        // 3.10.0: daily target: no more searches once today's points reach it.
+        if (typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) {
+            state.nextAt = dailyDayResetAt(now);
+            save();
+            render();
+            return;
+        }
         // 3.9.0: quiet hours: no searches at night; the next search waits for
         // the window to end. The daily set and the claims still run.
         if (typeof quietNow === 'function') {
@@ -7789,6 +7867,9 @@
         // clears only when the user presses Start again.
         if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return; }
         if (typeof daySearchesLeft === 'function' && daySearchesLeft() <= 0) { flashStatus('Safe mode: daily search limit reached. More tomorrow.'); return; }
+        // 3.10.0: no search run on a weekend off or after the daily target.
+        if (typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) { flashStatus('Weekend off · resumes Monday'); return; }
+        if (typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) { flashStatus('Daily target reached · resumes after reset'); return; }
         state.captchaStop = false;
         if (state.autoPlan) applyAutoPlan(state.autoPlan);
         if (typeof capPlanToDay === 'function') capPlanToDay(state);
@@ -7886,10 +7967,26 @@
     function pauseAuto() {
         if (state.running || state.dailyOnly || state.workTab) stopRun();
         state.autoPaused = true;
+        state.pausedUntil = 0;
         state.paused = '';
         state.pausedAt = 0;
         save();
         render();
+    }
+    // 3.10.0: pause until tomorrow. One click stops auto for the rest of the
+    // Bing day; the auto timer turns it back on by itself after the reset.
+    function pauseUntilTomorrow(now) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return 0;
+        if (!state.autoDaily) { try { flashStatus('Auto is off'); } catch (e) { /* optional */ } return 0; }
+        const t = now == null ? Date.now() : now;
+        if (state.running || state.dailyOnly || state.workTab) stopRun();
+        state.autoPaused = true;
+        state.pausedUntil = dailyDayResetAt(t);
+        state.paused = '';
+        state.pausedAt = 0;
+        save();
+        render();
+        return state.pausedUntil;
     }
     // 2.54.0: another tab is working right now (fresh worker ping in storage).
     function otherWorkerFresh(now) {
@@ -7903,6 +8000,7 @@
     }
     function resumeAuto() {
         state.autoPaused = false;
+        state.pausedUntil = 0;
         state.autoDaily = true;
         state.paused = '';
         state.pausedAt = 0;
@@ -7913,6 +8011,16 @@
         if (autoStartDue(now)) { startRun(); return; }
         // 2.54.0: another tab is already working: never start a second worker.
         if (otherWorkerFresh(now)) { render(); return; }
+        // 3.10.0: a daily target or weekend off: no searches now; run the daily
+        // tasks if any are left.
+        if (typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) {
+            if (typeof dayWorkLeft === 'function' && dayWorkLeft(stats).any && typeof runDailyNow === 'function') { runDailyNow(); return; }
+            render(); return;
+        }
+        if (typeof weekendOffNow === 'function' && weekendOffNow(now, state)) {
+            if (typeof dayWorkLeft === 'function' && dayWorkLeft(stats).any && typeof runDailyNow === 'function') { runDailyNow(); return; }
+            render(); return;
+        }
         // No live plan yet: run the planned searches right away; the auto timer
         // refines the plan as soon as the live counters arrive.
         // 2.49.0: a finished day never starts again from Resume auto.
@@ -12089,11 +12197,29 @@
         if (!st || !st.at) return null;
         const left = searchesLeft(st);
         const pps = pointsPerSearchOf(st);
+        // 3.10.0: weekend off and the daily target cap the plan. Weekend off
+        // means no searches today; the target only plans the searches it needs.
+        const offNow = (typeof weekendOffNow === 'function' && typeof state !== 'undefined' && state) ? !!weekendOffNow(Date.now(), state) : false;
+        const target = (typeof state !== 'undefined' && state) ? Math.floor(Number(state.dailyTarget) || 0) : 0;
+        const targetNeed = (!offNow && target > 0 && st.today != null) ? Math.max(0, target - Number(st.today)) : null;
         let desktopLeft = null;
         let mobileLeft = null;
         // 2.51.0: the counters are points: convert to searches (5 pts/search).
         if (st.desktop != null && st.desktopMax != null) desktopLeft = Math.ceil(Math.max(0, Number(st.desktopMax) - Number(st.desktop)) / pps);
         if (st.mobile != null && st.mobileMax != null) mobileLeft = Math.ceil(Math.max(0, Number(st.mobileMax) - Number(st.mobile)) / pps);
+        if (offNow) { desktopLeft = 0; mobileLeft = 0; }
+        else if (targetNeed != null) {
+            const capS = Math.ceil(targetNeed / pps);
+            if (desktopLeft != null && mobileLeft != null) {
+                const totalLeft = desktopLeft + mobileLeft;
+                if (totalLeft > capS) {
+                    const dShare = Math.min(desktopLeft, Math.ceil(capS * (desktopLeft / totalLeft)));
+                    desktopLeft = dShare;
+                    mobileLeft = Math.max(0, capS - dShare);
+                }
+            } else if (desktopLeft != null) desktopLeft = Math.min(desktopLeft, capS);
+            else if (mobileLeft != null) mobileLeft = Math.min(mobileLeft, capS);
+        }
         const dsLeft = (st.dailySetDone != null && st.dailySetMax != null) ? Math.max(0, Number(st.dailySetMax) - Number(st.dailySetDone)) : null;
         // 2.30.0: a search-based goal still pending below 100% ("Default search 93%")
         // is real work left even when the daily counters are full.
@@ -12117,6 +12243,9 @@
                 goalSearches = Math.max(needOf(def, 15), needOf(exp, 10));
             }
         } catch (e) { goalSearches = 0; }
+        // 3.10.0: no goal push past the daily target or on a weekend off.
+        if (offNow || targetNeed === 0) goalSearches = 0;
+        else if (targetNeed != null) goalSearches = Math.min(goalSearches, Math.ceil(targetNeed / pps));
         const work = dayWorkLeft(st);
         return { at: Number(st.at) || 0, left: left, desktopLeft: desktopLeft, mobileLeft: mobileLeft, dailyLeft: dsLeft, claimable: st.claimable != null ? Number(st.claimable) : null, goalSearches: goalSearches, workLeft: work.any, signedIn: st.signedIn !== false };
     }
@@ -12189,6 +12318,18 @@
     // the pause clears itself and the normal auto start retries once.
     function autoRetryPaused(now) {
         if (state.captchaStop) return false;
+        // 3.10.0: pause until tomorrow: auto comes back by itself after the reset.
+        if (state.autoPaused && state.pausedUntil && now >= state.pausedUntil) {
+            state.autoPaused = false;
+            state.pausedUntil = 0;
+            state.autoDaily = true;
+            state.paused = '';
+            state.pausedAt = 0;
+            state.autoCooldownUntil = 0;
+            save();
+            render();
+            return true;
+        }
         if (state.paused !== 'captcha' || !state.pausedAt) return false;
         if (now - state.pausedAt < AUTO_CAPTCHA_RETRY_MS) return false;
         state.paused = '';
@@ -13884,6 +14025,13 @@
         if (st.desktop != null && st.desktopMax != null) { points += Math.max(0, Number(st.desktopMax) - Number(st.desktop)); known = true; }
         if (st.mobile != null && st.mobileMax != null) { points += Math.max(0, Number(st.mobileMax) - Number(st.mobile)); known = true; }
         if (!known || !Number.isFinite(points)) return null;
+        // 3.10.0: weekend off means no searches today; a daily target caps the
+        // points to the ones still missing.
+        if (typeof state !== 'undefined' && state) {
+            if (typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) return 0;
+            const target = Math.floor(Number(state.dailyTarget) || 0);
+            if (target > 0 && st.today != null) points = Math.min(points, Math.max(0, target - Number(st.today)));
+        }
         return Math.ceil(points / pointsPerSearchOf(st));
     }
     // 2.77.0: the plan is bigger than the searches left today. A finished day
@@ -13901,7 +14049,15 @@
         let known = false;
         if (s.desktop != null && s.desktopMax != null) { pts += Math.max(0, Number(s.desktopMax) - Number(s.desktop)); known = true; }
         if (s.mobile != null && s.mobileMax != null) { pts += Math.max(0, Number(s.mobileMax) - Number(s.mobile)); known = true; }
-        return known && Number.isFinite(pts) ? pts : null;
+        if (!known || !Number.isFinite(pts)) return null;
+        // 3.10.0: weekend off means no searches today; a daily target caps the
+        // points to the ones still missing.
+        if (typeof state !== 'undefined' && state) {
+            if (typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) return 0;
+            const target = Math.floor(Number(state.dailyTarget) || 0);
+            if (target > 0 && s.today != null) pts = Math.min(pts, Math.max(0, target - Number(s.today)));
+        }
+        return pts;
     }
     // 2.53.0: the hero ring shows the real daily points when the live numbers
     // are there ("65 of 200 pts"), not the planned searches ("20 of 20"). The
@@ -13915,6 +14071,15 @@
         if (hasPts) {
             const donePts = (hasDesk ? Math.max(0, Number(st2.desktop)) : 0) + (hasMob ? Math.max(0, Number(st2.mobile)) : 0);
             const maxPts = (hasDesk ? Math.max(0, Number(st2.desktopMax)) : 0) + (hasMob ? Math.max(0, Number(st2.mobileMax)) : 0);
+            // 3.10.0: a daily target shows progress toward the target instead
+            // of the daily max. The ring, the number and the chip follow it.
+            const target = (typeof state !== 'undefined' && state) ? Math.floor(Number(state.dailyTarget) || 0) : 0;
+            if (target > 0) {
+                const pctT = Math.max(0, Math.min(100, Math.round((donePts / target) * 100)));
+                const leftT = Math.max(0, target - donePts);
+                const leftS = Math.ceil(leftT / pointsPerSearchOf(st2));
+                return { kind: 'points', done: donePts, max: target, pct: pctT, left: leftT, leftSearches: leftS, num: String(donePts), of: 'of ' + target + ' pts', pctText: pctT + '%', label: 'Daily target', target: true, hit: donePts >= target };
+            }
             const pct = maxPts > 0 ? Math.max(0, Math.min(100, Math.round((donePts / maxPts) * 100))) : 0;
             const leftPts = Math.max(0, maxPts - donePts);
             const leftSearches = Math.ceil(leftPts / pointsPerSearchOf(st2));
@@ -16581,6 +16746,15 @@
         '@keyframes goalPop{0%{transform:scale(1)}35%{transform:scale(1.08)}100%{transform:scale(1)}}',
         '.goal.reached .goal-ready{animation:goalPop .5s ease-out}',
         '@media (prefers-reduced-motion:reduce){.goal.reached{transition:none}.goal.reached .goal-ready{animation:none}}',
+        // 3.10.0: daily target, weekend off, pause until tomorrow and the
+        // quiet hours presets. The ring and the bar turn green when the
+        // daily target is reached.
+        '.meter[data-hit="true"] .ring-fill{stroke:var(--ok)}',
+        '.meter[data-hit="true"] .fill{background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 70%,transparent) 0%,var(--ok) 100%)}',
+        '.grid .field.daily{grid-column:1/-1}',
+        '.quietwin{width:calc(100% - 28px);margin:8px 14px 0;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;outline:none;transition:border-color .16s ease,box-shadow .16s ease}',
+        '.quietwin:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.card[data-ui="simple"] .quietwin{display:none}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -17224,11 +17398,16 @@
             return box;
         }
 
+        // 3.10.0: the daily target: stop searching when today's points reach
+        // this number (0 = off). Advanced only, like the rest of the grid.
+        const dailyField = field('Daily target (0 = off)', 'flame', 'dailyTarget', { min: '0', max: '1000', step: '10', title: "Stop searching when today's points reach this number (0 = off)" });
+        dailyField.classList.add('daily');
         const grid = el('div', { class: 'grid' },
             field('Desktop', 'monitor', 'desktopCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
             field('Mobile', 'phone', 'mobileCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
             field('Min (ms)', 'hourglass', 'minMs', { min: String(MIN_DELAY), max: '120000', step: '500' }),
-            field('Max (ms)', 'hourglass', 'maxMs', { min: String(MIN_DELAY), max: '300000', step: '500' })
+            field('Max (ms)', 'hourglass', 'maxMs', { min: String(MIN_DELAY), max: '300000', step: '500' }),
+            dailyField
         );
         const settingsHead = el('div', { class: 'section-label', text: 'Settings' });
 
@@ -17357,6 +17536,18 @@
         const quietLabel = el('span', { text: 'quiet hours 00–07' });
         const quietBtn = el('button', { class: 'autoday quiethours', type: 'button', 'aria-pressed': 'false', title: 'Do not search at night: searches wait until the quiet hours end (the daily set and the claims still run)' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), quietLabel);
+        // 3.10.0: Advanced only: the quiet hours window presets.
+        const quietWin = el('select', { class: 'quietwin', 'aria-label': 'Quiet hours window', title: 'Quiet hours window: while quiet hours are on, searches wait until this time' },
+            QUIET_PRESETS.map(function (p, i) { return el('option', { value: String(i), text: quietWindowText(p[0], p[1]) }); }));
+        // 3.10.0: Advanced only: weekend off. No searches on Saturday and
+        // Sunday; the daily set and the claims still run.
+        const weekendLabel = el('span', { text: 'weekend off' });
+        const weekendBtn = el('button', { class: 'autoday weekendoff', type: 'button', 'aria-pressed': 'false', title: 'Do not search on Saturday and Sunday: searches wait for Monday (the daily set and the claims still run)' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), weekendLabel);
+        // 3.10.0: Advanced only: pause until tomorrow. Auto comes back by
+        // itself after the Bing day reset.
+        const pauseUntil = el('button', { class: 'autoday pauseuntil', type: 'button', 'aria-pressed': 'false', title: 'Stop auto for the rest of the Bing day; it turns back on by itself after the reset' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'pause until tomorrow' }));
         // 2.78.0: Advanced only: do the Daily set, the open activities and the
         // claims right now, the same as the Tampermonkey menu item.
         const runNow = el('button', { class: 'autoday runnow', type: 'button', title: 'Do the Daily set, the open activities and the claims now' },
@@ -17528,7 +17719,7 @@
         // 2.50.0: the main number and the main button come first: hero, mode
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode, 'data-theme': themeOf(themeMode) },
-            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, debugLine, changelog, foot);
+            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, debugLine, changelog, foot);
         card.insertBefore(appealCard, signinWarn);
         card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
@@ -17672,6 +17863,10 @@
         refs.yearMapMonths = yearMapMonths;
         refs.yearMapGrid = yearMapGrid;
         refs.pills = pills;
+        refs.progress = progress;
+        refs.quietWin = quietWin;
+        refs.weekendBtn = weekendBtn;
+        refs.pauseUntil = pauseUntil;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -17728,7 +17923,7 @@
             const input = refs[key];
             if (!(input instanceof HTMLInputElement)) return;
             const handler = function () {
-                const v = clampInt(input.value, key === 'minMs' ? MIN_DELAY : 0, key === 'desktopCount' || key === 'mobileCount' ? MAX_COUNT : 300000, state[key]);
+                const v = clampInt(input.value, key === 'minMs' ? MIN_DELAY : 0, key === 'desktopCount' || key === 'mobileCount' ? MAX_COUNT : (key === 'dailyTarget' ? 1000 : 300000), state[key]);
                 state[key] = v;
                 if (state.maxMs < state.minMs) state.maxMs = state.minMs;
                 save();
@@ -17828,6 +18023,26 @@
             state.quietHours = !state.quietHours;
             save();
             render();
+        });
+        quietWin.addEventListener('change', function () {
+            if (quietWin.value === 'custom') return;
+            const p = QUIET_PRESETS[Number(quietWin.value)] || QUIET_PRESETS[0];
+            state.quietFrom = p[0];
+            state.quietTo = p[1];
+            save();
+            render();
+        });
+        weekendBtn.addEventListener('click', function () {
+            state.weekendOff = !state.weekendOff;
+            save();
+            render();
+        });
+        pauseUntil.addEventListener('click', function () {
+            if (state.autoPaused && state.pausedUntil && Date.now() < state.pausedUntil) {
+                resumeAuto();
+                return;
+            }
+            pauseUntilTomorrow();
         });
 
         minBtn.addEventListener('click', function (ev) {
@@ -18001,6 +18216,8 @@
             if (state.paused === 'signin') return 'Paused: Bing is signed out. Sign in on bing.com; auto runs again after that.';
             if (state.paused === 'captcha') return 'Stopped: Bing asked for verification. Solve it in Bing, then press Start.';
             if (state.autoPaused) {
+                // 3.10.0: pause until tomorrow: say when auto comes back.
+                if (state.pausedUntil && now < state.pausedUntil) return 'Paused until tomorrow · resumes at ' + formatTime(state.pausedUntil) + ' (' + (typeof fmtWait === 'function' ? fmtWait(state.pausedUntil - now) : fmtClock(state.pausedUntil - now)) + ').';
                 // 2.54.0: show the real points left when the counters are there.
                 const ptsLeftP = searchPointsLeft(stats);
                 if (ptsLeftP != null && ptsLeftP > 0) {
@@ -18014,6 +18231,12 @@
             if (state.lastNoCreditAt && state.autoCooldownUntil && now < state.autoCooldownUntil && now - state.lastNoCreditAt < NO_CREDIT_COOLDOWN_MS) {
                 return 'Searches are not counting now. Auto tries again at ' + formatTime(state.autoCooldownUntil) + '.';
             }
+            // 3.10.0: weekend off and the daily target: no searches now.
+            if (typeof weekendOffNow === 'function') {
+                const weekendUntil = weekendOffNow(now, state);
+                if (weekendUntil) return 'Weekend off · resumes ' + (typeof formatDayTime === 'function' ? formatDayTime(weekendUntil) : formatTime(weekendUntil)) + ' (' + (typeof fmtWait === 'function' ? fmtWait(weekendUntil - now) : fmtClock(weekendUntil - now)) + ').';
+            }
+            if (typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) return 'Daily target reached · ' + fmtPts(state.dailyTarget) + ' pts · resumes after reset.';
             const left = searchesLeft(stats);
             const dsLeft = stats.dailySetDone != null && stats.dailySetMax != null ? Math.max(0, Number(stats.dailySetMax) - Number(stats.dailySetDone)) : null;
             const claimable = stats.claimable != null ? Number(stats.claimable) : null;
@@ -18058,6 +18281,13 @@
         if (state.breakUntil && now < state.breakUntil) {
             return 'Break for cooldown: ' + done + '/' + total + ' done. Resumes at ' + formatTime(state.breakUntil) + ' (' + fmtClock(state.breakUntil - now) + ').';
         }
+        // 3.10.0: weekend off: searches wait for Monday.
+        if (typeof weekendOffNow === 'function') {
+            const weekendUntil = weekendOffNow(now, state);
+            if (weekendUntil) return 'Weekend off · resumes ' + (typeof formatDayTime === 'function' ? formatDayTime(weekendUntil) : formatTime(weekendUntil)) + ' (' + (typeof fmtWait === 'function' ? fmtWait(weekendUntil - now) : fmtClock(weekendUntil - now)) + ').';
+        }
+        // 3.10.0: daily target reached: searches wait for the next Bing day.
+        if (typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) return 'Daily target reached · ' + fmtPts(state.dailyTarget) + ' pts · resumes after reset.';
         // 3.9.0: quiet hours: searches wait for the window to end.
         if (typeof quietNow === 'function') {
             const quietUntil = quietNow(now, state);
@@ -18077,11 +18307,15 @@
         if (typeof suspendedNow === 'function' && (suspendedNow() || state.suspended || state.paused === 'suspended')) return 'Account suspended';
         if (state.paused === 'signin') return 'Paused: sign in to Bing';
         if (state.paused === 'captcha') return 'Paused: check Bing';
-        if (state.paused || state.autoPaused) return 'Paused';
+        if (state.paused || state.autoPaused) return (state.autoPaused && state.pausedUntil && Date.now() < state.pausedUntil) ? 'Paused until tomorrow' : 'Paused';
+        if (state.running && typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) return 'Weekend off';
+        if (state.running && typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) return 'Target reached';
         if (state.running) return (typeof quietNow === 'function' && quietNow(Date.now(), state)) ? 'Quiet hours' : 'Searching…';
         if (state.dailyOnly) return 'Working…';
         const now = Date.now();
         if (state.lastNoCreditAt && state.autoCooldownUntil && now < state.autoCooldownUntil && now - state.lastNoCreditAt < NO_CREDIT_COOLDOWN_MS) return 'Searches are not counting now.';
+        if (typeof weekendOffNow === 'function' && weekendOffNow(now, state)) return 'Weekend off';
+        if (typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) return 'Target reached';
         if (dayDoneToday(stats)) return 'Done for today';
         return 'Not searching';
     }
@@ -18168,7 +18402,7 @@
 
         // inputs (skip the one being edited)
         const active = shadow.activeElement;
-        ['desktopCount', 'mobileCount', 'minMs', 'maxMs'].forEach(function (key) {
+        ['desktopCount', 'mobileCount', 'minMs', 'maxMs', 'dailyTarget'].forEach(function (key) {
             const input = refs[key];
             if (!input) return;
             if (active !== input) input.value = String(state[key]);
@@ -18185,6 +18419,7 @@
         if (refs.meterPct) refs.meterPct.textContent = hp.pctText;
         if (refs.rail) refs.rail.setAttribute('aria-valuenow', String(pct));
         if (refs.heroLabel) refs.heroLabel.textContent = hp.label;
+        if (refs.progress) refs.progress.setAttribute('data-hit', hp.hit ? 'true' : 'false');
         const phasesOn = activePhases();
         [[refs.phaseDesk, 'desktop'], [refs.phaseMob, 'mobile']].forEach(function (pair) {
             const node = pair[0], key = pair[1];
@@ -18232,6 +18467,27 @@
             refs.quietBtn.setAttribute('aria-pressed', state.quietHours ? 'true' : 'false');
             refs.quietBtn.classList.toggle('on', !!state.quietHours);
             if (refs.quietLabel) refs.quietLabel.textContent = 'quiet hours ' + String(state.quietFrom).padStart(2, '0') + '–' + String(state.quietTo).padStart(2, '0');
+        }
+        if (refs.quietWin) {
+            const pi = quietPresetAt(state.quietFrom, state.quietTo);
+            const custom = refs.quietWin.querySelector('option[value="custom"]');
+            if (pi < 0) {
+                if (!custom) refs.quietWin.appendChild(el('option', { value: 'custom', text: quietWindowText(state.quietFrom, state.quietTo) }));
+                else custom.textContent = quietWindowText(state.quietFrom, state.quietTo);
+                refs.quietWin.value = 'custom';
+            } else {
+                if (custom) custom.remove();
+                refs.quietWin.value = String(pi);
+            }
+        }
+        if (refs.weekendBtn) {
+            refs.weekendBtn.setAttribute('aria-pressed', state.weekendOff ? 'true' : 'false');
+            refs.weekendBtn.classList.toggle('on', !!state.weekendOff);
+        }
+        if (refs.pauseUntil) {
+            const pu = !!(state.autoPaused && state.pausedUntil && Date.now() < state.pausedUntil);
+            refs.pauseUntil.setAttribute('aria-pressed', pu ? 'true' : 'false');
+            refs.pauseUntil.classList.toggle('on', pu);
         }
         tickPing();
 
@@ -18304,6 +18560,7 @@
             GM_registerMenuCommand('Pause or resume auto (' + VERSION + ')', function () {
                 if (state.autoPaused) resumeAuto(); else pauseAuto();
             });
+            GM_registerMenuCommand('Pause until tomorrow', function () { pauseUntilTomorrow(); });
             GM_registerMenuCommand('Run daily tasks now', function () { runDailyNow(); });
             GM_registerMenuCommand('Run AI agent round now', function () { agentRunNow(); });
             GM_registerMenuCommand('Open Bing sign in', function () { openBingSignIn(); });
@@ -18405,6 +18662,17 @@
                         const until = (typeof quietNow === 'function' ? quietNow(now, state) : 0);
                         return { on: !!state.quietHours, from: state.quietFrom, to: state.quietTo, active: !!until, until: until };
                     })(),
+                    target: (function () {
+                        const t = Math.max(0, Number(state.dailyTarget) || 0);
+                        const hit = (typeof dailyTargetHit === 'function') ? dailyTargetHit(stats.today, t) : false;
+                        return { on: t > 0, points: t, hit: !!hit };
+                    })(),
+                    weekend: (function () {
+                        const now = Date.now();
+                        const until = (typeof weekendOffNow === 'function' ? weekendOffNow(now, state) : 0);
+                        return { on: !!state.weekendOff, active: !!until, until: until };
+                    })(),
+                    pausedUntil: Math.max(0, Number(state.pausedUntil) || 0),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };
@@ -18659,6 +18927,15 @@
                 breakDelay: breakDelay,
                 statusText: statusText,
                 extStatus: function () { return (typeof window !== 'undefined' && window.__RA_EXT_HOOK__ && typeof window.__RA_EXT_HOOK__.status === 'function') ? window.__RA_EXT_HOOK__.status() : null; },
+                dailyTargetHit: dailyTargetHit,
+                weekendOffNow: weekendOffNow,
+                quietWindowText: quietWindowText,
+                quietPresetAt: quietPresetAt,
+                QUIET_PRESETS: QUIET_PRESETS,
+                pauseUntilTomorrow: pauseUntilTomorrow,
+                autoRetryPaused: autoRetryPaused,
+                fmtWait: fmtWait,
+                formatDayTime: formatDayTime,
                 state: state,
                 stats: stats
             };
