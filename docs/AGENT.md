@@ -109,6 +109,35 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Daily target, weekend off and pause until tomorrow (3.10.0)
+
+Daily target helpers (all pure):
+
+- `dailyTargetHit(today, target)`: true when `target` is above 0, `today` is a number and `today >= target`. `0` means off.
+- `searchesLeft(stats)` and `searchPointsLeft(stats)` return `0` while the weekend is off and it is the weekend, and cap the points left to `target - today` when a target is set. `livePlanFromStats(stats)` caps the desktop and mobile plan to the points still missing and zeroes the plan when the target is hit or the weekend is off.
+- `startNextSearch` checks `weekendOffNow(now, state)` and `dailyTargetHit(stats.today, state.dailyTarget)` after the cooldown break: when one is on, `state.nextAt` waits for Monday 00:00 or the Bing day reset, saves, renders and returns. The Daily set and the claims still run. `startRun` flashes `Weekend off · resumes Monday` or `Daily target reached · resumes after reset`.
+- `statusText` adds `Daily target reached · 150 pts · resumes after reset.` and `Weekend off · resumes Mon 00:00 (1d 12h 00m).`; `simpleStatusText` shows `Target reached` and `Weekend off`.
+- `heroProgress(st)` returns the target ring when `state.dailyTarget > 0`: `{ kind: 'points', done, max: target, pct, left, leftSearches, num, of: 'of 150 pts', pctText, label: 'Daily target', target: true, hit }`. The meter gets `data-hit="true"` and the ring and the bar turn green.
+- The Advanced field `.field.daily` (`Daily target (0 = off)`, 0 to 1000, step 10) writes `state.dailyTarget`. The hook payload adds `target: { on, points, hit }`; the popup rail follows the target (`today 120 of 150 pts · daily target`) and the pill shows `target reached` with `data-state="target"`.
+
+Weekend off helpers:
+
+- `weekendOffNow(now, st)`: `0` when `st.weekendOff` is off or the local day is not Saturday or Sunday, else the timestamp of the next Monday 00:00 local.
+- The Advanced toggle `.autoday.weekendoff` flips `state.weekendOff`. The hook payload adds `weekend: { on, active, until }`; the popup pill shows `weekend off` with `data-state="weekend"` while `active`.
+
+Pause until tomorrow helpers:
+
+- `pauseUntilTomorrow(now)`: stops a running run, sets `state.autoPaused = true` and `state.pausedUntil = dailyDayResetAt(now)`, saves and renders. It returns the timestamp. `pauseAuto` and `resumeAuto` clear `state.pausedUntil`.
+- `autoRetryPaused(now)` turns auto back on by itself when `state.autoPaused` and `now >= state.pausedUntil`: it clears `autoPaused`, `pausedUntil`, `paused`, `pausedAt` and `autoCooldownUntil`, sets `autoDaily = true`, saves and renders. The auto timer then starts the run as usual.
+- `statusText` adds `Paused until tomorrow · resumes at 07:00 (4h 12m).`; `simpleStatusText` shows `Paused until tomorrow`. The Advanced button `.autoday.pauseuntil` toggles it and the menu adds `Pause until tomorrow`. The hook payload adds `pausedUntil`.
+
+Quiet hours presets:
+
+- `QUIET_PRESETS = [[0, 7], [22, 6], [23, 7], [21, 8]]`.
+- `quietWindowText(from, to)` returns `00–07`; `quietPresetAt(from, to)` returns the preset index or `-1` for a custom window.
+- The Advanced select `.quietwin` writes `state.quietFrom` and `state.quietTo`; a custom window stays as its own option.
+- `fmtWait(ms)` formats a wait that can pass a day (`1d 12h 00m`, else `4h 12m`); `formatDayTime(ts)` returns `Mon 00:00`.
+
 ## Quiet hours, year in points and goal glow (3.9.0)
 
 Quiet hours helpers (all pure):

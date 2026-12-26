@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.9.0';
+let version = '3.10.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' },
   { v: '3.9.0', text: 'quiet hours, year in points, polish' },
-  { v: '3.8.0', text: 'yearly report, related searches, polish' },
-  { v: '3.7.0', text: 'monthly report, copy report, goal in dollars, polish' }
+  { v: '3.8.0', text: 'yearly report, related searches, polish' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -170,10 +170,13 @@ function paint() {
   else if (st && st.running) state = 'running';
   else if (st && st.dailyOnly) state = 'daily';
   const quiet = !!(state === 'running' && st && st.quiet && st.quiet.active);
+  const weekend = !!(state === 'running' && st && st.weekend && st.weekend.active);
+  const targetHit = !!(st && st.target && st.target.on && st.target.hit);
   $('wrap').setAttribute('data-state', state);
   const pill = $('pill');
-  pill.setAttribute('data-state', quiet ? 'quiet' : state);
-  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : quiet ? 'quiet hours' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
+  const pillState = (suspended || blocked || !tab || !injected) ? state : weekend ? 'weekend' : targetHit ? 'target' : quiet ? 'quiet' : state;
+  pill.setAttribute('data-state', pillState);
+  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : weekend ? 'weekend off' : targetHit ? 'target reached' : quiet ? 'quiet hours' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
   const mode = $('mode');
   mode.hidden = !(st && st.edge && !blocked && !suspended);
   $('susp').hidden = !suspended;
@@ -198,15 +201,20 @@ function paint() {
   const todayN = st && st.today != null ? Number(st.today) : null;
   const leftN = st && st.leftPoints != null ? Number(st.leftPoints) : null;
   const totalN = todayN != null && leftN != null ? todayN + leftN : 0;
+  const targetN = st && st.target && st.target.on ? Number(st.target.points) || 0 : 0;
+  const railTotal = targetN > 0 ? targetN : totalN;
   const rail = $('rail');
   const railFill = $('railFill');
   if (rail && railFill) {
-    const showRail = totalN > 0 && todayN != null;
+    const showRail = railTotal > 0 && todayN != null;
     rail.hidden = !showRail;
+    rail.classList.toggle('hit', targetN > 0 && todayN != null && todayN >= targetN);
     if (showRail) {
+      const totalN = railTotal;
       const pct = Math.max(0, Math.min(100, Math.round(todayN / totalN * 100)));
       railFill.style.width = pct + '%';
       rail.title = 'today ' + fmt(todayN) + ' of ' + fmt(totalN) + ' pts';
+      if (targetN > 0) rail.title += ' · daily target';
       rail.setAttribute('aria-label', rail.title);
     }
   }

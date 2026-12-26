@@ -49,12 +49,12 @@ function mkHist(today, n, fn) {
 }
 
 test('3.5.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.9\.0/);
-  assert.match(source, /const VERSION = '3\.9\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \}\n\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.10\.0/);
+  assert.match(source, /const VERSION = '3\.10\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \}\n\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.9.0', '3.8.0', '3.7.0']);
-  assert.equal(whats[0].text, 'quiet hours, year in points, polish');
+  assert.deepEqual(whats.map((w) => w.v), ['3.10.0', '3.9.0', '3.8.0']);
+  assert.equal(whats[0].text, 'daily target, weekend off, pause until tomorrow, polish');
   assert.match(source, /function whatsNewText\(\) \{\n\s*return 'New in ' \+ VERSION \+ ': ' \+ WHATS_NEW\.map\(function \(it\) \{ return it\.text; \}\)\.join\(' · '\);/);
 });
 
@@ -239,17 +239,17 @@ test('3.5.0: the hook payload carries the week report, the what\'s new list and 
 
 test('3.5.0: the extension version is 3.5.0 everywhere', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.9.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.9\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.9\.0';/);
-  assert.match(ext('update.js'), /Rewards Automator 3\.9\.0 - update page\./);
-  assert.match(ext('background.js'), /Rewards Automator 3\.9\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.9\.0 - Edge extension content script/);
-  assert.match(ext('popup.html'), /v3\.9\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.9\.0';/);
+  assert.equal(manifest.version, '3.10.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.10\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.10\.0';/);
+  assert.match(ext('update.js'), /Rewards Automator 3\.10\.0 - update page\./);
+  assert.match(ext('background.js'), /Rewards Automator 3\.10\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.10\.0 - Edge extension content script/);
+  assert.match(ext('popup.html'), /v3\.10\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.10\.0';/);
   const copy = fs.readFileSync(path.join(root, 'extension', 'rewards-automator.user.js'), 'utf8');
-  assert.match(copy, /\/\/ @version\s+3\.9\.0/);
-  assert.match(copy, /const VERSION = '3\.9\.0';/);
+  assert.match(copy, /\/\/ @version\s+3\.10\.0/);
+  assert.match(copy, /const VERSION = '3\.10\.0';/);
 });
 
 test('3.5.0: the extension popup shows the weekly report and the update card', () => {
@@ -266,7 +266,7 @@ test('3.5.0: the extension popup shows the weekly report and the update card', (
   assert.match(html, /<div class="week-goal-line" id="weekGoalLine"><\/div>/);
   assert.match(html, /<section class="update" id="update" hidden aria-label="Version and updates">/);
   assert.match(html, /<span class="update-state" id="updateState" data-state="idle">not checked yet<\/span>/);
-  assert.match(html, /<div class="update-line" id="updateLine">v3\.9\.0<\/div>/);
+  assert.match(html, /<div class="update-line" id="updateLine">v3\.10\.0<\/div>/);
   assert.match(html, /<div class="update-meta" id="updateMeta">auto-check every 6 h<\/div>/);
   assert.match(html, /<button class="update-btn" id="updateNow" type="button" hidden>Update now →<\/button>/);
   assert.match(html, /<button class="update-link" id="updateCheck" type="button">Check now<\/button>/);
@@ -299,7 +299,7 @@ test('3.5.0: the extension popup shows the weekly report and the update card', (
 
 test('3.5.0: the popup update card reads the update state and the what\'s new list', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \},\n\s*\{ v: '3\.7\.0', text: 'monthly report, copy report, goal in dollars, polish' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \},\n\s*\{ v: '3\.8\.0', text: 'yearly report, related searches, polish' \}\n\];/);
   assert.match(js, /function agoText\(at\) \{/);
   assert.match(js, /if \(s < 60\) return 'just now';/);
   assert.match(js, /if \(m < 60\) return m \+ ' min ago';/);
@@ -325,7 +325,7 @@ test('3.5.0: the docs cover 3.5.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.5.0.md'), 'utf8');
   assert.match(readme, /## What 3\.5\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.9\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.10\.0\.zip/);
   assert.match(readme, /Weekly report, update card/);
   assert.match(readme, /weekRecap\(history, today, streak, goal\)/);
   assert.match(readme, /openGoalPicker/);
@@ -354,23 +354,23 @@ test('3.5.0: the docs cover 3.5.0', () => {
 
 test('3.5.0: the Edge gate tool covers the weekly report and the update card', () => {
   const tool = fs.readFileSync(path.join(root, 'tools/agent-gate.mjs'), 'utf8');
-  assert.match(tool, /window\.__RA_EXT__ = '3\.9\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.10\.0';/);
   assert.match(tool, /add\('weekRecap',/);
   assert.match(tool, /add\('weekCard',/);
   assert.match(tool, /A\.weekRecap\(wHist, wToday, \{ days: 111, atRisk: false \}, \{ title: '1 month Game Pass Ultimate', have: 3200, need: 15000, pace: 120, coupon: 0 \}\)/);
   assert.match(tool, /A\.weekRecap\(\{ '2026-12-24': \{ today: 50 \}, '2026-12-25': \{ today: 50 \} \}, '2026-12-25', null, null\)/);
   assert.match(tool, /A\.weekRecap\(\{\}, '2026-12-25', null, null\)/);
-  assert.match(tool, /ext\.version === '3\.9\.0'/);
-  assert.match(tool, /A\.version === '3\.9\.0'/);
+  assert.match(tool, /ext\.version === '3\.10\.0'/);
+  assert.match(tool, /A\.version === '3\.10\.0'/);
   const gate = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
-  assert.equal(gate.version, '3.9.0');
+  assert.equal(gate.version, '3.10.0');
   assert.deepEqual(gate.errors, []);
   const names = gate.checks.map((c) => c.name);
   for (const n of ['weekRecap', 'weekCard']) assert.ok(names.includes(n), 'gate check ' + n);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every gate check passes');
-  assert.ok(gate.checks.length >= 44, 'at least 28 gate checks');
+  assert.ok(gate.checks.length >= 48, 'at least 28 gate checks');
 });
 
 test('3.5.0: the popup gate tool checks the weekly report and the update card in Edge', () => {
@@ -379,7 +379,7 @@ test('3.5.0: the popup gate tool checks the weekly report and the update card in
   assert.match(tool, /popup-gate\.json/);
   assert.match(tool, /extension', 'popup\.html'/);
   assert.match(tool, /window\.__RA_EXT_HOOK__\.status\(\)/);
-  assert.match(tool, /window\.__RA_EXT__ = '3\.9\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.10\.0';/);
   for (const n of ['popupWeek', 'popupWeekGoal', 'popupUpdateIdle', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow']) {
     assert.match(tool, new RegExp("add\\('" + n + "',"), 'popup gate check ' + n);
   }
@@ -387,16 +387,16 @@ test('3.5.0: the popup gate tool checks the weekly report and the update card in
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
   assert.equal(gate.browser, '159.0.4402.78');
-  assert.equal(gate.version, '3.9.0');
+  assert.equal(gate.version, '3.10.0');
   assert.deepEqual(gate.errors, []);
-  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupQuiet', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
+  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupQuiet', 'popupTarget', 'popupWeekend', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every popup gate check passes');
 });
 
 test('3.5.0: the render tool covers the weekly report card', () => {
   const render = fs.readFileSync(path.join(root, 'tools/render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.9\.0: quiet hours, year in points, polish · yearly report, related searches, polish · monthly report, copy report, goal in dollars, polish'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.9\.0'/);
+  assert.match(render, /'New in 3\.10\.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.10\.0'/);
   assert.match(render, /panel-weekrecap-simple-1440x900\.png/);
   assert.match(render, /panel-weekrecap-goal-open-1440x900\.png/);
   assert.match(render, /panel-weekrecap-cleared-1440x900\.png/);
@@ -411,15 +411,15 @@ test('3.5.0: the render tool covers the weekly report card', () => {
   assert.match(render, /result\.weekRecap\.none\.goalTitle === '\$10 Xbox gift card'/);
   assert.match(render, /result\.report\.weekRecapThis === '\+1,491 pts'/);
   assert.match(render, /result\.streakRisk\.weekRecapStreak === '105 days'/);
-  assert.match(render, /Rewards Automator v3\\\.9\\\.0/);
+  assert.match(render, /Rewards Automator v3\\\.10\\\.0/);
 });
 
 test('3.5.0: the package covers 3.5.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.9\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.9.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.10\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.10.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.5.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.9\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.10\.0\.zip/);
   assert.match(sums, /rewards-automator\.user\.js/);
 });

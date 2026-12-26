@@ -91,6 +91,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Daily target, weekend off and pause until tomorrow
+
+- The **daily target** is off by default (`0`). Set it in Advanced (`Daily target (0 = off)`): when today's points reach the number, searches stop and wait for the Bing day reset. The Daily set, the open activities and the claims still run. It only makes the day shorter, never longer: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
+- **Weekend off** is off by default. Turn it on in Advanced (`weekend off`): on Saturday and Sunday searches wait for Monday 00:00 local time. The Daily set, the open activities and the claims still run, so the streak stays safe. It only changes when the next search starts; it makes no new request.
+- **Pause until tomorrow** (Advanced button or the menu command) turns auto off for the rest of the Bing day and turns it back on by itself after the reset. It is the same as Pause auto, but you do not have to remember to resume.
+- The **quiet hours presets** (`00–07`, `22–06`, `23–07`, `21–08`) only change the quiet hours window. Quiet hours stay off until you turn them on.
+
 ## After the account is back
 
 - Press **I'm back** in the red banner (panel or popup). The script clears `ra_suspended_v1` (the suspension flag) and starts the **3-day warm-up**:

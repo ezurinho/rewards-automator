@@ -51,7 +51,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.9.0';
+  window.__RA_EXT__ = '3.10.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -91,7 +91,7 @@ const runChecks = async () => {
   if (!A) { add('hook', false, 'window.__RA_AGENT__ is missing'); return { checks: out, info: { injectErr: window.__raInjectErr || null } }; }
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.9.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.10.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -366,7 +366,7 @@ const runChecks = async () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.9.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.10.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -475,7 +475,7 @@ const runChecks = async () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.9.0:quiet hours, year in points, polish|3.8.0:yearly report, related searches, polish|3.7.0:monthly report, copy report, goal in dollars, polish',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.10.0:daily target, weekend off, pause until tomorrow, polish|3.9.0:quiet hours, year in points, polish|3.8.0:yearly report, related searches, polish',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -808,6 +808,105 @@ const runChecks = async () => {
   const dpRand = A.distractionPause();
   add('distraction', dp0 === 0 && dpEdge === 0 && dpMin === 60000 && dpMax === 180000 && dpRand >= 0 && dpRand <= 180000,
     JSON.stringify({ dp0, dpEdge, dpMin, dpMax, dpRand }));
+
+  // 40. 3.10.0: the daily target: hit when today reaches it, the ring follows it
+  const dt0 = A.dailyTargetHit(120, 150);
+  const dtEq = A.dailyTargetHit(150, 150);
+  const dtOver = A.dailyTargetHit(160, 150);
+  const dtOff = A.dailyTargetHit(120, 0);
+  const dtNull = A.dailyTargetHit(null, 150);
+  const dtNeg = A.dailyTargetHit(120, -5);
+  const keepDT = { points: A.stats.points, today: A.stats.today, desktop: A.stats.desktop, desktopMax: A.stats.desktopMax, mobile: A.stats.mobile, mobileMax: A.stats.mobileMax, signedIn: A.stats.signedIn, dailyTarget: A.state.dailyTarget, weekendOff: A.state.weekendOff, autoDaily: A.state.autoDaily, autoPaused: A.state.autoPaused };
+  A.stats.points = 9346; A.stats.signedIn = true; A.stats.today = 120; A.stats.desktop = 120; A.stats.desktopMax = 200; A.stats.mobile = 0; A.stats.mobileMax = 0;
+  A.state.dailyTarget = 150; A.state.weekendOff = false; A.state.autoDaily = false; A.state.autoPaused = false;
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const dtSimple = { num: sh.querySelector('.meter-num').textContent, of: sh.querySelector('.meter-of').textContent, label: sh.querySelector('.hero-label').textContent, hit: sh.querySelector('.meter').getAttribute('data-hit'), field: shown(sh.querySelector('.field.daily')) };
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const dtField = sh.querySelector('.field.daily');
+  const dtInput = dtField ? dtField.querySelector('input') : null;
+  const dtAdv = { num: sh.querySelector('.meter-num').textContent, of: sh.querySelector('.meter-of').textContent, label: sh.querySelector('.hero-label').textContent, hit: sh.querySelector('.meter').getAttribute('data-hit'), field: shown(dtField), fieldLabel: dtField ? dtField.querySelector('label span').textContent : '', value: dtInput ? dtInput.value : '', ring: getComputedStyle(sh.querySelector('.ring-fill')).stroke };
+  A.state.dailyTarget = 100;
+  A.render();
+  await new Promise((r) => setTimeout(r, 250));
+  const dtHit = { hit: sh.querySelector('.meter').getAttribute('data-hit'), ring: getComputedStyle(sh.querySelector('.ring-fill')).stroke, status: sh.querySelector('.status').textContent };
+  A.state.dailyTarget = keepDT.dailyTarget; A.state.weekendOff = keepDT.weekendOff; A.state.autoDaily = keepDT.autoDaily; A.state.autoPaused = keepDT.autoPaused;
+  A.stats.points = keepDT.points; A.stats.today = keepDT.today; A.stats.desktop = keepDT.desktop; A.stats.desktopMax = keepDT.desktopMax; A.stats.mobile = keepDT.mobile; A.stats.mobileMax = keepDT.mobileMax; A.stats.signedIn = keepDT.signedIn;
+  A.render();
+  add('dailyTarget', dt0 === false && dtEq === true && dtOver === true && dtOff === false && dtNull === false && dtNeg === false && dtSimple.num === '120' && dtSimple.of === 'of 150 pts' && dtSimple.label === 'Daily target' && dtSimple.hit === 'false' && dtSimple.field === false && dtAdv.num === '120' && dtAdv.of === 'of 150 pts' && dtAdv.label === 'Daily target' && dtAdv.hit === 'false' && dtAdv.field === true && dtAdv.fieldLabel === 'Daily target (0 = off)' && dtAdv.value === '150' && dtAdv.ring === 'rgb(233, 176, 74)' && dtHit.hit === 'true' && dtHit.ring === 'rgb(103, 211, 145)' && dtHit.status === 'Daily target reached · 100 pts · resumes after reset.',
+    JSON.stringify({ dt0, dtEq, dtOver, dtOff, dtNull, dtNeg, dtSimple, dtAdv, dtHit }));
+
+  // 41. 3.10.0: weekend off: Saturday and Sunday wait for Monday 00:00 local
+  const wkSat = new Date(2026, 11, 26, 12, 0, 0, 0).getTime();
+  const wkSun = new Date(2026, 11, 27, 23, 30, 0, 0).getTime();
+  const wkFri = new Date(2026, 11, 25, 12, 0, 0, 0).getTime();
+  const wkMon = new Date(2026, 11, 28, 0, 0, 0, 0).getTime();
+  const wkSatOn = A.weekendOffNow(wkSat, { weekendOff: true });
+  const wkSunOn = A.weekendOffNow(wkSun, { weekendOff: true });
+  const wkFriOn = A.weekendOffNow(wkFri, { weekendOff: true });
+  const wkSatOff = A.weekendOffNow(wkSat, { weekendOff: false });
+  const wkNone = A.weekendOffNow(wkSat, {});
+  const keepWK = { dailyTarget: A.state.dailyTarget, weekendOff: A.state.weekendOff, autoDaily: A.state.autoDaily, autoPaused: A.state.autoPaused };
+  A.state.dailyTarget = 0; A.state.weekendOff = true; A.state.autoDaily = false; A.state.autoPaused = false;
+  window.__raAdvance(24 * 3600000);
+  A.render();
+  const wkBtn = sh.querySelector('.weekendoff');
+  const wkAdv = { btn: shown(wkBtn), text: wkBtn ? wkBtn.textContent : '', pressed: wkBtn ? wkBtn.getAttribute('aria-pressed') : '', on: wkBtn ? wkBtn.classList.contains('on') : null, status: sh.querySelector('.status').textContent };
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const wkSimple = { btn: shown(sh.querySelector('.weekendoff')), status: sh.querySelector('.status').textContent };
+  if (uiOf() !== 'advanced') uiClick();
+  window.__raAdvance(-24 * 3600000);
+  A.state.dailyTarget = keepWK.dailyTarget; A.state.weekendOff = keepWK.weekendOff; A.state.autoDaily = keepWK.autoDaily; A.state.autoPaused = keepWK.autoPaused;
+  A.render();
+  add('weekendOff', wkSatOn === wkMon && wkSunOn === wkMon && wkFriOn === 0 && wkSatOff === 0 && wkNone === 0 && wkAdv.btn === true && wkAdv.text === 'weekend off' && wkAdv.pressed === 'true' && wkAdv.on === true && /^Weekend off · resumes Mon 00:00 \(1d 11h 5[89]m\)\.$/.test(wkAdv.status) && wkSimple.btn === false && wkSimple.status === 'Weekend off',
+    JSON.stringify({ wkSatOn, wkSunOn, wkFriOn, wkSatOff, wkNone, wkAdv, wkSimple }));
+
+  // 42. 3.10.0: quiet hours presets: the window text, the preset index and the select
+  const qp0 = A.quietWindowText(0, 7);
+  const qp1 = A.quietWindowText(22, 6);
+  const qpAt = A.quietPresetAt(23, 7);
+  const qpNone = A.quietPresetAt(1, 5);
+  const qpList = A.QUIET_PRESETS.map((p) => p[0] + '-' + p[1]).join('|');
+  const keepQP = { quietHours: A.state.quietHours, quietFrom: A.state.quietFrom, quietTo: A.state.quietTo };
+  A.state.quietHours = true; A.state.quietFrom = 0; A.state.quietTo = 7;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const qpSel = sh.querySelector('.quietwin');
+  const qpOpts = qpSel ? Array.from(qpSel.querySelectorAll('option')).map((o) => o.textContent) : [];
+  const qpBefore = { shown: shown(qpSel), value: qpSel ? qpSel.value : '', text: qpSel && qpSel.selectedOptions[0] ? qpSel.selectedOptions[0].textContent : '', opts: qpOpts };
+  if (qpSel) { qpSel.value = '2'; qpSel.dispatchEvent(new Event('change', { bubbles: true })); }
+  const qpAfter = { from: A.state.quietFrom, to: A.state.quietTo, label: sh.querySelector('.quiethours').textContent, value: sh.querySelector('.quietwin').value };
+  A.state.quietFrom = 1; A.state.quietTo = 5;
+  A.render();
+  const qpCustom = { value: sh.querySelector('.quietwin').value, text: sh.querySelector('.quietwin').selectedOptions[0].textContent, opts: Array.from(sh.querySelectorAll('.quietwin option')).map((o) => o.textContent), label: sh.querySelector('.quiethours').textContent };
+  if (uiOf() !== 'simple') uiClick();
+  A.render();
+  const qpSimple = shown(sh.querySelector('.quietwin'));
+  if (uiOf() !== 'advanced') uiClick();
+  A.state.quietHours = keepQP.quietHours; A.state.quietFrom = keepQP.quietFrom; A.state.quietTo = keepQP.quietTo;
+  A.render();
+  add('quietPresets', qp0 === '00–07' && qp1 === '22–06' && qpAt === 2 && qpNone === -1 && qpList === '0-7|22-6|23-7|21-8' && qpBefore.shown === true && qpBefore.value === '0' && qpBefore.text === '00–07' && qpBefore.opts.join('|') === '00–07|22–06|23–07|21–08' && qpAfter.from === 23 && qpAfter.to === 7 && qpAfter.label === 'quiet hours 23–07' && qpAfter.value === '2' && qpCustom.value === 'custom' && qpCustom.text === '01–05' && qpCustom.opts.join('|') === '00–07|22–06|23–07|21–08|01–05' && qpCustom.label === 'quiet hours 01–05' && qpSimple === false,
+    JSON.stringify({ qp0, qp1, qpAt, qpNone, qpList, qpBefore, qpAfter, qpCustom, qpSimple }));
+
+  // 43. 3.10.0: pause until tomorrow: the button, the status and the auto resume
+  const keepPU = { autoDaily: A.state.autoDaily, autoPaused: A.state.autoPaused, pausedUntil: A.state.pausedUntil, paused: A.state.paused, pausedAt: A.state.pausedAt, autoCooldownUntil: A.state.autoCooldownUntil, running: A.state.running, dailyOnly: A.state.dailyOnly, workTab: A.state.workTab };
+  A.state.autoDaily = true; A.state.autoPaused = false; A.state.pausedUntil = 0; A.state.paused = ''; A.state.pausedAt = 0; A.state.running = false; A.state.dailyOnly = false; A.state.workTab = false;
+  if (uiOf() !== 'advanced') uiClick();
+  A.render();
+  const puBtn = sh.querySelector('.pauseuntil');
+  const puBefore = { shown: shown(puBtn), text: puBtn ? puBtn.textContent : '', pressed: puBtn ? puBtn.getAttribute('aria-pressed') : '', on: puBtn ? puBtn.classList.contains('on') : null };
+  const puUntil = A.pauseUntilTomorrow();
+  const puAfter = { until: puUntil, paused: A.state.autoPaused, stored: A.state.pausedUntil, pressed: sh.querySelector('.pauseuntil').getAttribute('aria-pressed'), on: sh.querySelector('.pauseuntil').classList.contains('on'), status: sh.querySelector('.status').textContent };
+  const puEarly = A.autoRetryPaused(puUntil - 1000);
+  const puStill = A.state.autoPaused;
+  const puBack = A.autoRetryPaused(puUntil);
+  const puDone = { paused: A.state.autoPaused, stored: A.state.pausedUntil, autoDaily: A.state.autoDaily };
+  A.state.autoDaily = keepPU.autoDaily; A.state.autoPaused = keepPU.autoPaused; A.state.pausedUntil = keepPU.pausedUntil; A.state.paused = keepPU.paused; A.state.pausedAt = keepPU.pausedAt; A.state.autoCooldownUntil = keepPU.autoCooldownUntil; A.state.running = keepPU.running; A.state.dailyOnly = keepPU.dailyOnly; A.state.workTab = keepPU.workTab;
+  A.render();
+  add('pauseUntil', puBefore.shown === true && puBefore.text === 'pause until tomorrow' && puBefore.pressed === 'false' && puBefore.on === false && puUntil > Date.now() && puAfter.paused === true && puAfter.stored === puUntil && puAfter.pressed === 'true' && puAfter.on === true && /^Paused until tomorrow · resumes at \d\d:\d\d \(\d+h \d\dm\)\.$/.test(puAfter.status) && puEarly === false && puStill === true && puBack === true && puDone.paused === false && puDone.stored === 0 && puDone.autoDaily === true,
+    JSON.stringify({ puBefore, puUntil, puAfter, puEarly, puStill, puBack, puDone }));
 
   return { checks: out, info: { version: A.version, gate: A.gate, probe, gm: (window.__gmLog || []).length, injectErr: window.__raInjectErr || null } };
 };

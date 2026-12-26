@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.9.0",
+ "version": "3.10.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.9.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.10.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -123,7 +123,7 @@
   {
    "name": "back",
    "ok": true,
-   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.9.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.10.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
   },
   {
    "name": "forecast",
@@ -229,6 +229,26 @@
    "name": "distraction",
    "ok": true,
    "detail": "{\"dp0\":0,\"dpEdge\":0,\"dpMin\":60000,\"dpMax\":180000,\"dpRand\":0}"
+  },
+  {
+   "name": "dailyTarget",
+   "ok": true,
+   "detail": "{\"dt0\":false,\"dtEq\":true,\"dtOver\":true,\"dtOff\":false,\"dtNull\":false,\"dtNeg\":false,\"dtSimple\":{\"num\":\"120\",\"of\":\"of 150 pts\",\"label\":\"Daily target\",\"hit\":\"false\",\"field\":false},\"dtAdv\":{\"num\":\"120\",\"of\":\"of 150 pts\",\"label\":\"Daily target\",\"hit\":\"false\",\"field\":true,\"fieldLabel\":\"Daily target (0 = off)\",\"value\":\"150\",\"ring\":\"rgb(233, 176, 74)\"},\"dtHit\":{\"hit\":\"true\",\"ring\":\"rgb(103, 211, 145)\",\"stat"
+  },
+  {
+   "name": "weekendOff",
+   "ok": true,
+   "detail": "{\"wkSatOn\":1798437600000,\"wkSunOn\":1798437600000,\"wkFriOn\":0,\"wkSatOff\":0,\"wkNone\":0,\"wkAdv\":{\"btn\":true,\"text\":\"weekend off\",\"pressed\":\"true\",\"on\":true,\"status\":\"Weekend off · resumes Mon 00:00 (1d 11h 59m).\"},\"wkSimple\":{\"btn\":false,\"status\":\"Weekend off\"}}"
+  },
+  {
+   "name": "quietPresets",
+   "ok": true,
+   "detail": "{\"qp0\":\"00–07\",\"qp1\":\"22–06\",\"qpAt\":2,\"qpNone\":-1,\"qpList\":\"0-7|22-6|23-7|21-8\",\"qpBefore\":{\"shown\":true,\"value\":\"0\",\"text\":\"00–07\",\"opts\":[\"00–07\",\"22–06\",\"23–07\",\"21–08\"]},\"qpAfter\":{\"from\":23,\"to\":7,\"label\":\"quiet hours 23–07\",\"value\":\"2\"},\"qpCustom\":{\"value\":\"custom\",\"text\":\"01–05\",\"opts\":[\"00–07\",\"22–06\",\"23–07\",\"21–08\",\"01–05\"],\"label\":\"quiet hours 01–05\"},\"qpSimple\":false}"
+  },
+  {
+   "name": "pauseUntil",
+   "ok": true,
+   "detail": "{\"puBefore\":{\"shown\":true,\"text\":\"pause until tomorrow\",\"pressed\":\"false\",\"on\":false},\"puUntil\":1798272000405,\"puAfter\":{\"until\":1798272000405,\"paused\":true,\"stored\":1798272000405,\"pressed\":\"true\",\"on\":true,\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"puEarly\":false,\"puStill\":true,\"puBack\":true,\"puDone\":{\"paused\":false,\"stored\":0,\"autoDaily\":true}}"
   }
  ],
  "errors": []
