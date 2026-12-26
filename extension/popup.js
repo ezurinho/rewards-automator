@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.10.0';
+let version = '3.11.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' },
   { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' },
-  { v: '3.9.0', text: 'quiet hours, year in points, polish' },
-  { v: '3.8.0', text: 'yearly report, related searches, polish' }
+  { v: '3.9.0', text: 'quiet hours, year in points, polish' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -166,17 +166,19 @@ function paint() {
   else if (blocked) state = 'blocked';
   else if (!tab) state = 'off';
   else if (!injected) state = 'idle';
-  else if (st && st.paused) state = 'paused';
+  else if (st && (st.paused || st.autoPaused)) state = 'paused';
   else if (st && st.running) state = 'running';
   else if (st && st.dailyOnly) state = 'daily';
   const quiet = !!(state === 'running' && st && st.quiet && st.quiet.active);
   const weekend = !!(state === 'running' && st && st.weekend && st.weekend.active);
   const targetHit = !!(st && st.target && st.target.on && st.target.hit);
+  const snooze = !!(state === 'paused' && st && st.autoPaused && st.pausedKind === 'snooze');
+  const weekHit = !!(st && st.weekTarget && st.weekTarget.on && st.weekTarget.hit);
   $('wrap').setAttribute('data-state', state);
   const pill = $('pill');
-  const pillState = (suspended || blocked || !tab || !injected) ? state : weekend ? 'weekend' : targetHit ? 'target' : quiet ? 'quiet' : state;
+  const pillState = (suspended || blocked || !tab || !injected) ? state : weekend ? 'weekend' : targetHit ? 'target' : weekHit ? 'week' : quiet ? 'quiet' : snooze ? 'snooze' : state;
   pill.setAttribute('data-state', pillState);
-  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : weekend ? 'weekend off' : targetHit ? 'target reached' : quiet ? 'quiet hours' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
+  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : weekend ? 'weekend off' : targetHit ? 'target reached' : weekHit ? 'weekly target' : quiet ? 'quiet hours' : snooze ? 'paused 1h' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
   const mode = $('mode');
   mode.hidden = !(st && st.edge && !blocked && !suspended);
   $('susp').hidden = !suspended;

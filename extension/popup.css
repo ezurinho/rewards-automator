@@ -55,6 +55,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .pill[data-state="running"]::before { animation: pulse 1.6s ease-in-out infinite; }
 .pill[data-state="daily"] { color: var(--brass); border-color: rgba(233, 176, 74, .45); background: rgba(233, 176, 74, .12); }
 .pill[data-state="paused"] { color: var(--warn); border-color: rgba(240, 197, 90, .45); background: rgba(240, 197, 90, .12); }
+.pill[data-state="snooze"] { color: var(--warn); border-color: rgba(240, 197, 90, .45); background: rgba(240, 197, 90, .12); }
+.pill[data-state="snooze"]::before { box-shadow: 0 0 0 3px rgba(240, 197, 90, .18); }
+.pill[data-state="week"] { color: var(--brass); border-color: rgba(233, 176, 74, .45); background: rgba(233, 176, 74, .12); }
+.pill[data-state="week"]::before { box-shadow: 0 0 0 3px rgba(233, 176, 74, .18); }
 .pill[data-state="quiet"] { color: #9db8ff; border-color: rgba(157, 184, 255, .45); background: rgba(157, 184, 255, .12); }
 .pill[data-state="quiet"]::before { box-shadow: 0 0 0 3px rgba(157, 184, 255, .18); }
 .pill[data-state="weekend"] { color: #9db8ff; border-color: rgba(157, 184, 255, .45); background: rgba(157, 184, 255, .12); }

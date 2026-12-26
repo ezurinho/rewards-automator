@@ -223,6 +223,6 @@ test('3.0.3: the credit sites write the log and the panel has the log nodes', ()
   assert.match(source, /else if \(g\.status === 'locked' && g\.unlockNote\) meta\.push\(g\.unlockNote\);/);
   assert.match(source, /function overSearchWarning\(total, done, needNow\)/);
   assert.match(source, /if \(over\) over = overSearchWarning\(total, done, needNow\);/);
-  assert.match(source, /@version\s+3\.10\.0/);
-  assert.match(source, /const VERSION = '3\.10\.0';/);
+  assert.match(source, /@version\s+3\.11\.0/);
+  assert.match(source, /const VERSION = '3\.11\.0';/);
 });

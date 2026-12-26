@@ -146,6 +146,6 @@ test('3.0.3: a card that unlocks in N days is locked, not pending', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.10\.0/);
-  assert.match(source, /const VERSION = '3\.10\.0';/);
+  assert.match(source, /@version\s+3\.11\.0/);
+  assert.match(source, /const VERSION = '3\.11\.0';/);
 });

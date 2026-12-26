@@ -641,6 +641,24 @@ async function metrics(page) {
       pauseUntilText: sh.querySelector('.pauseuntil') && sh.querySelector('.pauseuntil').textContent,
       pauseUntilPressed: sh.querySelector('.pauseuntil') && sh.querySelector('.pauseuntil').getAttribute('aria-pressed'),
       pauseUntilOn: sh.querySelector('.pauseuntil') ? sh.querySelector('.pauseuntil').classList.contains('on') : null,
+      weeklyFieldShown: shown(sh.querySelector('.field.weekly')),
+      weeklyFieldLabel: sh.querySelector('.field.weekly label span') && sh.querySelector('.field.weekly label span').textContent,
+      weeklyFieldValue: sh.querySelector('.field.weekly input') && sh.querySelector('.field.weekly input').value,
+      weeklyFieldW: sh.querySelector('.field.weekly') ? Math.round(sh.querySelector('.field.weekly').getBoundingClientRect().width) : 0,
+      gapFieldShown: shown(sh.querySelector('.field.gap')),
+      gapFieldLabel: sh.querySelector('.field.gap label span') && sh.querySelector('.field.gap label span').textContent,
+      gapPresetShown: shown(sh.querySelector('.gappreset')),
+      gapPresetValue: sh.querySelector('.gappreset') && sh.querySelector('.gappreset').value,
+      gapPresetText: sh.querySelector('.gappreset') && sh.querySelector('.gappreset').selectedOptions && sh.querySelector('.gappreset').selectedOptions[0] ? sh.querySelector('.gappreset').selectedOptions[0].textContent : '',
+      gapPresetOptions: Array.from(sh.querySelectorAll('.gappreset option')).map((n) => n.textContent),
+      snoozeBtnShown: shown(sh.querySelector('.snooze')),
+      snoozeBtnText: sh.querySelector('.snooze') && sh.querySelector('.snooze').textContent,
+      snoozeBtnPressed: sh.querySelector('.snooze') && sh.querySelector('.snooze').getAttribute('aria-pressed'),
+      snoozeBtnOn: sh.querySelector('.snooze') ? sh.querySelector('.snooze').classList.contains('on') : null,
+      copySettingsShown: shown(sh.querySelector('.copysettings')),
+      copySettingsText: sh.querySelector('.copysettings') && sh.querySelector('.copysettings').textContent,
+      pasteSettingsShown: shown(sh.querySelector('.pastesettings')),
+      pasteSettingsText: sh.querySelector('.pastesettings') && sh.querySelector('.pastesettings').textContent,
       meterHit: sh.querySelector('.meter') && sh.querySelector('.meter').getAttribute('data-hit'),
       ctaLabel: sh.querySelector('.ctalabel') && sh.querySelector('.ctalabel').textContent,
       ringStroke: ring ? getComputedStyle(ring).stroke : '',
@@ -2343,7 +2361,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.10.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.11.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -2905,7 +2923,7 @@ for (const kind of ['same', 'error']) {
   sat.setDate(sat.getDate() + (sat.getDay() === 6 ? 0 : (6 - sat.getDay() + 7) % 7));
   const clockOffset = sat.getTime() - Date.now();
   const seed = JSON.stringify({ dailyTarget: 150, weekendOff: true, quietHours: true, quietFrom: 22, quietTo: 6, autoDaily: false });
-  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, state: seed, clockOffset: clockOffset, wait: 1800 });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, state: seed, clockOffset: clockOffset, wait: 1800, noClaim: true });
   await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.desktop = 120; A.stats.desktopMax = 200; A.stats.today = 120; A.render(); });
   await page.waitForTimeout(150);
   const simple = await metrics(page);
@@ -2938,6 +2956,56 @@ for (const kind of ['same', 'error']) {
     hit: { meterNum: hit.meterNum, meterOf: hit.meterOf, heroLabel: hit.heroLabel, meterHit: hit.meterHit, ringStroke: hit.ringStroke, fillBg: hit.fillBg, status: hit.statusText },
     preset: { quietWinValue: preset.quietWinValue, quietWinText: preset.quietWinText, quietBtnText: preset.quietBtnText, quietWinOptions: preset.quietWinOptions },
     paused: { pauseUntilPressed: paused.pauseUntilPressed, pauseUntilOn: paused.pauseUntilOn, status: paused.statusText, ctaLabel: paused.ctaLabel }
+  };
+}
+
+// 3.11.0: snooze, weekly target, gap presets and the settings backup. The
+// clock sits on a Saturday noon local; the week has 840 pts, so a weekly
+// target of 800 is hit. Snooze pauses auto for one hour. The gap preset sets
+// Min and Max in one click. Copy and paste settings flash the status.
+{
+  const now = new Date();
+  const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  sat.setDate(sat.getDate() + (sat.getDay() === 6 ? 0 : (6 - sat.getDay() + 7) % 7));
+  const clockOffset = sat.getTime() - Date.now();
+  const seed = JSON.stringify({ weeklyTarget: 800, autoDaily: false });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, state: seed, clockOffset: clockOffset, wait: 1800, clipboard: true, noClaim: true });
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.desktop = 120; A.stats.desktopMax = 200; A.stats.today = 120; A.render(); });
+  await page.waitForTimeout(150);
+  const simple = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  const advanced = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-snooze-weekly-advanced-1440x900.png') });
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.state.autoDaily = true; A.render(); const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.snooze'); if (b) b.click(); });
+  await page.waitForTimeout(250);
+  const snooze = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
+  const snoozeSimple = await metrics(page);
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.state.autoPaused = false; A.state.pausedUntil = 0; A.state.pausedKind = ''; A.state.autoDaily = false; A.render(); });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const s = sh.querySelector('.gappreset'); if (s) { s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); } });
+  await page.waitForTimeout(250);
+  const gap = await metrics(page);
+  await page.screenshot({ path: path.join(outDir, 'panel-settings-backup-advanced-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.copysettings'); if (b) b.click(); });
+  let copied = '';
+  for (let i = 0; i < 30 && copied !== 'Settings copied' && copied !== 'Copy failed'; i += 1) { await page.waitForTimeout(100); copied = await page.evaluate(() => document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent); }
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.pastesettings'); if (b) b.click(); });
+  let restored = '';
+  for (let i = 0; i < 30 && restored !== 'Settings restored' && restored !== 'Clipboard blocked' && restored !== 'Not rewards-automator settings'; i += 1) { await page.waitForTimeout(100); restored = await page.evaluate(() => document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent); }
+  const afterPaste = await metrics(page);
+  await ctx.close();
+  result.snoozeWeekly = {
+    simple: { ui: simple.ui, weeklyFieldShown: simple.weeklyFieldShown, gapPresetShown: simple.gapPresetShown, snoozeBtnShown: simple.snoozeBtnShown, copySettingsShown: simple.copySettingsShown, pasteSettingsShown: simple.pasteSettingsShown, status: simple.statusText, inside: simple.inside, overflow: simple.overflow },
+    advanced: { ui: advanced.ui, weeklyFieldShown: advanced.weeklyFieldShown, weeklyFieldLabel: advanced.weeklyFieldLabel, weeklyFieldValue: advanced.weeklyFieldValue, weeklyFieldW: advanced.weeklyFieldW, gridW: advanced.gridW, gapFieldShown: advanced.gapFieldShown, gapFieldLabel: advanced.gapFieldLabel, gapPresetShown: advanced.gapPresetShown, gapPresetValue: advanced.gapPresetValue, gapPresetText: advanced.gapPresetText, gapPresetOptions: advanced.gapPresetOptions, snoozeBtnShown: advanced.snoozeBtnShown, snoozeBtnText: advanced.snoozeBtnText, snoozeBtnPressed: advanced.snoozeBtnPressed, snoozeBtnOn: advanced.snoozeBtnOn, copySettingsShown: advanced.copySettingsShown, copySettingsText: advanced.copySettingsText, pasteSettingsShown: advanced.pasteSettingsShown, pasteSettingsText: advanced.pasteSettingsText, status: advanced.statusText, inside: advanced.inside, overflow: advanced.overflow },
+    snooze: { snoozeBtnPressed: snooze.snoozeBtnPressed, snoozeBtnOn: snooze.snoozeBtnOn, status: snooze.statusText, ctaLabel: snooze.ctaLabel },
+    snoozeSimple: { status: snoozeSimple.statusText, snoozeBtnShown: snoozeSimple.snoozeBtnShown },
+    gap: { gapPresetValue: gap.gapPresetValue, gapPresetText: gap.gapPresetText, status: gap.statusText },
+    backup: { copied: copied, restored: restored, status: afterPaste.statusText, gapPresetValue: afterPaste.gapPresetValue, weeklyFieldValue: afterPaste.weeklyFieldValue }
   };
 }
 
@@ -2996,7 +3064,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === false && v.simple.weekRecapShown === true && v.simple.weekRecapH > 90 && v.simple.weekRecapH < 150
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.10.0' && v.simple.whatsNewText === 'New in 3.10.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.11.0' && v.simple.whatsNewText === 'New in 3.11.0: snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -3022,7 +3090,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.weekRecapShown === true && v.advanced.weekRecapThis === '+840 pts' && v.advanced.weekRecapGoalBtn === 'change goal' && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.10.0' && v.advanced.whatsNewText === 'New in 3.10.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.11.0' && v.advanced.whatsNewText === 'New in 3.11.0: snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -3318,8 +3386,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === false && result.report.weekRecapShown === true && result.report.weekRecapThis === '+1,491 pts' && result.report.weekRecapPrev === '+900 pts' && result.report.weekRecapDelta === '+591 pts vs last week' && result.report.weekRecapDeltaKind === 'up' && result.report.weekRecapBest === '771 pts' && /^best · \d\d\/\d\d$/.test(result.report.weekRecapBestLabel || '') && result.report.weekRecapStreak === '108 days' && result.report.weekRecapGoalKind === 'open' && result.report.weekRecapGoalTitle === '$10 Xbox gift card' && result.report.weekRecapGoalBtn === 'change goal' && result.report.weekRecapTasks === '53 tasks done · ~21 min saved' && /^this week \+1,491 pts · avg \d+\/day · last week \+900 pts · \+591 pts vs last week · best day 771 pts on \d\d\/\d\d · streak 108 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekRecapTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.10.0' && result.whatsNew.first.text === 'New in 3.10.0: daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish · yearly report, related searches, polish' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.10.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.11.0' && result.whatsNew.first.text === 'New in 3.11.0: snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.11.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -3355,7 +3423,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.10\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.11\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -3396,7 +3464,14 @@ const ok = result.errors.length === 0
   && result.targetWeekend.weekendOff.weekendBtnPressed === 'false' && result.targetWeekend.weekendOff.weekendBtnOn === false && result.targetWeekend.weekendOff.status === 'Auto is off. Switch it on: 30 pts left (6 searches).'
   && result.targetWeekend.hit.meterNum === '120' && result.targetWeekend.hit.meterOf === 'of 100 pts' && result.targetWeekend.hit.heroLabel === 'Daily target' && result.targetWeekend.hit.meterHit === 'true' && result.targetWeekend.hit.ringStroke === 'rgb(103, 211, 145)' && /rgb\(103, 211, 145\)/.test(result.targetWeekend.hit.fillBg || '') && result.targetWeekend.hit.status === 'Daily target reached · 100 pts · resumes after reset.'
   && result.targetWeekend.preset.quietWinValue === '2' && result.targetWeekend.preset.quietWinText === '23–07' && result.targetWeekend.preset.quietBtnText === 'quiet hours 23–07' && result.targetWeekend.preset.quietWinOptions.join('|') === '00–07|22–06|23–07|21–08'
-  && result.targetWeekend.paused.pauseUntilPressed === 'true' && result.targetWeekend.paused.pauseUntilOn === true && /^Paused until tomorrow · resumes at \d\d:\d\d \(\d+h \d\dm\)\.$/.test(result.targetWeekend.paused.status || '') && result.targetWeekend.paused.ctaLabel === 'Resume auto';
+  && result.targetWeekend.paused.pauseUntilPressed === 'true' && result.targetWeekend.paused.pauseUntilOn === true && /^Paused until tomorrow · resumes at \d\d:\d\d \(\d+h \d\dm\)\.$/.test(result.targetWeekend.paused.status || '') && result.targetWeekend.paused.ctaLabel === 'Resume auto'
+  && result.snoozeWeekly.simple.ui === 'simple' && result.snoozeWeekly.simple.weeklyFieldShown === false && result.snoozeWeekly.simple.gapPresetShown === false && result.snoozeWeekly.simple.snoozeBtnShown === false && result.snoozeWeekly.simple.copySettingsShown === false && result.snoozeWeekly.simple.pasteSettingsShown === false && result.snoozeWeekly.simple.status === 'Weekly target reached' && result.snoozeWeekly.simple.inside && result.snoozeWeekly.simple.overflow <= 1
+  && result.snoozeWeekly.advanced.ui === 'advanced' && result.snoozeWeekly.advanced.weeklyFieldShown === true && result.snoozeWeekly.advanced.weeklyFieldLabel === 'Weekly target (0 = off)' && result.snoozeWeekly.advanced.weeklyFieldValue === '800' && result.snoozeWeekly.advanced.weeklyFieldW >= result.snoozeWeekly.advanced.gridW - 30 && result.snoozeWeekly.advanced.gapFieldShown === true && result.snoozeWeekly.advanced.gapFieldLabel === 'Gap preset' && result.snoozeWeekly.advanced.gapPresetShown === true && result.snoozeWeekly.advanced.gapPresetValue === 'custom' && result.snoozeWeekly.advanced.gapPresetText === 'custom' && result.snoozeWeekly.advanced.gapPresetOptions.join('|') === 'custom|45–90 s|60–120 s|90–180 s' && result.snoozeWeekly.advanced.snoozeBtnShown === true && result.snoozeWeekly.advanced.snoozeBtnText === 'pause 1 hour' && result.snoozeWeekly.advanced.snoozeBtnPressed === 'false' && result.snoozeWeekly.advanced.snoozeBtnOn === false && result.snoozeWeekly.advanced.copySettingsShown === true && result.snoozeWeekly.advanced.copySettingsText === 'copy settings' && result.snoozeWeekly.advanced.pasteSettingsShown === true && result.snoozeWeekly.advanced.pasteSettingsText === 'paste settings' && /^Weekly target reached · 800 pts · resumes Mon 00:00 \(1d 11h 5[89]m\)\.$/.test(result.snoozeWeekly.advanced.status || '') && result.snoozeWeekly.advanced.inside && result.snoozeWeekly.advanced.overflow <= 1
+  && result.snoozeWeekly.snooze.snoozeBtnPressed === 'true' && result.snoozeWeekly.snooze.snoozeBtnOn === true && /^Paused for 1 hour · resumes at \d\d:\d\d \((1h 00m|\d+m \d\ds)\)\.$/.test(result.snoozeWeekly.snooze.status || '') && result.snoozeWeekly.snooze.ctaLabel === 'Resume auto'
+  && result.snoozeWeekly.snoozeSimple.status === 'Paused for 1 hour' && result.snoozeWeekly.snoozeSimple.snoozeBtnShown === false
+  && result.snoozeWeekly.gap.gapPresetValue === '1' && result.snoozeWeekly.gap.gapPresetText === '60–120 s' && /^Weekly target reached · 800 pts/.test(result.snoozeWeekly.gap.status || '')
+  && result.snoozeWeekly.backup.copied === 'Settings copied' && result.snoozeWeekly.backup.restored === 'Settings restored' && result.snoozeWeekly.backup.gapPresetValue === '1' && result.snoozeWeekly.backup.weeklyFieldValue === '800'
+;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
