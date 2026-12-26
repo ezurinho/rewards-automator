@@ -306,7 +306,7 @@ test('2.51.0: last run summary shows earned points and warns when nothing counte
 
 test('2.51.0: Advanced shows the debug line, Simple stays clean', () => {
   assert.match(source, /const debugLine = el\('div', \{ class: 'debugline', hidden: true, text: '' \}\);/);
-  assert.match(source, /autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, snoozeBtn, copySettingsBtn, pasteSettingsBtn, debugLine, changelog, foot\);/);
+  assert.match(source, /autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, snoozeBtn, snoozeWin, copySettingsBtn, pasteSettingsBtn, resetSettingsBtn, debugLine, changelog, foot\);/);
   assert.match(source, /function paintDebug\(\) \{/);
   assert.match(source, /refs\.debugLine\.textContent = 'debug \\u00b7 ' \+ bits\.join\(' \\u00b7 '\);/);
   assert.match(source, /bits\.push\('retries ' \+ \(Number\(state\.recovered\) \|\| 0\)\);/);
@@ -341,8 +341,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+3\.11\.0/);
-  assert.match(source, /const VERSION = '3\.11\.0';/);
+  assert.match(source, /@version\s+3\.12\.0/);
+  assert.match(source, /const VERSION = '3\.12\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 

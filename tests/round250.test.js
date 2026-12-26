@@ -224,7 +224,7 @@ test('2.50.0: one theme root for the card and the chip', () => {
 });
 
 test('2.50.0: the panel order puts the hero and the main button first', () => {
-  assert.match(source, /head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, snoozeBtn, copySettingsBtn, pasteSettingsBtn, debugLine, changelog, foot\);/);
+  assert.match(source, /head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, snoozeBtn, snoozeWin, copySettingsBtn, pasteSettingsBtn, resetSettingsBtn, debugLine, changelog, foot\);/);
   assert.match(css, /\.modes\{display:flex;gap:4px;margin:5px 14px 0;padding:2px;border-radius:14px;/);
   assert.match(css, /\.today\{margin:8px 14px 0;padding:6px 0 0;border-top:1px solid var\(--line-soft\);background:none;border-radius:0;box-shadow:none\}/);
   assert.match(css, /\.gitem\{display:flex;align-items:center;gap:8px;font-size:12\.5px;line-height:1\.35;padding:4px 2px;border:0;border-bottom:1px solid var\(--line-soft\)/);
@@ -256,6 +256,6 @@ test('2.50.0: plain copy and no filler words', () => {
 });
 
 test('2.50.0: version pins', () => {
-  assert.match(source, /@version\s+3\.11\.0/);
-  assert.match(source, /const VERSION = '3\.11\.0';/);
+  assert.match(source, /@version\s+3\.12\.0/);
+  assert.match(source, /const VERSION = '3\.12\.0';/);
 });

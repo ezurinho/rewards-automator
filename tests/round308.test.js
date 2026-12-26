@@ -206,7 +206,7 @@ test('3.0.8: the README, CHANGELOG and research doc cover 3.0.8', () => {
   assert.match(doc, /3\.0\.8/);
   assert.match(doc, /WebView2/);
   assert.match(doc, /repair/i);
-  assert.match(source, /\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \}/);
+  assert.match(source, /\{ v: '3\.12\.0', text: 'my search words, target bar, reset, snooze' \}/);
 });
 
 // ---- 3.0.8 Edge pivot: the extension and the Edge API mode -----------------
@@ -355,6 +355,7 @@ test('3.0.8: the extension hook gives the popup the status and the Start / Stop 
     'const startRun = () => { deps.calls.push("start"); state.running = true; };',
     'const stopRun = () => { deps.calls.push("stop"); state.running = false; };',
     'const runDailyNow = () => { deps.calls.push("daily"); };',
+    'const clampInt = (v, lo, hi, fb) => { let n = Number(v); if (!Number.isFinite(n)) n = fb; n = Math.round(n); if (n < lo) n = lo; if (n > hi) n = hi; return n; };',
     'const window = {};',
     'window.__RA_EXT__ = "3.0.8";',
     extractFn('installExtHook'),
@@ -390,7 +391,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   const manifest = JSON.parse(ext('manifest.json'));
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Rewards Automator');
-  assert.equal(manifest.version, '3.11.0');
+  assert.equal(manifest.version, '3.12.0');
   for (const p of ['storage', 'unlimitedStorage', 'tabs', 'scripting', 'alarms', 'notifications', 'declarativeNetRequest']) {
     assert.ok(manifest.permissions.includes(p), 'permission ' + p);
   }
@@ -415,7 +416,7 @@ test('3.0.8: the Edge extension package is complete and matches the userscript',
   for (const fn of ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_xmlhttpRequest', 'GM_openInTab', 'GM_notification', 'GM_registerMenuCommand']) {
     assert.match(shim, new RegExp('globalThis\\.' + fn + ' = ' + fn + ';'), 'shim defines ' + fn);
   }
-  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.11\.0';/);
+  assert.match(shim, /globalThis\.__RA_EXT__ = '3\.12\.0';/);
   assert.match(shim, /chrome\.storage\.local\.set\(\{ \[key\]: value \}\);/);
   assert.match(shim, /chrome\.storage\.onChanged\.addListener/);
   assert.match(shim, /chrome\.runtime\.sendMessage\(\{\n                t: 'ra-http'/);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.11.0
+// @version      3.12.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.11.0';
+    const VERSION = '3.12.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.12.0', text: 'my search words, target bar, reset, snooze' },
         { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' },
-        { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' },
-        { v: '3.9.0', text: 'quiet hours, year in points, polish' }
+        { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -259,6 +259,8 @@
         pausedUntil: 0,      // 3.10.0: pause until tomorrow: auto comes back by itself after this time
         pausedKind: '',      // 3.11.0: 'tomorrow' or 'snooze': what the pausedUntil pause is
         weeklyTarget: 0,     // 3.11.0: stop searching when this week's points reach this number (0 = off)
+        snoozeMin: 60,       // 3.12.0: snooze length in minutes (15, 60 or 240; 5 to 720)
+        customQueries: '',   // 3.12.0: the user's own search words, comma separated, mixed into the searches
         goalCelebrated: '',  // 3.9.0: the goal id already celebrated, so the glow and the note show once
         pos: null,
         panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
@@ -340,6 +342,8 @@
         out.pausedUntil = s && typeof s === 'object' ? Math.max(0, Number(s.pausedUntil) || 0) : 0;
         out.pausedKind = s && typeof s === 'object' && (s.pausedKind === 'tomorrow' || s.pausedKind === 'snooze') ? s.pausedKind : '';
         out.weeklyTarget = clampInt(s && typeof s === 'object' && s.weeklyTarget != null ? s.weeklyTarget : 0, 0, 5000, 0);
+        out.snoozeMin = clampInt(s && typeof s === 'object' && s.snoozeMin != null ? s.snoozeMin : 60, 5, 720, 60);
+        out.customQueries = s && typeof s === 'object' && typeof s.customQueries === 'string' ? s.customQueries.slice(0, 300) : '';
         out.goalCelebrated = s && typeof s === 'object' && typeof s.goalCelebrated === 'string' ? s.goalCelebrated.slice(0, 80) : '';
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
@@ -1686,9 +1690,17 @@
         }
     }
 
+    // 3.12.0: how often the user's own search words win over the built-in pool.
+    const CUSTOM_QUERY_CHANCE = 0.35;
     function corpusPick() {
         rotateUsed();
         const seen = typeof recentQueries === 'function' ? recentQueries() : state.used.queries.map(q => q.toLowerCase());
+        // 3.12.0: the user's own search words come first now and then.
+        const custom = typeof parseCustomQueries === 'function' ? parseCustomQueries(state.customQueries) : [];
+        if (custom.length > 0 && rand(0, 1) < CUSTOM_QUERY_CHANCE) {
+            const freshCustom = custom.filter(function (q) { return typeof querySeen === 'function' ? !querySeen(q, seen) : !seen.includes(q.toLowerCase()); });
+            if (freshCustom.length > 0) return freshCustom[randInt(0, freshCustom.length - 1)];
+        }
         const hour = new Date().getHours();
         const list = corpusFor(queryLang());
         const pool = (hour < 8 || hour > 18) ? list.corpus.concat(list.hints) : list.corpus;
@@ -2954,7 +2966,8 @@
         return end.getTime();
     }
     // 3.11.0: search gap presets: one click sets Min (ms) and Max (ms).
-    const GAP_PRESETS = [[45000, 90000], [60000, 120000], [90000, 180000]];
+    // 3.12.0: the default gap (45–150 s) is a preset too.
+    const GAP_PRESETS = [[45000, 90000], [60000, 120000], [90000, 180000], [45000, 150000]];
     function gapPresetText(min, max) {
         return Math.round(Number(min) / 1000) + '–' + Math.round(Number(max) / 1000) + ' s';
     }
@@ -2966,9 +2979,56 @@
         }
         return -1;
     }
+    // 3.12.0: snooze presets: 15 minutes, 1 hour and 4 hours. The default is 1 hour.
+    const SNOOZE_PRESETS = [[15, '15 min'], [60, '1 hour'], [240, '4 hours']];
+    function snoozeMs(min) {
+        return clampInt(min, 5, 720, 60) * 60000;
+    }
+    function snoozeLabel(min) {
+        const m = clampInt(min, 5, 720, 60);
+        if (m % 60 === 0) return (m / 60) + (m === 60 ? ' hour' : ' hours');
+        return m + ' min';
+    }
+    function snoozePresetAt(min) {
+        const m = clampInt(min, 5, 720, 60);
+        for (let i = 0; i < SNOOZE_PRESETS.length; i += 1) {
+            if (SNOOZE_PRESETS[i][0] === m) return i;
+        }
+        return -1;
+    }
+    // 3.12.0: the user's own search words: comma, semicolon or new line
+    // separated, trimmed, no repeats, up to 20 words of 60 characters.
+    function parseCustomQueries(text) {
+        const raw = String(text == null ? '' : text);
+        const out = [];
+        const seen = {};
+        raw.split(/[,\n;]+/).forEach(function (part) {
+            const q = part.replace(/\s+/g, ' ').trim().slice(0, 60);
+            if (!q) return;
+            const k = q.toLowerCase();
+            if (seen[k]) return;
+            seen[k] = true;
+            if (out.length < 20) out.push(q);
+        });
+        return out;
+    }
+    // 3.12.0: the weekly target progress for the weekly report card: how many
+    // of the target points are in, the percent and a short line. Off when 0.
+    function weeklyTargetInfo(weekPoints, target) {
+        const t = Math.floor(Number(target) || 0);
+        if (t <= 0) return { on: false, hit: false, left: 0, pct: 0, pctText: '', line: '' };
+        const raw = weekPoints == null ? 0 : Number(weekPoints);
+        const pts = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+        const hit = pts >= t;
+        const left = Math.max(0, t - pts);
+        const pct = Math.max(0, Math.min(100, Math.round(pts / t * 100)));
+        const pctText = Math.round(pts / t * 100) + '%';
+        const line = fmtPts(pts) + ' of ' + fmtPts(t) + ' pts · ' + (hit ? 'hit' : fmtPts(left) + ' to go');
+        return { on: true, hit: hit, left: left, pct: pct, pctText: pctText, line: line };
+    }
     // 3.11.0: settings backup. Copy the settings (not the progress) as text and
     // paste them on another browser or PC. The goal goes with them.
-    const SETTINGS_KEYS = ['autoDaily', 'dailyTarget', 'weeklyTarget', 'weekendOff', 'quietHours', 'quietFrom', 'quietTo', 'minMs', 'maxMs', 'desktopCount', 'mobileCount', 'tabTitle', 'showGoals', 'hideDone', 'notify'];
+    const SETTINGS_KEYS = ['autoDaily', 'dailyTarget', 'weeklyTarget', 'weekendOff', 'quietHours', 'quietFrom', 'quietTo', 'minMs', 'maxMs', 'desktopCount', 'mobileCount', 'tabTitle', 'showGoals', 'hideDone', 'notify', 'snoozeMin', 'customQueries'];
     function settingsExport(st, goal, extra) {
         const s = st || {};
         const out = { app: 'rewards-automator', v: 1, version: VERSION, state: {}, goal: null };
@@ -2998,6 +3058,8 @@
         if (src.maxMs != null) st.maxMs = clampInt(src.maxMs, MIN_DELAY, 300000, 150000);
         if (src.desktopCount != null) st.desktopCount = clampInt(src.desktopCount, 0, MAX_COUNT, 5);
         if (src.mobileCount != null) st.mobileCount = clampInt(src.mobileCount, 0, MAX_COUNT, 0);
+        if (src.snoozeMin != null) st.snoozeMin = clampInt(src.snoozeMin, 5, 720, 60);
+        if (typeof src.customQueries === 'string') st.customQueries = src.customQueries.slice(0, 300);
         if (st.minMs != null && st.maxMs != null && st.maxMs < st.minMs) st.maxMs = st.minMs;
         const g = o.goal && typeof o.goal === 'object' && o.goal.title && Number(o.goal.points) > 0 ? { kind: o.goal.kind === 'custom' ? 'custom' : 'reward', id: String(o.goal.id || '').slice(0, 80), title: String(o.goal.title).slice(0, 80), points: clampInt(o.goal.points, 1, 1000000, 1) } : null;
         const extra = {};
@@ -3005,6 +3067,14 @@
         if (o.ui === 'simple' || o.ui === 'advanced') extra.ui = o.ui;
         if (o.rgb === 'on' || o.rgb === 'off') extra.rgb = o.rgb;
         return { ok: true, state: st, goal: g, extra: extra };
+    }
+    // 3.12.0: reset the settings to the defaults. The goal, the progress and
+    // the history stay.
+    function resetSettings() {
+        SETTINGS_KEYS.forEach(function (k) { if (DEFAULTS[k] !== undefined) state[k] = DEFAULTS[k]; });
+        save();
+        render();
+        flashStatus('Settings reset');
     }
     // 3.9.0: now and then a person gets distracted for a minute or two.
     function distractionPause(rnd) {
@@ -8079,11 +8149,12 @@
         const t = now == null ? Date.now() : now;
         return pauseUntil(dailyDayResetAt(t), 'tomorrow', t);
     }
-    // 3.11.0: snooze: pause auto for one hour, then it comes back by itself.
+    // 3.11.0: snooze: pause auto for a while, then it comes back by itself.
+    // 3.12.0: the length comes from the snooze presets (default 1 hour).
     const SNOOZE_MS = 3600000;
     function snoozeAuto(now) {
         const t = now == null ? Date.now() : now;
-        return pauseUntil(t + SNOOZE_MS, 'snooze', t);
+        return pauseUntil(t + snoozeMs(state.snoozeMin), 'snooze', t);
     }
     // 2.54.0: another tab is working right now (fresh worker ping in storage).
     function otherWorkerFresh(now) {
@@ -15476,6 +15547,8 @@
     // catalog has a dollar rate.
     let weekRecapSig = '';
     let wrCopyFlashUntil = 0;
+    let resetArmUntil = 0;
+    let resetArmTimer = 0;
     let wrCopyFlashText = '';
     let wrCopyTimer = 0;
     function recapData() {
@@ -15537,7 +15610,7 @@
         const tasks = yearView ? yr : (monthView ? mo : wk);
         const best = yearView ? rec.bestMonth : rec.best;
         const flashOn = Date.now() < wrCopyFlashUntil;
-        const sig = JSON.stringify([d.view, rec.range, rec.thisWeek, rec.lastWeek, rec.thisMonth, rec.lastMonth, rec.thisYear, rec.lastYear, rec.deltaText, rec.best, rec.bestMonth, rec.streakDays, rec.atRisk, rec.days7 ? rec.days7.map(function (x) { return x.earned; }) : null, rec.monthDays ? rec.monthDays.map(function (x) { return x.earned; }) : null, rec.yearMonths ? rec.yearMonths.map(function (x) { return x.earned; }) : null, rec.goal, d.money, tasks && tasks.actions, tasks && tasks.savedText, Date.now() < csvFlashUntil ? csvFlashText : '', flashOn ? wrCopyFlashText : '']);
+        const sig = JSON.stringify([d.view, rec.range, rec.thisWeek, rec.lastWeek, rec.thisMonth, rec.lastMonth, rec.thisYear, rec.lastYear, rec.deltaText, rec.best, rec.bestMonth, rec.streakDays, rec.atRisk, rec.days7 ? rec.days7.map(function (x) { return x.earned; }) : null, rec.monthDays ? rec.monthDays.map(function (x) { return x.earned; }) : null, rec.yearMonths ? rec.yearMonths.map(function (x) { return x.earned; }) : null, rec.goal, state.weeklyTarget, d.money, tasks && tasks.actions, tasks && tasks.savedText, Date.now() < csvFlashUntil ? csvFlashText : '', flashOn ? wrCopyFlashText : '']);
         if (sig === weekRecapSig) return;
         weekRecapSig = sig;
         refs.wrTitle.textContent = yearView ? 'Yearly report' : (monthView ? 'Monthly report' : 'Weekly report');
@@ -15569,6 +15642,15 @@
             refs.wrGoalFill.style.width = '0%';
             refs.wrGoalLine.textContent = 'pick a reward to track it here';
             refs.wrGoalBtn.textContent = 'set goal';
+        }
+        const wt = weeklyTargetInfo(rec.thisWeek, state.weeklyTarget);
+        const wtShow = wt.on && !yearView && !monthView;
+        refs.wrTarget.hidden = !wtShow;
+        if (wtShow) {
+            refs.wrTarget.setAttribute('data-hit', wt.hit ? 'true' : 'false');
+            refs.wrTargetPct.textContent = wt.pctText;
+            refs.wrTargetFill.style.width = wt.pct + '%';
+            refs.wrTargetLine.textContent = wt.line;
         }
         const tasksOn = !!(tasks && tasks.actions > 0);
         refs.wrTasks.hidden = !tasksOn;
@@ -16862,6 +16944,27 @@
         '.grid .field.gap{grid-column:1/-1}',
         '.gappreset{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--ink);font-size:12.5px;font-weight:700;cursor:pointer;outline:none;transition:border-color .16s ease,box-shadow .16s ease}',
         '.gappreset:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.grid .field.custom{grid-column:1/-1}',
+        '.customq{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--ink);font-size:12.5px;font-weight:700;outline:none;transition:border-color .16s ease,box-shadow .16s ease}',
+        '.customq:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.customq::placeholder{color:var(--dim);font-weight:600}',
+        '.snoozewin{width:calc(100% - 28px);margin:8px 14px 0;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;outline:none;transition:border-color .16s ease,box-shadow .16s ease}',
+        '.snoozewin:focus{border-color:var(--brass);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 16%,transparent)}',
+        '.card[data-ui="simple"] .snoozewin{display:none}',
+        '.autoday.armed{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 10%,var(--panel));color:var(--ink)}',
+        '.autoday.armed .dot{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 18%,transparent)}',
+        '.wr-target{display:flex;flex-direction:column;gap:2px}',
+        '.wr-target[hidden]{display:none}',
+        '.wr-target-head{display:flex;align-items:center;gap:6px;min-width:0}',
+        '.wr-target-title{flex:1;min-width:0;font-size:11px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.wr-target-pct{flex:0 0 auto;font:800 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass)}',
+        '.wr-target[data-hit="true"] .wr-target-pct{color:var(--ok)}',
+        '.wr-target-bar{height:5px;border-radius:999px;background:var(--line);overflow:hidden}',
+        '.wr-target-fill{display:block;height:100%;width:0;border-radius:999px;background:var(--brass);transition:width .35s ease}',
+        '.wr-target[data-hit="true"] .wr-target-fill{background:var(--ok)}',
+        '.wr-target-line{font-size:10px;font-weight:700;line-height:1.3;color:var(--dim);text-wrap:pretty;overflow-wrap:anywhere}',
+        '.wr-target[data-hit="true"] .wr-target-line{color:var(--ok)}',
+        '@media (prefers-reduced-motion:reduce){.wr-target-fill{transition:none}}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -17518,6 +17621,10 @@
             el('option', { value: 'custom', text: 'custom' }),
             GAP_PRESETS.map(function (p, i) { return el('option', { value: String(i), text: gapPresetText(p[0], p[1]) }); }));
         const gapField = el('div', { class: 'field gap' }, el('label', {}, icon('hourglass', 13), el('span', { text: 'Gap preset' })), gapSel);
+        // 3.12.0: the user's own search words: comma separated, mixed into the
+        // searches now and then. Advanced only, like the rest of the grid.
+        const customInput = el('input', { class: 'customq', type: 'text', autocomplete: 'off', maxlength: '300', placeholder: 'e.g. recipes, football, python', title: 'Your own search words, comma separated. They mix with the built-in searches.', value: state.customQueries || '' });
+        const customField = el('div', { class: 'field custom' }, el('label', {}, icon('globe', 13), el('span', { text: 'My search words' })), customInput);
         const grid = el('div', { class: 'grid' },
             field('Desktop', 'monitor', 'desktopCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
             field('Mobile', 'phone', 'mobileCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
@@ -17525,7 +17632,8 @@
             field('Max (ms)', 'hourglass', 'maxMs', { min: String(MIN_DELAY), max: '300000', step: '500' }),
             dailyField,
             weeklyField,
-            gapField
+            gapField,
+            customField
         );
         const settingsHead = el('div', { class: 'section-label', text: 'Settings' });
 
@@ -17666,14 +17774,21 @@
         // itself after the Bing day reset.
         const pauseUntil = el('button', { class: 'autoday pauseuntil', type: 'button', 'aria-pressed': 'false', title: 'Stop auto for the rest of the Bing day; it turns back on by itself after the reset' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'pause until tomorrow' }));
-        // 3.11.0: Advanced only: snooze: pause auto for one hour.
-        const snoozeBtn = el('button', { class: 'autoday snooze', type: 'button', 'aria-pressed': 'false', title: 'Stop auto for one hour; it turns back on by itself after that' },
-            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'pause 1 hour' }));
+        // 3.11.0: Advanced only: snooze: pause auto for a while.
+        // 3.12.0: the length comes from the snooze presets (15 min, 1 hour, 4 hours).
+        const snoozeBtn = el('button', { class: 'autoday snooze', type: 'button', 'aria-pressed': 'false', title: 'Stop auto for a while; it turns back on by itself after that' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'sn-label', text: 'pause ' + snoozeLabel(state.snoozeMin) }));
+        const snoozeWin = el('select', { class: 'snoozewin', 'aria-label': 'Snooze length', title: 'How long the snooze lasts: 15 minutes, 1 hour or 4 hours' },
+            SNOOZE_PRESETS.map(function (p, i) { return el('option', { value: String(i), text: p[1] }); }));
         // 3.11.0: Advanced only: copy and paste the settings (backup).
         const copySettingsBtn = el('button', { class: 'autoday copysettings', type: 'button', title: 'Copy the settings as text: paste them on another browser or PC' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'copy settings' }));
         const pasteSettingsBtn = el('button', { class: 'autoday pastesettings', type: 'button', title: 'Paste settings text from another browser or PC' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'paste settings' }));
+        // 3.12.0: Advanced only: reset the settings to the defaults. Two clicks:
+        // the first one arms it for 3 seconds.
+        const resetSettingsBtn = el('button', { class: 'autoday resetsettings', type: 'button', 'aria-pressed': 'false', title: 'Reset the settings to the defaults: targets, quiet hours, gaps, counts and toggles. The goal and the progress stay.' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'rs-label', text: 'reset settings' }));
         // 2.78.0: Advanced only: do the Daily set, the open activities and the
         // claims right now, the same as the Tampermonkey menu item.
         const runNow = el('button', { class: 'autoday runnow', type: 'button', title: 'Do the Daily set, the open activities and the claims now' },
@@ -17776,6 +17891,15 @@
             el('div', { class: 'wr-goal-head' }, wrGoalTitle, wrGoalPct, wrGoalBtn),
             el('div', { class: 'wr-goal-bar' }, wrGoalFill),
             wrGoalLine);
+        // 3.12.0: the weekly target progress: how many of the target points are in.
+        const wrTargetTitle = el('span', { class: 'wr-target-title', text: 'Weekly target' });
+        const wrTargetPct = el('span', { class: 'wr-target-pct', text: '' });
+        const wrTargetFill = el('span', { class: 'wr-target-fill' });
+        const wrTargetLine = el('div', { class: 'wr-target-line', text: '' });
+        const wrTarget = el('div', { class: 'wr-target', hidden: true, 'data-hit': 'false' },
+            el('div', { class: 'wr-target-head' }, wrTargetTitle, wrTargetPct),
+            el('div', { class: 'wr-target-bar' }, wrTargetFill),
+            wrTargetLine);
         const wrTasks = el('span', { class: 'wr-tasks', text: '' });
         const wrCopy = el('button', { class: 'wr-copy', type: 'button', text: 'copy week', title: 'Copy the weekly report', 'aria-label': 'Copy the weekly report', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyRecap(); } } });
         const wrSay = el('span', { class: 'wr-say', role: 'status', 'aria-live': 'polite', text: '' });
@@ -17799,6 +17923,7 @@
                 el('div', { class: 'wr-stat' }, wrBest, wrBestLabel),
                 el('div', { class: 'wr-stat' }, wrStreak, el('span', { class: 'wr-label', text: 'streak' }))),
             wrMoney,
+            wrTarget,
             wrGoal,
             el('div', { class: 'wr-foot' }, wrTasks, wrCopy, wrSay, wrCsv));
 
@@ -17845,7 +17970,7 @@
         // 2.50.0: the main number and the main button come first: hero, mode
         // picker, Pause/Resume, status, goal, Today, then the Advanced extras.
         const card = el('section', { class: 'card', role: 'dialog', 'aria-label': 'Rewards Automator', 'data-ui': uiMode, 'data-theme': themeOf(themeMode) },
-            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, snoozeBtn, copySettingsBtn, pasteSettingsBtn, debugLine, changelog, foot);
+            head, suspBanner, signinWarn, progress, modes, cta, status, goalBox, todayBox, resetNode, statsLineNode, ptsLineNode, weekHead, weekNode, weekNoteNode, dailyNode, settingsHead, grid, autoDay, tabTitleBtn, quietBtn, quietWin, weekendBtn, pauseUntil, snoozeBtn, snoozeWin, copySettingsBtn, pasteSettingsBtn, resetSettingsBtn, debugLine, changelog, foot);
         card.insertBefore(appealCard, signinWarn);
         card.insertBefore(whatsNew, signinWarn);
         card.insertBefore(lastAct, goalBox);
@@ -17964,6 +18089,10 @@
         refs.wrGoalBtn = wrGoalBtn;
         refs.wrGoalFill = wrGoalFill;
         refs.wrGoalLine = wrGoalLine;
+        refs.wrTarget = wrTarget;
+        refs.wrTargetPct = wrTargetPct;
+        refs.wrTargetFill = wrTargetFill;
+        refs.wrTargetLine = wrTargetLine;
         refs.wrTasks = wrTasks;
         refs.wrCopy = wrCopy;
         refs.wrSay = wrSay;
@@ -17994,9 +18123,12 @@
         refs.weekendBtn = weekendBtn;
         refs.pauseUntil = pauseUntil;
         refs.snoozeBtn = snoozeBtn;
+        refs.snoozeWin = snoozeWin;
         refs.copySettingsBtn = copySettingsBtn;
         refs.pasteSettingsBtn = pasteSettingsBtn;
+        refs.resetSettingsBtn = resetSettingsBtn;
         refs.gapPreset = gapSel;
+        refs.customQueries = customInput;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -18052,6 +18184,8 @@
         Object.keys(refs).forEach(function (key) {
             const input = refs[key];
             if (!(input instanceof HTMLInputElement)) return;
+            // 3.12.0: the search words field is text, not a number: it has its own listener.
+            if (input.classList.contains('customq')) return;
             const handler = function () {
                 const v = clampInt(input.value, key === 'minMs' ? MIN_DELAY : 0, key === 'desktopCount' || key === 'mobileCount' ? MAX_COUNT : (key === 'dailyTarget' ? 1000 : (key === 'weeklyTarget' ? 5000 : 300000)), state[key]);
                 state[key] = v;
@@ -18212,6 +18346,29 @@
             state.minMs = p[0];
             state.maxMs = p[1];
             save();
+            render();
+        });
+        snoozeWin.addEventListener('change', function () {
+            if (snoozeWin.value === 'custom') return;
+            const p = SNOOZE_PRESETS[Number(snoozeWin.value)] || SNOOZE_PRESETS[1];
+            state.snoozeMin = p[0];
+            save();
+            render();
+        });
+        customInput.addEventListener('input', function () {
+            state.customQueries = String(customInput.value || '').slice(0, 300);
+            save();
+        });
+        resetSettingsBtn.addEventListener('click', function () {
+            if (Date.now() < resetArmUntil) {
+                resetArmUntil = 0;
+                if (resetArmTimer) { clearTimeout(resetArmTimer); resetArmTimer = 0; }
+                resetSettings();
+                return;
+            }
+            resetArmUntil = Date.now() + 3000;
+            if (resetArmTimer) clearTimeout(resetArmTimer);
+            resetArmTimer = setTimeout(function () { resetArmTimer = 0; resetArmUntil = 0; render(); }, 3000);
             render();
         });
 
@@ -18387,8 +18544,8 @@
             if (state.paused === 'captcha') return 'Stopped: Bing asked for verification. Solve it in Bing, then press Start.';
             if (state.autoPaused) {
                 // 3.10.0: pause until tomorrow: say when auto comes back.
-                // 3.11.0: snooze says it is one hour.
-                if (state.pausedUntil && now < state.pausedUntil) return (state.pausedKind === 'snooze' ? 'Paused for 1 hour' : 'Paused until tomorrow') + ' · resumes at ' + formatTime(state.pausedUntil) + ' (' + (typeof fmtWait === 'function' ? fmtWait(state.pausedUntil - now) : fmtClock(state.pausedUntil - now)) + ').';
+                // 3.11.0: snooze says how long it is. 3.12.0: the length comes from the snooze presets.
+                if (state.pausedUntil && now < state.pausedUntil) return (state.pausedKind === 'snooze' ? 'Paused for ' + snoozeLabel(state.snoozeMin) : 'Paused until tomorrow') + ' · resumes at ' + formatTime(state.pausedUntil) + ' (' + (typeof fmtWait === 'function' ? fmtWait(state.pausedUntil - now) : fmtClock(state.pausedUntil - now)) + ').';
                 // 2.54.0: show the real points left when the counters are there.
                 const ptsLeftP = searchPointsLeft(stats);
                 if (ptsLeftP != null && ptsLeftP > 0) {
@@ -18488,7 +18645,7 @@
         if (typeof suspendedNow === 'function' && (suspendedNow() || state.suspended || state.paused === 'suspended')) return 'Account suspended';
         if (state.paused === 'signin') return 'Paused: sign in to Bing';
         if (state.paused === 'captcha') return 'Paused: check Bing';
-        if (state.paused || state.autoPaused) return (state.autoPaused && state.pausedUntil && Date.now() < state.pausedUntil) ? (state.pausedKind === 'snooze' ? 'Paused for 1 hour' : 'Paused until tomorrow') : 'Paused';
+        if (state.paused || state.autoPaused) return (state.autoPaused && state.pausedUntil && Date.now() < state.pausedUntil) ? (state.pausedKind === 'snooze' ? 'Paused for ' + snoozeLabel(state.snoozeMin) : 'Paused until tomorrow') : 'Paused';
         if (state.running && typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) return 'Weekend off';
         if (state.running && typeof dailyTargetHit === 'function' && dailyTargetHit(stats.today, state.dailyTarget)) return 'Target reached';
         if (state.running && typeof weeklyTargetHit === 'function' && weeklyTargetHit(weekPts(readPtsHistory(), todayKey()), state.weeklyTarget)) return 'Weekly target reached';
@@ -18680,7 +18837,29 @@
             const sn = !!(state.autoPaused && state.pausedKind === 'snooze' && state.pausedUntil && Date.now() < state.pausedUntil);
             refs.snoozeBtn.setAttribute('aria-pressed', sn ? 'true' : 'false');
             refs.snoozeBtn.classList.toggle('on', sn);
+            const sl = refs.snoozeBtn.querySelector('.sn-label');
+            if (sl) sl.textContent = 'pause ' + snoozeLabel(state.snoozeMin);
         }
+        if (refs.snoozeWin) {
+            const si = snoozePresetAt(state.snoozeMin);
+            const customOpt = refs.snoozeWin.querySelector('option[value="custom"]');
+            if (si < 0) {
+                if (!customOpt) refs.snoozeWin.appendChild(el('option', { value: 'custom', text: snoozeLabel(state.snoozeMin) }));
+                else customOpt.textContent = snoozeLabel(state.snoozeMin);
+                refs.snoozeWin.value = 'custom';
+            } else {
+                if (customOpt) customOpt.remove();
+                refs.snoozeWin.value = String(si);
+            }
+        }
+        if (refs.resetSettingsBtn) {
+            const armed = Date.now() < resetArmUntil;
+            refs.resetSettingsBtn.classList.toggle('armed', armed);
+            refs.resetSettingsBtn.setAttribute('aria-pressed', armed ? 'true' : 'false');
+            const rl = refs.resetSettingsBtn.querySelector('.rs-label');
+            if (rl) rl.textContent = armed ? 'press again to reset' : 'reset settings';
+        }
+        if (refs.customQueries && refs.customQueries.value !== (state.customQueries || '')) refs.customQueries.value = state.customQueries || '';
         if (refs.gapPreset) {
             const gi = gapPresetAt(state.minMs, state.maxMs);
             refs.gapPreset.value = gi >= 0 ? String(gi) : 'custom';
@@ -18871,6 +19050,7 @@
                     })(),
                     pausedUntil: Math.max(0, Number(state.pausedUntil) || 0),
                     pausedKind: state.pausedKind || '',
+                    snoozeMin: clampInt(state.snoozeMin, 5, 720, 60),
                     weekTarget: (function () {
                         const t = Math.max(0, Number(state.weeklyTarget) || 0);
                         const pts = (typeof weekPts === 'function') ? weekPts(readPtsHistory(), todayKey()) : null;
@@ -19151,6 +19331,13 @@
                 GAP_PRESETS: GAP_PRESETS,
                 gapPresetAt: gapPresetAt,
                 gapPresetText: gapPresetText,
+                SNOOZE_PRESETS: SNOOZE_PRESETS,
+                snoozeMs: snoozeMs,
+                snoozeLabel: snoozeLabel,
+                snoozePresetAt: snoozePresetAt,
+                parseCustomQueries: parseCustomQueries,
+                weeklyTargetInfo: weeklyTargetInfo,
+                resetSettings: resetSettings,
                 state: state,
                 stats: stats
             };

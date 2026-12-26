@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.11.0';
+let version = '3.12.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.12.0', text: 'my search words, target bar, reset, snooze' },
   { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' },
-  { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' },
-  { v: '3.9.0', text: 'quiet hours, year in points, polish' }
+  { v: '3.10.0', text: 'daily target, weekend off, pause until tomorrow, polish' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -173,12 +173,14 @@ function paint() {
   const weekend = !!(state === 'running' && st && st.weekend && st.weekend.active);
   const targetHit = !!(st && st.target && st.target.on && st.target.hit);
   const snooze = !!(state === 'paused' && st && st.autoPaused && st.pausedKind === 'snooze');
+  const snoozeMin = st && st.snoozeMin != null ? Number(st.snoozeMin) || 60 : 60;
+  const snoozeTxt = snoozeMin >= 60 ? 'paused ' + Math.round(snoozeMin / 60) + 'h' : 'paused ' + snoozeMin + 'm';
   const weekHit = !!(st && st.weekTarget && st.weekTarget.on && st.weekTarget.hit);
   $('wrap').setAttribute('data-state', state);
   const pill = $('pill');
   const pillState = (suspended || blocked || !tab || !injected) ? state : weekend ? 'weekend' : targetHit ? 'target' : weekHit ? 'week' : quiet ? 'quiet' : snooze ? 'snooze' : state;
   pill.setAttribute('data-state', pillState);
-  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : weekend ? 'weekend off' : targetHit ? 'target reached' : weekHit ? 'weekly target' : quiet ? 'quiet hours' : snooze ? 'paused 1h' : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
+  pill.textContent = suspended ? 'suspended' : blocked ? 'blocked' : !tab ? 'no bing tab' : !injected ? 'not loaded' : weekend ? 'weekend off' : targetHit ? 'target reached' : weekHit ? 'weekly target' : quiet ? 'quiet hours' : snooze ? snoozeTxt : state === 'running' ? 'running' : state === 'daily' ? 'daily tasks' : state === 'paused' ? 'paused' : 'idle';
   const mode = $('mode');
   mode.hidden = !(st && st.edge && !blocked && !suspended);
   $('susp').hidden = !suspended;
@@ -383,6 +385,22 @@ function paint() {
           $('weekGoalBtn').textContent = 'set goal';
         }
         $('weekGoalBtn').hidden = !(tab && injected);
+      }
+      const wtBox = $('weekTarget');
+      if (wtBox) {
+        const wt = st && st.weekTarget && st.weekTarget.on && !yearView && !monthView ? st.weekTarget : null;
+        wtBox.hidden = !wt;
+        if (wt) {
+          const t = Math.max(0, Number(wt.points) || 0);
+          const pts = wt.weekPoints == null ? 0 : Math.max(0, Math.round(Number(wt.weekPoints) || 0));
+          const hit = !!wt.hit;
+          const left = Math.max(0, t - pts);
+          const pct = t > 0 ? Math.round(pts / t * 100) : 0;
+          wtBox.setAttribute('data-hit', hit ? 'true' : 'false');
+          $('weekTargetPct').textContent = pct + '%';
+          $('weekTargetFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
+          $('weekTargetLine').textContent = fmt(pts) + ' of ' + fmt(t) + ' pts · ' + (hit ? 'hit' : fmt(left) + ' to go');
+        }
       }
       const vBtn = $('weekView');
       if (vBtn) {

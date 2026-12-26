@@ -86,12 +86,12 @@ function humanLib() {
 }
 
 test('3.10.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.11\.0/);
-  assert.match(source, /const VERSION = '3\.11\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \}\n\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.12\.0/);
+  assert.match(source, /const VERSION = '3\.12\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.12\.0', text: 'my search words, target bar, reset, snooze' \},\n\s*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \}\n\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.11.0', '3.10.0', '3.9.0']);
-  assert.equal(whats[0].text, 'snooze, weekly target, settings backup, gap presets');
+  assert.deepEqual(whats.map((w) => w.v), ['3.12.0', '3.11.0', '3.10.0']);
+  assert.equal(whats[0].text, 'my search words, target bar, reset, snooze');
   assert.match(source, /function whatsNewText\(\) \{\n\s*return 'New in ' \+ VERSION \+ ': ' \+ WHATS_NEW\.map\(function \(it\) \{ return it\.text; \}\)\.join\(' · '\);/);
 });
 
@@ -469,17 +469,17 @@ test('3.10.0: the HTTP runner uses the typing plan and the read delay', () => {
 
 test('3.10.0: the extension version is 3.10.0 everywhere', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.11.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.11\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.11\.0';/);
-  assert.match(ext('update.js'), /Rewards Automator 3\.11\.0 - update page\./);
-  assert.match(ext('background.js'), /Rewards Automator 3\.11\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.11\.0 - Edge extension content script/);
-  assert.match(ext('popup.html'), /v3\.11\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.11\.0';/);
+  assert.equal(manifest.version, '3.12.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.12\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.12\.0';/);
+  assert.match(ext('update.js'), /Rewards Automator 3\.12\.0 - update page\./);
+  assert.match(ext('background.js'), /Rewards Automator 3\.12\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.12\.0 - Edge extension content script/);
+  assert.match(ext('popup.html'), /v3\.12\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.12\.0';/);
   const copy = fs.readFileSync(path.join(root, 'extension', 'rewards-automator.user.js'), 'utf8');
-  assert.match(copy, /\/\/ @version\s+3\.11\.0/);
-  assert.match(copy, /const VERSION = '3\.11\.0';/);
+  assert.match(copy, /\/\/ @version\s+3\.12\.0/);
+  assert.match(copy, /const VERSION = '3\.12\.0';/);
 });
 
 test('3.10.0: the extension popup shows the month view and copies the report', () => {
@@ -491,7 +491,7 @@ test('3.10.0: the extension popup shows the month view and copies the report', (
   assert.match(html, /<div class="week-foot"><button class="week-view" id="weekView" type="button" title="Show the monthly report" aria-label="Show the monthly report">month ›<\/button><button class="week-copy" id="weekCopy" type="button" title="Copy the weekly report" aria-label="Copy the weekly report">copy week<\/button><span class="week-say" id="weekSay" role="status" aria-live="polite"><\/span><\/div>/);
   const js = ext('popup.js');
   assert.match(js, /let weekView = 'week';/);
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \},\n\s*\{ v: '3\.9\.0', text: 'quiet hours, year in points, polish' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.12\.0', text: 'my search words, target bar, reset, snooze' \},\n\s*\{ v: '3\.11\.0', text: 'snooze, weekly target, settings backup, gap presets' \},\n\s*\{ v: '3\.10\.0', text: 'daily target, weekend off, pause until tomorrow, polish' \}\n\];/);
   assert.match(js, /function recapText\(rec, days, money, view\) \{/);
   assert.match(js, /const savedView = await storageGet\(\['ra_week_view_v1'\]\);\n\s*weekView = savedView && \(savedView\.ra_week_view_v1 === 'month' \|\| savedView\.ra_week_view_v1 === 'year'\) \? savedView\.ra_week_view_v1 : 'week';/);
   assert.match(js, /\$\('weekView'\)\.addEventListener\('click', function \(\) \{\n\s*weekView = weekView === 'week' \? 'month' : \(weekView === 'month' \? 'year' : 'week'\);\n\s*try \{ chrome\.storage\.local\.set\(\{ ra_week_view_v1: weekView \}\); \} catch \(e\) \{ \/\* ignore \*\/ \}\n\s*paint\(\);\n\}\);/);
@@ -518,7 +518,7 @@ test('3.10.0: the docs cover 3.10.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.10.0.md'), 'utf8');
   assert.match(readme, /## What 3\.10\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.11\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.12\.0\.zip/);
   assert.match(readme, /Monthly report, copy report, goal in dollars/);
   assert.match(readme, /monthRecap\(history, today, streak, goal\)/);
   assert.match(readme, /goalTracker\(goal, day\)/);
@@ -555,7 +555,7 @@ test('3.10.0: the docs cover 3.10.0', () => {
 
 test('3.10.0: the Edge gate tool covers the month report, copy, goal dollars and human mouse', () => {
   const tool = fs.readFileSync(path.join(root, 'tools/agent-gate.mjs'), 'utf8');
-  assert.match(tool, /window\.__RA_EXT__ = '3\.11\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.12\.0';/);
   assert.match(tool, /add\('monthRecap',/);
   assert.match(tool, /add\('monthCard',/);
   assert.match(tool, /add\('copyRecap',/);
@@ -568,12 +568,12 @@ test('3.10.0: the Edge gate tool covers the month report, copy, goal dollars and
   assert.match(tool, /A\.typingPlan\('weather today', \(\) => 0\.1\)/);
   assert.match(tool, /A\.recapText\(A\.weekRecap\(wHist, wToday, \{ days: 111, atRisk: false \}, null\), \{ days: \{\} \}, cMoney, 'week'\)/);
   assert.match(tool, /const cMoney = A\.moneySummary\(wHist, wToday, A\.stats, null\);/);
-  assert.match(tool, /ext\.version === '3\.11\.0'/);
-  assert.match(tool, /A\.version === '3\.11\.0'/);
+  assert.match(tool, /ext\.version === '3\.12\.0'/);
+  assert.match(tool, /A\.version === '3\.12\.0'/);
   const gate = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
-  assert.equal(gate.version, '3.11.0');
+  assert.equal(gate.version, '3.12.0');
   assert.deepEqual(gate.errors, []);
   const names = gate.checks.map((c) => c.name);
   for (const n of ['monthRecap', 'monthCard', 'copyRecap', 'humanMouse', 'goalMoney']) assert.ok(names.includes(n), 'gate check ' + n);
@@ -587,7 +587,7 @@ test('3.10.0: the popup gate tool checks the month view and the copy button in E
   assert.match(tool, /popup-gate\.json/);
   assert.match(tool, /extension', 'popup\.html'/);
   assert.match(tool, /window\.__RA_EXT_HOOK__\.status\(\)/);
-  assert.match(tool, /window\.__RA_EXT__ = '3\.11\.0';/);
+  assert.match(tool, /window\.__RA_EXT__ = '3\.12\.0';/);
   assert.match(tool, /add\('popupMonth',/);
   assert.match(tool, /add\('popupCopy',/);
   assert.match(tool, /payload\.month\.thisMonth === 1680/);
@@ -599,16 +599,16 @@ test('3.10.0: the popup gate tool checks the month view and the copy button in E
   assert.equal(gate.ok, true);
   assert.equal(gate.edge, '159.0.4402.78');
   assert.equal(gate.browser, '159.0.4402.78');
-  assert.equal(gate.version, '3.11.0');
+  assert.equal(gate.version, '3.12.0');
   assert.deepEqual(gate.errors, []);
-  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupQuiet', 'popupTarget', 'popupWeekend', 'popupSnooze', 'popupWeekTarget', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
+  assert.deepEqual(gate.checks.map((c) => c.name), ['payload', 'payloadForecast', 'payloadRisk', 'payloadSuspended', 'popup', 'popupQuiet', 'popupTarget', 'popupWeekend', 'popupSnooze', 'popupSnooze15', 'popupWeekTarget', 'popupWeekTargetLine', 'popupWarmup', 'popupHealth', 'popupForecast', 'popupGoal', 'popupWeek', 'popupWeekGoal', 'popupMoney', 'popupMonth', 'popupCopy', 'popupYear', 'popupCopyYear', 'popupAgent', 'popupRisk', 'popupRiskCta', 'popupOnboard', 'popupUpdateIdle', 'popupOnboardOpen', 'popupUpdate', 'popupUpdateCheck', 'popupUpdateReady', 'popupUpdateNow', 'popupSuspended', 'popupAppealCopy', 'popupBack']);
   assert.ok(gate.checks.every((c) => c.ok === true), 'every popup gate check passes');
 });
 
 test('3.10.0: the render tool covers the month view', () => {
   const render = fs.readFileSync(path.join(root, 'tools/render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.11\.0: snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish · quiet hours, year in points, polish'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.11\.0'/);
+  assert.match(render, /'New in 3\.12\.0: my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets · daily target, weekend off, pause until tomorrow, polish'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.12\.0'/);
   assert.match(render, /weekRecapTitleTxt: sh\.querySelector\('\.weekrecap \.wr-title'\) && sh\.querySelector\('\.weekrecap \.wr-title'\)\.textContent,/);
   assert.match(render, /weekRecapView: sh\.querySelector\('\.weekrecap \.wr-view'\) && sh\.querySelector\('\.weekrecap \.wr-view'\)\.textContent,/);
   assert.match(render, /weekRecapCopy: sh\.querySelector\('\.weekrecap \.wr-copy'\) && sh\.querySelector\('\.weekrecap \.wr-copy'\)\.textContent,/);
@@ -626,10 +626,10 @@ test('3.10.0: the render tool covers the month view', () => {
 
 test('3.10.0: the package covers 3.10.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.11\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.11.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.12\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.12.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.10.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.11\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.12\.0\.zip/);
   assert.match(sums, /rewards-automator\.user\.js/);
 });
