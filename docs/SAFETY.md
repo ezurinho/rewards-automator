@@ -91,6 +91,10 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Delta and month colors
+
+- `vs yesterday` turns green when the difference is positive; the month line turns green when the goal is reached.
+
 ## Popup keys
 
 - In the popup: `S` start, `X` stop, `D` daily tasks, `P` pause 1 hour, `T` pause until tomorrow. They send the same commands as the buttons and are ignored while typing in a field.

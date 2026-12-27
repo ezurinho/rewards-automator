@@ -65,14 +65,14 @@ function notifyLib(gm) {
 }
 
 test('3.14.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.32\.0/);
-  assert.match(source, /const VERSION = '3\.32\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \},\n\s*\{ v: '3\.30\.0', text: 'stat color cues' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.33\.0/);
+  assert.match(source, /const VERSION = '3\.33\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.33\.0', text: 'delta color' \},\n\s*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.32.0', '3.31.0', '3.30.0']);
-  assert.equal(whats[0].text, 'popup keys');
-  assert.equal(whats[1].text, 'copy today');
-  assert.equal(whats[2].text, 'stat color cues');
+  assert.deepEqual(whats.map((w) => w.v), ['3.33.0', '3.32.0', '3.31.0']);
+  assert.equal(whats[0].text, 'delta color');
+  assert.equal(whats[1].text, 'popup keys');
+  assert.equal(whats[2].text, 'copy today');
 });
 
 test('3.14.0: tierNext: Member, Silver and Gold lines', () => {
@@ -168,19 +168,19 @@ test('3.14.0: the hook payload carries tierNext and the agent exports the helper
 });
 
 test('3.14.0: the extension version is 3.14.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.32\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.32\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.32\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.32\.0</);
-  assert.match(ext('update.js'), /let version = '3\.32\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.32\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.32\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.33\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.33\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.33\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.33\.0</);
+  assert.match(ext('update.js'), /let version = '3\.33\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.33\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.33\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
 test('3.14.0: the extension popup shows the level progress in the title', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \},\n\s*\{ v: '3\.30\.0', text: 'stat color cues' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.33\.0', text: 'delta color' \},\n\s*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \}\n\];/);
   assert.match(js, /const tierEl = \$\('tier'\);\n\s*if \(tierEl\) \{\n\s*const ti = st && st\.tier && st\.tier\.on \? st\.tier : null;\n\s*const tn = st && st\.tierNext && st\.tierNext\.on \? st\.tierNext : null;\n\s*const tp = st && st\.tierPerks && st\.tierPerks\.on \? st\.tierPerks : null;\n\s*const ts = st && st\.stamps && st\.stamps\.on \? st\.stamps : null;\n\s*tierEl\.hidden = !ti;\n\s*tierEl\.textContent = ti \? ti\.name : '';\n\s*if \(ti\) tierEl\.title = \(ti\.line \|\| ''\) \+ \(tn \? ' · ' \+ tn\.line : ''\) \+ \(tp \? ' · ' \+ tp\.line : ''\) \+ \(ts \? ' · ' \+ ts\.line : ''\);\n\s*\}/);
 });
 
@@ -192,8 +192,8 @@ test('3.14.0: the docs cover 3.14.0', () => {
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.14.0.md'), 'utf8');
   assert.match(readme, /\*\*Level progress, clear words, test notification, copy diagnose\*\* \(3\.14\.0\)/);
   assert.match(readme, /## What 3\.14\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.32\.0\.zip/);
-  assert.match(changelog, /## 3\.32\.0 - 2026-12-26/);
+  assert.match(readme, /rewards-automator-extension-3\.33\.0\.zip/);
+  assert.match(changelog, /## 3\.33\.0 - 2026-12-26/);
   assert.match(changelog, /tierNext\(tier, monthPoints, level\)/);
   assert.match(changelog, /TIER_NEED/);
   assert.match(changelog, /TIER_BONUS/);
@@ -209,7 +209,7 @@ test('3.14.0: the docs cover 3.14.0', () => {
 
 test('3.14.0: the Edge gate tool covers the new checks', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.32\.0'/);
+  assert.match(gate, /A\.version === '3\.33\.0'/);
   assert.match(gate, /A\.tierNext\('Member', 160\)/);
   assert.match(gate, /A\.tierNext\('Silver', 600\)/);
   assert.match(gate, /A\.tierNext\('Gold', 900\)/);
@@ -227,16 +227,16 @@ test('3.14.0: the Edge gate tool covers the new checks', () => {
 
 test('3.14.0: the popup gate tool checks the level progress in the header', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.32\.0'/);
+  assert.match(gate, /payload\.version === '3\.33\.0'/);
   assert.match(gate, /add\('popupTierNext',/);
   assert.match(gate, /ptn\.tierTitle === '15 pts\/day from searches · Silver at 500 pts this month · 340 to go'/);
 });
 
 test('3.14.0: the render tool covers the new case', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.32\.0: popup keys · copy today · stat color cues'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.32\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.32\\\.0/);
+  assert.match(render, /'New in 3\.33\.0: delta color · popup keys · copy today'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.33\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.33\\\.0/);
   assert.match(render, /panel-level-progress-advanced-1440x900\.png/);
   assert.match(render, /panel-clear-words-advanced-1440x900\.png/);
   assert.match(render, /result\.levelProgress = \{/);
@@ -248,11 +248,11 @@ test('3.14.0: the render tool covers the new case', () => {
 
 test('3.14.0: the package covers 3.14.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.32\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.32.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.33\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.33.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.14.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.32\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.33\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.13.0.zip')), false, 'the old zip is gone');
@@ -260,9 +260,9 @@ test('3.14.0: the package covers 3.14.0', () => {
 
 test('3.14.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.32.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.33.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.32.0: popup keys · copy today · stat color cues');
+  assert.equal(note, 'New in 3.33.0: delta color · popup keys · copy today');
 });
 
 test('3.14.0: the render tool reads the copy and paste flashes with a MutationObserver', () => {

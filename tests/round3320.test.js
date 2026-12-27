@@ -4,10 +4,10 @@
 // 1) the version and the what's new list;
 // 2) the footer keys line and its CSS;
 // 3) the keydown handler;
-// 4) the extension version is 3.32.0 everywhere and the popup what's new;
-// 5) the docs cover 3.32.0;
+// 4) the extension version is 3.33.0 everywhere and the popup what's new;
+// 5) the docs cover 3.33.0;
 // 6) the gates move the version pins;
-// 7) the package covers 3.32.0;
+// 7) the package covers 3.33.0;
 // 8) the what's new note stays short.
 
 const test = require('node:test');
@@ -20,17 +20,17 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 
 test('3.32.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.32\.0/);
-  assert.match(source, /const VERSION = '3\.32\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.33\.0/);
+  assert.match(source, /const VERSION = '3\.33\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.32.0', '3.31.0', '3.30.0']);
-  assert.equal(whats[0].text, 'popup keys');
+  assert.deepEqual(whats.map((w) => w.v), ['3.33.0', '3.32.0', '3.31.0']);
+  assert.equal(whats[0].text, 'delta color');
 });
 
 test('3.32.0: the footer keys line and its CSS', () => {
   const html = ext('popup.html');
-  assert.match(html, /<footer class="foot">\n    <span class="keys" id="keys" title="Popup keys: S start, X stop, D daily tasks, P pause 1 hour, T pause until tomorrow">keys: S start · X stop · D daily · P pause · T tomorrow<\/span>\n    <span class="upd" id="upd">v3\.32\.0<\/span>/);
+  assert.match(html, /<footer class="foot">\n    <span class="keys" id="keys" title="Popup keys: S start, X stop, D daily tasks, P pause 1 hour, T pause until tomorrow">keys: S start · X stop · D daily · P pause · T tomorrow<\/span>\n    <span class="upd" id="upd">v3\.33\.0<\/span>/);
   const css = ext('popup.css');
   assert.match(css, /\.keys \{\n  display: block;\n  width: 100%;\n  margin-bottom: 4px;/);
 });
@@ -40,29 +40,29 @@ test('3.32.0: the keydown handler', () => {
   assert.match(js, /document\.addEventListener\('keydown', function \(ev\) \{\n  if \(ev\.ctrlKey \|\| ev\.metaKey \|\| ev\.altKey\) return;\n  const tag = ev\.target && ev\.target\.tagName \? String\(ev\.target\.tagName\)\.toLowerCase\(\) : '';\n  if \(tag === 'input' \|\| tag === 'textarea' \|\| tag === 'select'\) return;\n  const map = \{ s: 'start', x: 'stop', d: 'daily', p: 'snooze', t: 'tomorrow' \};\n  const cmd = map\[String\(ev\.key \|\| ''\)\.toLowerCase\(\)\];\n  if \(cmd\) command\(cmd\);\n\}\);/);
 });
 
-test('3.32.0: the extension version is 3.32.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.32\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.32\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.32\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.32\.0</);
-  assert.match(ext('update.js'), /let version = '3\.32\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.32\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.32\.0/);
+test('3.32.0: the extension version is 3.33.0 everywhere and the popup what\'s new', () => {
+  assert.match(ext('manifest.json'), /"version": "3\.33\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.33\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.33\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.33\.0</);
+  assert.match(ext('update.js'), /let version = '3\.33\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.33\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.33\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \},\n\s*\{ v: '3\.30\.0', text: 'stat color cues' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.33\.0', text: 'delta color' \},\n\s*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \}\n\];/);
 });
 
-test('3.32.0: the docs cover 3.32.0', () => {
+test('3.32.0: the docs cover 3.33.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.32.0.md'), 'utf8');
   assert.match(readme, /\*\*Popup keys\*\* \(3\.32\.0\)/);
-  assert.match(readme, /## What 3\.32\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.32\.0\.zip/);
-  assert.match(changelog, /## 3\.32\.0 - 2026-12-26/);
+  assert.match(readme, /## What 3\.33\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.33\.0\.zip/);
+  assert.match(changelog, /## 3\.33\.0 - 2026-12-26/);
   assert.match(changelog, /Popup keys/);
   assert.match(safety, /## Popup keys/);
   assert.match(agentDoc, /## Popup keys \(3\.32\.0\)/);
@@ -71,20 +71,20 @@ test('3.32.0: the docs cover 3.32.0', () => {
 
 test('3.32.0: the gates move the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.32\.0'/);
-  assert.match(gate, /wWhats === '3\.32\.0:popup keys\|3\.31\.0:copy today\|3\.30\.0:stat color cues'/);
+  assert.match(gate, /A\.version === '3\.33\.0'/);
+  assert.match(gate, /wWhats === '3\.33\.0:delta color\|3\.32\.0:popup keys\|3\.31\.0:copy today'/);
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.32\.0'/);
-  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.32\.0' && payload\.whatsNew\[0\]\.text === 'popup keys'/);
+  assert.match(popup, /payload\.version === '3\.33\.0'/);
+  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.33\.0' && payload\.whatsNew\[0\]\.text === 'delta color'/);
 });
 
-test('3.32.0: the package covers 3.32.0', () => {
+test('3.32.0: the package covers 3.33.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.32\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.32.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.32.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.33\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.33.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.33.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.32\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.33\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.31.0.zip')), false, 'the old zip is gone');
@@ -92,7 +92,7 @@ test('3.32.0: the package covers 3.32.0', () => {
 
 test('3.32.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.32.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.33.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.32.0: popup keys · copy today · stat color cues');
+  assert.equal(note, 'New in 3.33.0: delta color · popup keys · copy today');
 });

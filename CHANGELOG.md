@@ -1,4 +1,10 @@
 # Changelog
+## 3.33.0 - 2026-12-26
+
+- **Delta and month colors.** The `vs yesterday` value turns green when today is ahead (`+N pts`), and the month line turns green when the goal is reached.
+- **What's new note.** The note now reads `New in 3.33.0: delta color · popup keys · copy today`.
+- **Tests:** 1180 checks (8 new in `tests/round3330.test.js`). Offline only.
+
 ## 3.32.0 - 2026-12-26
 
 - **Popup keys.** In the popup: `S` start, `X` stop, `D` daily tasks, `P` pause 1 hour, `T` pause until tomorrow (ignored while typing in a field). The footer shows the keys.
