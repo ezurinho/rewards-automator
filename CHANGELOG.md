@@ -1,4 +1,10 @@
 # Changelog
+## 3.28.0 - 2026-12-26
+
+- **Yesterday delta in the popup.** A new hero stat `vs yesterday` shows `+10 pts` (or `-10 pts`) from the last two recorded days in `forecast.days`; `–` when there is not enough data.
+- **What's new note.** The note now reads `New in 3.28.0: yesterday delta · goal note · weekly note`.
+- **Tests:** 1140 checks (8 new in `tests/round3280.test.js`). Offline only.
+
 ## 3.27.0 - 2026-12-26
 
 - **Goal note.** `goalNote(reached, goal, st, day)` returns `Goal reached: <goal title>` once when the goal is reached (notes on). `render()` stores `state.goalDoneDay`.
