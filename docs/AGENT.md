@@ -109,6 +109,15 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Level progress, clear words, test notification and copy diagnose (3.14.0)
+
+- `TIER_NEED = { 1: 500, 2: 750, 3: 0 }` and `TIER_BONUS = { 1: 60, 2: 180, 3: 420 }`. `tierNext(tier, monthPoints, level)` returns `{ on, next, need, have, left, pct, bonus, line }`: Member → `Silver at 500 pts this month · 340 to go` (or `· done`), Silver → `Gold at 750 pts this month · 150 to go`, Gold → `Gold kept · 750 pts a month`; `on` is false when the level is unknown. `pct` is 0–100 for the bar.
+- The `.tier-next` line sits under `.tier-line` in the level card. The popup header `#tier` title adds the line (`line · next line`); the hook payload adds `tierNext`.
+- The `.clearwords` button (`clear`) sits next to `.customq-count` in the `My search words` label. It hides when there are no words; clicking it sets `state.customQueries = ''`, saves, renders and flashes `Search words cleared`.
+- The `.testnotify` button (`test notification`) sits after `run daily tasks now` in Advanced. `testNotify()` sends one `GM_notification` (`Test notification: this is how a run note looks.`), flashes `Test notification sent` and returns true; without `GM_notification` it flashes `Notifications not available` and returns false.
+- Clicking `.diagbox` copies `diagLines().join('\n')` with `copyText` and flashes `Diagnose copied` (or `Copy failed`). The box title is `Click to copy`.
+- `maybeCompleteDailySetRsc` sets `rscDailyBusy = now + 15000` while `completeDailySetRsc` runs and clears it when the pass settles. `tickDailySet` returns while `rscDailyBusy` is in the future, so the visit path does not navigate away mid-pass.
+
 ## Word packs, your level and the run done note (3.13.0)
 
 - `WORD_PACKS`: 6 packs of 8 words, each `[id, label, words]`: `food` (`Food`), `travel` (`Travel`), `tech` (`Tech`), `sports` (`Sports`), `movies` (`Movies`), `nature` (`Nature`). `wordPackWords(i)` returns the words of pack `i` or `''`; `wordPackAt(text)` returns the pack index when the text has the same words (any case, any spacing) or -1.

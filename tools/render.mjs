@@ -282,7 +282,11 @@ async function pageFor(w, h, opts = {}) {
 }
 
 async function metrics(page) {
-  return page.evaluate(() => {
+  // 3.14.0: a page can navigate in the middle of a read (the explore flow
+  // moves the page by itself). Wait for the new page and read again.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await page.evaluate(() => {
     const host = document.getElementById('ra-host');
     const sh = host && host.shadowRoot;
     if (!sh) return { noHost: true, href: location.href, ready: document.readyState, hasHost: !!host, hasShadow: !!(host && host.shadowRoot), nav: (performance.getEntriesByType('navigation')[0] || {}).type || '', bodyLen: document.body ? document.body.innerHTML.length : -1 };
@@ -672,6 +676,12 @@ async function metrics(page) {
       tierName: sh.querySelector('.tiercard .tier-name') && sh.querySelector('.tiercard .tier-name').textContent,
       tierLine: sh.querySelector('.tiercard .tier-line') && sh.querySelector('.tiercard .tier-line').textContent,
       tierLevel: sh.querySelector('.tiercard') && sh.querySelector('.tiercard').getAttribute('data-level'),
+      tierNextShown: shown(sh.querySelector('.tier-next')),
+      tierNextText: sh.querySelector('.tier-next') && sh.querySelector('.tier-next').textContent,
+      clearWordsShown: shown(sh.querySelector('.clearwords')),
+      clearWordsText: sh.querySelector('.clearwords') && sh.querySelector('.clearwords').textContent,
+      testNotifyShown: shown(sh.querySelector('.testnotify')),
+      testNotifyText: sh.querySelector('.testnotify') && sh.querySelector('.testnotify').textContent,
       snoozeWinShown: shown(sh.querySelector('.snoozewin')),
       snoozeWinValue: sh.querySelector('.snoozewin') && sh.querySelector('.snoozewin').value,
       snoozeWinText: sh.querySelector('.snoozewin') && sh.querySelector('.snoozewin').selectedOptions && sh.querySelector('.snoozewin').selectedOptions[0] ? sh.querySelector('.snoozewin').selectedOptions[0].textContent : '',
@@ -756,7 +766,13 @@ async function metrics(page) {
       modePressed: modeBtns.map((n) => n.getAttribute('aria-pressed')),
       text: sh.textContent
     };
-  });
+      });
+    } catch (e) {
+      if (attempt >= 3 || !/Execution context was destroyed|Cannot find context|Target closed|navigation/i.test(String(e && e.message))) throw e;
+      try { await page.waitForLoadState('domcontentloaded', { timeout: 5000 }); } catch (e2) { /* optional */ }
+      await page.waitForTimeout(500);
+    }
+  }
 }
 
 // 3.0.8: the main panel views run in the middle of the Bing day, so the
@@ -2387,7 +2403,7 @@ for (const kind of ['same', 'error']) {
   const after = await metrics(page);
   const stored = await page.evaluate(() => { try { return JSON.parse(window.__ra.store.ra_whatsnew_v1 || '""'); } catch (e) { return ''; } });
   await ctx.close();
-  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.13.0') }, wait: 1600 });
+  const again = await pageFor(1440, 900, { goal: GOAL, extra: { ra_whatsnew_v1: JSON.stringify('3.14.0') }, wait: 1600 });
   const second = await metrics(again.page);
   result.whatsNew = {
     first: { shown: first.whatsNewShown, title: first.whatsNewTitle, text: first.whatsNewText, close: first.whatsNewClose },
@@ -3017,12 +3033,34 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(250);
   const gap = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-settings-backup-advanced-1440x900.png') });
-  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.copysettings'); if (b) b.click(); });
-  let copied = '';
-  for (let i = 0; i < 150 && copied !== 'Settings copied' && copied !== 'Copy failed'; i += 1) { await page.waitForTimeout(20); copied = await page.evaluate(() => document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent); }
-  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.pastesettings'); if (b) b.click(); });
-  let restored = '';
-  for (let i = 0; i < 150 && restored !== 'Settings restored' && restored !== 'Clipboard blocked' && restored !== 'Not rewards-automator settings'; i += 1) { await page.waitForTimeout(20); restored = await page.evaluate(() => document.querySelector('#ra-host').shadowRoot.querySelector('.status').textContent); }
+  // 3.14.0: the copy and paste flashes are read with a MutationObserver, so
+  // the next tick cannot wipe the text before the check sees it.
+  const copied = await page.evaluate(() => new Promise((resolve) => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const st = sh.querySelector('.status');
+    const b = sh.querySelector('.copysettings');
+    let done = false;
+    const obs = new MutationObserver(() => {
+      const t = st.textContent;
+      if (!done && (t === 'Settings copied' || t === 'Copy failed')) { done = true; obs.disconnect(); resolve(t); }
+    });
+    obs.observe(st, { childList: true, characterData: true, subtree: true });
+    if (b) b.click();
+    setTimeout(() => { if (!done) { done = true; obs.disconnect(); resolve(st.textContent); } }, 3000);
+  }));
+  const restored = await page.evaluate(() => new Promise((resolve) => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const st = sh.querySelector('.status');
+    const b = sh.querySelector('.pastesettings');
+    let done = false;
+    const obs = new MutationObserver(() => {
+      const t = st.textContent;
+      if (!done && (t === 'Settings restored' || t === 'Clipboard blocked' || t === 'Not rewards-automator settings')) { done = true; obs.disconnect(); resolve(t); }
+    });
+    obs.observe(st, { childList: true, characterData: true, subtree: true });
+    if (b) b.click();
+    setTimeout(() => { if (!done) { done = true; obs.disconnect(); resolve(st.textContent); } }, 3000);
+  }));
   const afterPaste = await metrics(page);
   await ctx.close();
   result.snoozeWeekly = {
@@ -3145,6 +3183,54 @@ for (const kind of ['same', 'error']) {
   };
 }
 
+// 3.14.0: the level progress, the clear words button, the test notification
+// and the click-to-copy diagnose box. The fixture has no level, so the case
+// sets Silver with 600 points this month.
+{
+  const seed = JSON.stringify({ customQueries: 'alpha, beta', autoDaily: false });
+  const { ctx, page } = await pageFor(1440, 900, { goal: GOAL, state: seed, wait: 1800, noClaim: true, clipboard: true });
+  await page.evaluate(() => { document.querySelector('#ra-host').shadowRoot.querySelector('.uimode').click(); });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const A = window.__RA_AGENT__; A.stats.tier = 'Silver'; A.stats.tierLevel = 2; A.stats.month = 600; A.render(); });
+  await page.waitForTimeout(150);
+  const advanced = await metrics(page);
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const t = sh.querySelector('.tiercard'); if (c && t) { const cr = c.getBoundingClientRect(); const tr = t.getBoundingClientRect(); c.scrollTop += tr.top - cr.top - 80; } });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(outDir, 'panel-level-progress-advanced-1440x900.png') });
+  await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const c = sh.querySelector('.card'); const f = sh.querySelector('.field.custom'); if (c && f) { const cr = c.getBoundingClientRect(); const fr = f.getBoundingClientRect(); c.scrollTop += fr.top - cr.top - 300; } });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(outDir, 'panel-clear-words-advanced-1440x900.png') });
+  const notifyStatus = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.testnotify'); if (b) b.click(); return sh.querySelector('.status').textContent; });
+  await page.waitForTimeout(120);
+  const notify = await metrics(page);
+  const clearStatus = await page.evaluate(() => { const sh = document.querySelector('#ra-host').shadowRoot; const b = sh.querySelector('.clearwords'); if (b) b.click(); return sh.querySelector('.status').textContent; });
+  await page.waitForTimeout(120);
+  const cleared = await metrics(page);
+  const diag = await page.evaluate(async () => {
+    const sh = document.querySelector('#ra-host').shadowRoot;
+    const b = sh.querySelector('.diagbtn');
+    if (b) b.click();
+    await new Promise((r) => setTimeout(r, 120));
+    const box = sh.querySelector('.diagbox');
+    const text = box ? box.textContent : '';
+    const title = box ? box.title : '';
+    if (box) box.click();
+    await new Promise((r) => setTimeout(r, 80));
+    let clip = '';
+    try { clip = await navigator.clipboard.readText(); } catch (e) { clip = ''; }
+    return { shown: !!box && !box.hidden && box.getClientRects().length > 0, title: title, text: text, clip: clip.replace(/\r\n/g, '\n'), status: sh.querySelector('.status').textContent };
+  });
+  const info = await page.evaluate(() => { const A = window.__RA_AGENT__; return { m: A.tierNext('Member', 160), mHit: A.tierNext('Member', 500), s: A.tierNext('Silver', 600), g: A.tierNext('Gold', 900), none: A.tierNext(null), lvl: A.tierNext('', 100, 2), nul: A.tierNext('Silver', null), bad: A.tierNext('Member', 'x') }; });
+  await ctx.close();
+  result.levelProgress = {
+    advanced: { ui: advanced.ui, tierCardShown: advanced.tierCardShown, tierName: advanced.tierName, tierLine: advanced.tierLine, tierNextShown: advanced.tierNextShown, tierNextText: advanced.tierNextText, clearWordsShown: advanced.clearWordsShown, clearWordsText: advanced.clearWordsText, testNotifyShown: advanced.testNotifyShown, testNotifyText: advanced.testNotifyText, customCount: advanced.customCount, inside: advanced.inside, overflow: advanced.overflow },
+    notify: { status: notifyStatus, shown: notify.testNotifyShown, text: notify.testNotifyText },
+    cleared: { status: clearStatus, customCount: cleared.customCount, clearWordsShown: cleared.clearWordsShown, customFieldValue: cleared.customFieldValue, wordPackValue: cleared.wordPackValue },
+    diag: { shown: diag.shown, title: diag.title, text: diag.text, clip: diag.clip, status: diag.status },
+    info: info
+  };
+}
+
 await browser.close();
 
 const views = Object.values(result.views);
@@ -3200,7 +3286,7 @@ const ok = result.errors.length === 0
       && v.simple.reportItems.join('|') === '5 searches' && v.simple.reportItemPts.join('|') === '' && v.simple.reportItemTitles.join('|') === '5 searches' && v.simple.reportTitle === '5 tasks done · +120 pts earned today · ~2 min saved'
       && v.simple.reportCopyShown === true && v.simple.reportCopyText === 'copy report' && v.simple.reportCopyCopied === '' && v.simple.reportCopySay === ''
       && v.simple.weekShown === false && v.simple.weekRecapShown === true && v.simple.weekRecapH > 90 && v.simple.weekRecapH < 150
-      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.13.0' && v.simple.whatsNewText === 'New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets' && v.simple.whatsNewClose === 'got it'
+      && v.simple.whatsNewShown === true && v.simple.whatsNewTitle === 'New in 3.14.0' && v.simple.whatsNewText === 'New in 3.14.0: level progress, clear words, test note, copy diagnose · word packs, your level, run done note · my search words, target bar, reset, snooze' && v.simple.whatsNewClose === 'got it'
       && v.simple.themeShown === true && v.simple.themeText === 'dark' && v.simple.themePressed === 'false' && v.simple.themeTitle === 'Switch to light theme' && v.simple.themeSunShown === false && v.simple.themeMoonShown === true
       && v.simple.wrapTheme === 'dark' && v.simple.cardTheme === 'dark' && v.simple.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.simple.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.simple.ballBg || '') && v.simple.ctaColor === 'rgb(26, 19, 5)'
       && v.simple.streakBarShown === true && v.simple.streakBarText === histDoneLine && v.simple.streakBarTone === 'idle' && v.simple.streakBarTitle === histDoneTitle
@@ -3226,7 +3312,7 @@ const ok = result.errors.length === 0
       && v.advanced.valueTip === 'Best value: $10 Xbox gift card (1,200 pts per $1). Next: $5 gift card (1,300 pts per $1). Xbox and Microsoft gift cards give the most value. Sweepstakes have no guaranteed value.'
       && v.advanced.goalPctShown === false && v.advanced.goalPickShown === false && v.advanced.goalReadyShown === false && v.advanced.goalCouponShown === false && v.advanced.goalRedeemCouponShown === false
       && v.advanced.todayPlanShown === false && v.advanced.reportShown === false && v.advanced.weekShown === false && v.advanced.weekRecapShown === true && v.advanced.weekRecapThis === '+840 pts' && v.advanced.weekRecapGoalBtn === 'change goal' && v.advanced.csvAdvShown === true && v.advanced.csvAdvText === 'export CSV' && v.advanced.guardShown === false
-      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.13.0' && v.advanced.whatsNewText === 'New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets' && v.advanced.whatsNewClose === 'got it'
+      && v.advanced.whatsNewShown === true && v.advanced.whatsNewTitle === 'New in 3.14.0' && v.advanced.whatsNewText === 'New in 3.14.0: level progress, clear words, test note, copy diagnose · word packs, your level, run done note · my search words, target bar, reset, snooze' && v.advanced.whatsNewClose === 'got it'
       && v.advanced.themeShown === true && v.advanced.themeText === 'dark' && v.advanced.themePressed === 'false' && v.advanced.themeTitle === 'Switch to light theme' && v.advanced.themeSunShown === false && v.advanced.themeMoonShown === true
       && v.advanced.wrapTheme === 'dark' && v.advanced.cardTheme === 'dark' && v.advanced.themeStored === '' && /rgb\(22, 28, 43\)/.test(v.advanced.cardBg || '') && /rgb\(32, 40, 57\)/.test(v.advanced.ballBg || '') && v.advanced.ctaColor === 'rgb(26, 19, 5)'
       && v.advanced.streakBarShown === false && v.advanced.pillsShown === false
@@ -3522,8 +3608,8 @@ const ok = result.errors.length === 0
   && result.report.copyBack.label === 'copy report' && result.report.copyBack.copied === '' && result.report.copyBack.say === ''
   && result.report.weekShown === false && result.report.weekRecapShown === true && result.report.weekRecapThis === '+1,491 pts' && result.report.weekRecapPrev === '+900 pts' && result.report.weekRecapDelta === '+591 pts vs last week' && result.report.weekRecapDeltaKind === 'up' && result.report.weekRecapBest === '771 pts' && /^best · \d\d\/\d\d$/.test(result.report.weekRecapBestLabel || '') && result.report.weekRecapStreak === '108 days' && result.report.weekRecapGoalKind === 'open' && result.report.weekRecapGoalTitle === '$10 Xbox gift card' && result.report.weekRecapGoalBtn === 'change goal' && result.report.weekRecapTasks === '53 tasks done · ~21 min saved' && /^this week \+1,491 pts · avg \d+\/day · last week \+900 pts · \+591 pts vs last week · best day 771 pts on \d\d\/\d\d · streak 108 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(result.report.weekRecapTitle || '')
   && result.report.inside && result.report.overflow <= 1
-  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.13.0' && result.whatsNew.first.text === 'New in 3.13.0: word packs, your level, run done note · my search words, target bar, reset, snooze · snooze, weekly target, settings backup, gap presets' && result.whatsNew.first.close === 'got it'
-  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.13.0' && result.whatsNew.second.shown === false
+  && result.whatsNew.first.shown === true && result.whatsNew.first.title === 'New in 3.14.0' && result.whatsNew.first.text === 'New in 3.14.0: level progress, clear words, test note, copy diagnose · word packs, your level, run done note · my search words, target bar, reset, snooze' && result.whatsNew.first.close === 'got it'
+  && result.whatsNew.after.shown === false && result.whatsNew.stored === '3.14.0' && result.whatsNew.second.shown === false
   && result.theme.dark.shown === true && result.theme.dark.text === 'dark' && result.theme.dark.pressed === 'false' && result.theme.dark.title === 'Switch to light theme' && result.theme.dark.sun === false && result.theme.dark.moon === true
   && result.theme.dark.wrap === 'dark' && result.theme.dark.card === 'dark' && /rgb\(22, 28, 43\)/.test(result.theme.dark.cardBg || '') && /rgb\(32, 40, 57\)/.test(result.theme.dark.ballBg || '') && result.theme.dark.ctaColor === 'rgb(26, 19, 5)'
   && result.theme.light.shown === true && result.theme.light.text === 'light' && result.theme.light.pressed === 'true' && result.theme.light.title === 'Switch to dark theme' && result.theme.light.sun === true && result.theme.light.moon === false
@@ -3559,7 +3645,7 @@ const ok = result.errors.length === 0
   && result.diagnose.advanced.diagShown === false && result.diagnose.advanced.diagBtnShown === true && result.diagnose.advanced.diagBtnText === 'diagnose'
   && result.diagnose.advanced.installHelpEdge === 'Edge: open edge://extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab.'
   && result.diagnose.advanced.installHelpDiag === 'Panel not showing? Click Diagnose in the Tampermonkey menu.'
-  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.13\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
+  && result.diagnose.diag.diagShown === true && /^Rewards Automator v3\.14\.0\npage: rewards\.bing\.com\/\npanel open: yes · ui: advanced · running: no\nGM: getValue, setValue, deleteValue, xmlhttpRequest, openInTab, notification, menu\nstorage: ok$/.test(result.diagnose.diag.diagText || '')
   && result.diagnose.diag.cardShown === true && result.diagnose.diag.ballShown === false
   && result.diagnose.gone === true && result.diagnose.backHost === true && result.diagnose.back.cardShown === true && result.diagnose.back.diagShown === true
   && result.agent.simple.ui === 'simple' && result.agent.simple.shown === false
@@ -3624,6 +3710,11 @@ const ok = result.errors.length === 0
   && result.wordPacksLevel.off.tierCardShown === false
   && result.wordPacksLevel.info.gold.on === true && result.wordPacksLevel.info.gold.cap === 60 && result.wordPacksLevel.info.gold.coupon === 200 && result.wordPacksLevel.info.silver.cap === 30 && result.wordPacksLevel.info.silver.coupon === 100 && result.wordPacksLevel.info.silver.line === '30 pts/day from searches · coupon 100 pts off one reward this month' && result.wordPacksLevel.info.member.cap === 15 && result.wordPacksLevel.info.member.coupon === 0 && result.wordPacksLevel.info.member.line === '15 pts/day from searches' && result.wordPacksLevel.info.none.on === false && result.wordPacksLevel.info.level.name === 'Gold' && result.wordPacksLevel.info.run === 'Run finished: 5/5 searches · +120 pts today.' && result.wordPacksLevel.info.runNoPts === 'Run finished: 5/5 searches.'
   && result.wordPacksLevel.simpleGold.tierCardShown === false && result.wordPacksLevel.simpleGold.customFieldShown === false && result.wordPacksLevel.simpleGold.wordPackShown === false
+  && result.levelProgress.advanced.ui === 'advanced' && result.levelProgress.advanced.tierCardShown === true && result.levelProgress.advanced.tierName === 'Silver' && result.levelProgress.advanced.tierLine === '30 pts/day from searches · coupon 100 pts off one reward this month' && result.levelProgress.advanced.tierNextShown === true && result.levelProgress.advanced.tierNextText === 'Gold at 750 pts this month · 150 to go' && result.levelProgress.advanced.clearWordsShown === true && result.levelProgress.advanced.clearWordsText === 'clear' && result.levelProgress.advanced.testNotifyShown === true && result.levelProgress.advanced.testNotifyText === 'test notification' && result.levelProgress.advanced.customCount === '2 words' && result.levelProgress.advanced.inside && result.levelProgress.advanced.overflow <= 1
+  && result.levelProgress.notify.status === 'Test notification sent' && result.levelProgress.notify.shown === true && result.levelProgress.notify.text === 'test notification'
+  && result.levelProgress.cleared.status === 'Search words cleared' && result.levelProgress.cleared.customCount === 'no words' && result.levelProgress.cleared.clearWordsShown === false && result.levelProgress.cleared.customFieldValue === '' && result.levelProgress.cleared.wordPackValue === 'custom'
+  && result.levelProgress.diag.shown === true && result.levelProgress.diag.title === 'Click to copy' && /^Rewards Automator v3\.14\.0\n/.test(result.levelProgress.diag.text || '') && result.levelProgress.diag.clip === result.levelProgress.diag.text && result.levelProgress.diag.status === 'Diagnose copied'
+  && result.levelProgress.info.m.line === 'Silver at 500 pts this month · 340 to go' && result.levelProgress.info.m.pct === 32 && result.levelProgress.info.m.bonus === 60 && result.levelProgress.info.mHit.line === 'Silver at 500 pts this month · done' && result.levelProgress.info.s.line === 'Gold at 750 pts this month · 150 to go' && result.levelProgress.info.s.pct === 80 && result.levelProgress.info.s.bonus === 180 && result.levelProgress.info.g.line === 'Gold kept · 750 pts a month' && result.levelProgress.info.g.bonus === 420 && result.levelProgress.info.none.on === false && result.levelProgress.info.lvl.line === 'Gold at 750 pts this month · 650 to go' && result.levelProgress.info.nul.line === 'Gold at 750 pts this month · 750 to go' && result.levelProgress.info.bad.have === 0
 ;
 result.ok = ok;
 if (process.env.RENDER_OUT) fs.writeFileSync(process.env.RENDER_OUT, JSON.stringify(result, null, 2));
