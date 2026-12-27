@@ -596,10 +596,16 @@ const runChecks = async () => {
   const cText = A.recapText(A.weekRecap(wHist, wToday, { days: 111, atRisk: false }, null), { days: {} }, cMoney, 'week');
   const cMonthText = A.recapText(A.monthRecap(wHist, wToday, { days: 111, atRisk: false }, null), { days: {} }, cMoney, 'month');
   if (cBtn) cBtn.click();
-  await new Promise((r) => setTimeout(r, 120));
-  const cFlash = cBtn ? cBtn.textContent : '';
-  const cCopied = cBtn ? cBtn.getAttribute('data-copied') : '';
-  const cLive = cSay ? cSay.textContent : '';
+  let cFlash = '';
+  let cCopied = '';
+  let cLive = '';
+  for (let i = 0; i < 30; i += 1) {
+    await new Promise((r) => setTimeout(r, 16));
+    cFlash = cBtn ? cBtn.textContent : '';
+    cCopied = cBtn ? cBtn.getAttribute('data-copied') : '';
+    cLive = cSay ? cSay.textContent : '';
+    if (cFlash === 'copied' && cLive === 'Report copied') break;
+  }
   let cClip = '';
   try { cClip = await navigator.clipboard.readText(); } catch (e) { cClip = ''; }
   A.stats.points = keepC.points; A.stats.streak = keepC.streak; A.stats.today = keepC.today;
@@ -1317,9 +1323,19 @@ const runChecks = async () => {
   await new Promise((r) => setTimeout(r, 120));
   const dgBox = sh.querySelector('.diagbox');
   const dgOpen = { shown: shown(dgBox), title: dgBox ? dgBox.title : '', text: dgBox ? dgBox.textContent : '' };
-  if (dgBox) dgBox.click();
-  let dgStatus = '';
-  for (let i = 0; i < 14 && dgStatus !== 'Diagnose copied'; i += 1) { await new Promise((r) => setTimeout(r, 15)); dgStatus = sh.querySelector('.status').textContent; }
+  const dgStatus = await new Promise((resolve) => {
+    const root = document.querySelector('#ra-host');
+    const shadow = root && root.shadowRoot ? root.shadowRoot : null;
+    const box = shadow ? shadow.querySelector('.diagbox') : null;
+    const st = shadow ? shadow.querySelector('.status') : null;
+    let done = false;
+    const finish = (t) => { if (done) return; done = true; resolve(String(t || '')); };
+    if (!box || !st) { finish(''); return; }
+    const mo = new MutationObserver(() => { const t = st.textContent; if (t === 'Diagnose copied' || t === 'Copy failed') finish(t); });
+    mo.observe(st, { childList: true, characterData: true, subtree: true });
+    box.click();
+    setTimeout(() => finish(st.textContent), 1200);
+  });
   let dgClip = '';
   try { dgClip = await navigator.clipboard.readText(); } catch (e) { dgClip = ''; }
   add('diagCopy', dgOpen.shown === true && dgOpen.title === 'Click to copy' && /^Rewards Automator v3\.20\.0\n/.test(dgOpen.text) && dgClip.replace(/\r\n/g, '\n') === dgOpen.text && dgStatus === 'Diagnose copied',
