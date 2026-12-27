@@ -23,6 +23,8 @@ const skipTests = args.has('--skip-tests') || dryRun;
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
 const fail = (msg) => { console.error('release: ' + msg); process.exit(1); };
 
+// 3.43.0: the userscript must match the src/ modules before a release.
+execFileSync(process.execPath, [path.join(root, 'tools', 'build-userscript.mjs'), '--check'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
 const script = read('rewards-automator.user.js');
 const header = script.match(/^\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/);
 if (!header) fail('userscript header not found');

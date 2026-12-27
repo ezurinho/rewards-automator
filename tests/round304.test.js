@@ -179,7 +179,7 @@ test('3.0.4: the Edge install help is in the panel and the README', () => {
   assert.match(source, /el\('div', \{ class: 'ih-edge', text: 'Edge: open edge:\/\/extensions, click Details on Tampermonkey, turn on Allow user scripts, then reload the tab\.' \}\)/);
   assert.match(source, /el\('div', \{ class: 'ih-diag', text: 'Panel not showing\? Click Diagnose in the Tampermonkey menu\.' \}\)/);
   assert.match(source, /el\('div', \{ class: 'ih-note', text: 'Updates come by themselves\.' \}\)/);
-  const doc = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const doc = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
   assert.ok(doc.includes('| Edge | Install Tampermonkey or Violentmonkey, open `edge://extensions`, click **Details** on Tampermonkey, turn on **Allow user scripts**, then open the install file |'));
   assert.ok(doc.includes('**Edge:** open `edge://extensions`, click **Details** on Tampermonkey, turn on **Allow user scripts** (or Developer mode), then reload the tab.'));
   assert.ok(doc.includes('**Diagnose (show panel + state)**'));
@@ -195,10 +195,10 @@ test('3.0.4: the research doc covers Edge, Tampermonkey and Diagnose', () => {
 });
 
 test('3.0.4: version pins', () => {
-  assert.match(source, /@version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.42\.0', text: 'flat points notice' \},\s*\{ v: '3\.41\.0', text: 'target eta' \},\s*\{ v: '3\.40\.0', text: 'panel pace, copy pace' \}\s*\];/);
+  assert.match(source, /@version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.43\.0', text: 'modules, short docs, safer update' \},\s*\{ v: '3\.42\.0', text: 'flat points notice' \},\s*\{ v: '3\.41\.0', text: 'target eta' \}\s*\];/);
   assert.match(source, /console\.log\('\[rewards-automator\] v' \+ VERSION \+ ' running on ' \+ location\.href\)/);
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-  assert.match(changelog, /^# Changelog\n## 3\.42\.0 - 2026-12-27\n/);
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
+  assert.match(changelog, /^# Changelog\n## 3\.43\.0 - 2026-12-27\n/);
 });

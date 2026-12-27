@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.42.0
+// @version      3.43.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.42.0';
+    const VERSION = '3.43.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.43.0', text: 'modules, short docs, safer update' },
         { v: '3.42.0', text: 'flat points notice' },
-        { v: '3.41.0', text: 'target eta' },
-        { v: '3.40.0', text: 'panel pace, copy pace' }
+        { v: '3.41.0', text: 'target eta' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -823,6 +823,7 @@
         return cfg.via && cfg.via[type] ? String(cfg.via[type]) : '';
     }
     function agentEarn(key) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
         const cfg = readAgentCfg();
         if (key === 'keep') return cfg.earn.keep === true;
         if (key === 'secondPass') return cfg.earn.secondPass;
@@ -878,6 +879,7 @@
     // exists), the "does not break what works" rule, the max changes per round
     // and the real Edge headless gate (AGENT_GATE.kinds).
     function agentGate(proposal, ctx) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return { ok: false, why: 'suspended' };
         const c = ctx || {};
         const g = agentGuard(proposal);
         if (!g.ok) return g;
@@ -1037,6 +1039,7 @@
     // Apply one proposal: the gate decides. A pass enters the change with a new
     // version and a rollback record; a fail becomes learned.
     function agentApply(proposal, ctx) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return { ok: false, why: 'suspended', learned: false };
         const c = ctx || {};
         const now = c.now == null ? Date.now() : Number(c.now);
         const mem = c.mem || readAgentMem();
@@ -1224,6 +1227,7 @@
         return true;
     }
     function agentSecondPass(now) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return false;
         const t = now == null ? Date.now() : Number(now);
         state.secondPassDay = dailyDayKey();
         rscTriedAt = 0;
@@ -2283,6 +2287,7 @@
         return m ? m[1] : '';
     }
     function httpPost(url, body, cb, extraHeaders) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) { cb(false); return; }
         let done = false;
         const finish = function (ok) { if (done) return; done = true; cb(ok); };
         const headers = { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': '*/*' };
@@ -5244,6 +5249,7 @@
     function gmRequestText(url, opts) {
         const o = opts || {};
         return new Promise(function (resolve) {
+            if (typeof suspendedNow === 'function' && suspendedNow()) { resolve(null); return; }
             if (typeof GM_xmlhttpRequest !== 'function') { resolve(null); return; }
             let done = false;
             const fin = function (v) { if (done) return; done = true; resolve(v); };
@@ -7349,6 +7355,7 @@
     // So the Daily set and claims run without visiting the dashboard.
     let dailyCheckAt = 0;
     function maybeDailySet() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         if ((!onRewardsHost() && !isBingHost()) || state.workTab || state.running || state.paused) return;
         if (!state.autoDaily || state.autoPaused) return;
         const now = Date.now();
@@ -8689,6 +8696,7 @@
     // payload: the same numbers the page renders, without depending on the
     // old REST endpoint or on a label being on screen.
     function fetchFlightStats() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         const now = Date.now();
         if (flightBusy || now - flightTriedAt < 60000) return;
         flightBusy = true;
@@ -8736,6 +8744,7 @@
         } catch (e) { flightBusy = false; }
     }
     function fetchCatalog() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         const now = Date.now();
         // 2.54.0: refresh the catalog when it is older than 6 hours, not only
         // when it is empty. The 5 minute throttle still applies.
@@ -10486,6 +10495,7 @@
         render();
     }
     function maybeClaim() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         if (typeof agentVia === 'function' && agentVia('claim') === 'edge') return;
         if (claimBusy || !onRewardsHost()) return;
         const info = claimCardInfo();
@@ -11749,6 +11759,7 @@
         const at = Number(o.at) || 0;
         if (at <= runCmdSeen) return;
         const cmd = String(o.cmd);
+        if (typeof suspendedNow === 'function' && suspendedNow()) { runCmdSeen = at; return; }
         if (cmd === 'claim') {
             if (!onRewardsHost()) return;
             runCmdSeen = at;
@@ -13247,6 +13258,7 @@
     // dashboard itself uses this endpoint; the response carries the same
     // userStatus object the page renders. Only read, never submit.
     function fetchStatsApi(force) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         const now = Date.now();
         if (statsBusy || (!force && now - statsFetchedAt < 15000)) return;
         statsBusy = true;
@@ -13938,6 +13950,7 @@
         return out;
     }
     function fetchFlyoutStats(force) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         const now = Date.now();
         if (flyoutBusy || (!force && now - flyoutTriedAt < 15000)) return;
         if (!flyoutHostOk() || typeof fetch !== 'function') return;
@@ -14217,6 +14230,7 @@
     let dapiTriedAt = 0;
     let dapiOffUntil = 0;
     async function completeDapiOffers(force) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         // 3.0.9: the Bing app channel is off. It used an Android app token
         // from a desktop browser, which looks like a bot to Microsoft.
         if (typeof DAPI_ENABLED !== 'undefined' && !DAPI_ENABLED) return false;
@@ -14415,6 +14429,7 @@
     }
 
     function refreshStats(force) {
+        if (typeof suspendedNow === 'function' && suspendedNow()) return;
         const now = Date.now();
         if (!force && now - stats.at < 4000) return;
         const pageData = readRewardsFromPage();
@@ -19798,7 +19813,8 @@
             if (typeof agentRoundDue === 'function' && agentRoundDue(Date.now())) { try { agentRunRound({}); } catch (e) { /* optional */ } }
         }, 4500);
         // 3.1.0: the agent test hook for tools/agent-gate.mjs (real Edge headless).
-        if (typeof window !== 'undefined') {
+        // 3.43.0: the test hook is only exposed when a gate sets window.__RA_GATE__.
+        if (typeof window !== 'undefined' && window.__RA_GATE__ === true) {
             window.__RA_AGENT__ = {
                 version: VERSION,
                 gate: AGENT_GATE,
@@ -19945,7 +19961,19 @@
                 weeklyTargetInfo: weeklyTargetInfo,
                 resetSettings: resetSettings,
                 state: state,
-                stats: stats
+                stats: stats,
+                suspendedNow: suspendedNow,
+                refreshStats: refreshStats,
+                fetchStatsApi: fetchStatsApi,
+                fetchFlyoutStats: fetchFlyoutStats,
+                fetchFlightStats: fetchFlightStats,
+                fetchCatalog: fetchCatalog,
+                maybeClaim: maybeClaim,
+                maybeDailySet: maybeDailySet,
+                completeDapiOffers: completeDapiOffers,
+                httpPost: httpPost,
+                gmRequestText: gmRequestText,
+                runAppCommand: runAppCommand
             };
         }
         setTimeout(markVersionGood, 5000);

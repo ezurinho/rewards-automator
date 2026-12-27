@@ -163,21 +163,21 @@ test('3.0.5: the desktop app files, the GM shim and the build script are in the 
 });
 
 test('3.0.5: the README, CHANGELOG and research doc cover the desktop app and mobile searches', () => {
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
   assert.match(readme, /## Desktop app/);
   assert.match(readme, /RewardsAutomator\.exe/);
   assert.match(readme, /no Tampermonkey/i);
   assert.match(readme, /Start with Windows/);
   assert.match(readme, /mobile searches/i);
   assert.match(readme, /shared daily/i);
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   assert.match(changelog, /^## 3\.0\.5 /m);
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.0.5.md'), 'utf8');
   assert.match(doc, /IsMobileClient/);
   assert.match(doc, /EdgA/);
   assert.match(doc, /CDP/);
   assert.match(doc, /RewardsAutomator\.exe/);
-  assert.match(source, /\/\/ @version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
   assert.match(readme, /desktop app, mobile searches/);
 });

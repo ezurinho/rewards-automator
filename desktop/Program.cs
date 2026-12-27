@@ -137,6 +137,7 @@ namespace RewardsAutomator
             };
             string fetched = "";
             string fetchedFrom = "";
+            string fetchedSha = "";
             foreach (string url in urls)
             {
                 try
@@ -145,8 +146,9 @@ namespace RewardsAutomator
                     {
                         c.Timeout = TimeSpan.FromSeconds(12);
                         c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", GmHost.DesktopUserAgent);
-                        string text = await c.GetStringAsync(url).ConfigureAwait(false);
-                        if (ScriptVersion(text).Length > 0) { fetched = text; fetchedFrom = url; break; }
+                        byte[] raw = await c.GetByteArrayAsync(url).ConfigureAwait(false);
+                        string text = Encoding.UTF8.GetString(raw);
+                        if (ScriptVersion(text).Length > 0) { fetched = text; fetchedFrom = url; fetchedSha = Sha256Hex(raw); break; }
                     }
                 }
                 catch (Exception e) { res["error"] = e.Message; }
@@ -160,8 +162,32 @@ namespace RewardsAutomator
             string fv = ScriptVersion(fetched);
             res["latest"] = fv;
             res["from"] = fetchedFrom;
+            res["sha256"] = fetchedSha;
             if (CompareVersions(fv, ScriptVersion(best)) > 0)
             {
+                // 3.43.0: the downloaded script must match SHA256SUMS.txt of its release tag.
+                string sums = "";
+                string[] sumUrls = new string[] {
+                    "https://github.com/ezurinho/rewards-automator/releases/download/v" + fv + "/SHA256SUMS.txt",
+                    "https://raw.githubusercontent.com/ezurinho/rewards-automator/v" + fv + "/SHA256SUMS.txt"
+                };
+                foreach (string su in sumUrls)
+                {
+                    try
+                    {
+                        using (HttpClient c = new HttpClient())
+                        {
+                            c.Timeout = TimeSpan.FromSeconds(12);
+                            c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", GmHost.DesktopUserAgent);
+                            sums = await c.GetStringAsync(su).ConfigureAwait(false);
+                            if (sums.Length > 0) break;
+                        }
+                    }
+                    catch (Exception) { }
+                }
+                string want = SumFor(sums, "rewards-automator.user.js");
+                if (want.Length == 0) { res["error"] = "no checksum for the userscript"; res["ok"] = false; res["version"] = ScriptVersion(best); return res; }
+                if (!string.Equals(want, fetchedSha, StringComparison.OrdinalIgnoreCase)) { res["error"] = "sha256 mismatch"; res["ok"] = false; res["version"] = ScriptVersion(best); return res; }
                 try
                 {
                     Directory.CreateDirectory(dataDir);
@@ -196,6 +222,22 @@ namespace RewardsAutomator
             }
         }
 
+        // 3.43.0: read one hash from a SHA256SUMS.txt text ("<hex> *<name>").
+        public static string SumFor(string sumsText, string name)
+        {
+            if (string.IsNullOrEmpty(sumsText)) return "";
+            string[] lines = sumsText.Replace("\r", "").Split('\n');
+            foreach (string raw in lines)
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.IndexOf(name, StringComparison.Ordinal) < 0) continue;
+                string[] parts = line.Split(new char[] { ' ', '\t', '*' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0) return parts[0].ToLowerInvariant();
+            }
+            return "";
+        }
+
         public static async Task<Dictionary<string, object>> CheckExeUpdateAsync(string dataDir)
         {
             Dictionary<string, object> res = new Dictionary<string, object>();
@@ -220,7 +262,9 @@ namespace RewardsAutomator
                 string tag = rel.ContainsKey("tag_name") ? Convert.ToString(rel["tag_name"]) : "";
                 string latest = tag.TrimStart('v', 'V');
                 res["latest"] = latest;
-                if (latest.Length == 0 || CompareVersions(latest, AppVersion()) <= 0) { res["ok"] = true; return res; }
+                if (latest.Length == 0) { res["ok"] = true; return res; }
+                if (!Regex.IsMatch(latest, @"^[0-9]+(\.[0-9]+)+$")) { res["error"] = "bad version tag"; return res; }
+                if (CompareVersions(latest, AppVersion()) <= 0) { res["ok"] = true; return res; }
                 res["newer"] = true;
                 string url = "";
                 long size = 0;
@@ -258,7 +302,8 @@ namespace RewardsAutomator
                 string sha = Sha256Hex(bytes);
                 res["sha256"] = sha;
                 res["bytes"] = bytes.Length;
-                if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && !string.Equals(digest.Substring(7), sha, StringComparison.OrdinalIgnoreCase))
+                if (!digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) { res["error"] = "no sha256 digest in the release"; return res; }
+                if (!string.Equals(digest.Substring(7), sha, StringComparison.OrdinalIgnoreCase))
                 {
                     res["error"] = "sha256 mismatch";
                     return res;

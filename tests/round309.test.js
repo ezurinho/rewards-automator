@@ -212,21 +212,21 @@ test('3.0.9: rewardsFetch retries a failed GET once and never retries a POST', a
 
 test('3.0.9: the extension package is 3.0.9 and carries the notice and update page hooks', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.42.0');
+  assert.equal(manifest.version, '3.43.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.42\.0';/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.43\.0';/);
   assert.match(ext('popup.html'), /id="mode"/);
-  assert.match(ext('popup.html'), /v3\.42\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.42\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.42\.0';/);
+  assert.match(ext('popup.html'), /v3\.43\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.43\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.43\.0';/);
   assert.match(ext('background.js'), /ra-open-update/);
   assert.match(ext('background.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(ext('popup.js'), /Edge blocks this page\. Open bing\.com to run the tasks\./);
 });
 
 test('3.0.9: the README, CHANGELOG and research doc cover 3.0.9', () => {
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.0.9.md'), 'utf8');
   assert.match(readme, /## What 3\.0\.9 changes/);
   assert.match(readme, /Edge blocks this page\. Open bing\.com to run the tasks\./);
@@ -240,9 +240,9 @@ test('3.0.9: the README, CHANGELOG and research doc cover 3.0.9', () => {
   assert.match(doc, /Edge 159/);
   assert.match(doc, /Edge blocks this page\. Open bing\.com to run the tasks\./);
   assert.match(doc, /Edge mode/);
-  assert.match(source, /\{ v: '3\.42\.0', text: 'flat points notice' \},\s*\{ v: '3\.41\.0', text: 'target eta' \},\s*\{ v: '3\.40\.0', text: 'panel pace, copy pace' \}/);
-  assert.match(source, /\/\/ @version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
+  assert.match(source, /\{ v: '3\.43\.0', text: 'modules, short docs, safer update' \},\s*\{ v: '3\.42\.0', text: 'flat points notice' \},\s*\{ v: '3\.41\.0', text: 'target eta' \}/);
+  assert.match(source, /\/\/ @version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
 });
 
 test('3.0.9: a suspended account stops every task at once and shows the banner', () => {
@@ -384,7 +384,7 @@ test('3.0.9: safer search pacing (45 to 150 s gaps, a break every 4, 30 searches
 
 test('3.0.9: the Bing app channel is off (no Android token, no app endpoints)', async () => {
   assert.match(source, /const DAPI_ENABLED = false;/);
-  assert.match(source, /async function completeDapiOffers\(force\) \{\n        \/\/ 3\.0\.9: the Bing app channel is off\. It used an Android app token\n        \/\/ from a desktop browser, which looks like a bot to Microsoft\.\n        if \(typeof DAPI_ENABLED !== 'undefined' && !DAPI_ENABLED\) return false;/);
+  assert.match(source, /async function completeDapiOffers\(force\) \{\n        if \(typeof suspendedNow === 'function' && suspendedNow\(\)\) return;\n        \/\/ 3\.0\.9: the Bing app channel is off\. It used an Android app token\n        \/\/ from a desktop browser, which looks like a bot to Microsoft\.\n        if \(typeof DAPI_ENABLED !== 'undefined' && !DAPI_ENABLED\) return false;/);
   let calls = 0;
   const fn = new Function('DAPI_ENABLED', 'dapiBusy', 'dapiTriedAt', 'dapiOffUntil', 'GM_xmlhttpRequest', 'Date', extractFn('completeDapiOffers') + '\nreturn completeDapiOffers;')(false, false, 0, 0, () => { calls += 1; }, Date);
   assert.equal(await fn(true), false, 'the app channel returns at once');
@@ -440,7 +440,7 @@ test('3.0.9: the appeal guide and the risk docs are there', () => {
   assert.match(appeal, /Please review my account by hand\./);
   assert.match(appeal, /greyed out/);
   assert.match(appeal, /Ctrl\+Shift\+N/);
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
   assert.match(readme, /## Risk and safety/);
   assert.match(readme, /Limiting your searches\nin Microsoft Rewards/);
   assert.match(readme, /No automation is 100% safe\./);
@@ -448,7 +448,7 @@ test('3.0.9: the appeal guide and the risk docs are there', () => {
   assert.match(readme, /docs\/APPEAL\.md/);
   assert.match(readme, /45 to 150\n  seconds/);
   assert.match(readme, /30 searches a day/);
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   assert.match(changelog, /Suspended account: stop at once\./);
   assert.match(changelog, /docs\/APPEAL\.md/);
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.0.9.md'), 'utf8');

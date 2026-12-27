@@ -283,6 +283,6 @@ test('3.0.3: paintDaily shows tomorrow in the tooltip', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
+  assert.match(source, /@version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
 });
