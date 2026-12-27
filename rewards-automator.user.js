@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.17.0
+// @version      3.18.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.17.0';
+    const VERSION = '3.18.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.18.0', text: 'best streak, left today note' },
         { v: '3.17.0', text: 'level bar, done tick, shortcut keys' },
-        { v: '3.16.0', text: 'points on the icon, icon menu' },
-        { v: '3.15.0', text: 'pause from popup, level perks, streak note' }
+        { v: '3.16.0', text: 'points on the icon, icon menu' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12102,6 +12102,39 @@
         else if (atRisk) text += ' · at risk';
         return { days: days, atRisk: atRisk, doneToday: done, resetIn: resetIn, text: text };
     }
+    // 3.18.0: the best streak on record and the current run, from the points history.
+    function streakBest(history, today) {
+        const h = history && typeof history === 'object' ? history : {};
+        const keys = Object.keys(h).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && (dayEarned(h, k) > 0 || !!(h[k] && h[k].recorded)); }).sort();
+        let best = 0;
+        let run = 0;
+        let prev = null;
+        for (let i = 0; i < keys.length; i += 1) {
+            const t = new Date(keys[i] + 'T12:00:00').getTime();
+            if (prev != null && Math.round((t - prev) / 86400000) === 1) run += 1;
+            else run = 1;
+            if (run > best) best = run;
+            prev = t;
+        }
+        let current = 0;
+        const base = String(today || todayKey());
+        for (let back = 0; back < 400; back += 1) {
+            const d = new Date(base + 'T12:00:00');
+            d.setDate(d.getDate() - back);
+            const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            if (keys.indexOf(k) >= 0) current += 1;
+            else if (back > 0) break;
+        }
+        return { current: current, best: Math.max(best, current) };
+    }
+    // 3.18.0: one note in the evening when the day still has tasks left.
+    function leftTodayNote(plan, st, day, now) {
+        if (!plan || !(Number(plan.left) > 0)) return false;
+        if (!st || !st.notify) return false;
+        if (!day) return false;
+        if (st.leftNoteDay === day) return false;
+        return new Date(now == null ? Date.now() : now).getHours() >= 20;
+    }
     // 2.94.0: how many Daily set cards are still open today, from the live
     // numbers first and the flyout card list second. known is false when the
     // page gave no Daily set numbers at all.
@@ -15357,6 +15390,11 @@
             coupon: reached.coupon,
             reachedWithCoupon: reached.reachedWithCoupon
         } : null);
+        if (plan && !signedOut && typeof leftTodayNote === 'function' && leftTodayNote(plan, state, dailyDayKey(), Date.now())) {
+            state.leftNoteDay = dailyDayKey();
+            try { save(); } catch (e) { /* optional */ }
+            try { notify('Rewards Automator', 'Left today: ' + plan.left + (plan.left === 1 ? ' task' : ' tasks') + '. ' + plan.text); } catch (e) { /* optional */ }
+        }
         const show = !!plan && !signedOut && (plan.items.length > 0 || !!plan.goal || plan.ready);
         refs.todayPlan.hidden = !show;
         if (!show) return;
@@ -19231,6 +19269,7 @@
                     dailySetMax: stats.dailySetMax != null ? Number(stats.dailySetMax) : null,
                     signedIn: stats.signedIn !== false,
                     streak: stats.streak != null ? Number(stats.streak) : null,
+                    streakBest: (typeof streakBest === 'function' ? streakBest(readPtsHistory(), todayKey()) : null),
                     edge: !!(typeof EDGE_API !== 'undefined' && EDGE_API),
                     edgeBlocked: (typeof edgeBlockedNow === 'function' ? edgeBlockedNow() : false),
                     suspended: !!(typeof suspendedNow === 'function' && suspendedNow()),
@@ -19588,6 +19627,8 @@
                 tierPerks: tierPerks,
                 streakRiskNote: streakRiskNote,
                 stampLine: stampLine,
+                streakBest: streakBest,
+                leftTodayNote: leftTodayNote,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,

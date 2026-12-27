@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.17.0';
+let version = '3.18.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.18.0', text: 'best streak, left today note' },
   { v: '3.17.0', text: 'level bar, done tick, shortcut keys' },
-  { v: '3.16.0', text: 'points on the icon, icon menu' },
-  { v: '3.15.0', text: 'pause from popup, level perks, streak note' }
+  { v: '3.16.0', text: 'points on the icon, icon menu' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -261,6 +261,7 @@ function paint() {
   if (meta) {
     const parts = [];
     if (st && st.streak != null) parts.push('streak ' + fmt(st.streak) + ' days');
+    if (st && st.streakBest && Number(st.streakBest.best) > Number(st.streak)) parts.push('best ' + fmt(st.streakBest.best));
     if (st && st.points != null) parts.push(fmt(st.points) + ' pts');
     meta.hidden = parts.length === 0;
     meta.textContent = parts.join(' · ');

@@ -1,4 +1,12 @@
 # Changelog
+## 3.18.0 - 2026-12-26
+
+- **Best streak.** `streakBest(history, today)` returns `{ current, best }` from the points history. The hook payload adds `streakBest`; the popup meta line adds `best 120` when the record is higher than the live streak.
+- **Left today note.** `leftTodayNote(plan, st, day, now)` is true when the today plan still has items, notes are on, it is 20:00 or later and the note was not sent today. `paintTodayPlan` sends one note (`Left today: 2 tasks. …`) and stores `state.leftNoteDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 2 checks: `streakBest` and `leftTodayNote` (72 total).
+- **What's new note.** The note now reads `New in 3.18.0: best streak, left today note · level bar, done tick, shortcut keys · points on the icon, icon menu`.
+- **Tests:** 1050 checks (15 new in `tests/round3180.test.js`). Offline only. Research: `docs/research/round-3.18.0.md`.
+
 ## 3.17.0 - 2026-12-26
 
 - **The level bar in the popup.** Under the header the popup shows a thin bar (`#tierBar`) with the progress to the next level, from `tierNext.pct` (`32%` for `Silver at 500 pts this month · 340 to go`). It hides when there is no next level.
