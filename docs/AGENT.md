@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The flat points notice (3.42.0)
+
+- `flatDays()` counts the recent recorded days where `points` did not go up; the payload field is `flat`; the popup renders `#flatline` when `st.flat >= 3`.
+- `copy today` appends `· ~N min to target` when `st.eta.min > 0`.
+
 ## Target ETA (3.41.0)
 
 - `targetEta(now)` returns `{ left, min }` or `null`; the payload field is `eta`; the popup and the panel add `~N min to target` when it is set.
