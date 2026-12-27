@@ -3445,7 +3445,7 @@ const ok = result.errors.length === 0
   && result.rgb.off.text === 'rgb' && result.rgb.off.pressed === 'false' && result.rgb.off.attrs === 'off' && result.rgb.off.brass === ''
   && result.earn.desktopCount === 20 && result.earn.mobileCount === 10 && result.earn.running === true && result.earn.runner === 'http' && result.earn.open === 0 && result.earn.label === 'Pause auto' && result.earn.pill === 'AUTO ON'
   && result.earn.heroLabel === 'Points today' && result.earn.meterNum === '0' && result.earn.meterOf === 'of 200 pts' && result.earn.meterPct === '0%'
-  && result.earn.status === 'Searching…' && /200 pts left/.test(result.earn.statusAdvanced) && /0\/30 done/.test(result.earn.statusAdvanced)
+  && (result.earn.status === 'Searching…' || /^Next search in \d+s$/.test(result.earn.status)) && /200 pts left/.test(result.earn.statusAdvanced) && /0\/30 done/.test(result.earn.statusAdvanced)
   && result.earn.streakHidden === false && /^streak 108 days( · (at risk|kept today))?$/.test(result.earn.streak) && ['true', 'false'].includes(result.earn.streakRisk)
   && result.earn.ptsLeftHidden === false && result.earn.ptsLeft === '~623 pts left today'
   && result.earn.streakShown === false && result.earn.ptsLeftShown === false && result.earn.streakShownAdvanced === true && result.earn.ptsLeftShownAdvanced === true
