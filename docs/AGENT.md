@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The weekly notes (3.26.0)
+
+- `weekSummaryNote(week, st, day, now)` returns `Last week: <n> pts` on Monday when `st.notify` and `st.weekSumDay !== day`.
+- `weekEndNote(st, now)` returns `Weekly target: <n> pts to go` when the weekly target is on, short, and the reset is within 24 h; `st.weekEndDay` dedupes it.
+
 ## The settings line in the popup (3.25.0)
 
 - `#setline` under `#monthmini` joins the active limits from the payload: `target <points> pts`, `weekend off`, `quiet <from>–<to>`.
