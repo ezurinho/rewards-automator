@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":{\"day\":3,\"days\":3,\"maxSearches\":20,\"gapMin\":60000,\"gapMax\":150000,\"extras\":\"light\",\"punch\":true,\"quest\":false,\"label\":\"plus punch cards\",\"at\":1798221600000,\"until\":1798480800000},\"w4\":null,\"cap1\":10,\"d1\":224930,\"b1\":1971033,\"blocks1\":[true,true,true,true,true],\"blocks2\":[false,true,true,true],\"blocks3\":[false,false,true,true]}"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":{\"day\":3,\"days\":3,\"maxSearches\":20,\"gapMin\":60000,\"gapMax\":150000,\"extras\":\"light\",\"punch\":true,\"quest\":false,\"label\":\"plus punch cards\",\"at\":1798221600000,\"until\":1798480800000},\"w4\":null,\"cap1\":10,\"d1\":223346,\"b1\":1810711,\"blocks1\":[true,true,true,true,true],\"blocks2\":[false,true,true,true],\"blocks3\":[false,false,true,true]}"
   },
   {
    "name": "warmupSkip",
@@ -248,12 +248,12 @@
   {
    "name": "pauseUntil",
    "ok": true,
-   "detail": "{\"puBefore\":{\"shown\":true,\"text\":\"pause until tomorrow\",\"pressed\":\"false\",\"on\":false},\"puUntil\":1798272000549,\"puAfter\":{\"until\":1798272000549,\"paused\":true,\"stored\":1798272000549,\"pressed\":\"true\",\"on\":true,\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"puEarly\":false,\"puStill\":true,\"puBack\":true,\"puDone\":{\"paused\":false,\"stored\":0,\"autoDaily\":true}}"
+   "detail": "{\"puBefore\":{\"shown\":true,\"text\":\"pause until tomorrow\",\"pressed\":\"false\",\"on\":false},\"puUntil\":1798272000405,\"puAfter\":{\"until\":1798272000405,\"paused\":true,\"stored\":1798272000405,\"pressed\":\"true\",\"on\":true,\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"puEarly\":false,\"puStill\":true,\"puBack\":true,\"puDone\":{\"paused\":false,\"stored\":0,\"autoDaily\":true}}"
   },
   {
    "name": "snooze",
    "ok": true,
-   "detail": "{\"snBefore\":{\"shown\":true,\"text\":\"pause 1 hour\",\"pressed\":\"false\",\"on\":false},\"snUntil\":1798225205000,\"snAfter\":{\"until\":1798225205000,\"paused\":true,\"stored\":1798225205000,\"kind\":\"snooze\",\"pressed\":\"true\",\"on\":true,\"status\":\"Paused for 1 hour · resumes at 13:00 (1h 00m).\"},\"snSimple\":{\"btn\":false,\"status\":\"Paused for 1 hour\"},\"snEarly\":false,\"snStill\":true,\"snBack\":true,\"snDone\":{\"paused\":false,\"stored\":0,\"kind\":\"\",\"autoDaily\":true},\"snTom\":{\"kind\":\"tomorrow\",\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"snTomBack\":true}"
+   "detail": "{\"snBefore\":{\"shown\":true,\"text\":\"pause 1 hour\",\"pressed\":\"false\",\"on\":false},\"snUntil\":1798225202000,\"snAfter\":{\"until\":1798225202000,\"paused\":true,\"stored\":1798225202000,\"kind\":\"snooze\",\"pressed\":\"true\",\"on\":true,\"status\":\"Paused for 1 hour · resumes at 13:00 (1h 00m).\"},\"snSimple\":{\"btn\":false,\"status\":\"Paused for 1 hour\"},\"snEarly\":false,\"snStill\":true,\"snBack\":true,\"snDone\":{\"paused\":false,\"stored\":0,\"kind\":\"\",\"autoDaily\":true},\"snTom\":{\"kind\":\"tomorrow\",\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"snTomBack\":true}"
   },
   {
    "name": "weeklyTarget",
@@ -288,7 +288,7 @@
   {
    "name": "snoozePresets",
    "ok": true,
-   "detail": "{\"spList\":\"15:15 min|60:1 hour|240:4 hours\",\"spLabel15\":\"15 min\",\"spLabel60\":\"1 hour\",\"spLabel240\":\"4 hours\",\"spLabel45\":\"45 min\",\"spLabel120\":\"2 hours\",\"spMs15\":900000,\"spMs60\":3600000,\"spAt15\":0,\"spAt60\":1,\"spAt240\":2,\"spAtNone\":-1,\"spBefore\":{\"shown\":true,\"value\":\"1\",\"opts\":[\"15 min\",\"1 hour\",\"4 hours\"],\"btn\":\"pause 1 hour\"},\"spAfter\":{\"min\":15,\"value\":\"0\",\"btn\":\"pause 15 min\"},\"spPaused\":{\"until\":1798222508000,\"kind\":\"snooze\",\"status\":\"Paused for 15 min · resumes at 12:15 (15m 00s).\"},\"spSimple\":{\"sel\":false,\"status\":\"Paused for 15 min\"},\"spCustom\":{\"value\":\"custom\",\"text\":\"45 min\",\"btn\":\"pause 45 min\"}}"
+   "detail": "{\"spList\":\"15:15 min|60:1 hour|240:4 hours\",\"spLabel15\":\"15 min\",\"spLabel60\":\"1 hour\",\"spLabel240\":\"4 hours\",\"spLabel45\":\"45 min\",\"spLabel120\":\"2 hours\",\"spMs15\":900000,\"spMs60\":3600000,\"spAt15\":0,\"spAt60\":1,\"spAt240\":2,\"spAtNone\":-1,\"spBefore\":{\"shown\":true,\"value\":\"1\",\"opts\":[\"15 min\",\"1 hour\",\"4 hours\"],\"btn\":\"pause 1 hour\"},\"spAfter\":{\"min\":15,\"value\":\"0\",\"btn\":\"pause 15 min\"},\"spPaused\":{\"until\":1798222502000,\"kind\":\"snooze\",\"status\":\"Paused for 15 min · resumes at 12:15 (15m 00s).\"},\"spSimple\":{\"sel\":false,\"status\":\"Paused for 15 min\"},\"spCustom\":{\"value\":\"custom\",\"text\":\"45 min\",\"btn\":\"pause 45 min\"}}"
   },
   {
    "name": "wordPacks",

@@ -18,7 +18,7 @@
 // 15) the render tool covers the new case;
 // 16) the package covers 3.14.0;
 // 17) the what's new note stays short;
-// 18) a status flash stays for a moment so the next tick does not wipe it.
+// 18) the Daily set visit waits while the payload pass is posting the cards.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -271,4 +271,32 @@ test('3.14.0: the render tool reads the copy and paste flashes with a MutationOb
   assert.match(render, /const restored = await page\.evaluate\(\(\) => new Promise\(\(resolve\) => \{/);
   assert.match(render, /t === 'Settings restored' \|\| t === 'Clipboard blocked' \|\| t === 'Not rewards-automator settings'/);
   assert.match(render, /result\.snoozeWeekly\.backup\.copied === 'Settings copied' && result\.snoozeWeekly\.backup\.restored === 'Settings restored'/);
+});
+
+test('3.14.0: the Daily set visit waits while the payload pass is posting the cards', async () => {
+  assert.match(source, /let rscTriedAt = 0;\n    \/\/ 3\.14\.0: while the payload pass is posting the Daily set cards, the visit\n    \/\/ path waits: a visit would navigate away and lose the answer\.\n    let rscDailyBusy = 0;/);
+  assert.match(source, /rscDailyBusy = t \+ 15000;\n        try \{\n            completeDailySetRsc\(window\)\.then\(function \(\) \{ rscDailyBusy = 0; \}, function \(\) \{ rscDailyBusy = 0; \}\);\n        \} catch \(e\) \{ rscDailyBusy = 0; \}/);
+  assert.match(source, /if \(typeof rscDailyBusy === 'number' && rscDailyBusy && now < rscDailyBusy\) \{ render\(\); return true; \}\n        if \(!ds\.nextClickAt\) \{/);
+  const fn = source.match(/function maybeCompleteDailySetRsc\(now\) \{[\s\S]*?\n    \}/)[0];
+  let resolveIt = null;
+  const make = (complete) => new Function('window', 'complete', [
+    'let rscTriedAt = 0;',
+    'let rscDailyBusy = 0;',
+    'const agentVia = () => "";',
+    'const completeDailySetRsc = complete;',
+    fn,
+    'return { run: maybeCompleteDailySetRsc, busy: () => rscDailyBusy };'
+  ].join('\n'))(null, complete);
+  const lib = make(() => new Promise((res) => { resolveIt = res; }));
+  lib.run(50000);
+  assert.equal(lib.busy(), 65000, 'the busy window is 15 s');
+  lib.run(60000);
+  assert.equal(lib.busy(), 65000, 'a second call keeps the window');
+  resolveIt();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(lib.busy(), 0, 'the window clears when the pass settles');
+  const bad = make(() => Promise.reject(new Error('offline')));
+  bad.run(50000);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(bad.busy(), 0, 'the window clears when the pass fails');
 });

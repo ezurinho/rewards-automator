@@ -40,6 +40,10 @@ Four small features that make the panel more useful and easier to live with:
 
 - Clicking `.diagbox` copies `diagLines().join('\n')` with `copyText` and flashes `Diagnose copied` (or `Copy failed`). The box title is `Click to copy`.
 
+## Daily set race
+
+- The CI browser check showed a race: the payload pass (`maybeCompleteDailySetRsc`) posts the Daily set cards while the visit path (`tickDailySet`) can click a card and navigate away mid-pass, losing the answer. `rscDailyBusy` holds the visit path for up to 15 seconds while the pass runs; the pass clears it when it settles.
+
 ## Render check race
 
 - The render check showed a race: the periodic tick (1 s) could wipe a flash (`Settings copied`) before the check read it. `tools/render.mjs` now reads the copy and paste flashes with a `MutationObserver` inside the page, so the tick cannot hide the text. The script itself is unchanged.

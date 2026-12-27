@@ -116,6 +116,7 @@ The card is hidden until the agent has run at least once.
 - The `.clearwords` button (`clear`) sits next to `.customq-count` in the `My search words` label. It hides when there are no words; clicking it sets `state.customQueries = ''`, saves, renders and flashes `Search words cleared`.
 - The `.testnotify` button (`test notification`) sits after `run daily tasks now` in Advanced. `testNotify()` sends one `GM_notification` (`Test notification: this is how a run note looks.`), flashes `Test notification sent` and returns true; without `GM_notification` it flashes `Notifications not available` and returns false.
 - Clicking `.diagbox` copies `diagLines().join('\n')` with `copyText` and flashes `Diagnose copied` (or `Copy failed`). The box title is `Click to copy`.
+- `maybeCompleteDailySetRsc` sets `rscDailyBusy = now + 15000` while `completeDailySetRsc` runs and clears it when the pass settles. `tickDailySet` returns while `rscDailyBusy` is in the future, so the visit path does not navigate away mid-pass.
 
 ## Word packs, your level and the run done note (3.13.0)
 

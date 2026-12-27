@@ -3658,6 +3658,9 @@
     // the payload to verify the completion.
     let rscDaily = null;   // { at, day, items: [{ offerId, hash, isCompleted }] }
     let rscTriedAt = 0;
+    // 3.14.0: while the payload pass is posting the Daily set cards, the visit
+    // path waits: a visit would navigate away and lose the answer.
+    let rscDailyBusy = 0;
     // 2.47.0: Next.js server action ids change on every build. Keep the id with
     // the build id and get a new id when the build changes or the server says
     // the action is gone. Old stored values (a plain id string) still load.
@@ -4103,7 +4106,10 @@
         if (typeof agentVia === 'function' && agentVia('daily') === 'dom') return;
         if (t - rscTriedAt < 45000) return;
         rscTriedAt = t;
-        try { completeDailySetRsc(window).catch(function () { /* retried in 45 s */ }); } catch (e) { /* optional */ }
+        rscDailyBusy = t + 15000;
+        try {
+            completeDailySetRsc(window).then(function () { rscDailyBusy = 0; }, function () { rscDailyBusy = 0; });
+        } catch (e) { rscDailyBusy = 0; }
     }
     // 2.36.0: Bing-day rollover watcher. The first look only records the day;
     // when the Pacific date moves, yesterday's daily set is dropped: done list,
@@ -7231,6 +7237,7 @@
             render();
             return false;
         }
+        if (typeof rscDailyBusy === 'number' && rscDailyBusy && now < rscDailyBusy) { render(); return true; }
         if (!ds.nextClickAt) {
             ds.nextClickAt = now + randInt(900, 2200);
             save();

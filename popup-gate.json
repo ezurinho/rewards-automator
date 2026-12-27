@@ -23,7 +23,7 @@
   {
    "name": "payloadSuspended",
    "ok": true,
-   "detail": "{\"suspended\":true,\"warmup\":null,\"health\":75}"
+   "detail": "{\"suspended\":true,\"warmup\":null,\"health\":60}"
   },
   {
    "name": "popup",
