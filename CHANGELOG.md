@@ -1,4 +1,12 @@
 # Changelog
+## 3.19.0 - 2026-12-26
+
+- **Compact popup.** A small `#mini` button in the header hides the secondary cards (warm-up, health, forecast, week, money, goal, agent, more, updates) and keeps today, the rail, the plan, the buttons and the meta. The choice is saved in `ra_popup_compact_v1`.
+- **Trend line.** The forecast card draws a 7-day moving average over the 14 bars (`#trend` SVG, `#trendLine` polyline).
+- **Edge gates.** `tools/popup-gate.mjs` adds 2 checks: `popupCompact` and `popupTrend` (45 total).
+- **What's new note.** The note now reads `New in 3.19.0: compact popup, trend line · best streak, left today note · level bar, done tick, shortcut keys`.
+- **Tests:** 1064 checks (14 new in `tests/round3190.test.js`). Offline only. Research: `docs/research/round-3.19.0.md`.
+
 ## 3.18.0 - 2026-12-26
 
 - **Best streak.** `streakBest(history, today)` returns `{ current, best }` from the points history. The hook payload adds `streakBest`; the popup meta line adds `best 120` when the record is higher than the live streak.

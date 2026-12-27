@@ -321,6 +321,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .forecast-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .forecast-title { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--brass); }
 .forecast-avg { margin-left: auto; font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); }
+.forecast-graph { position: relative; }
+.forecast-graph .trend { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.trend polyline { fill: none; stroke: #e9b04a; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .85; }
+.mini { margin-left: auto; height: 22px; min-width: 22px; padding: 0 5px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--dim); font-size: 11px; font-weight: 700; cursor: pointer; }
+.wrap.compact .warmup, .wrap.compact .health, .wrap.compact .forecast, .wrap.compact .week, .wrap.compact .money, .wrap.compact .goal, .wrap.compact .agent, .wrap.compact .more, .wrap.compact .update { display: none; }
 .forecast-bars { display: flex; align-items: flex-end; gap: 3px; height: 30px; }
 .forecast-bar { flex: 1; display: flex; align-items: flex-end; height: 100%; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden; }
 .forecast-bar i { display: block; width: 100%; border-radius: 4px; background: rgba(233, 176, 74, .55); }
