@@ -1,4 +1,10 @@
 # Changelog
+## 3.29.0 - 2026-12-26
+
+- **Clickable stats.** The popup hero stats get titles (what each number means) and the `Daily set` stat is a button (`data-act="daily"`): one click runs the daily tasks.
+- **What's new note.** The note now reads `New in 3.29.0: clickable stats · yesterday delta · goal note`.
+- **Tests:** 1148 checks (8 new in `tests/round3290.test.js`). Offline only.
+
 ## 3.28.0 - 2026-12-26
 
 - **Yesterday delta in the popup.** A new hero stat `vs yesterday` shows `+10 pts` (or `-10 pts`) from the last two recorded days in `forecast.days`; `–` when there is not enough data.

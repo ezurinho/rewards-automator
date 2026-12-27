@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.28.0';
+let version = '3.29.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.29.0', text: 'clickable stats' },
   { v: '3.28.0', text: 'yesterday delta' },
-  { v: '3.27.0', text: 'goal note' },
-  { v: '3.26.0', text: 'weekly note' }
+  { v: '3.27.0', text: 'goal note' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -691,6 +691,9 @@ async function init() {
   setInterval(refresh, 1500);
 }
 
+document.querySelectorAll('.stat[data-act]').forEach(function (n) {
+  n.addEventListener('click', function () { command(n.getAttribute('data-act')); });
+});
 $('mini').addEventListener('click', function () {
   compactView = !compactView;
   try { chrome.storage.local.set({ ra_popup_compact_v1: compactView }); } catch (e) { /* ignore */ }
