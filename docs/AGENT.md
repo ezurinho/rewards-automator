@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The copy key (3.38.0)
+
+- The popup `keydown` handler: `c` clicks `#copyday` when it is visible; the footer keys line lists `C copy`.
+
 ## Level chip and the redeem link (3.37.0)
 
 - The level badge text adds ` Math.round(tierNext.pct)%` when `tierNext.on`.
