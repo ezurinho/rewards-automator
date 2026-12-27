@@ -9,8 +9,9 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.18.0';
+let version = '3.19.0';
 let weekView = 'week';
+let compactView = false;
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
   '',
@@ -31,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.19.0', text: 'compact popup, trend line' },
   { v: '3.18.0', text: 'best streak, left today note' },
-  { v: '3.17.0', text: 'level bar, done tick, shortcut keys' },
-  { v: '3.16.0', text: 'points on the icon, icon menu' }
+  { v: '3.17.0', text: 'level bar, done tick, shortcut keys' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -187,6 +188,9 @@ function paint() {
   const snoozeTxt = snoozeMin >= 60 ? 'paused ' + Math.round(snoozeMin / 60) + 'h' : 'paused ' + snoozeMin + 'm';
   const weekHit = !!(st && st.weekTarget && st.weekTarget.on && st.weekTarget.hit);
   $('wrap').setAttribute('data-state', state);
+  $('wrap').classList.toggle('compact', compactView);
+  $('mini').setAttribute('aria-pressed', compactView ? 'true' : 'false');
+  $('mini').title = compactView ? 'Full view' : 'Compact view';
   const pill = $('pill');
   const pillState = (suspended || blocked || !tab || !injected) ? state : weekend ? 'weekend' : targetHit ? 'target' : weekHit ? 'week' : quiet ? 'quiet' : snooze ? 'snooze' : state;
   pill.setAttribute('data-state', pillState);
@@ -366,6 +370,27 @@ function paint() {
         bars.appendChild(bar);
       });
       $('forecastLine').textContent = fc.text;
+      const trendLine = $('trendLine');
+      if (trendLine) {
+        const rec = (fc.days || []).filter(function (d) { return d.recorded; });
+        const vals = rec.map(function (d) { return Number(d.earned) || 0; });
+        let pts = '';
+        if (vals.length >= 2) {
+          const n = vals.length;
+          const win = Math.min(7, n);
+          const maxV = Math.max.apply(null, vals) || 1;
+          for (let i = 0; i < n; i += 1) {
+            let sum = 0;
+            let c = 0;
+            for (let k = Math.max(0, i - win + 1); k <= i; k += 1) { sum += vals[k]; c += 1; }
+            const avg = sum / Math.max(1, c);
+            const x = (i / (n - 1)) * 100;
+            const y = 29 - Math.max(0, Math.min(1, avg / maxV)) * 27;
+            pts += (pts ? ' ' : '') + x.toFixed(1) + ',' + y.toFixed(1);
+          }
+        }
+        trendLine.setAttribute('points', pts);
+      }
     }
   }
   const gl = st && st.goal ? st.goal : null;
@@ -625,6 +650,8 @@ async function init() {
   const v = await bg({ t: 'ra-version' });
   if (v && v.version) version = v.version;
   $('ver').textContent = 'v' + version;
+  const savedMini = await storageGet(['ra_popup_compact_v1']);
+  compactView = !!(savedMini && savedMini.ra_popup_compact_v1);
   const savedView = await storageGet(['ra_week_view_v1']);
   weekView = savedView && (savedView.ra_week_view_v1 === 'month' || savedView.ra_week_view_v1 === 'year') ? savedView.ra_week_view_v1 : 'week';
   await loadUpdate();
@@ -632,6 +659,11 @@ async function init() {
   setInterval(refresh, 1500);
 }
 
+$('mini').addEventListener('click', function () {
+  compactView = !compactView;
+  try { chrome.storage.local.set({ ra_popup_compact_v1: compactView }); } catch (e) { /* ignore */ }
+  paint();
+});
 $('start').addEventListener('click', function () { command('start'); });
 $('stop').addEventListener('click', function () { command('stop'); });
 $('daily').addEventListener('click', function () { command('daily'); });

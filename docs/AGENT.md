@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Compact popup and the trend line (3.19.0)
+
+- `#mini` in the popup header toggles `compactView`; `paint()` sets `.wrap.compact` and `aria-pressed`, and the value is saved in `ra_popup_compact_v1` (read in `init()`).
+- The forecast card wraps the bars in `.forecast-graph` with an SVG `#trend` and a `#trendLine` polyline: a 7-day moving average of the recorded `fc.days` values, in a 100×30 viewBox.
+
 ## Best streak and the left today note (3.18.0)
 
 - `streakBest(history, today)` returns `{ current, best }` from the points history (recorded days). The hook payload adds `streakBest` and `__RA_AGENT__` exports `streakBest` and `leftTodayNote`.
