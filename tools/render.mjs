@@ -2465,8 +2465,10 @@ for (const kind of ['same', 'error']) {
   await page.waitForTimeout(300);
   const light = await metrics(page);
   await page.screenshot({ path: path.join(outDir, 'panel-streak-light-1440x900.png') });
+  const hostReady = async () => { try { await page.waitForFunction(() => !!document.querySelector('#ra-host'), null, { timeout: 8000 }); } catch (e) { /* the host never came back */ } };
   const clickNav = async (sel) => {
-    await page.evaluate((s) => { const b = document.querySelector('#ra-host').shadowRoot.querySelector(s); if (b) b.click(); }, sel);
+    await hostReady();
+    await page.evaluate((s) => { const h = document.querySelector('#ra-host'); const b = h && h.shadowRoot ? h.shadowRoot.querySelector(s) : null; if (b) b.click(); }, sel);
     await page.waitForTimeout(250);
     return metrics(page);
   };
