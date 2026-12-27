@@ -1,4 +1,11 @@
 # Changelog
+## 3.23.0 - 2026-12-26
+
+- **Done sound.** `doneChime(st, plan, day)` is true when the sound setting is on (`state.soundOn`), the today plan is done and the day did not chime yet; `render()` plays a short Web Audio tone (`chime()`, 880 Hz, 0.18 s) and stores `state.chimeDay`. The menu has `Turn the done sound on or off`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `doneChime` (76 total).
+- **What's new note.** The note now reads `New in 3.23.0: done sound · level up note · target note`.
+- **Tests:** 1099 checks (8 new in `tests/round3230.test.js`). Offline only.
+
 ## 3.22.0 - 2026-12-26
 
 - **Level up note.** `levelUpNote(seen, level, tier, notifyOn)` returns `Level up: <tier>` when the level goes up (Member, Silver, Gold). `render()` keeps `state.levelSeen` (first sighting only records it) and sends the note once.
