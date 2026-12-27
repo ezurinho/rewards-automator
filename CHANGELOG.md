@@ -1,4 +1,11 @@
 # Changelog
+## 3.41.0 - 2026-12-27
+
+- **Target ETA.** `targetEta()` returns `{ left, min }`: minutes to the daily target at today's pace; the payload field is `eta` and both pace lines add `~12 min to target`.
+- **Pace tooltip.** The popup pace line has a title that explains the pace, the time saved and the ETA.
+- **What's new note.** The note now reads `New in 3.41.0: target eta · panel pace, copy pace · small popup, pace line`.
+- **Tests:** 1244 checks (8 new in `tests/round3410.test.js`). Offline only.
+
 ## 3.40.0 - 2026-12-27
 
 - **Panel pace.** The panel's Simple view shows one more line: `5.2 pts/min · 3 min saved today` (`savedTodaySec()` reads today's `savedSec` from the week log; `rateToday()` gives the pace).

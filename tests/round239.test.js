@@ -90,6 +90,6 @@ test('2.41.1: RGB drives the --brass variable from JS and keeps cycling under re
 });
 
 test('2.41.1: version pins', () => {
-  assert.match(source, /@version\s+3\.40\.0/);
-  assert.match(source, /const VERSION = '3.40.0';/);
+  assert.match(source, /@version\s+3\.41\.0/);
+  assert.match(source, /const VERSION = '3.41.0';/);
 });

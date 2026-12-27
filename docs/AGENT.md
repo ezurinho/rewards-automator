@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Target ETA (3.41.0)
+
+- `targetEta(now)` returns `{ left, min }` or `null`; the payload field is `eta`; the popup and the panel add `~N min to target` when it is set.
+
 ## The panel pace line (3.40.0)
 
 - `savedTodaySec()` reads today's `savedSec` from the week log; the panel's `#paceline` (`.paceline`) shows `5.2 pts/min · 3 min saved today` in Simple and is hidden in Advanced.
