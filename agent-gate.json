@@ -1,5 +1,5 @@
 {
- "ok": false,
+ "ok": true,
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":{\"day\":3,\"days\":3,\"maxSearches\":20,\"gapMin\":60000,\"gapMax\":150000,\"extras\":\"light\",\"punch\":true,\"quest\":false,\"label\":\"plus punch cards\",\"at\":1798221600000,\"until\":1798480800000},\"w4\":null,\"cap1\":10,\"d1\":154149,\"b1\":1339475,\"blocks1\":[true,true,true,true,true],\"blocks2\":[false,true,true,true],\"blocks3\":[false,false,true,true]}"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":{\"day\":3,\"days\":3,\"maxSearches\":20,\"gapMin\":60000,\"gapMax\":150000,\"extras\":\"light\",\"punch\":true,\"quest\":false,\"label\":\"plus punch cards\",\"at\":1798221600000,\"until\":1798480800000},\"w4\":null,\"cap1\":10,\"d1\":180769,\"b1\":1205024,\"blocks1\":[true,true,true,true,true],\"blocks2\":[false,true,true,true],\"blocks3\":[false,false,true,true]}"
   },
   {
    "name": "warmupSkip",
@@ -262,8 +262,8 @@
   },
   {
    "name": "settingsBackup",
-   "ok": false,
-   "detail": "{\"sbKeys\":\"autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries\",\"sbJson\":{\"app\":\"rewards-automator\",\"v\":1,\"version\":\"3.20.0\",\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"},\"sbNoProg\":true,\"sbBack\":{\"ok\":true,\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"extra\":{\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"}},\"sbBad\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbOther\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbClamp\":{\"ok\":true,\"state\":{\"dailyTarget\":1000,\"weeklyTarget\":5000,\"quietFrom\":23,\"quietTo\":24,\"minMs\":45000,\"maxMs\":45000,\"desktopCount\":100,\"mobileCount\":0},\"goal\":null,\"extra\":{}},\"sbBtns\":{\"copyShown\":true,\"copyText\":\"copy settings\",\"pasteShown\":true,\"pasteText\":\"paste settings\"},\"sbSimple\":{\"copy\":false,\"paste\":false},\"sbCopied\":\"Settings copied\",\"sbRestored\":\"Still to do: Read to, Warpspeed quiz 30 More activities Read to points, More activities Read to points.\"}"
+   "ok": true,
+   "detail": "{\"sbKeys\":\"autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries\",\"sbJson\":{\"app\":\"rewards-automator\",\"v\":1,\"version\":\"3.20.0\",\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"},\"sbNoProg\":true,\"sbBack\":{\"ok\":true,\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"extra\":{\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"}},\"sbBad\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbOther\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbClamp\":{\"ok\":true,\"state\":{\"dailyTarget\":1000,\"weeklyTarget\":5000,\"quietFrom\":23,\"quietTo\":24,\"minMs\":45000,\"maxMs\":45000,\"desktopCount\":100,\"mobileCount\":0},\"goal\":null,\"extra\":{}},\"sbBtns\":{\"copyShown\":true,\"copyText\":\"copy settings\",\"pasteShown\":true,\"pasteText\":\"paste settings\"},\"sbSimple\":{\"copy\":false,\"paste\":false},\"sbCopied\":\"Settings copied\",\"sbRestored\":\"Settings restored\"}"
   },
   {
    "name": "gapPresets",

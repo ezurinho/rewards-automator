@@ -180,7 +180,7 @@ test('3.16.0: the popup gate tool checks the badge push', () => {
   assert.match(gate, /payload\.version === '3\.20\.0'/);
   assert.match(gate, /add\('popupBadge', Array\.isArray\(pa\.badge\) && pa\.badge\.length === 1 && pa\.badge\[0\]\.today === 120 && pa\.badge\[0\]\.dailySetDone === 1 && pa\.badge\[0\]\.dailySetMax === 3 && pa\.badge\[0\]\.streak === 111 && pa\.badge\[0\]\.autoPaused === false,/);
   assert.match(gate, /badge: \(window\.__popupLog \|\| \[\]\)\.filter\(\(m\) => m && m\.t === 'ra-badge'\)\.map\(\(m\) => m\.status\)/);
-  assert.match(gate, /po\.updateWhats\[0\] === '3\.20\.0compact popup, trend line' && po\.updateWhats\[1\] === '3\.18\.0best streak, left today note' && po\.updateWhats\[2\] === '3\.17\.0level bar, done tick, shortcut keys'/);
+  assert.match(gate, /po\.updateWhats\[0\] === '3\.20\.0quiz note' && po\.updateWhats\[1\] === '3\.19\.0compact popup, trend line' && po\.updateWhats\[2\] === '3\.18\.0best streak, left today note'/);
 });
 
 test('3.16.0: the render tool moves the version pins', () => {

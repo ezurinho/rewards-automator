@@ -136,7 +136,7 @@ test('3.18.0: the Edge gate tool covers the new checks', () => {
 test('3.18.0: the popup gate tool moves the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
   assert.match(gate, /payload\.version === '3\.20\.0'/);
-  assert.match(gate, /payload\.whatsNew\[0\]\.v === '3\.20\.0' && payload\.whatsNew\[0\]\.text === 'compact popup, trend line'/);
+  assert.match(gate, /payload\.whatsNew\[0\]\.v === '3\.20\.0' && payload\.whatsNew\[0\]\.text === 'quiz note'/);
 });
 
 test('3.18.0: the render tool moves the version pins', () => {
