@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Travel mode and the month line (3.24.0)
+
+- `travelHour(h, shift)` returns `((h + shift) % 24 + 24) % 24`; `leftTodayNote` uses it with `st.travelShift` against the 20:00 threshold. The menu items set `state.travelShift` (+1 per click, wraps at +12 to -12) and reset it to 0. `__RA_AGENT__` exports `travelHour`.
+- The popup `#monthmini` shows `this month <thisMonth> pts · <percent>% of <need> pts goal` from `month` and `goal`.
+
 ## The done sound (3.23.0)
 
 - `doneChime(st, plan, day)` is true when `st.soundOn`, `plan.ready && plan.left === 0` and `st.chimeDay` is not `day`. `render()` stores `state.chimeDay` and calls `chime()` (Web Audio, 880 Hz, 0.18 s). `__RA_AGENT__` exports `doneChime` and `chime`.

@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.23.0';
+let version = '3.24.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.24.0', text: 'travel mode, month line' },
   { v: '3.23.0', text: 'done sound' },
-  { v: '3.22.0', text: 'level up note' },
-  { v: '3.21.0', text: 'target note' }
+  { v: '3.22.0', text: 'level up note' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -251,6 +251,17 @@ function paint() {
       if (targetN > 0) rail.title += ' · daily target';
       rail.setAttribute('aria-label', rail.title);
     }
+  }
+  const mmEl = $('monthmini');
+  if (mmEl) {
+    const mo2 = st && st.month ? st.month : null;
+    let mm = '';
+    if (mo2 && mo2.thisMonth != null) {
+      mm = 'this month ' + fmt(mo2.thisMonth) + ' pts';
+      if (st.goal && st.goal.need) mm += ' · ' + Math.round(Number(st.goal.percent) || 0) + '% of ' + fmt(st.goal.need) + ' pts goal';
+    }
+    mmEl.hidden = !mm;
+    mmEl.textContent = mm;
   }
   const planEl = $('plan');
   if (planEl) {

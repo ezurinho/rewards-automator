@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Travel mode and the month line
+
+- `Travel mode: note 1 hour later` moves the evening note hour by one hour per click (−12 to +12, then wraps); `Travel mode: off` resets it. The note still needs the today plan to have items.
+- The popup shows `this month 1,860 pts · 62% of 15,000 pts goal` under the meta line; it comes from the month recap and the goal already in the payload.
+
 ## The done sound
 
 - When the today plan is done and the sound setting is on, a short tone plays once a day. It is off by default; the menu item `Turn the done sound on or off` toggles it.

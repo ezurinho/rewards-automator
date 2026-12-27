@@ -1,4 +1,12 @@
 # Changelog
+## 3.24.0 - 2026-12-26
+
+- **Travel mode.** `travelHour(h, shift)` moves the note hour by `state.travelShift` hours (between -12 and +12); `leftTodayNote` uses it for the 20:00 evening threshold. The menu has `Travel mode: note 1 hour later` (cycles +1 each click) and `Travel mode: off`.
+- **Month line in the popup.** `#monthmini` under the meta shows `this month 1,860 pts · 62% of 15,000 pts goal` from `month.thisMonth` and `goal`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `travelHour` (77 total).
+- **What's new note.** The note now reads `New in 3.24.0: travel mode, month line · done sound · level up note`.
+- **Tests:** 1108 checks (9 new in `tests/round3240.test.js`). Offline only.
+
 ## 3.23.0 - 2026-12-26
 
 - **Done sound.** `doneChime(st, plan, day)` is true when the sound setting is on (`state.soundOn`), the today plan is done and the day did not chime yet; `render()` plays a short Web Audio tone (`chime()`, 880 Hz, 0.18 s) and stores `state.chimeDay`. The menu has `Turn the done sound on or off`.

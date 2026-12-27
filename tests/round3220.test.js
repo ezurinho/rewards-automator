@@ -4,11 +4,11 @@
 // 1) the version and the what's new list;
 // 2) levelUpNote: a level up, once, with the tier name;
 // 3) the render sends the level up note and the agent exports it;
-// 4) the extension version is 3.23.0 everywhere and the popup what's new;
-// 5) the docs cover 3.23.0;
+// 4) the extension version is 3.24.0 everywhere and the popup what's new;
+// 5) the docs cover 3.24.0;
 // 6) the Edge gate tool covers the new check;
 // 7) the popup and render gates move the version pins;
-// 8) the package covers 3.23.0 and the note stays short.
+// 8) the package covers 3.24.0 and the note stays short.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -27,12 +27,12 @@ const extractFn = (name) => {
 const levelLib = () => new Function(extractFn('levelUpNote') + '\nreturn levelUpNote;')();
 
 test('3.22.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.23\.0/);
-  assert.match(source, /const VERSION = '3\.23\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.24\.0/);
+  assert.match(source, /const VERSION = '3\.24\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.23.0', '3.22.0', '3.21.0']);
-  assert.equal(whats[0].text, 'done sound');
+  assert.deepEqual(whats.map((w) => w.v), ['3.24.0', '3.23.0', '3.22.0']);
+  assert.equal(whats[0].text, 'travel mode, month line');
 });
 
 test('3.22.0: levelUpNote: a level up, once, with the tier name', () => {
@@ -51,32 +51,32 @@ test('3.22.0: levelUpNote: a level up, once, with the tier name', () => {
 
 test('3.22.0: the render sends the level up note and the agent exports it', () => {
   assert.match(source, /const lvlNow = Math\.max\(0, Math\.floor\(Number\(stats\.tierLevel\) \|\| 0\)\);\n\s*if \(lvlNow > 0 && !\(Number\(state\.levelSeen\) > 0\)\) \{ state\.levelSeen = lvlNow; try \{ save\(\); \} catch \(e\) \{ \/\* optional \*\/ \} \}\n\s*const lvlNote = levelUpNote\(state\.levelSeen, lvlNow, stats\.tier, state\.notify\);\n\s*if \(lvlNote\) \{\n\s*state\.levelSeen = lvlNow;\n\s*try \{ save\(\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*try \{ notify\('Rewards Automator', lvlNote\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*\}/);
-  assert.match(source, /targetDoneNote: targetDoneNote,\n\s*levelUpNote: levelUpNote,\n\s*doneChime: doneChime,\n\s*chime: chime,\n\s*testNotify: testNotify,/);
+  assert.match(source, /targetDoneNote: targetDoneNote,\n\s*levelUpNote: levelUpNote,\n\s*doneChime: doneChime,\n\s*chime: chime,\n\s*travelHour: travelHour,\n\s*testNotify: testNotify,/);
 });
 
-test('3.22.0: the extension version is 3.23.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.23\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.23\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.23\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.23\.0</);
-  assert.match(ext('update.js'), /let version = '3\.23\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.23\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.23\.0/);
+test('3.22.0: the extension version is 3.24.0 everywhere and the popup what\'s new', () => {
+  assert.match(ext('manifest.json'), /"version": "3\.24\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.24\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.24\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.24\.0</);
+  assert.match(ext('update.js'), /let version = '3\.24\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.24\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.24\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.23\.0', text: 'done sound' \},\n\s*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.24\.0', text: 'travel mode, month line' \},\n\s*\{ v: '3\.23\.0', text: 'done sound' \},\n\s*\{ v: '3\.22\.0', text: 'level up note' \}\n\];/);
 });
 
-test('3.22.0: the docs cover 3.23.0', () => {
+test('3.22.0: the docs cover 3.24.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.22.0.md'), 'utf8');
   assert.match(readme, /\*\*Level up note\*\* \(3\.22\.0\)/);
-  assert.match(readme, /## What 3\.23\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.23\.0\.zip/);
-  assert.match(changelog, /## 3\.23\.0 - 2026-12-26/);
+  assert.match(readme, /## What 3\.24\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.24\.0\.zip/);
+  assert.match(changelog, /## 3\.24\.0 - 2026-12-26/);
   assert.match(changelog, /levelUpNote\(seen, level, tier, notifyOn\)/);
   assert.match(safety, /## The level up note/);
   assert.match(agentDoc, /## The level up note \(3\.22\.0\)/);
@@ -85,31 +85,31 @@ test('3.22.0: the docs cover 3.23.0', () => {
 
 test('3.22.0: the Edge gate tool covers the new check', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.23\.0'/);
+  assert.match(gate, /A\.version === '3\.24\.0'/);
   assert.match(gate, /add\('levelUpNote', luA === 'Level up: Gold' && luB === '' && luC === '' && luD === '' && luE === 'Level up: Silver' && luF === '',/);
 });
 
 test('3.22.0: the popup and render gates move the version pins', () => {
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.23\.0'/);
-  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.23\.0' && payload\.whatsNew\[0\]\.text === 'done sound'/);
+  assert.match(popup, /payload\.version === '3\.24\.0'/);
+  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.24\.0' && payload\.whatsNew\[0\]\.text === 'travel mode, month line'/);
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.23\.0: done sound · level up note · target note'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.23\.0'/);
+  assert.match(render, /'New in 3\.24\.0: travel mode, month line · done sound · level up note'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.24\.0'/);
 });
 
-test('3.22.0: the package covers 3.23.0 and the note stays short', () => {
+test('3.22.0: the package covers 3.24.0 and the note stays short', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.23\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.23.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.23.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.24\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.24.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.24.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.23\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.24\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.21.0.zip')), false, 'the old zip is gone');
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.23.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.24.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.23.0: done sound · level up note · target note');
+  assert.equal(note, 'New in 3.24.0: travel mode, month line · done sound · level up note');
 });
