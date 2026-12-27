@@ -1298,6 +1298,53 @@
         else text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts) → ' + label + ' · ' + needDays + (needDays === 1 ? ' day' : ' days') + ' at +' + fmtPts(avg) + '/day';
         return { days: days, total: sum.total, avg: sum.avg, best: sum.best, gift: { title: gift.title, points: gift.points, missing: missing, days: needDays, date: key, label: label, reached: reached }, text: text };
     }
+    // 3.44.0: the points projection: where the balance lands in 7 and 30 days
+    // at the recent pace (the last 14 recorded days). Null when there is no
+    // pace or no balance yet.
+    function pointsProjection(history, today, points) {
+        const have = points != null && Number.isFinite(Number(points)) ? Math.max(0, Math.round(Number(points))) : null;
+        const sum = historySummary(history, today, 14);
+        const avg = sum && sum.avg > 0 ? sum.avg : 0;
+        if (!(avg > 0) || have == null) return { on: false, avg: 0, d7: null, d30: null, add7: 0, add30: 0, line: '' };
+        const add7 = Math.round(avg * 7);
+        const add30 = Math.round(avg * 30);
+        const d7 = have + add7;
+        const d30 = have + add30;
+        return { on: true, avg: avg, d7: d7, d30: d30, add7: add7, add30: add30, line: 'in 7 days ' + fmtPts(d7) + ' pts (+' + fmtPts(add7) + ') · in 30 days ' + fmtPts(d30) + ' pts (+' + fmtPts(add30) + ')' };
+    }
+    // 3.44.0: points by source: where the points came from today, this week and
+    // this month, from the per-day source log. Pure over the stored rows.
+    const SRC_LABELS = { searches: 'Searches', dailySet: 'Daily set', explore: 'Explore', keep: 'Keep earning', bonus: 'More activities', punch: 'Punch cards', claim: 'Claims', read: 'Read to earn', app: 'App check-in', appBonus: 'App bonus', discovery: 'Discovery', protection: 'Streak protection', other: 'Other' };
+    function pointsBySource(now) {
+        const t = now == null ? Date.now() : Number(now);
+        const h = typeof readSrcLog === 'function' ? readSrcLog() : {};
+        const d = new Date(t);
+        d.setHours(0, 0, 0, 0);
+        const d0 = d.getTime();
+        const w0 = d0 - 6 * 86400000;
+        const m0 = d0 - 29 * 86400000;
+        const rows = {};
+        let today = 0;
+        let week = 0;
+        let month = 0;
+        Object.keys(h).forEach(function (k) {
+            const day = new Date(String(k) + 'T12:00:00').getTime();
+            if (isNaN(day) || day < m0) return;
+            const row = h[k] && typeof h[k] === 'object' ? h[k] : {};
+            Object.keys(row).forEach(function (kind) {
+                const pts = Math.max(0, Math.round(Number(row[kind]) || 0));
+                if (!(pts > 0)) return;
+                const r = rows[kind] || (rows[kind] = { key: kind, label: SRC_LABELS[kind] || kind, today: 0, week: 0, month: 0 });
+                r.month += pts; month += pts;
+                if (day >= w0) { r.week += pts; week += pts; }
+                if (day >= d0) { r.today += pts; today += pts; }
+            });
+        });
+        const list = Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return (b.month - a.month) || (b.week - a.week) || (a.key < b.key ? -1 : 1); });
+        const top = list.slice(0, 4);
+        const line = top.length ? top.map(function (r) { return r.label.toLowerCase() + ' ' + fmtPts(r.week); }).join(' · ') : '';
+        return { on: list.length > 0, today: today, week: week, month: month, list: list, top: top, line: line };
+    }
     // 2.51.0: what the points are worth in dollars, from the live catalog. The
     // cheapest dollar-priced reward gives the best rate (for example a $5 gift
     // card at 6,500 pts is 1,300 pts per dollar). Nothing is hardcoded: no
@@ -4054,6 +4101,30 @@
             resetIn: resetIn,
             cardsLeft: ds.left
         };
+    }
+    // 3.44.0: the streak alert: one short line for the popup and the panel.
+    // level: 'risk' (today not done and the Bing day ends soon), 'today' (today
+    // not done yet and it is late), 'off' (streak protection is off), or ''.
+    function streakAlert(st, now, doneToday, info) {
+        const s = st || {};
+        const t = now == null ? Date.now() : now;
+        const inf = info !== undefined ? info : streakInfo(s, t, doneToday);
+        if (!inf) return { on: false, level: '', text: '', days: null, resetIn: 0, cards: 0, prot: '' };
+        const resetIn = Math.max(0, dailyDayResetAt(t) - t);
+        const ds = dailySetLeft(s);
+        const prot = protectionNote(s.streakProtection);
+        const protWarn = !!(s.streakProtection && (s.streakProtection.on === false || s.streakProtection.usedUp === true));
+        const hour = new Date(t).getHours();
+        let level = '';
+        if (inf.atRisk) level = 'risk';
+        else if (!inf.doneToday && (hour >= 18 || resetIn <= 6 * 3600000)) level = 'today';
+        else if (protWarn) level = 'off';
+        if (!level) return { on: false, level: '', text: '', days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
+        let text;
+        if (level === 'risk') text = 'streak ' + inf.days + ' days at risk · resets in ' + fmtResetIn(resetIn) + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else if (level === 'today') text = 'streak ' + inf.days + ' days · today not done yet' + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else text = 'streak ' + inf.days + ' days · ' + prot;
+        return { on: true, level: level, text: text, days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
     }
     // 3.15.0: one note a day when the streak is at risk and notes are on.
     function streakRiskNote(guard, st, day) {

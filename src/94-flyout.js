@@ -2366,10 +2366,11 @@
         if (!refs.forecastCard) return;
         const signedOut = stats.signedIn === false;
         const fc = signedOut ? null : pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog);
+        const proj = signedOut ? null : pointsProjection(readPtsHistory(), todayKey(), stats.points);
         const show = !!fc && uiMode === 'simple';
         refs.forecastCard.hidden = !show;
         if (!show) { forecastSig = ''; return; }
-        const sig = JSON.stringify([fc.total, fc.avg, fc.gift.title, fc.gift.points, fc.gift.days, fc.gift.reached, fc.days.map(function (d) { return d.earned; }), stats.points]);
+        const sig = JSON.stringify([fc.total, fc.avg, fc.gift.title, fc.gift.points, fc.gift.days, fc.gift.reached, fc.days.map(function (d) { return d.earned; }), stats.points, proj.on, proj.d7, proj.d30]);
         if (sig === forecastSig) return;
         forecastSig = sig;
         refs.fcAvg.textContent = fc.avg > 0 ? '+' + fmtPts(fc.avg) + ' pts/day' : 'no pace yet';
@@ -2396,6 +2397,63 @@
             refs.fcLine.appendChild(el('span', { text: ' · ' + fc.gift.days + (fc.gift.days === 1 ? ' day' : ' days') + ' at +' + fmtPts(fc.avg) + '/day' }));
         } else if (fc.gift.missing != null) refs.fcLine.appendChild(el('span', { text: ' — needs a daily pace' }));
         refs.fcLine.title = '14 days: +' + fmtPts(fc.total) + ' pts · avg +' + fmtPts(fc.avg) + '/day' + (fc.best ? ' · best ' + fmtPts(fc.best.earned) + ' on ' + fc.best.label : '');
+        if (refs.fcProj) {
+            const showProj = !!(proj && proj.on);
+            refs.fcProj.hidden = !showProj;
+            refs.fcProj.textContent = showProj ? proj.line : '';
+            refs.fcProj.title = showProj ? 'At +' + fmtPts(proj.avg) + ' pts/day from the last 14 days' : '';
+        }
+    }
+    // 3.44.0: the points by source card (Advanced): where the points came from
+    // today, this week and this month.
+    let sourcesSig = '';
+    function paintSources() {
+        if (!refs.sourceCard) return;
+        const signedOut = stats.signedIn === false;
+        const so = signedOut ? null : pointsBySource(Date.now());
+        const show = !!so && so.on && uiMode === 'advanced';
+        refs.sourceCard.hidden = !show;
+        if (!show) { sourcesSig = ''; return; }
+        const sig = JSON.stringify([so.today, so.week, so.month, so.top.map(function (r) { return [r.key, r.today, r.week, r.month]; })]);
+        if (sig === sourcesSig) return;
+        sourcesSig = sig;
+        refs.srcSum.textContent = 'this week +' + fmtPts(so.week) + ' pts';
+        refs.srcList.textContent = '';
+        const max = so.top.reduce(function (m, r) { return Math.max(m, r.week); }, 0) || 1;
+        so.top.forEach(function (r) {
+            const row = el('div', { class: 'src-row', role: 'listitem' });
+            row.appendChild(el('span', { class: 'src-label', text: r.label }));
+            const bar = el('span', { class: 'src-bar', 'aria-hidden': 'true' });
+            const fill = el('i', { class: 'src-fill' });
+            fill.style.width = Math.max(6, Math.round(r.week / max * 100)) + '%';
+            bar.appendChild(fill);
+            row.appendChild(bar);
+            row.appendChild(el('b', { class: 'src-pts', text: '+' + fmtPts(r.week) }));
+            row.title = r.label + ': today +' + fmtPts(r.today) + ' · this week +' + fmtPts(r.week) + ' · this month +' + fmtPts(r.month);
+            refs.srcList.appendChild(row);
+        });
+        refs.srcFoot.textContent = 'today +' + fmtPts(so.today) + ' pts · this month +' + fmtPts(so.month) + ' pts';
+    }
+    // 3.44.0: the streak alert line: shown when the guard card is not up (late
+    // day with today not done, or streak protection off).
+    let streakAlertSig = '';
+    function paintStreakAlert() {
+        if (!refs.streakAlertLine) return;
+        const signedOut = stats.signedIn === false;
+        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+        const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
+        const guard = signedOut ? null : streakGuard(stats, Date.now(), doneToday, info);
+        const alert = signedOut ? null : streakAlert(stats, Date.now(), doneToday, info);
+        const show = !!(alert && alert.on && !guard);
+        refs.streakAlertLine.hidden = !show;
+        if (!show) { streakAlertSig = ''; return; }
+        const sig = alert.level + '|' + alert.text;
+        if (sig === streakAlertSig) return;
+        streakAlertSig = sig;
+        refs.streakAlertLine.setAttribute('data-level', alert.level);
+        refs.streakAlertLine.textContent = alert.text;
+        refs.streakAlertLine.title = alert.level === 'off' ? 'Streak protection is off in the Rewards dashboard' : 'The Bing day resets in ' + fmtResetIn(alert.resetIn) + '. Do the daily set or one search to keep the streak.';
     }
     // 3.3.0: while the account is suspended, look again every 5 minutes: if the
     // account is back (points show and no suspension text), start the warm-up.

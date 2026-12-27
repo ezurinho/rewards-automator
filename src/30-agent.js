@@ -608,6 +608,7 @@
         const now = o.now == null ? Date.now() : Number(o.now);
         const force = o.force === true;
         if (typeof suspendedNow === 'function' && suspendedNow()) return { skipped: 'suspended' };
+        if (typeof state !== 'undefined' && state.quickOnly) return { skipped: 'quick' };
         if (typeof warmupNow === 'function' && warmupNow()) return { skipped: 'warmup' };
         if (state.captchaStop) return { skipped: 'captcha' };
         const mem = readAgentMem();

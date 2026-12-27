@@ -125,6 +125,6 @@ test('3.0.3: the dashboard Daily set badge gives the card points', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.43\.0/);
-  assert.match(source, /const VERSION = '3\.43\.0';/);
+  assert.match(source, /@version\s+3\.44\.0/);
+  assert.match(source, /const VERSION = '3\.44\.0';/);
 });

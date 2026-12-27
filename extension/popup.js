@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.43.0';
+let version = '3.44.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
   { v: '3.43.0', text: 'modules, short docs, safer update' },
-  { v: '3.42.0', text: 'flat points notice' },
-  { v: '3.41.0', text: 'target eta' }
+  { v: '3.42.0', text: 'flat points notice' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -283,6 +283,7 @@ function paint() {
     if (st && st.target && st.target.on) bits.push('target ' + fmt(st.target.points) + ' pts');
     if (st && st.weekend && st.weekend.on) bits.push('weekend off');
     if (st && st.quiet && st.quiet.on) bits.push('quiet ' + String(st.quiet.from).padStart(2, '0') + '–' + String(st.quiet.to).padStart(2, '0'));
+    if (st && st.quick) bits.push('quick tasks only');
     slEl.hidden = bits.length === 0;
     slEl.textContent = bits.length ? bits.join(' · ') : '';
   }
@@ -308,6 +309,14 @@ function paint() {
     const showFlat = flatN >= 3;
     flEl.hidden = !showFlat;
     flEl.textContent = showFlat ? 'points flat ' + flatN + ' days — check your account' : '';
+  }
+  const skEl = $('streakline');
+  if (skEl) {
+    const sk = st && st.streakAlert ? st.streakAlert : null;
+    const showSk = !!(sk && sk.on && !(st && st.guard));
+    skEl.hidden = !showSk;
+    skEl.setAttribute('data-level', showSk ? sk.level : '');
+    skEl.textContent = showSk ? sk.text : '';
   }
   const cdEl = $('copyday');
   if (cdEl) cdEl.hidden = !(st && st.today != null);
@@ -461,6 +470,12 @@ function paint() {
         bars.appendChild(bar);
       });
       $('forecastLine').textContent = fc.text;
+      const prEl = $('forecastProj');
+      if (prEl) {
+        const pr = st && st.projection ? st.projection : null;
+        prEl.hidden = !(pr && pr.on);
+        prEl.textContent = pr && pr.on ? pr.line : '';
+      }
       const trendLine = $('trendLine');
       if (trendLine) {
         const rec = (fc.days || []).filter(function (d) { return d.recorded; });
@@ -600,6 +615,41 @@ function paint() {
     }
   }
 
+  const sr = st && st.sources ? st.sources : null;
+  const srBox = $('sources');
+  if (srBox) {
+    const showSr = !!(sr && sr.on && sr.top && sr.top.length);
+    srBox.hidden = !showSr;
+    if (showSr) {
+      $('sourcesSum').textContent = 'this week +' + fmt(sr.week) + ' pts';
+      const list = $('sourcesList');
+      list.textContent = '';
+      const max = sr.top.reduce(function (m, r) { return Math.max(m, r.week); }, 0) || 1;
+      sr.top.forEach(function (r) {
+        const row = document.createElement('div');
+        row.className = 'sources-row';
+        row.setAttribute('role', 'listitem');
+        const label = document.createElement('span');
+        label.className = 'sources-label';
+        label.textContent = r.label;
+        const bar = document.createElement('span');
+        bar.className = 'sources-bar';
+        const fill = document.createElement('i');
+        fill.style.width = Math.max(6, Math.round(r.week / max * 100)) + '%';
+        bar.appendChild(fill);
+        const pts = document.createElement('b');
+        pts.className = 'sources-pts';
+        pts.textContent = '+' + fmt(r.week);
+        row.title = r.label + ': today +' + fmt(r.today) + ' · this week +' + fmt(r.week) + ' · this month +' + fmt(r.month);
+        row.appendChild(label);
+        row.appendChild(bar);
+        row.appendChild(pts);
+        list.appendChild(row);
+      });
+      $('sourcesFoot').textContent = 'today +' + fmt(sr.today) + ' pts · this month +' + fmt(sr.month) + ' pts';
+    }
+  }
+
   const line = $('status');
   let text = '';
   let tone = '';
@@ -619,6 +669,10 @@ function paint() {
   $('start').textContent = tab && !injected ? 'Reload page' : 'Start';
   $('daily').disabled = !tab || !injected || blocked || suspended;
   $('daily').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
+  $('quick').setAttribute('aria-pressed', st && st.quick ? 'true' : 'false');
+  $('quick').classList.toggle('on', !!(st && st.quick));
+  $('quick').disabled = !tab || !injected || blocked || suspended;
+  $('quick').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
   $('snooze').disabled = !tab || !injected || blocked || suspended;
   $('snooze').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
   $('tomorrow').disabled = !tab || !injected || blocked || suspended;
@@ -766,7 +820,7 @@ document.addEventListener('keydown', function (ev) {
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   const key = String(ev.key || '').toLowerCase();
   if (key === 'c') { const b = $('copyday'); if (b && !b.hidden) b.click(); return; }
-  const map = { s: 'start', x: 'stop', d: 'daily', p: 'snooze', t: 'tomorrow' };
+  const map = { s: 'start', x: 'stop', d: 'daily', q: 'quick', p: 'snooze', t: 'tomorrow' };
   const cmd = map[key];
   if (cmd) command(cmd);
 });
@@ -781,6 +835,7 @@ $('mini').addEventListener('click', function () {
 $('start').addEventListener('click', function () { command('start'); });
 $('stop').addEventListener('click', function () { command('stop'); });
 $('daily').addEventListener('click', function () { command('daily'); });
+$('quick').addEventListener('click', function () { command('quick'); });
 $('snooze').addEventListener('click', function () { command('snooze'); });
 $('tomorrow').addEventListener('click', function () { command('tomorrow'); });
 $('open').addEventListener('click', function () {

@@ -45,6 +45,7 @@
         out.quietTo = clampInt(s && typeof s === 'object' && s.quietTo != null ? s.quietTo : 7, 0, 24, 7);
         out.dailyTarget = clampInt(s && typeof s === 'object' && s.dailyTarget != null ? s.dailyTarget : 0, 0, 1000, 0);
         out.weekendOff = s && typeof s === 'object' ? s.weekendOff === true : false;
+        out.quickOnly = s && typeof s === 'object' ? s.quickOnly === true : false;
         out.pausedUntil = s && typeof s === 'object' ? Math.max(0, Number(s.pausedUntil) || 0) : 0;
         out.pausedKind = s && typeof s === 'object' && (s.pausedKind === 'tomorrow' || s.pausedKind === 'snooze') ? s.pausedKind : '';
         out.weeklyTarget = clampInt(s && typeof s === 'object' && s.weeklyTarget != null ? s.weeklyTarget : 0, 0, 5000, 0);
@@ -189,7 +190,26 @@
         if (last && last.text === item.text && Math.abs(item.at - (Number(last.at) || 0)) < 60000) return;
         log.items.push(item);
         writeActLog(log);
+        try { noteSource(text, pts); } catch (e) { /* optional */ }
         try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
+    }
+    // 3.44.0: points by source: one row per day and kind, kept 60 days.
+    function readSrcLog() {
+        const h = readJsonKey(SRC_KEY, {});
+        return h && typeof h === 'object' && !Array.isArray(h) ? h : {};
+    }
+    function noteSource(text, pts) {
+        const p = Math.round(Number(pts) || 0);
+        if (!(p > 0)) return;
+        const kind = typeof actKind === 'function' ? actKind(text) : 'other';
+        const h = readSrcLog();
+        const key = todayKey();
+        const row = h[key] && typeof h[key] === 'object' ? h[key] : {};
+        row[kind] = Math.max(0, Math.round(Number(row[kind]) || 0)) + p;
+        h[key] = row;
+        const keys = Object.keys(h).sort();
+        if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete h[k]; });
+        writeJsonKey(SRC_KEY, h);
     }
     // 2.92.0: daily task retries. A task that fails (network, slow page, a
     // Microsoft page change) is noted in today's log and tried again by

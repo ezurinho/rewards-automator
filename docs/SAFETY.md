@@ -91,6 +91,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The forecast, the streak alert, the sources and quick tasks
+
+- **Offline numbers only.** The 7 and 30 day projection, the points by source card and the streak alert read the local points history (`ra_pts_v1`), the local source log (`ra_src_v1`) and the live numbers the page already shows. They send no request.
+- **Points by source stays local.** `ra_src_v1` keeps 60 days of points per source in the script storage; it never leaves the browser.
+- **Quick tasks only is safer.** With quick tasks only on, the script skips searches, Explore cards, punch cards and agent rounds: it only does the Daily set, claims, Read to earn, check-in and More activities. The header shows `QUICK ONLY`.
+- **The streak alert never sends anything.** It only shows a line; the existing streak guard and the one note a day still work the same.
+
 ## The audit round
 
 - **No unsafeWindow.** The script runs in the Tampermonkey sandbox (`@grant` GM_* calls) or the extension isolated world (`chrome.scripting.executeScript`, no `world: 'MAIN'`). The page never sees its globals.

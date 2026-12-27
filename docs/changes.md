@@ -2,6 +2,15 @@
 
 Every round, newest first. The short guide is in [README.md](../README.md).
 
+## What 3.44.0 changes
+
+- **Points forecast 7 and 30 days.** The forecast card (Simple) and the popup now show where the points will be in 7 and 30 days at the last 14 day pace: `in 7 days 5,840 pts (+840) · in 30 days 7,600 pts (+3,600)`.
+- **Streak alert.** A new line shows when today is not done late in the Bing day, when the streak is at risk, or when streak protection is off: `streak 12 days · today not done yet · daily set 2 left`.
+- **Points by source.** Every points change is logged by source (searches, daily set, Explore, keep earning, more activities, punch cards, claims, read to earn, app check-in). The Advanced panel and the popup show the top sources this week with bars and today / this month totals.
+- **Quick tasks only.** One toggle (panel button, popup button, `Q` key, hook command `quick`) runs only the fast tasks: Daily set, claims, Read to earn, check-in and More activities. No searches, no Explore cards, no punch cards, no agent rounds.
+- **2026 research.** The Member / Silver / Gold tiers, the shared PC + mobile search cap (25 / 50 / 100 pts a day), the STAR bonus, the stamp bonus and the default search engine bonus are documented in `docs/research/round-3.44.0.md`.
+- **Tests:** 1272 checks (10 new in `tests/round3440.test.js`). Offline only.
+
 ## What 3.43.0 changes
 
 - **Modules and a build.** The userscript is built from 17 modules in `src/` with `node tools/build-userscript.mjs`; the first build was byte-identical to the old single file.

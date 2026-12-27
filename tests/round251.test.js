@@ -327,8 +327,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
   assert.match(source, /if \(typeof maybeVisualSearch === 'function'\) maybeVisualSearch\(now\);/);
   assert.match(source, /if \(state\.workTab && !state\.running && typeof tickExplore === 'function' && tickExplore\(now\)\) \{ render\(\); return; \}/);
   assert.match(source, /if \(state\.workTab && !state\.running && typeof tickVisual === 'function' && tickVisual\(now\)\) \{ render\(\); return; \}/);
-  assert.match(source, /const exOpen = !!\(exNow && \(exNow\.current \|\| \(dailySetResting\(now\) && onDashboardPage\(document\) && exploreTodo\(document\)\.todo\.length\)\)\);/);
-  assert.match(source, /const vOpen = !!\(vNow && vNow\.stage && !vNow\.done && !vNow\.tried\);/);
+  assert.match(source, /const exOpen = !\(typeof state !== 'undefined' && state\.quickOnly\) && !!\(exNow && \(exNow\.current \|\| \(dailySetResting\(now\) && onDashboardPage\(document\) && exploreTodo\(document\)\.todo\.length\)\)\);/);
+  assert.match(source, /const vOpen = !\(typeof state !== 'undefined' && state\.quickOnly\) && !!\(vNow && vNow\.stage && !vNow\.done && !vNow\.tried\);/);
   assert.match(source, /const goalWorth = el\('div', \{ class: 'goal-worth', hidden: true, text: '' \}\);/);
   assert.match(source, /goalRail, goalChart, goalText, goalWorth, liveNode, liveMoreNode, goalClaim, goalRetry, goalDrop, goalForm\);/);
   assert.match(source, /const lastRun = el\('div', \{ class: 'lastrun', hidden: true, text: '' \}\);/);
@@ -341,8 +341,8 @@ test('2.51.0: Explore and Visual Search are wired into the worker and the panel'
 });
 
 test('2.51.0: version pins', () => {
-  assert.match(source, /@version\s+3\.43\.0/);
-  assert.match(source, /const VERSION = '3\.43\.0';/);
+  assert.match(source, /@version\s+3\.44\.0/);
+  assert.match(source, /const VERSION = '3\.44\.0';/);
   assert.match(source, /runStartPoints: 0,\s*\/\/ 2\.51\.0/);
 });
 

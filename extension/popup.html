@@ -14,7 +14,7 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><button class="mini" id="mini" type="button" title="Compact view" aria-pressed="false">▾</button><span class="sub" id="ver">v3.43.0</span><span class="sub" id="mode" hidden>Edge mode</span><span class="sub" id="tier" hidden></span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><button class="mini" id="mini" type="button" title="Compact view" aria-pressed="false">▾</button><span class="sub" id="ver">v3.44.0</span><span class="sub" id="mode" hidden>Edge mode</span><span class="sub" id="tier" hidden></span></div>
     </div>
   </header>
   <div class="tierbar" id="tierBar" hidden aria-hidden="true"><span class="tierbar-fill" id="tierBarFill"></span></div>
@@ -71,6 +71,7 @@
     <button id="start" class="btn primary" type="button" title="Start (Alt+Shift+S)">Start</button>
     <button id="stop" class="btn" type="button" hidden title="Stop (Alt+Shift+X)">Stop</button>
     <button id="daily" class="btn" type="button" title="Daily tasks (Alt+Shift+D)">Daily tasks</button>
+    <button id="quick" class="btn" type="button" title="Quick tasks only: Daily set, claims, Read to earn and check-in. No searches (Alt+Shift+Q)" aria-pressed="false">Quick tasks</button>
   </div>
   <div class="actions pause">
     <button id="snooze" class="btn small" type="button" title="Pause 1 hour (Alt+Shift+P)">pause 1 hour</button>
@@ -83,6 +84,7 @@
   <p class="setline" id="setline" hidden></p>
   <p class="rateline" id="rateline" hidden></p>
   <p class="flatline" id="flatline" hidden></p>
+  <p class="streakline" id="streakline" hidden></p>
 
   <section class="risk" id="risk" hidden aria-label="Streak at risk">
     <div class="risk-head"><span class="risk-icon" aria-hidden="true">!</span><b class="risk-title" id="riskTitle">streak at risk</b><span class="risk-time" id="riskTime"></span></div>
@@ -105,6 +107,7 @@
       <svg class="trend" id="trend" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline id="trendLine" points=""></polyline></svg>
     </div>
     <div class="forecast-line" id="forecastLine"></div>
+    <div class="forecast-proj" id="forecastProj" hidden></div>
   </section>
 
   <section class="week" id="week" hidden aria-label="Weekly report">
@@ -138,6 +141,12 @@
     </div>
   </section>
 
+  <section class="sources" id="sources" hidden aria-label="Points by source">
+    <div class="sources-head"><span class="sources-title">Points by source</span><span class="sources-sum" id="sourcesSum"></span></div>
+    <div class="sources-list" id="sourcesList" role="list"></div>
+    <div class="sources-foot" id="sourcesFoot"></div>
+  </section>
+
   <section class="goal" id="goal" hidden aria-label="Goal">
     <div class="goal-head"><span class="goal-title" id="goalTitle"></span><span class="goal-pct" id="goalPct"></span></div>
     <div class="goal-bar"><span class="goal-fill" id="goalFill"></span></div>
@@ -158,7 +167,7 @@
 
   <section class="update" id="update" hidden aria-label="Version and updates">
     <div class="update-head"><span class="update-title">Version &amp; updates</span><span class="update-state" id="updateState" data-state="idle">not checked yet</span></div>
-    <div class="update-line" id="updateLine">v3.43.0</div>
+    <div class="update-line" id="updateLine">v3.44.0</div>
     <div class="update-meta" id="updateMeta">auto-check every 6 h</div>
     <div class="update-actions">
       <button class="update-btn" id="updateNow" type="button" hidden>Update now →</button>
@@ -172,7 +181,7 @@
 
   <footer class="foot">
     <span class="keys" id="keys" title="Popup keys: S start, X stop, D daily tasks, P pause 1 hour, T pause until tomorrow, C copy today">keys: S start · X stop · D daily · P pause · T tomorrow · C copy</span>
-    <span class="upd" id="upd">v3.43.0</span>
+    <span class="upd" id="upd">v3.44.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
     <button id="redeem" class="link" type="button" title="Open the Rewards redeem page">Redeem</button>

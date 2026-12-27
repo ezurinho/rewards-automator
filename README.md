@@ -12,14 +12,14 @@ rewards-automator.user.js   single file, no dependencies, installable as-is
 
 Edge blocks user scripts on `rewards.bing.com` (it is a restricted page, like the extension gallery), so Tampermonkey cannot run there. The **Rewards Automator** Edge extension does not need Tampermonkey: it loads the same script on `bing.com` and does the Rewards tasks with the site API from the Bing tab.
 
-1. Download `rewards-automator-extension-3.43.0.zip` from the [latest release](https://github.com/ezurinho/rewards-automator/releases/latest) and unzip it to a folder you keep (for example `Documents\RewardsAutomator`).
+1. Download `rewards-automator-extension-3.44.0.zip` from the [latest release](https://github.com/ezurinho/rewards-automator/releases/latest) and unzip it to a folder you keep (for example `Documents\RewardsAutomator`).
 2. Open Edge and type `edge://extensions` in the address bar.
 3. Turn on **Developer mode** (the switch on the left side).
 4. Click **Load unpacked** and pick the folder with `manifest.json` in it.
 5. Pin **Rewards Automator** (the puzzle icon in the toolbar -> pin).
 6. Open `https://www.bing.com/` and sign in to the account that has Rewards. The panel shows on Bing and the extension starts by itself.
 
-Click the extension icon to see the popup: the state, **Points today**, **Left today**, the Daily set, **To claim**, the status line, **Start**, **Stop**, **Daily tasks**, the menu commands and **Check for updates**. The popup also shows the **Weekly report** (this week vs last week, best day, streak and the goal tracker with a **set goal** button; the `month ›` button flips to the **Monthly report** and `year ›` to the **Yearly report**, and `copy week` / `copy month` / `copy year` copies the report as plain text) and an **Update** card: the installed version, the latest version, the auto-check every 6 hours, when it was last checked, **Check now**, **Update now →** when a new version is out and a short what's new list. The extension checks GitHub for a new release every 6 hours and on every Edge start. When a new version is out, the icon shows a `1` badge and the popup footer opens the update page: pick the extension folder once and click **Update now**. It checks the sha256, writes the new files and reloads itself.
+Click the extension icon to see the popup: the state, **Points today**, **Left today**, the Daily set, **To claim**, the status line, **Start**, **Stop**, **Daily tasks**, **Quick tasks** (quick tasks only: no searches, no Explore cards, no punch cards), the menu commands and **Check for updates**. The popup also shows the **streak alert** line (today not done yet, or streak protection off), the **7 and 30 day points projection** under the forecast bars, the **Points by source** card (the top sources this week with bars) and the **Weekly report** (this week vs last week, best day, streak and the goal tracker with a **set goal** button; the `month ›` button flips to the **Monthly report** and `year ›` to the **Yearly report**, and `copy week` / `copy month` / `copy year` copies the report as plain text) and an **Update** card: the installed version, the latest version, the auto-check every 6 hours, when it was last checked, **Check now**, **Update now →** when a new version is out and a short what's new list. The extension checks GitHub for a new release every 6 hours and on every Edge start. When a new version is out, the icon shows a `1` badge and the popup footer opens the update page: pick the extension folder once and click **Update now**. It checks the sha256, writes the new files and reloads itself.
 
 **If you open `rewards.bing.com` in Edge:** Edge blocks every extension on that page, so nothing can run there. The extension shows a notice ("Edge blocks this page. Open bing.com to run the tasks.") and the popup says the same with an **Open bing.com** button. The tasks run from `bing.com`; you do not need the Rewards page open.
 
@@ -185,7 +185,7 @@ failures, speed and hours, and warns when the pace is too fast.
 
 ## What's new
 
-Every round is listed in [docs/changes.md](docs/changes.md), newest first. The latest round is 3.43.0.
+Every round is listed in [docs/changes.md](docs/changes.md), newest first. The latest round is 3.44.0.
 
 ## Updates
 

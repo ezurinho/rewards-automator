@@ -390,16 +390,16 @@ test('3.2.0: the panel appeal card shows in Simple and Advanced and hides when t
 
 test('3.2.0: the extension package is 3.2.0 and the popup has the appeal helper', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.43.0');
+  assert.equal(manifest.version, '3.44.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.43\.0';/);
-  assert.match(ext('popup.html'), /v3\.43\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.43\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.43\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.43\.0 - Edge extension background/);
-  assert.match(source, /\/\/ @version\s+3\.43\.0/);
-  assert.match(source, /const VERSION = '3\.43\.0';/);
-  assert.match(source, /\{ v: '3\.41\.0', text: 'target eta' \}/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.44\.0';/);
+  assert.match(ext('popup.html'), /v3\.44\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.44\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.44\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.44\.0 - Edge extension background/);
+  assert.match(source, /\/\/ @version\s+3\.44\.0/);
+  assert.match(source, /const VERSION = '3\.44\.0';/);
+  assert.match(source, /\{ v: '3\.42\.0', text: 'flat points notice' \}/);
 });
 
 test('3.2.0: the docs cover 3.2.0 (README, CHANGELOG, SAFETY, research, AGENT)', () => {
@@ -414,7 +414,7 @@ test('3.2.0: the docs cover 3.2.0 (README, CHANGELOG, SAFETY, research, AGENT)',
   assert.match(readme, /docs\/SAFETY\.md/);
   assert.match(readme, /How to lower the risk/);
   assert.match(readme, /insight line/);
-  assert.match(readme, /rewards-automator-extension-3\.43\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.44\.0\.zip/);
   assert.match(changelog, /^## 3\.2\.0 - 2026-12-25/m);
   assert.match(changelog, /Appeal helper/);
   assert.match(changelog, /byVia/);
