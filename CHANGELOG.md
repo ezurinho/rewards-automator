@@ -1,4 +1,11 @@
 # Changelog
+## 3.21.0 - 2026-12-26
+
+- **Daily target note.** `targetDoneNote(st, day)` returns true when the daily target is on, today's points reach it, notes are on and the day was not noted yet. `render()` sends `Daily target reached · 150 pts` once and stores `state.targetDoneDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `targetDoneNote` (74 total).
+- **What's new note.** The note now reads `New in 3.21.0: target note · quiz note · compact popup, trend line`.
+- **Tests:** 1083 checks (8 new in `tests/round3210.test.js`). Offline only.
+
 ## 3.20.0 - 2026-12-26
 
 - **New quiz note.** `quizNewNote(cards, st, day)` returns a note once a day when the daily set has cards and the day was not noted yet: `New quiz today: <first card title> (+N more)`. `render()` sends it and stores `state.quizSeenDay`.

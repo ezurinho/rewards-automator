@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The daily target note (3.21.0)
+
+- `targetDoneNote(st, day)` returns true when `st.notify` is on, `st.dailyTarget > 0`, `st.today >= st.dailyTarget` and `st.targetDoneDay` is not `day`. `render()` stores `state.targetDoneDay` and sends the note once; `__RA_AGENT__` exports `targetDoneNote`.
+
 ## The new quiz note (3.20.0)
 
 - `quizNewNote(cards, st, day)` returns the text when `st.notify` is on, `st.quizSeenDay` is not `day` and `cards` has at least one item with an id: `New quiz today: <title>` plus `(+N more)`.
