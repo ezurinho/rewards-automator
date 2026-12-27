@@ -458,7 +458,7 @@ test('3.1.0: the agent hooks change the real task paths', () => {
   assert.match(source, /const viaPage = typeof agentVia === 'function' && agentVia\('explore'\) === 'page';\n        Promise\.resolve\(\)\.then\(function \(\) \{ return viaPage \? \{ ok: false, ig: '' \} : exploreQuietCard\(ex\.current, entry, rep\); \}\)/);
   // claim: one path at a time
   assert.match(source, /function maybeClaimEdge\(now\) \{\n        const t = now == null \? Date\.now\(\) : now;\n        if \(typeof agentVia === 'function' && agentVia\('claim'\) === 'cta'\) return;/);
-  assert.match(source, /function maybeClaim\(\) \{\n        if \(typeof agentVia === 'function' && agentVia\('claim'\) === 'edge'\) return;/);
+  assert.match(source, /function maybeClaim\(\) \{\n        if \(typeof suspendedNow === 'function' && suspendedNow\(\)\) return;\n        if \(typeof agentVia === 'function' && agentVia\('claim'\) === 'edge'\) return;/);
   // extras: More activities through the flyout report, Keep earning in the pass
   assert.match(source, /const moreVia = \(typeof agentVia === 'function' \? agentVia\('more'\) : ''\);/);
   assert.match(source, /const morePass = moreVia === 'flyout' && typeof completeFlyoutMoreOffers === 'function'\n                \? completeFlyoutMoreOffers\(true\)\.catch\(function \(\) \{ \/\* optional \*\/ \}\)\n                : completeBonusOffersRsc\(window\)\.catch\(function \(\) \{ \/\* optional \*\/ \}\);/);
@@ -549,15 +549,15 @@ test('3.1.0: the AI agent card shows what it learned, the round proposals and th
 
 test('3.1.0: the extension package is 3.1.0 and the popup shows the AI agent card', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.42.0');
+  assert.equal(manifest.version, '3.43.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.42\.0';/);
-  assert.match(ext('popup.html'), /v3\.42\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.42\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.42\.0';/);
-  assert.match(source, /\/\/ @version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
-  assert.match(source, /\{ v: '3\.40\.0', text: 'panel pace, copy pace' \}/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.43\.0';/);
+  assert.match(ext('popup.html'), /v3\.43\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.43\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.43\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
+  assert.match(source, /\{ v: '3\.41\.0', text: 'target eta' \}/);
 });
 
 test('3.1.0: the Edge gate tool exists, matches AGENT_GATE, and the docs cover 3.1.0', () => {
@@ -576,8 +576,8 @@ test('3.1.0: the Edge gate tool exists, matches AGENT_GATE, and the docs cover 3
   assert.deepEqual(gate.kinds, ['fix', 'timing', 'earn']);
   assert.ok(Array.isArray(gate.checks) && gate.checks.length >= 8);
   assert.equal(gate.checks.every((c) => c.ok === true), true, 'every Edge gate check passed');
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.1.0.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
   assert.match(readme, /## What 3\.1\.0 changes/);

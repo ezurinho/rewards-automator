@@ -156,7 +156,7 @@ test('3.0.7: the desktop app has its own window, a Start button, tray mode and c
   assert.match(prog, /https:\/\/api\.github\.com\/repos\/ezurinho\/rewards-automator\/releases\/latest/);
   assert.match(prog, /if \(name != "RewardsAutomator\.exe"\) continue;/);
   assert.match(prog, /if \(bytes\[0\] != \(byte\)'M' \|\| bytes\[1\] != \(byte\)'Z'\) \{ res\["error"\] = "not a Windows exe"; return res; \}/);
-  assert.match(prog, /if \(digest\.StartsWith\("sha256:", StringComparison\.OrdinalIgnoreCase\)/);
+  assert.match(prog, /if \(!digest\.StartsWith\("sha256:", StringComparison\.OrdinalIgnoreCase\)\) \{ res\["error"\] = "no sha256 digest in the release"; return res; \}/);
   assert.match(prog, /public static bool SwapExe\(string newPath, string targetPath, out string error\)/);
   assert.match(prog, /public static bool TryStartupReplace\(string dataDir\)/);
   assert.match(prog, /if \(TryStartupReplace\(dataDir\)\) return;/);
@@ -179,8 +179,8 @@ test('3.0.7: the desktop app has its own window, a Start button, tray mode and c
 });
 
 test('3.0.7: the README, CHANGELOG and research doc cover 3.0.7', () => {
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.0.7.md'), 'utf8');
   assert.match(readme, /3\.0\.7/);
   assert.match(readme, /Start/);

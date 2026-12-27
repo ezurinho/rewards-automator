@@ -109,6 +109,12 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The audit round (3.43.0)
+
+- `window.__RA_AGENT__` is only exposed when `window.__RA_GATE__ === true`; the three tools (`agent-gate`, `popup-gate`, `render`) set it.
+- The hook now also exports `suspendedNow`, `refreshStats`, `fetchStatsApi`, `fetchFlyoutStats`, `fetchFlightStats`, `fetchCatalog`, `maybeClaim`, `maybeDailySet`, `completeDapiOffers`, `httpPost`, `gmRequestText` and `runAppCommand` for the `suspendedBlock` gate check.
+- The userscript source lives in `src/*.js`; run `node tools/build-userscript.mjs` after an edit.
+
 ## The flat points notice (3.42.0)
 
 - `flatDays()` counts the recent recorded days where `points` did not go up; the payload field is `flat`; the popup renders `#flatline` when `st.flat >= 3`.

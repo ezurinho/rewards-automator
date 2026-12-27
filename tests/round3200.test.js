@@ -30,12 +30,12 @@ const extractFn = (name) => {
 const quizLib = () => new Function(extractFn('quizNewNote') + '\nreturn quizNewNote;')();
 
 test('3.20.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.42.0', '3.41.0', '3.40.0']);
-  assert.equal(whats[0].text, 'flat points notice');
+  assert.deepEqual(whats.map((w) => w.v), ['3.43.0', '3.42.0', '3.41.0']);
+  assert.equal(whats[0].text, 'modules, short docs, safer update');
 });
 
 test('3.20.0: quizNewNote: one note a day with the cards', () => {
@@ -65,31 +65,31 @@ test('3.20.0: the render sends the quiz note and the agent exports it', () => {
 });
 
 test('3.20.0: the extension version is 3.39.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.42\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.42\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.42\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.42\.0</);
-  assert.match(ext('update.js'), /let version = '3\.42\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.42\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.42\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.43\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.43\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.43\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.43\.0</);
+  assert.match(ext('update.js'), /let version = '3\.43\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.43\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.43\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
 test('3.20.0: the extension popup shows the 3.39.0 what\'s new', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.42\.0', text: 'flat points notice' \},\n\s*\{ v: '3\.41\.0', text: 'target eta' \},\n\s*\{ v: '3\.40\.0', text: 'panel pace, copy pace' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.43\.0', text: 'modules, short docs, safer update' \},\n\s*\{ v: '3\.42\.0', text: 'flat points notice' \},\n\s*\{ v: '3\.41\.0', text: 'target eta' \}\n\];/);
 });
 
 test('3.20.0: the docs cover 3.39.0', () => {
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.20.0.md'), 'utf8');
   assert.match(readme, /\*\*New quiz note\*\* \(3\.20\.0\)/);
-  assert.match(readme, /## What 3\.42\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.42\.0\.zip/);
-  assert.match(changelog, /## 3\.42\.0 - 2026-12-27/);
+  assert.match(readme, /## What 3\.43\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.43\.0\.zip/);
+  assert.match(changelog, /## 3\.43\.0 - 2026-12-27/);
   assert.match(changelog, /quizNewNote\(cards, st, day\)/);
   assert.match(safety, /## The new quiz note/);
   assert.match(agentDoc, /## The new quiz note \(3\.20\.0\)/);
@@ -99,35 +99,35 @@ test('3.20.0: the docs cover 3.39.0', () => {
 
 test('3.20.0: the Edge gate tool covers the new check', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.42\.0'/);
+  assert.match(gate, /A\.version === '3\.43\.0'/);
   assert.match(gate, /add\('quizNewNote', qnA === 'New quiz today: Warpspeed quiz \(\+1 more\)' && qnB === '' && qnC === '' && qnD === '' && qnE === 'New quiz today: Warpspeed quiz',/);
 });
 
 test('3.20.0: the popup gate tool moves the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.42\.0'/);
-  assert.match(gate, /payload\.whatsNew\[0\]\.v === '3\.42\.0' && payload\.whatsNew\[0\]\.text === 'flat points notice'/);
+  assert.match(gate, /payload\.version === '3\.43\.0'/);
+  assert.match(gate, /payload\.whatsNew\[0\]\.v === '3\.43\.0' && payload\.whatsNew\[0\]\.text === 'modules, short docs, safer update'/);
 });
 
 test('3.20.0: the render tool moves the version pins', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.42\.0: flat points notice · target eta · panel pace, copy pace'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.42\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.42\\\.0/);
+  assert.match(render, /'New in 3\.43\.0: modules, short docs, safer update · flat points notice · target eta'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.43\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.43\\\.0/);
 });
 
 test('3.20.0: the package covers 3.39.0 and the note stays short', () => {
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.42\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.42.0.zip');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
+  assert.match(readme, /rewards-automator-extension-3\.43\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.43.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.39.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.42\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.43\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.19.0.zip')), false, 'the old zip is gone');
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.42.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.43.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.42.0: flat points notice · target eta · panel pace, copy pace');
+  assert.equal(note, 'New in 3.43.0: modules, short docs, safer update · flat points notice · target eta');
 });

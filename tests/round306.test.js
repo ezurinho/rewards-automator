@@ -139,19 +139,19 @@ test('3.0.6: the desktop app sends a user agent, updates the script and handles 
 });
 
 test('3.0.6: the README, CHANGELOG and research doc cover 3.0.6', () => {
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
   assert.match(readme, /## What 3\.0\.6 changes/);
   assert.match(readme, /More info/);
   assert.match(readme, /Run anyway/);
   assert.match(readme, /updates the script by itself/i);
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   assert.match(changelog, /^## 3\.0\.6 /m);
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.0.6.md'), 'utf8');
   assert.match(doc, /User-Agent/);
   assert.match(doc, /SmartScreen/);
   assert.match(doc, /DevToolsActivePort/);
   assert.match(doc, /mobile/i);
-  assert.match(source, /\/\/ @version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
   assert.match(readme, /app fixes, mobile fallback/);
 });

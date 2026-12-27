@@ -8,6 +8,7 @@
 // 5) writes SHA256SUMS.txt and the _rel/ copies
 // No dependencies.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -19,6 +20,8 @@ const ext = path.join(root, 'extension');
 const dist = path.join(root, 'dist');
 const rel = path.join(root, '_rel');
 
+// 3.43.0: build the userscript from src/ first, so the extension always packs the current modules.
+execFileSync(process.execPath, [path.join(root, 'tools', 'build-userscript.mjs')], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
 const script = fs.readFileSync(path.join(root, 'rewards-automator.user.js'));
 const text = script.toString('utf8').replace(/\r\n/g, '\n');
 const version = (text.match(/const VERSION = '([0-9][0-9.]*)';/) || [])[1] || '';

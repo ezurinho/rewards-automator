@@ -1,4 +1,4 @@
-// Rewards Automator 3.42.0 - Edge extension background (MV3 service worker).
+// Rewards Automator 3.43.0 - Edge extension background (MV3 service worker).
 // Injects the userscript on Bing pages, runs the GM_xmlhttpRequest calls with
 // the browser cookies, opens and closes the hidden work tabs, shows the
 // notifications and checks GitHub for a newer release.
@@ -6,7 +6,8 @@
 
 const VERSION = chrome.runtime.getManifest().version;
 const RELEASE_API = 'https://api.github.com/repos/ezurinho/rewards-automator/releases/latest';
-const RAW_SCRIPT = 'https://raw.githubusercontent.com/ezurinho/rewards-automator/main/rewards-automator.user.js';
+// 3.43.0: the fallback reads the latest release asset, not the moving main branch.
+const RAW_SCRIPT = 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js';
 const UPDATE_KEY = 'ra_update_v1';
 const UPDATE_ALARM = 'ra-update-check';
 const UA_RULE_ID = 9001;
@@ -105,6 +106,7 @@ function refreshBadge() {
     }).catch(function () { return false; });
 }
 function sendCommand(cmd) {
+    if (suspendedFlag) return Promise.resolve(false);
     return bingTabs().then(function (tabs) {
         return Promise.all(tabs.map(function (t) {
             return new Promise(function (resolve) {
@@ -232,6 +234,9 @@ function b64(buf) {
     return btoa(bin);
 }
 
+// 3.43.0: GitHub hosts stay open while the account is suspended (updates only).
+function isGithubUrl(url) { return /^https:\/\/([a-z0-9-]+\.)?(github\.com|githubusercontent\.com)\//i.test(String(url || '')); }
+
 function httpFetch(m) {
     const headers = Object.assign({}, m.headers || {});
     let ua = '';
@@ -326,10 +331,15 @@ chrome.runtime.onMessage.addListener(function (m, sender, send) {
         return true;
     }
     if (m.t === 'ra-http') {
-        httpFetch(m).then(function (res) { send(res); });
+        // 3.43.0: while the account is suspended, only GitHub (updates) may be reached.
+        loadSuspended().then(function () {
+            if (suspendedFlag && !isGithubUrl(m.url)) { send({ error: 'suspended' }); return; }
+            return httpFetch(m).then(function (res) { send(res); });
+        });
         return true;
     }
     if (m.t === 'ra-tab-open') {
+        if (suspendedFlag && !isGithubUrl(m.url)) { send({ ok: false, error: 'suspended' }); return true; }
         chrome.tabs.create({ url: m.url, active: !!m.active }).then(function (tab) {
             if (tab && typeof tab.id === 'number') tabHandles.set(Number(m.id), tab.id);
             send({ ok: true });

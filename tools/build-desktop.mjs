@@ -38,6 +38,8 @@ for (const s of sources) {
     process.exit(1);
   }
 }
+// 3.43.0: build the userscript from src/ first, so the exe embeds the current modules.
+execFileSync(process.execPath, [path.join(root, 'tools', 'build-userscript.mjs')], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
 const script = path.join(root, 'rewards-automator.user.js');
 const shim = path.join(root, 'desktop', 'Shim.js');
 const manifest = path.join(root, 'desktop', 'app.manifest');

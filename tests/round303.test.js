@@ -215,14 +215,14 @@ test('3.0.3: cross-browser: no Chrome-only code, standard grants, install help',
   assert.match(css, /'@supports not \(color: color-mix\(in srgb, red 50%, blue\)\)\{'/);
   assert.match(css, /'\.cta\{background:var\(--brass\)\}'/);
   assert.match(css, /'\.wrap\[data-theme="light"\] \.cta\{background:var\(--brass\)\}'/);
-  const doc = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const doc = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
   for (const word of ['Install in your browser', 'Chrome', 'Edge', 'Firefox', 'Brave', 'Opera', 'Safari', 'Tampermonkey', 'Violentmonkey']) {
     assert.ok(doc.includes(word), 'the README install section mentions ' + word);
   }
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.42\.0/);
-  assert.match(source, /const VERSION = '3\.42\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.42\.0', text: 'flat points notice' \},\s*\{ v: '3\.41\.0', text: 'target eta' \},\s*\{ v: '3\.40\.0', text: 'panel pace, copy pace' \}\s*\];/);
+  assert.match(source, /@version\s+3\.43\.0/);
+  assert.match(source, /const VERSION = '3\.43\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.43\.0', text: 'modules, short docs, safer update' \},\s*\{ v: '3\.42\.0', text: 'flat points notice' \},\s*\{ v: '3\.41\.0', text: 'target eta' \}\s*\];/);
 });

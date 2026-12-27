@@ -91,6 +91,13 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The audit round
+
+- **No unsafeWindow.** The script runs in the Tampermonkey sandbox (`@grant` GM_* calls) or the extension isolated world (`chrome.scripting.executeScript`, no `world: 'MAIN'`). The page never sees its globals.
+- **Test hook gated.** `window.__RA_AGENT__` only exists when a gate sets `window.__RA_GATE__ = true`.
+- **Suspension stops every path.** While a suspension is recorded, `refreshStats`, `httpPost`, `gmRequestText`, `fetchStatsApi`, `fetchFlyoutStats`, `fetchFlightStats`, `fetchCatalog`, `maybeClaim`, `completeDapiOffers`, `maybeDailySet`, `runAppCommand`, `agentEarn`, `agentGate`, `agentApply` and `agentSecondPass` stop at once. The extension background answers `{ error: 'suspended' }` to every non-GitHub `ra-http`, refuses `ra-tab-open` and ignores commands.
+- **Updater checks.** The extension update page checks the zip sha256, the userscript sha256 and the manifest version, and rejects zip entries that leave the folder. The desktop app checks the userscript sha256 against `SHA256SUMS.txt` of the release tag and needs a `sha256:` digest for the exe.
+
 ## The flat points notice
 
 - Read-only: counts the recorded days in a row where the points total did not go up. It changes nothing and sends nothing.

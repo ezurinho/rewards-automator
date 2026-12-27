@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.42.0';
+let version = '3.43.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.43.0', text: 'modules, short docs, safer update' },
   { v: '3.42.0', text: 'flat points notice' },
-  { v: '3.41.0', text: 'target eta' },
-  { v: '3.40.0', text: 'panel pace, copy pace' }
+  { v: '3.41.0', text: 'target eta' }
 ];
 let badgeKey = '';
 function pushBadge() {
