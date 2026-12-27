@@ -52,7 +52,7 @@ test('3.23.0: doneChime: sound on, plan done, once a day', () => {
 });
 
 test('3.23.0: the render plays the chime and the menu toggles the sound', () => {
-  assert.match(source, /if \(doneChime\(state, plan, dailyDayKey\(\)\)\) \{\n\s*state\.chimeDay = dailyDayKey\(\);\n\s*try \{ save\(\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*try \{ chime\(\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*\}/);
+  assert.match(source, /if \(typeof doneChime === 'function' && doneChime\(state, plan, dailyDayKey\(\)\)\) \{\n\s*state\.chimeDay = dailyDayKey\(\);\n\s*try \{ save\(\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*try \{ chime\(\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*\}/);
   assert.match(source, /GM_registerMenuCommand\('Turn the done sound on or off', function \(\) \{\n\s*state\.soundOn = !state\.soundOn;\n\s*try \{ save\(\); \} catch \(e\) \{ \/\* optional \*\/ \}\n\s*flashStatus\('Done sound: ' \+ \(state\.soundOn \? 'on' : 'off'\)\);\n\s*\}\);/);
 });
 

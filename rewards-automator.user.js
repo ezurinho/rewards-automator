@@ -15461,7 +15461,7 @@
             coupon: reached.coupon,
             reachedWithCoupon: reached.reachedWithCoupon
         } : null);
-        if (doneChime(state, plan, dailyDayKey())) {
+        if (typeof doneChime === 'function' && doneChime(state, plan, dailyDayKey())) {
             state.chimeDay = dailyDayKey();
             try { save(); } catch (e) { /* optional */ }
             try { chime(); } catch (e) { /* optional */ }

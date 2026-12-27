@@ -222,7 +222,7 @@ test('3.0.3: cross-browser: no Chrome-only code, standard grants, install help',
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.22\.0/);
-  assert.match(source, /const VERSION = '3\.22\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.22\.0', text: 'level up note' \},\s*\{ v: '3\.21\.0', text: 'target note' \},\s*\{ v: '3\.20\.0', text: 'quiz note' \}\s*\];/);
+  assert.match(source, /@version\s+3\.23\.0/);
+  assert.match(source, /const VERSION = '3\.23\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.23\.0', text: 'done sound' \},\s*\{ v: '3\.22\.0', text: 'level up note' \},\s*\{ v: '3\.21\.0', text: 'target note' \}\s*\];/);
 });

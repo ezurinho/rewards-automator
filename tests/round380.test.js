@@ -74,12 +74,12 @@ function relatedLib() {
 const relHtml = '<html><body><div class="b_rs"><h2>Related searches</h2><ul><li><a href="/search?q=weather+today+radar&amp;FORM=QSRE1">Weather today radar</a></li><li><a href="/search?q=weather+today+map&amp;FORM=QSRE2">Weather today map</a></li></ul></div><a href="/search?q=weather+today&amp;FORM=QSRE3">Weather today</a><a href="/search?q=weather+today+radar&amp;FORM=QSRE4">Again</a><a href="/search?q=ab">Too short</a><a href="/images?q=weather+today">Images</a></body></html>';
 
 test('3.10.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.22\.0/);
-  assert.match(source, /const VERSION = '3\.22\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \},\n\s*\{ v: '3\.20\.0', text: 'quiz note' \}\n\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.23\.0/);
+  assert.match(source, /const VERSION = '3\.23\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.23\.0', text: 'done sound' \},\n\s*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \}\n\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.22.0', '3.21.0', '3.20.0']);
-  assert.equal(whats[0].text, 'level up note');
+  assert.deepEqual(whats.map((w) => w.v), ['3.23.0', '3.22.0', '3.21.0']);
+  assert.equal(whats[0].text, 'done sound');
   assert.match(source, /function whatsNewText\(\) \{\n\s*return 'New in ' \+ VERSION \+ ': ' \+ WHATS_NEW\.map\(function \(it\) \{ return it\.text; \}\)\.join\(' · '\);/);
   assert.match(source, /const RELATED_QUEUE_MAX = 6;/);
   assert.match(source, /const RELATED_PICK_CHANCE = 0\.35;/);
@@ -358,18 +358,18 @@ test('3.10.0: the HTTP runner notes the related searches and pauses before the s
 
 test('3.10.0: the extension version is 3.10.0 everywhere', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.22.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.22\.0';/);
-  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.22\.0<\/span>/);
-  assert.match(ext('popup.html'), /<div class="update-line" id="updateLine">v3\.22\.0<\/div>/);
-  assert.match(ext('popup.html'), /<span class="upd" id="upd">v3\.22\.0<\/span>/);
+  assert.equal(manifest.version, '3.23.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.23\.0';/);
+  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.23\.0<\/span>/);
+  assert.match(ext('popup.html'), /<div class="update-line" id="updateLine">v3\.23\.0<\/div>/);
+  assert.match(ext('popup.html'), /<span class="upd" id="upd">v3\.23\.0<\/span>/);
   const js = ext('popup.js');
-  assert.match(js, /let version = '3\.22\.0';/);
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \},\n\s*\{ v: '3\.20\.0', text: 'quiz note' \}\n\];/);
-  assert.match(ext('update.js'), /\/\/ Rewards Automator 3\.22\.0 - update page\./);
-  assert.match(ext('update.js'), /let version = '3\.22\.0';/);
-  assert.match(ext('background.js'), /^\/\/ Rewards Automator 3\.22\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /^\/\/ Rewards Automator 3\.22\.0 - Edge extension content script/);
+  assert.match(js, /let version = '3\.23\.0';/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.23\.0', text: 'done sound' \},\n\s*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \}\n\];/);
+  assert.match(ext('update.js'), /\/\/ Rewards Automator 3\.23\.0 - update page\./);
+  assert.match(ext('update.js'), /let version = '3\.23\.0';/);
+  assert.match(ext('background.js'), /^\/\/ Rewards Automator 3\.23\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /^\/\/ Rewards Automator 3\.23\.0 - Edge extension content script/);
   assert.equal(ext('rewards-automator.user.js'), fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8'), 'the extension userscript copy matches the userscript');
 });
 
@@ -409,7 +409,7 @@ test('3.10.0: the docs cover 3.10.0', () => {
   const safety = fs.readFileSync(path.join(root, 'docs/SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs/AGENT.md'), 'utf8');
   const doc = fs.readFileSync(path.join(root, 'docs/research/round-3.10.0.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.22\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.23\.0\.zip/);
   assert.match(readme, /\*\*Daily target, weekend off, pause until tomorrow\*\* \(3\.10\.0\)/);
   assert.match(readme, /## What 3\.10\.0 changes/);
   assert.match(readme, /yearRecap\(history, today, streak, goal\)/);
@@ -447,9 +447,9 @@ test('3.10.0: the docs cover 3.10.0', () => {
 
 test('3.10.0: the Edge gate tool covers the yearly report, related searches and the thinking pause', () => {
   const gate = fs.readFileSync(path.join(root, 'tools/agent-gate.mjs'), 'utf8');
-  assert.match(gate, /window\.__RA_EXT__ = '3\.22\.0';/);
-  assert.match(gate, /A\.version === '3\.22\.0'/);
-  assert.match(gate, /ext\.version === '3\.22\.0'/);
+  assert.match(gate, /window\.__RA_EXT__ = '3\.23\.0';/);
+  assert.match(gate, /A\.version === '3\.23\.0'/);
+  assert.match(gate, /ext\.version === '3\.23\.0'/);
   assert.match(gate, /add\('yearRecap',/);
   assert.match(gate, /add\('yearCard',/);
   assert.match(gate, /add\('copyYear',/);
@@ -462,7 +462,7 @@ test('3.10.0: the Edge gate tool covers the yearly report, related searches and 
   assert.match(gate, /A\.pickQueryNow\(\)/);
   const out = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   assert.equal(out.ok, true);
-  assert.equal(out.version, '3.22.0');
+  assert.equal(out.version, '3.23.0');
   assert.ok(out.checks.length >= 48, 'the gate has at least 40 checks');
   assert.deepEqual(out.checks.filter((c) => !c.ok), []);
   for (const name of ['yearRecap', 'yearCard', 'copyYear', 'relatedSearch']) assert.ok(out.checks.some((c) => c.name === name && c.ok), name + ' passed in Edge');
@@ -470,7 +470,7 @@ test('3.10.0: the Edge gate tool covers the yearly report, related searches and 
 
 test('3.10.0: the popup gate tool checks the year view and the yearly copy in Edge', () => {
   const gate = fs.readFileSync(path.join(root, 'tools/popup-gate.mjs'), 'utf8');
-  assert.match(gate, /window\.__RA_EXT__ = '3\.22\.0';/);
+  assert.match(gate, /window\.__RA_EXT__ = '3\.23\.0';/);
   assert.match(gate, /add\('popupYear',/);
   assert.match(gate, /add\('popupCopyYear',/);
   assert.match(gate, /payload\.year\.thisYear === 1680/);
@@ -480,7 +480,7 @@ test('3.10.0: the popup gate tool checks the year view and the yearly copy in Ed
   assert.match(gate, /pcy\.clip/);
   const out = JSON.parse(fs.readFileSync(path.join(root, 'popup-gate.json'), 'utf8'));
   assert.equal(out.ok, true);
-  assert.equal(out.version, '3.22.0');
+  assert.equal(out.version, '3.23.0');
   assert.ok(out.checks.length >= 36, 'the popup gate has at least 36 checks');
   assert.deepEqual(out.checks.filter((c) => !c.ok), []);
   for (const name of ['popupYear', 'popupCopyYear']) assert.ok(out.checks.some((c) => c.name === name && c.ok), name + ' passed in Edge');
@@ -488,8 +488,8 @@ test('3.10.0: the popup gate tool checks the year view and the yearly copy in Ed
 
 test('3.10.0: the render tool covers the year view', () => {
   const render = fs.readFileSync(path.join(root, 'tools/render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.22\.0: level up note · target note · quiz note'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.22\.0'/);
+  assert.match(render, /'New in 3\.23\.0: done sound · level up note · target note'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.23\.0'/);
   assert.match(render, /panel-weekrecap-year-1440x900\.png/);
   assert.match(render, /result\.weekRecap\.year\.title === 'Yearly report'/);
   assert.match(render, /result\.weekRecap\.year\.thisYear === '\+1,860 pts'/);
@@ -507,16 +507,16 @@ test('3.10.0: the render tool covers the year view', () => {
 
 test('3.10.0: the package covers 3.10.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.22\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.22.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.23\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.23.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.10.0 extension zip');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.7.0.zip')), false, 'the old 3.7.0 zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.22\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.23\.0\.zip/);
   assert.match(sums, /rewards-automator\.user\.js/);
   const relSums = fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8');
   assert.equal(relSums, sums);
   const relScript = fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8');
   assert.equal(relScript, fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'utf8'));
-  assert.match(relScript, /\/\/ @version\s+3\.22\.0/);
+  assert.match(relScript, /\/\/ @version\s+3\.23\.0/);
 });

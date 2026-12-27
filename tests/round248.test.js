@@ -102,7 +102,8 @@ test('2.48.0: full auto stays silent with no popups, no sounds and no visible ta
   const lines = source.split('\n');
   const opens = lines.filter((l) => l.includes('window.open(') && !/^\s*\/\//.test(l));
   assert.equal(opens.length, 0, 'no window.open popup anywhere');
-  assert.doesNotMatch(source, /new Audio\(|AudioContext|\.play\(/);
+  assert.doesNotMatch(source, /new Audio\(|\.play\(/);
+  assert.match(source, /if \(!st \|\| !st\.soundOn\) return false;/, 'the only sound is the opt-in done chime (state.soundOn, off by default)');
   assert.doesNotMatch(source, /alert\(/);
   assert.match(source, /GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\)/);
   assert.match(source, /GM_notification\(\{ title: title, text: text, timeout: 6000, silent: true \}\)/);
@@ -110,8 +111,8 @@ test('2.48.0: full auto stays silent with no popups, no sounds and no visible ta
 
 test('2.48.0: version pins and simple English header', () => {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@version\s+3\.22\.0/);
-  assert.match(source, /const VERSION = '3\.22\.0';/);
+  assert.match(header, /@version\s+3\.23\.0/);
+  assert.match(source, /const VERSION = '3\.23\.0';/);
   assert.match(header, /floating Rewards chip/);
   assert.match(source, /2\.48\.0: the floating chip is always there/);
 });
