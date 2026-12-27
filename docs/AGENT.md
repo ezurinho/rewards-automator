@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Clickable stats (3.29.0)
+
+- The popup hero `.stat` items have `title` texts; the `Daily set` stat is `data-act="daily"` and click runs `command('daily')`.
+
 ## The yesterday delta (3.28.0)
 
 - The popup `#ydelta` stat: the last two recorded `forecast.days` entries, `earned` difference (`+N pts` / `-N pts`, `–` without data).
