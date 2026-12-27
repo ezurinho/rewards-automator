@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The weekly notes
+
+- Monday: one note with last week's points (`Last week: 840 pts`).
+- End of the week: one note when the weekly target is on and still short (`Weekly target: 120 pts to go`) inside the last 24 hours. Both need notes on.
+
 ## The settings line in the popup
 
 - The popup shows the active limits under the month line: `target 150 pts · weekend off · quiet 00–07`. It hides when none is on.
