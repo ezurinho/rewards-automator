@@ -138,6 +138,20 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
   color: var(--dim);
   text-wrap: pretty;
 }
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 14px 0;
+}
+.badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(233, 176, 74, .45);
+  color: #e9b04a;
+  font-size: 10px;
+  font-weight: 800;
+}
 .keys {
   display: block;
   width: 100%;
