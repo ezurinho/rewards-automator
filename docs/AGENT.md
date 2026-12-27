@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Delta and month colors (3.33.0)
+
+- `#ydelta` sets `data-good` when the last recorded day is ahead of the one before; `#monthmini` sets `data-good` when `goal.reached`.
+
 ## Popup keys (3.32.0)
 
 - The popup listens on `keydown` (no Ctrl/Meta/Alt, not in an input): `s` start, `x` stop, `d` daily, `p` snooze, `t` tomorrow → `command(cmd)`. The footer shows `keys: S start · X stop · D daily · P pause · T tomorrow`.
