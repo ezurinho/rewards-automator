@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Popup keys (3.32.0)
+
+- The popup listens on `keydown` (no Ctrl/Meta/Alt, not in an input): `s` start, `x` stop, `d` daily, `p` snooze, `t` tomorrow → `command(cmd)`. The footer shows `keys: S start · X stop · D daily · P pause · T tomorrow`.
+
 ## Copy today (3.31.0)
 
 - The popup `#copyday` button: copies `today <n> pts · daily set <done>/<max> · streak <n> days · <points> pts total` and flashes `copied ✓`.

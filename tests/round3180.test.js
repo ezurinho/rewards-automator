@@ -8,13 +8,13 @@
 // 5) the hook payload adds streakBest and the agent exports the helpers;
 // 6) the panel sends the left today note once;
 // 7) the popup meta adds the best streak;
-// 8) the extension version is 3.31.0 everywhere;
-// 9) the extension popup shows the 3.31.0 what's new;
-// 10) the docs cover 3.31.0;
+// 8) the extension version is 3.32.0 everywhere;
+// 9) the extension popup shows the 3.32.0 what's new;
+// 10) the docs cover 3.32.0;
 // 11) the Edge gate tool covers the new checks;
 // 12) the popup gate tool moves the version pins;
 // 13) the render tool moves the version pins;
-// 14) the package covers 3.31.0;
+// 14) the package covers 3.32.0;
 // 15) the what's new note stays short.
 
 const test = require('node:test');
@@ -35,12 +35,12 @@ const streakLib = () => new Function(extractFn('dayEarned') + '\n' + extractFn('
 const noteLib = () => new Function(extractFn('leftTodayNote') + '\nreturn leftTodayNote;')();
 
 test('3.18.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.31\.0/);
-  assert.match(source, /const VERSION = '3\.31\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.32\.0/);
+  assert.match(source, /const VERSION = '3\.32\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.31.0', '3.30.0', '3.29.0']);
-  assert.equal(whats[0].text, 'copy today');
+  assert.deepEqual(whats.map((w) => w.v), ['3.32.0', '3.31.0', '3.30.0']);
+  assert.equal(whats[0].text, 'popup keys');
 });
 
 test('3.18.0: streakBest: current and best runs', () => {
@@ -91,32 +91,32 @@ test('3.18.0: the popup meta adds the best streak', () => {
   assert.match(js, /if \(st && st\.streakBest && Number\(st\.streakBest\.best\) > Number\(st\.streak\)\) parts\.push\('best ' \+ fmt\(st\.streakBest\.best\)\);/);
 });
 
-test('3.18.0: the extension version is 3.31.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.31\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.31\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.31\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.31\.0</);
-  assert.match(ext('update.js'), /let version = '3\.31\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.31\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.31\.0/);
+test('3.18.0: the extension version is 3.32.0 everywhere', () => {
+  assert.match(ext('manifest.json'), /"version": "3\.32\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.32\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.32\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.32\.0</);
+  assert.match(ext('update.js'), /let version = '3\.32\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.32\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.32\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
-test('3.18.0: the extension popup shows the 3.31.0 what\'s new', () => {
+test('3.18.0: the extension popup shows the 3.32.0 what\'s new', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.31\.0', text: 'copy today' \},\n\s*\{ v: '3\.30\.0', text: 'stat color cues' \},\n\s*\{ v: '3\.29\.0', text: 'clickable stats' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.32\.0', text: 'popup keys' \},\n\s*\{ v: '3\.31\.0', text: 'copy today' \},\n\s*\{ v: '3\.30\.0', text: 'stat color cues' \}\n\];/);
 });
 
-test('3.18.0: the docs cover 3.31.0', () => {
+test('3.18.0: the docs cover 3.32.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.18.0.md'), 'utf8');
   assert.match(readme, /\*\*Best streak, left today note\*\* \(3\.18\.0\)/);
-  assert.match(readme, /## What 3\.31\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.31\.0\.zip/);
-  assert.match(changelog, /## 3\.31\.0 - 2026-12-26/);
+  assert.match(readme, /## What 3\.32\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.32\.0\.zip/);
+  assert.match(changelog, /## 3\.32\.0 - 2026-12-26/);
   assert.match(changelog, /streakBest\(history, today\)/);
   assert.match(changelog, /leftTodayNote/);
   assert.match(safety, /## Best streak and the left today note/);
@@ -128,31 +128,31 @@ test('3.18.0: the docs cover 3.31.0', () => {
 
 test('3.18.0: the Edge gate tool covers the new checks', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.31\.0'/);
+  assert.match(gate, /A\.version === '3\.32\.0'/);
   assert.match(gate, /add\('streakBest', sbA\.current === 4 && sbA\.best === 4 && sbB\.current === 0 && sbB\.best === 2 && sbC\.current === 0 && sbC\.best === 0,/);
   assert.match(gate, /add\('leftTodayNote', ltA === true && ltB === false && ltC === false && ltD === false && ltE === false,/);
 });
 
 test('3.18.0: the popup gate tool moves the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.31\.0'/);
-  assert.match(gate, /payload\.whatsNew\[0\]\.v === '3\.31\.0' && payload\.whatsNew\[0\]\.text === 'copy today'/);
+  assert.match(gate, /payload\.version === '3\.32\.0'/);
+  assert.match(gate, /payload\.whatsNew\[0\]\.v === '3\.32\.0' && payload\.whatsNew\[0\]\.text === 'popup keys'/);
 });
 
 test('3.18.0: the render tool moves the version pins', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.31\.0: copy today · stat color cues · clickable stats'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.31\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.31\\\.0/);
+  assert.match(render, /'New in 3\.32\.0: popup keys · copy today · stat color cues'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.32\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.32\\\.0/);
 });
 
-test('3.18.0: the package covers 3.31.0', () => {
+test('3.18.0: the package covers 3.32.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.31\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.31.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.31.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.32\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.32.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.32.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.31\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.32\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.17.0.zip')), false, 'the old zip is gone');
@@ -160,7 +160,7 @@ test('3.18.0: the package covers 3.31.0', () => {
 
 test('3.18.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.31.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.32.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.31.0: copy today · stat color cues · clickable stats');
+  assert.equal(note, 'New in 3.32.0: popup keys · copy today · stat color cues');
 });

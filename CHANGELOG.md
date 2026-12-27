@@ -1,4 +1,10 @@
 # Changelog
+## 3.32.0 - 2026-12-26
+
+- **Popup keys.** In the popup: `S` start, `X` stop, `D` daily tasks, `P` pause 1 hour, `T` pause until tomorrow (ignored while typing in a field). The footer shows the keys.
+- **What's new note.** The note now reads `New in 3.32.0: popup keys · copy today · stat color cues`.
+- **Tests:** 1172 checks (8 new in `tests/round3320.test.js`). Offline only.
+
 ## 3.31.0 - 2026-12-26
 
 - **Copy today.** A `copy today` link under the meta line copies `today 120 pts · daily set 1/3 · streak 111 days · 9,346 pts total` to the clipboard and shows `copied ✓`.

@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.31.0';
+let version = '3.32.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.32.0', text: 'popup keys' },
   { v: '3.31.0', text: 'copy today' },
-  { v: '3.30.0', text: 'stat color cues' },
-  { v: '3.29.0', text: 'clickable stats' }
+  { v: '3.30.0', text: 'stat color cues' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -703,6 +703,14 @@ $('copyday').addEventListener('click', async function () {
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
   this.textContent = ok ? 'copied ✓' : 'copy failed';
   setTimeout(() => { this.textContent = 'copy today'; }, 1800);
+});
+document.addEventListener('keydown', function (ev) {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  const map = { s: 'start', x: 'stop', d: 'daily', p: 'snooze', t: 'tomorrow' };
+  const cmd = map[String(ev.key || '').toLowerCase()];
+  if (cmd) command(cmd);
 });
 document.querySelectorAll('.stat[data-act]').forEach(function (n) {
   n.addEventListener('click', function () { command(n.getAttribute('data-act')); });
