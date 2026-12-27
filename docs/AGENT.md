@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Achievement badges (3.36.0)
+
+- The popup `#badges` row: chips from `tier.name`, `points` (>= 1000 / 10000) and `streak` (>= 7 / 30 / 100), max three; hidden when empty.
+
 ## The streak milestone note (3.35.0)
 
 - `streakMilestone(days, seen)` returns the highest mark (7, 30, 50, 100, 200, 365) not above `days` and above `seen`, or 0. `render()` stores `state.streakMile` and sends `Streak milestone: N days` when notes are on.

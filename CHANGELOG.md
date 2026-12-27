@@ -1,4 +1,10 @@
 # Changelog
+## 3.36.0 - 2026-12-26
+
+- **Achievement badges.** A `#badges` row under the popup meta shows up to three chips from the payload: the level name, `1k pts` / `10k pts` and `7 days` / `30 days` / `100 days`.
+- **What's new note.** The note now reads `New in 3.36.0: achievement badges · streak milestone · save image`.
+- **Tests:** 1204 checks (8 new in `tests/round3360.test.js`). Offline only.
+
 ## 3.35.0 - 2026-12-26
 
 - **Streak milestone note.** `streakMilestone(days, seen)` returns the highest milestone reached (7, 30, 50, 100, 200, 365) above the last one seen; `render()` sends `Streak milestone: 100 days` once and stores `state.streakMile`.
