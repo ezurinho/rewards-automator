@@ -1,4 +1,10 @@
 # Changelog
+## 3.31.0 - 2026-12-26
+
+- **Copy today.** A `copy today` link under the meta line copies `today 120 pts · daily set 1/3 · streak 111 days · 9,346 pts total` to the clipboard and shows `copied ✓`.
+- **What's new note.** The note now reads `New in 3.31.0: copy today · stat color cues · clickable stats`.
+- **Tests:** 1164 checks (8 new in `tests/round3310.test.js`). Offline only.
+
 ## 3.30.0 - 2026-12-26
 
 - **Stat color cues.** The hero stats turn green (`data-good="true"`, `#5fd08a`) when there is good news: `0 pts` left today, the Daily set is done, or there are points to claim.

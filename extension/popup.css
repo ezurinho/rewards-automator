@@ -138,6 +138,19 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
   color: var(--dim);
   text-wrap: pretty;
 }
+.copyday {
+  display: block;
+  margin: 4px 14px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.copyday:hover { color: #e9b04a; }
 .monthmini {
   margin: 6px 14px 0;
   font-size: 11px;
