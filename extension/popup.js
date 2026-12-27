@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.24.0';
+let version = '3.25.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.25.0', text: 'settings line' },
   { v: '3.24.0', text: 'travel mode, month line' },
-  { v: '3.23.0', text: 'done sound' },
-  { v: '3.22.0', text: 'level up note' }
+  { v: '3.23.0', text: 'done sound' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -251,6 +251,15 @@ function paint() {
       if (targetN > 0) rail.title += ' · daily target';
       rail.setAttribute('aria-label', rail.title);
     }
+  }
+  const slEl = $('setline');
+  if (slEl) {
+    const bits = [];
+    if (st && st.target && st.target.on) bits.push('target ' + fmt(st.target.points) + ' pts');
+    if (st && st.weekend && st.weekend.on) bits.push('weekend off');
+    if (st && st.quiet && st.quiet.on) bits.push('quiet ' + String(st.quiet.from).padStart(2, '0') + '–' + String(st.quiet.to).padStart(2, '0'));
+    slEl.hidden = bits.length === 0;
+    slEl.textContent = bits.length ? bits.join(' · ') : '';
   }
   const mmEl = $('monthmini');
   if (mmEl) {
