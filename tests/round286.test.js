@@ -190,6 +190,6 @@ test('3.0.3: the goal row progress has thousands separators', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.33\.0/);
-  assert.match(source, /const VERSION = '3\.33\.0';/);
+  assert.match(source, /@version\s+3\.34\.0/);
+  assert.match(source, /const VERSION = '3\.34\.0';/);
 });

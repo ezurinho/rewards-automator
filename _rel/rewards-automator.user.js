@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.33.0
+// @version      3.34.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.33.0';
+    const VERSION = '3.34.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.34.0', text: 'save image' },
         { v: '3.33.0', text: 'delta color' },
-        { v: '3.32.0', text: 'popup keys' },
-        { v: '3.31.0', text: 'copy today' }
+        { v: '3.32.0', text: 'popup keys' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -15815,6 +15815,7 @@
     // the report as plain text and shows the goal in dollars when the live
     // catalog has a dollar rate.
     let weekRecapSig = '';
+    let lastSummary = null;
     let wrCopyFlashUntil = 0;
     let resetArmUntil = 0;
     let resetArmTimer = 0;
@@ -15874,6 +15875,60 @@
         flash(false);
         return Promise.resolve(false);
     }
+    // 3.34.0: the summary card as an image (SVG, saved as PNG).
+    function summaryCardSvg(d) {
+        const o = d || {};
+        const esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'; }); };
+        const rows = [
+            [o.thisLabel || 'this month', o.thisPts != null ? '+' + fmtPts(o.thisPts) + ' pts' : '—'],
+            [o.thisLabel === 'this year' ? 'last year' : (o.thisLabel === 'this month' ? 'last month' : 'last week'), o.prevPts != null ? '+' + fmtPts(o.prevPts) + ' pts' : '—'],
+            ['best day', o.best && o.best.earned != null ? fmtPts(o.best.earned) + ' pts' : '—'],
+            ['streak', o.streakDays != null ? o.streakDays + (Number(o.streakDays) === 1 ? ' day' : ' days') : '—']
+        ];
+        const rowSvg = rows.map(function (r, i) {
+            return '<text x="40" y="' + (178 + i * 30) + '" fill="#9aa4b4" font-size="14" font-family="Segoe UI,Arial,sans-serif">' + esc(r[0]) + '</text>' +
+                '<text x="360" y="' + (178 + i * 30) + '" text-anchor="end" fill="#f4efe2" font-size="15" font-weight="700" font-family="Segoe UI,Arial,sans-serif">' + esc(r[1]) + '</text>';
+        }).join('');
+        const goal = o.goalPct != null ? '<text x="40" y="330" fill="#e9b04a" font-size="13" font-weight="700" font-family="Segoe UI,Arial,sans-serif">goal ' + esc(o.goalPct) + '%</text>' : '';
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="356" viewBox="0 0 400 356">' +
+            '<rect width="400" height="356" rx="18" fill="#15181d"/>' +
+            '<text x="40" y="50" fill="#e9b04a" font-size="12" font-weight="700" letter-spacing="2" font-family="Segoe UI,Arial,sans-serif">REWARDS AUTOMATOR</text>' +
+            '<text x="40" y="92" fill="#f4efe2" font-size="24" font-weight="700" font-family="Segoe UI,Arial,sans-serif">' + esc(o.title || 'Monthly report') + '</text>' +
+            '<text x="40" y="120" fill="#9aa4b4" font-size="13" font-family="Segoe UI,Arial,sans-serif">' + esc(o.range || '') + '</text>' +
+            rowSvg + goal + '</svg>';
+    }
+    function saveSummaryImage() {
+        try {
+            if (!lastSummary) return;
+            const svg = summaryCardSvg(lastSummary);
+            const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = function () {
+                try {
+                    const cv = document.createElement('canvas');
+                    cv.width = 800;
+                    cv.height = 712;
+                    const cx = cv.getContext('2d');
+                    cx.drawImage(img, 0, 0, 800, 712);
+                    cv.toBlob(function (png) {
+                        try {
+                            const a = document.createElement('a');
+                            a.href = URL.createObjectURL(png);
+                            a.download = 'rewards-' + todayKey() + '.png';
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            setTimeout(function () { URL.revokeObjectURL(a.href); URL.revokeObjectURL(url); }, 1200);
+                            flashStatus('Image saved');
+                        } catch (e) { /* optional */ }
+                    }, 'image/png');
+                } catch (e) { /* optional */ }
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); flashStatus('Image failed'); };
+            img.src = url;
+        } catch (e) { flashStatus('Image failed'); }
+    }
     function paintWeekRecap() {
         if (!refs.weekRecap) return;
         const d = recapData();
@@ -15894,6 +15949,16 @@
         const sig = JSON.stringify([d.view, rec.range, rec.thisWeek, rec.lastWeek, rec.thisMonth, rec.lastMonth, rec.thisYear, rec.lastYear, rec.deltaText, rec.best, rec.bestMonth, rec.streakDays, rec.atRisk, rec.days7 ? rec.days7.map(function (x) { return x.earned; }) : null, rec.monthDays ? rec.monthDays.map(function (x) { return x.earned; }) : null, rec.yearMonths ? rec.yearMonths.map(function (x) { return x.earned; }) : null, rec.goal, state.weeklyTarget, d.money, tasks && tasks.actions, tasks && tasks.savedText, Date.now() < csvFlashUntil ? csvFlashText : '', flashOn ? wrCopyFlashText : '']);
         if (sig === weekRecapSig) return;
         weekRecapSig = sig;
+        lastSummary = {
+            title: yearView ? 'Yearly report' : (monthView ? 'Monthly report' : 'Weekly report'),
+            range: rec.range || '',
+            thisLabel: yearView ? 'this year' : (monthView ? 'this month' : 'this week'),
+            thisPts: yearView ? rec.thisYear : (monthView ? rec.thisMonth : rec.thisWeek),
+            prevPts: yearView ? rec.lastYear : (monthView ? rec.lastMonth : rec.lastWeek),
+            best: best ? { earned: best.earned, label: best.label } : null,
+            streakDays: rec.streakDays,
+            goalPct: rec.goal && rec.goal.percent != null ? Math.round(Number(rec.goal.percent)) : null
+        };
         refs.wrTitle.textContent = yearView ? 'Yearly report' : (monthView ? 'Monthly report' : 'Weekly report');
         refs.wrView.textContent = yearView ? 'week' : (monthView ? 'year' : 'month');
         refs.wrView.title = yearView ? 'Show the weekly report' : (monthView ? 'Show the yearly report' : 'Show the monthly report');
@@ -17160,6 +17225,8 @@
         '@media (hover:hover){.wr-view:hover{border-color:var(--brass);color:var(--ink);background:color-mix(in srgb,var(--brass) 16%,transparent);transform:translateY(-1px)}}',
         '.wr-view:active{transform:scale(.96)}',
         '.wr-view:focus-visible{outline:2px solid var(--brass);outline-offset:2px}',
+        '.wr-save{display:inline-flex;align-items:center;margin-top:0;padding:1px 6px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);font-size:9.5px;font-weight:700;cursor:pointer}',
+        '.wr-save:hover{border-color:var(--brass);color:var(--ink)}',
         '.wr-copy{display:inline-flex;align-items:center;margin-top:0;padding:1px 6px;border-radius:8px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--dim);font-size:9.5px;font-weight:700;cursor:pointer;transition:border-color .15s ease,color .15s ease,transform .15s ease}',
         '@media (hover:hover){.wr-copy:hover{border-color:color-mix(in srgb,var(--brass) 55%,var(--line));color:var(--ink);background:var(--panel2);transform:translateY(-1px)}}',
         '.wr-copy:active{transform:scale(.96)}',
@@ -18223,6 +18290,7 @@
             wrTargetLine);
         const wrTasks = el('span', { class: 'wr-tasks', text: '' });
         const wrCopy = el('button', { class: 'wr-copy', type: 'button', text: 'copy week', title: 'Copy the weekly report', 'aria-label': 'Copy the weekly report', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyRecap(); } } });
+        const wrSave = el('button', { class: 'wr-save', type: 'button', text: 'save image', title: 'Save the summary as a PNG image', 'aria-label': 'Save the summary as a PNG image', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); saveSummaryImage(); } } });
         const wrSay = el('span', { class: 'wr-say', role: 'status', 'aria-live': 'polite', text: '' });
         const wrCsv = el('button', { class: 'csvexport wr-csv', type: 'button', text: 'export CSV', title: 'Download the points history as a CSV file', 'aria-label': 'Export the points history to CSV', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); exportHistoryCsv(); } } });
         // 3.6.0: the points as money: this month, this week and total in
@@ -18246,7 +18314,7 @@
             wrMoney,
             wrTarget,
             wrGoal,
-            el('div', { class: 'wr-foot' }, wrTasks, wrCopy, wrSay, wrCsv));
+            el('div', { class: 'wr-foot' }, wrTasks, wrCopy, wrSave, wrSay, wrCsv));
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -19783,6 +19851,7 @@
                 travelHour: travelHour,
                 weekSummaryNote: weekSummaryNote,
                 weekEndNote: weekEndNote,
+                summaryCardSvg: summaryCardSvg,
                 goalNote: goalNote,
                 testNotify: testNotify,
                 runDoneText: runDoneText,

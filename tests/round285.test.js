@@ -164,6 +164,6 @@ test('3.0.3: dapiReadOffer finds the read-to-earn offer by name', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.33\.0/);
-  assert.match(source, /const VERSION = '3\.33\.0';/);
+  assert.match(source, /@version\s+3\.34\.0/);
+  assert.match(source, /const VERSION = '3\.34\.0';/);
 });

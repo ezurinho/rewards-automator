@@ -1,4 +1,11 @@
 # Changelog
+## 3.34.0 - 2026-12-26
+
+- **Save the summary as an image.** The report card adds a `save image` button (`.wr-save`): `summaryCardSvg` draws the current view (week, month or year) on a dark card and `saveSummaryImage()` turns it into a PNG (`rewards-<day>.png`) and flashes `Image saved`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `summaryCardSvg` (81 total).
+- **What's new note.** The note now reads `New in 3.34.0: save image · delta color · popup keys`.
+- **Tests:** 1188 checks (8 new in `tests/round3340.test.js`). Offline only.
+
 ## 3.33.0 - 2026-12-26
 
 - **Delta and month colors.** The `vs yesterday` value turns green when today is ahead (`+N pts`), and the month line turns green when the goal is reached.
