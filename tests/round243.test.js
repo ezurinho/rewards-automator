@@ -94,7 +94,8 @@ test('2.43.0: no popup windows and no sounds anywhere', () => {
   const lines = source.split('\n');
   const opens = lines.filter((l) => l.includes('window.open(') && !/^\s*\/\//.test(l));
   assert.equal(opens.length, 0, 'no window.open popup anywhere');
-  assert.doesNotMatch(source, /new Audio\(|AudioContext|\.play\(/);
+  assert.doesNotMatch(source, /new Audio\(|\.play\(/);
+  assert.match(source, /if \(!st \|\| !st\.soundOn\) return false;/, 'the only sound is the opt-in done chime (state.soundOn, off by default)');
   assert.match(source, /GM_openInTab\(url, \{ active: false, insert: true, setParent: true, loadInBackground: true \}\)/);
   assert.match(source, /if \(typeof GM_openInTab === 'function'\) \{/);
   const open = extractFn('openWorkTab');
@@ -393,8 +394,8 @@ test('2.43.0: iframe wiring and native Tampermonkey auto-update header', () => {
   assert.match(source, /@updateURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@downloadURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/releases\/latest\/download\/rewards-automator\.user\.js/);
   assert.match(source, /@supportURL\s+https:\/\/github\.com\/ezurinho\/rewards-automator\/issues/);
-  assert.match(source, /@version\s+3\.22\.0/);
-  assert.match(source, /const VERSION = '3.22.0';/);
+  assert.match(source, /@version\s+3\.23\.0/);
+  assert.match(source, /const VERSION = '3.23.0';/);
   const tick = extractFn('tick');
   const frameAt = tick.indexOf('if (iframeRun) { tickFrame(now); return; }');
   const dailyAt = tick.indexOf('tickDailySet(now)');

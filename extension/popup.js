@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.22.0';
+let version = '3.23.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.23.0', text: 'done sound' },
   { v: '3.22.0', text: 'level up note' },
-  { v: '3.21.0', text: 'target note' },
-  { v: '3.20.0', text: 'quiz note' }
+  { v: '3.21.0', text: 'target note' }
 ];
 let badgeKey = '';
 function pushBadge() {

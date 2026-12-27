@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.22.0
+// @version      3.23.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.22.0';
+    const VERSION = '3.23.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.23.0', text: 'done sound' },
         { v: '3.22.0', text: 'level up note' },
-        { v: '3.21.0', text: 'target note' },
-        { v: '3.20.0', text: 'quiz note' }
+        { v: '3.21.0', text: 'target note' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12127,6 +12127,31 @@
         }
         return { current: current, best: Math.max(best, current) };
     }
+    // 3.23.0: a short chime when the day is done (sound setting on).
+    function chime() {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return false;
+            const ac = new AC();
+            const o = ac.createOscillator();
+            const g = ac.createGain();
+            o.type = 'sine';
+            o.frequency.value = 880;
+            g.gain.value = 0.06;
+            o.connect(g);
+            g.connect(ac.destination);
+            o.start();
+            o.stop(ac.currentTime + 0.18);
+            return true;
+        } catch (e) { return false; }
+    }
+    function doneChime(st, plan, day) {
+        if (!st || !st.soundOn) return false;
+        if (!day || !plan) return false;
+        if (!(plan.ready && plan.left === 0)) return false;
+        if (st.chimeDay === day) return false;
+        return true;
+    }
     // 3.22.0: one note when the level goes up (Member, Silver, Gold).
     function levelUpNote(seen, level, tier, notifyOn) {
         if (!notifyOn) return '';
@@ -15436,6 +15461,11 @@
             coupon: reached.coupon,
             reachedWithCoupon: reached.reachedWithCoupon
         } : null);
+        if (typeof doneChime === 'function' && doneChime(state, plan, dailyDayKey())) {
+            state.chimeDay = dailyDayKey();
+            try { save(); } catch (e) { /* optional */ }
+            try { chime(); } catch (e) { /* optional */ }
+        }
         if (plan && !signedOut && typeof leftTodayNote === 'function' && leftTodayNote(plan, state, dailyDayKey(), Date.now())) {
             state.leftNoteDay = dailyDayKey();
             try { save(); } catch (e) { /* optional */ }
@@ -19260,6 +19290,11 @@
             GM_registerMenuCommand('Pause for 1 hour', function () { snoozeAuto(); });
             GM_registerMenuCommand('Run daily tasks now', function () { runDailyNow(); });
             GM_registerMenuCommand('Run AI agent round now', function () { agentRunNow(); });
+            GM_registerMenuCommand('Turn the done sound on or off', function () {
+                state.soundOn = !state.soundOn;
+                try { save(); } catch (e) { /* optional */ }
+                flashStatus('Done sound: ' + (state.soundOn ? 'on' : 'off'));
+            });
             GM_registerMenuCommand('Open Bing sign in', function () { openBingSignIn(); });
             GM_registerMenuCommand('Check for updates', function () { checkUpdate(true); });
             GM_registerMenuCommand('Switch theme (light or dark)', function () { toggleTheme(); });
@@ -19678,6 +19713,8 @@
                 quizNewNote: quizNewNote,
                 targetDoneNote: targetDoneNote,
                 levelUpNote: levelUpNote,
+                doneChime: doneChime,
+                chime: chime,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,

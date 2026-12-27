@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The done sound (3.23.0)
+
+- `doneChime(st, plan, day)` is true when `st.soundOn`, `plan.ready && plan.left === 0` and `st.chimeDay` is not `day`. `render()` stores `state.chimeDay` and calls `chime()` (Web Audio, 880 Hz, 0.18 s). `__RA_AGENT__` exports `doneChime` and `chime`.
+
 ## The level up note (3.22.0)
 
 - `levelUpNote(seen, level, tier, notifyOn)` returns `Level up: <tier>` when `notifyOn`, `level > seen > 0`. `render()` keeps `state.levelSeen` (the first sighting only records it) and sends the note once; `__RA_AGENT__` exports `levelUpNote`.
