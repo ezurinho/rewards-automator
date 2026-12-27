@@ -1,11 +1,11 @@
-// Rewards Automator 3.37.0 - Edge extension GM_* shim (isolated world).
+// Rewards Automator 3.38.0 - Edge extension GM_* shim (isolated world).
 // Runs right before the userscript in the same tab. GM_getValue is synchronous
 // from the store the bridge loaded; GM_setValue saves to chrome.storage.local;
 // GM_xmlhttpRequest, GM_openInTab and GM_notification go through the background.
 (function () {
     'use strict';
     const store = (typeof globalThis.__RA_STORE__ === 'object' && globalThis.__RA_STORE__) ? globalThis.__RA_STORE__ : (globalThis.__RA_STORE__ = {});
-    globalThis.__RA_EXT__ = '3.37.0';
+    globalThis.__RA_EXT__ = '3.38.0';
     // 3.16.0: the userscript sends today's points for the icon.
     globalThis.__RA_EXT_BADGE__ = function (st) {
         try { chrome.runtime.sendMessage({ t: 'ra-badge', status: st }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }

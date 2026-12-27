@@ -1,4 +1,10 @@
 # Changelog
+## 3.38.0 - 2026-12-26
+
+- **Copy key.** In the popup `C` runs `copy today` (same as the footer link); the footer keys line now reads `keys: S start · X stop · D daily · P pause · T tomorrow · C copy`.
+- **What's new note.** The note now reads `New in 3.38.0: copy key · level chip, redeem link · achievement badges`.
+- **Tests:** 1220 checks (8 new in `tests/round3380.test.js`). Offline only.
+
 ## 3.37.0 - 2026-12-26
 
 - **Level chip with progress.** The level badge chip shows the progress to the next level: `Gold 80%` (from `tierNext.pct`).

@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.37.0';
+let version = '3.38.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.38.0', text: 'copy key' },
   { v: '3.37.0', text: 'level chip, redeem link' },
-  { v: '3.36.0', text: 'achievement badges' },
-  { v: '3.35.0', text: 'streak milestone' }
+  { v: '3.36.0', text: 'achievement badges' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -732,8 +732,10 @@ document.addEventListener('keydown', function (ev) {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toLowerCase() : '';
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  const key = String(ev.key || '').toLowerCase();
+  if (key === 'c') { const b = $('copyday'); if (b && !b.hidden) b.click(); return; }
   const map = { s: 'start', x: 'stop', d: 'daily', p: 'snooze', t: 'tomorrow' };
-  const cmd = map[String(ev.key || '').toLowerCase()];
+  const cmd = map[key];
   if (cmd) command(cmd);
 });
 document.querySelectorAll('.stat[data-act]').forEach(function (n) {
