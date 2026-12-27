@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.40.0
+// @version      3.41.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.40.0';
+    const VERSION = '3.41.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.41.0', text: 'target eta' },
         { v: '3.40.0', text: 'panel pace, copy pace' },
-        { v: '3.39.0', text: 'small popup, pace line' },
-        { v: '3.38.0', text: 'copy key' }
+        { v: '3.39.0', text: 'small popup, pace line' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -3373,6 +3373,17 @@
         if (typeof readWeekLog !== 'function' || typeof todayKey !== 'function') return 0;
         const row = (readWeekLog().days || {})[todayKey()];
         return Math.max(0, Number(row && row.savedSec) || 0);
+    }
+    // 3.41.0: minutes to today's target at today's pace.
+    function targetEta(now) {
+        const t = Math.max(0, Number(state.dailyTarget) || 0);
+        if (t <= 0) return null;
+        const today = stats && stats.today != null ? Number(stats.today) : 0;
+        const left = t - today;
+        if (left <= 0) return null;
+        const r = (typeof rateToday === 'function') ? rateToday(now == null ? Date.now() : now) : null;
+        if (!r || r.perMin <= 0) return null;
+        return { left: left, min: Math.max(1, Math.ceil(left / r.perMin)) };
     }
     // 3.39.0: points per minute today, from the journal.
     function rateToday(now) {
@@ -14664,6 +14675,8 @@
             const bits = [];
             if (rt && rt.perMin > 0) bits.push(rt.perMin.toFixed(1) + ' pts/min');
             if (ss >= 5 && typeof savedTimeText === 'function') bits.push(savedTimeText(ss) + ' saved today');
+            const et = (typeof targetEta === 'function') ? targetEta(Date.now()) : null;
+            if (et && et.min > 0) bits.push('~' + et.min + ' min to target');
             refs.paceLine.hidden = bits.length === 0;
             if (bits.length) refs.paceLine.textContent = bits.join(' · ');
         }
@@ -19609,6 +19622,7 @@
                         return { on: t > 0, points: t, hit: !!hit, weekPoints: pts };
                     })(),
                     rate: (typeof rateToday === 'function' ? rateToday(Date.now()) : null),
+                    eta: (typeof targetEta === 'function' ? targetEta(Date.now()) : null),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };

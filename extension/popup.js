@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.40.0';
+let version = '3.41.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.41.0', text: 'target eta' },
   { v: '3.40.0', text: 'panel pace, copy pace' },
-  { v: '3.39.0', text: 'small popup, pace line' },
-  { v: '3.38.0', text: 'copy key' }
+  { v: '3.39.0', text: 'small popup, pace line' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -296,9 +296,11 @@ function paint() {
     const wdRow = st && st.weekDays ? st.weekDays[todayKey] : null;
     const savedSec = wdRow ? Math.max(0, Number(wdRow.savedSec) || 0) : 0;
     if (savedSec >= 5) bits.push(savedMinText(savedSec) + ' saved today');
+    if (st && st.eta && Number(st.eta.min) > 0) bits.push('~' + Number(st.eta.min) + ' min to target');
     rtEl.hidden = bits.length === 0;
     rtEl.textContent = bits.join(' · ');
     rtEl.setAttribute('data-good', st && st.target && st.target.on && st.target.hit ? 'true' : 'false');
+    rtEl.title = 'Points per minute today, the time saved today and the minutes to the daily target at this pace';
   }
   const cdEl = $('copyday');
   if (cdEl) cdEl.hidden = !(st && st.today != null);
