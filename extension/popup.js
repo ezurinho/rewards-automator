@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.38.0';
+let version = '3.39.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.39.0', text: 'small popup, pace line' },
   { v: '3.38.0', text: 'copy key' },
-  { v: '3.37.0', text: 'level chip, redeem link' },
-  { v: '3.36.0', text: 'achievement badges' }
+  { v: '3.37.0', text: 'level chip, redeem link' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -61,6 +61,13 @@ function agoText(at) {
 function fmt(n) {
   if (n == null || !Number.isFinite(Number(n))) return '–';
   return Number(n).toLocaleString('en-US');
+}
+function savedMinText(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (s < 60) return s + ' s';
+  const m = Math.round(s / 60);
+  if (m >= 60) return Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  return m + ' min';
 }
 let weekCopyFlashUntil = 0;
 let weekCopyFlashText = '';
@@ -278,6 +285,19 @@ function paint() {
     if (st && st.quiet && st.quiet.on) bits.push('quiet ' + String(st.quiet.from).padStart(2, '0') + '–' + String(st.quiet.to).padStart(2, '0'));
     slEl.hidden = bits.length === 0;
     slEl.textContent = bits.length ? bits.join(' · ') : '';
+  }
+  const rtEl = $('rateline');
+  if (rtEl) {
+    const bits = [];
+    const rt = st && st.rate ? st.rate : null;
+    if (rt && Number(rt.perMin) > 0) bits.push(Number(rt.perMin).toFixed(1) + ' pts/min · ' + fmt(rt.pts) + ' pts in ' + rt.min + ' min');
+    const nowD = new Date();
+    const todayKey = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0') + '-' + String(nowD.getDate()).padStart(2, '0');
+    const wdRow = st && st.weekDays ? st.weekDays[todayKey] : null;
+    const savedSec = wdRow ? Math.max(0, Number(wdRow.savedSec) || 0) : 0;
+    if (savedSec >= 5) bits.push(savedMinText(savedSec) + ' saved today');
+    rtEl.hidden = bits.length === 0;
+    rtEl.textContent = bits.join(' · ');
   }
   const cdEl = $('copyday');
   if (cdEl) cdEl.hidden = !(st && st.today != null);

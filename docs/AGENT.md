@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The small popup and the pace line (3.39.0)
+
+- `extension/popup.css`: `body{max-width:100vw}`, `.head{position:sticky;top:0}`, the `@media (max-width:344px)` and `@media (max-height:560px)` blocks.
+- `rateToday()` in the script returns `{ pts, min, perMin }` for today's journal items; the payload field is `rate`; the popup renders `#rateline` with the pace and the time saved today from `weekDays`.
+
 ## The copy key (3.38.0)
 
 - The popup `keydown` handler: `c` clicks `#copyday` when it is visible; the footer keys line lists `C copy`.

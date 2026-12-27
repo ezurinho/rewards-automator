@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The small popup and the pace line
+
+- The popup body has `max-width: 100vw` and the header is sticky, so a narrow or short window still shows the status pill and the buttons.
+- The pace line is read-only text from the journal (today's points and minutes) and the week log (time saved today); it changes nothing.
+
 ## The copy key
 
 - In the popup `C` runs `copy today` (ignored while typing and when the copy link is hidden).

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.38.0
+// @version      3.39.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.38.0';
+    const VERSION = '3.39.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.39.0', text: 'small popup, pace line' },
         { v: '3.38.0', text: 'copy key' },
-        { v: '3.37.0', text: 'level chip, redeem link' },
-        { v: '3.36.0', text: 'achievement badges' }
+        { v: '3.37.0', text: 'level chip, redeem link' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -3367,6 +3367,25 @@
         const wu = (typeof warmupNow === 'function') ? warmupNow() : null;
         const cap = wu ? Math.min(SAFE_SEARCHES_PER_DAY, wu.maxSearches) : SAFE_SEARCHES_PER_DAY;
         return Math.max(0, cap - daySearches());
+    }
+    // 3.39.0: points per minute today, from the journal.
+    function rateToday(now) {
+        const t = now == null ? Date.now() : now;
+        const j = (typeof readJournal === 'function') ? readJournal() : { items: [] };
+        const day = dailyDayKey(t);
+        let pts = 0;
+        let first = 0;
+        (j.items || []).forEach(function (it) {
+            if (!it || !it.ok || Number(it.at) > t) return;
+            if (dailyDayKey(Number(it.at)) !== day) return;
+            const p = Math.max(0, Number(it.pts) || 0);
+            if (p <= 0) return;
+            pts += p;
+            if (!first || Number(it.at) < first) first = Number(it.at);
+        });
+        if (pts <= 0 || !first) return null;
+        const min = Math.max(1, Math.round((t - first) / 60000));
+        return { pts: pts, min: min, perMin: Math.round(pts / min * 10) / 10 };
     }
     function bumpDaySearches() {
         state.daySearches = { day: dailyDayKey(), n: daySearches() + 1 };
@@ -19568,6 +19587,7 @@
                         const hit = (typeof weeklyTargetHit === 'function') ? weeklyTargetHit(pts, t) : false;
                         return { on: t > 0, points: t, hit: !!hit, weekPoints: pts };
                     })(),
+                    rate: (typeof rateToday === 'function' ? rateToday(Date.now()) : null),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };

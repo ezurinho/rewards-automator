@@ -1,4 +1,11 @@
 # Changelog
+## 3.39.0 - 2026-12-27
+
+- **Small popup.** The popup now fits a narrow window (`max-width: 100vw`, tighter side margins and a smaller hero number below 344 px), the header stays on top while you scroll, and short windows (560 px or less) get a tighter rhythm.
+- **Pace line.** A new line under the settings line shows today's pace: `5.2 pts/min · 120 pts in 23 min`, plus the time saved today from the week log (`3 min saved today`).
+- **What's new note.** The note now reads `New in 3.39.0: small popup, pace line · copy key · level chip, redeem link`.
+- **Tests:** 1228 checks (8 new in `tests/round3390.test.js`). Offline only.
+
 ## 3.38.0 - 2026-12-26
 
 - **Copy key.** In the popup `C` runs `copy today` (same as the footer link); the footer keys line now reads `keys: S start · X stop · D daily · P pause · T tomorrow · C copy`.
