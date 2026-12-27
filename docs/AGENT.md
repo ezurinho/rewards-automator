@@ -109,6 +109,14 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Today's points on the icon and the icon menu (3.16.0)
+
+- The userscript calls `window.__RA_EXT_BADGE__(b)` from `pushExtBadge()` in `render()` when `today`, the daily set, the streak or `autoPaused` change: `{ today, dailySetDone, dailySetMax, streak, autoPaused }`.
+- The shim sends `{ t: 'ra-badge', status: b }` to the background. The popup sends the same after each `ra-status` read (`pushBadge()`).
+- `background.js`: `paintBadge()` order is suspended `!` → update `1` → today's points (amber, gray while auto is paused) → empty; `setBadgeStatus(st)` also sets the icon tooltip `Rewards Automator — today 120 pts · daily set 1/3 · streak 111 days`; `refreshBadge()` asks each bing tab for `ra-status` on a 5 minute alarm (`ra-badge`), on a bing tab load and on install/startup.
+- `contextMenus` on the action: `Start`, `Stop`, `Daily tasks`, `Pause 1 hour`, `Pause until tomorrow` → `sendCommand(cmd)` sends `ra-cmd` to the bing tabs. The same ids are the manifest `commands` shortcuts (`Alt+Shift+S` / `X` / `D` / `P` / `T`) and `chrome.commands.onCommand` sends them.
+- The hook payload adds `plan` (`{ left, text, ready }` from `todayPlan(stats, null)`) and `stamps` (`stampLine(stats.stamps)`); the popup adds `#plan` under the rail and the level tooltip adds the perks and stamps lines.
+
 ## Pause from the popup, level perks and streak risk note (3.15.0)
 
 - The extension hook adds `snooze()` (`snoozeAuto()`) and `tomorrow()` (`pauseUntilTomorrow()`); the popup buttons `#snooze` (`pause 1 hour`) and `#tomorrow` (`pause until tomorrow`) send `ra-cmd` with `snooze` and `tomorrow`.

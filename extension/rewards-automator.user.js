@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.15.0
+// @version      3.16.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.15.0';
+    const VERSION = '3.16.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.16.0', text: 'points on the icon, icon menu' },
         { v: '3.15.0', text: 'pause from popup, level perks, streak note' },
-        { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' },
-        { v: '3.13.0', text: 'word packs, your level, run done note' }
+        { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12771,6 +12771,15 @@
         if (a) parts.push('level-up activities ' + a.done + '/' + a.need);
         return { on: parts.length > 0, bonus: bonus, acts: a, line: parts.join(' · ') };
     }
+    // 3.16.0: the stamp card: 7 days in a row gives a stamp, 12 stamps give the bonus.
+    function stampLine(st) {
+        const done = Math.max(0, Number(st && st.done) || 0);
+        const max = Math.max(0, Number(st && st.max) || 0);
+        if (!(max > 0)) return { on: false, done: 0, max: 0, points: 0, line: '' };
+        const points = Number(st.points) || 0;
+        const head = 'stamps ' + done + '/' + max;
+        return { on: true, done: done, max: max, points: points, line: points > 0 ? head + ' · ' + fmtPts(points) + ' pts bonus' : head };
+    }
     function parseLevelInfo(html) {
         const raw = (typeof flightText === 'function' ? flightText(html) : '') || String(html == null ? '' : html);
         const text = raw.replace(/\\"/g, '"');
@@ -17081,6 +17090,7 @@
         '.tier-line{margin-top:4px;font-size:11px;font-weight:700;line-height:1.35;color:var(--dim);text-wrap:pretty}',
         '.tier-next{margin-top:3px;font-size:11px;font-weight:800;line-height:1.35;color:var(--ink);text-wrap:pretty}',
         '.tier-perks{margin-top:2px;font-size:11px;font-weight:700;line-height:1.35;color:var(--dim);text-wrap:pretty}',
+        '.tier-stamps{margin-top:2px;font-size:11px;font-weight:700;line-height:1.35;color:var(--dim);text-wrap:pretty}',
         '.clearwords{margin-left:6px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--dim);font-size:10px;font-weight:800;line-height:1.4;cursor:pointer}',
         '.clearwords:hover{color:var(--ink);border-color:var(--brass)}',
         '.clearwords[hidden]{display:none}',
@@ -17877,9 +17887,10 @@
         const tierLine = el('div', { class: 'tier-line', text: '' });
         const tierNextLine = el('div', { class: 'tier-next', text: '' });
         const tierPerksLine = el('div', { class: 'tier-perks', text: '' });
+        const tierStampsLine = el('div', { class: 'tier-stamps', text: '' });
         const tierCard = el('section', { class: 'tiercard', hidden: true, 'aria-label': 'Your level' },
             el('div', { class: 'tier-head' }, el('span', { class: 'tier-title', text: 'Your level' }), tierName),
-            tierLine, tierNextLine, tierPerksLine);
+            tierLine, tierNextLine, tierPerksLine, tierStampsLine);
         const valueHead = el('div', { class: 'section-label', text: 'Best value' });
         const valueNode = el('div', { class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
@@ -18282,6 +18293,7 @@
         refs.tierLine = tierLine;
         refs.tierNext = tierNextLine;
         refs.tierPerks = tierPerksLine;
+        refs.tierStamps = tierStampsLine;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -19060,6 +19072,8 @@
                 if (refs.tierNext) refs.tierNext.textContent = tn.on ? tn.line : '';
                 const tp = tierPerks(stats.tier, stats.tierLevel, stats.monthlyBonuses);
                 if (refs.tierPerks) refs.tierPerks.textContent = tp.on ? tp.line : '';
+                const ts = stampLine(stats.stamps);
+                if (refs.tierStamps) refs.tierStamps.textContent = ts.on ? ts.line : '';
             }
         }
         if (refs.gapPreset) {
@@ -19101,6 +19115,26 @@
             : ((state.running || state.dailyOnly || state.workTab) ? 'run'
             : (/^(nothing to claim|Run done|Done for today)/.test(statusEl.textContent) ? 'ok' : (/^Searches are not counting/.test(statusEl.textContent) ? 'warn' : 'idle')));
         statusEl.setAttribute('data-tone', tone);
+        pushExtBadge();
+    }
+
+    // 3.16.0: the extension icon shows today's points. The status goes to the
+    // extension background only when the numbers change.
+    let extBadgeKey = '';
+    function pushExtBadge() {
+        if (typeof window === 'undefined' || !window.__RA_EXT__ || typeof window.__RA_EXT_BADGE__ !== 'function') return;
+        if (stats.today == null) return;
+        const b = {
+            today: Number(stats.today) || 0,
+            dailySetDone: stats.dailySetDone != null ? Number(stats.dailySetDone) : null,
+            dailySetMax: stats.dailySetMax != null ? Number(stats.dailySetMax) : null,
+            streak: stats.streak != null ? Number(stats.streak) : null,
+            autoPaused: !!state.autoPaused
+        };
+        const key = [b.today, b.dailySetDone, b.dailySetMax, b.streak, b.autoPaused ? 1 : 0].join('|');
+        if (key === extBadgeKey) return;
+        extBadgeKey = key;
+        try { window.__RA_EXT_BADGE__(b); } catch (e) { /* optional */ }
     }
 
     function updateTotalsOnly() {
@@ -19256,6 +19290,8 @@
                     tier: (typeof tierInfo === 'function' ? tierInfo(stats.tier, stats.tierLevel) : null),
                     tierNext: (typeof tierNext === 'function' ? tierNext(stats.tier, stats.month, stats.tierLevel) : null),
                     tierPerks: (typeof tierPerks === 'function' ? tierPerks(stats.tier, stats.tierLevel, stats.monthlyBonuses) : null),
+                    plan: (typeof todayPlan === 'function' ? (function () { const p = todayPlan(stats, null); return { left: p.left, text: p.text, ready: p.ready }; })() : null),
+                    stamps: (typeof stampLine === 'function' ? stampLine(stats.stamps) : null),
                     weekTarget: (function () {
                         const t = Math.max(0, Number(state.weeklyTarget) || 0);
                         const pts = (typeof weekPts === 'function') ? weekPts(readPtsHistory(), todayKey()) : null;
@@ -19550,6 +19586,7 @@
                 tierNext: tierNext,
                 tierPerks: tierPerks,
                 streakRiskNote: streakRiskNote,
+                stampLine: stampLine,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,

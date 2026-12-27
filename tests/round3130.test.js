@@ -72,14 +72,14 @@ function doneLib() {
 }
 
 test('3.13.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.15\.0/);
-  assert.match(source, /const VERSION = '3\.15\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\n\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \},\n\s*\{ v: '3\.13\.0', text: 'word packs, your level, run done note' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.16\.0/);
+  assert.match(source, /const VERSION = '3\.16\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\n\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.15.0', '3.14.0', '3.13.0']);
-  assert.equal(whats[0].text, 'pause from popup, level perks, streak note');
-  assert.equal(whats[1].text, 'level progress, clear words, test note, copy diagnose');
-  assert.equal(whats[2].text, 'word packs, your level, run done note');
+  assert.deepEqual(whats.map((w) => w.v), ['3.16.0', '3.15.0', '3.14.0']);
+  assert.equal(whats[0].text, 'points on the icon, icon menu');
+  assert.equal(whats[1].text, 'pause from popup, level perks, streak note');
+  assert.equal(whats[2].text, 'level progress, clear words, test note, copy diagnose');
 });
 
 test('3.13.0: WORD_PACKS: 6 packs of 8 words', () => {
@@ -161,11 +161,11 @@ test('3.13.0: the panel has the word count, the word pack select and the level c
   assert.match(source, /const customCount = el\('span', \{ class: 'customq-count', text: '' \}\);/);
   assert.match(source, /const wordPackSel = el\('select', \{ class: 'wordpack', 'aria-label': 'Word pack', title: 'Fill the field with a pack of search words' \},\n\s*el\('option', \{ value: 'custom', text: 'custom' \}\),\n\s*WORD_PACKS\.map\(function \(p, i\) \{ return el\('option', \{ value: String\(i\), text: p\[1\] \}\); \}\)\);/);
   assert.match(source, /const customField = el\('div', \{ class: 'field custom' \}, el\('label', \{\}, icon\('globe', 13\), el\('span', \{ text: 'My search words' \}\), customCount, clearWordsBtn\), customInput, wordPackSel\);/);
-  assert.match(source, /const tierName = el\('span', \{ class: 'tier-name', text: '' \}\);\n\s*const tierLine = el\('div', \{ class: 'tier-line', text: '' \}\);\n\s*const tierNextLine = el\('div', \{ class: 'tier-next', text: '' \}\);\n\s*const tierPerksLine = el\('div', \{ class: 'tier-perks', text: '' \}\);\n\s*const tierCard = el\('section', \{ class: 'tiercard', hidden: true, 'aria-label': 'Your level' \},\n\s*el\('div', \{ class: 'tier-head' \}, el\('span', \{ class: 'tier-title', text: 'Your level' \}\), tierName\),\n\s*tierLine, tierNextLine, tierPerksLine\);/);
+  assert.match(source, /const tierName = el\('span', \{ class: 'tier-name', text: '' \}\);\n\s*const tierLine = el\('div', \{ class: 'tier-line', text: '' \}\);\n\s*const tierNextLine = el\('div', \{ class: 'tier-next', text: '' \}\);\n\s*const tierPerksLine = el\('div', \{ class: 'tier-perks', text: '' \}\);\n\s*const tierStampsLine = el\('div', \{ class: 'tier-stamps', text: '' \}\);\n\s*const tierCard = el\('section', \{ class: 'tiercard', hidden: true, 'aria-label': 'Your level' \},\n\s*el\('div', \{ class: 'tier-head' \}, el\('span', \{ class: 'tier-title', text: 'Your level' \}\), tierName\),\n\s*tierLine, tierNextLine, tierPerksLine, tierStampsLine\);/);
   assert.match(source, /card\.insertBefore\(tierCard, valueHead\);/);
   assert.match(source, /refs\.customQueries = customInput;\n\s*refs\.customCount = customCount;\n\s*refs\.clearWords = clearWordsBtn;\n\s*refs\.wordPack = wordPackSel;\n\s*refs\.tierCard = tierCard;\n\s*refs\.tierName = tierName;\n\s*refs\.tierLine = tierLine;/);
   assert.match(source, /wordPackSel\.addEventListener\('change', function \(\) \{\n\s*if \(wordPackSel\.value === 'custom'\) return;\n\s*const words = wordPackWords\(Number\(wordPackSel\.value\)\);\n\s*if \(!words\) return;\n\s*state\.customQueries = words;\n\s*save\(\);\n\s*render\(\);\n\s*flashStatus\('Word pack added'\);\n\s*\}\);/);
-  assert.match(source, /if \(refs\.customCount\) \{\n\s*const cw = parseCustomQueries\(state\.customQueries\)\.length;\n\s*refs\.customCount\.textContent = cw === 0 \? 'no words' : \(cw \+ \(cw === 1 \? ' word' : ' words'\)\);\n\s*if \(refs\.clearWords\) refs\.clearWords\.hidden = cw === 0;\n\s*\}\n\s*if \(refs\.wordPack\) \{\n\s*const wi = wordPackAt\(state\.customQueries\);\n\s*refs\.wordPack\.value = wi >= 0 \? String\(wi\) : 'custom';\n\s*\}\n\s*if \(refs\.tierCard\) \{\n\s*const ti = tierInfo\(stats\.tier, stats\.tierLevel\);\n\s*refs\.tierCard\.hidden = !ti\.on;\n\s*if \(ti\.on\) \{\n\s*refs\.tierName\.textContent = ti\.name;\n\s*refs\.tierLine\.textContent = ti\.line;\n\s*refs\.tierCard\.setAttribute\('data-level', String\(ti\.level\)\);\n\s*const tn = tierNext\(stats\.tier, stats\.month, stats\.tierLevel\);\n\s*if \(refs\.tierNext\) refs\.tierNext\.textContent = tn\.on \? tn\.line : '';\n\s*const tp = tierPerks\(stats\.tier, stats\.tierLevel, stats\.monthlyBonuses\);\n\s*if \(refs\.tierPerks\) refs\.tierPerks\.textContent = tp\.on \? tp\.line : '';\n\s*\}\n\s*\}/);
+  assert.match(source, /if \(refs\.customCount\) \{\n\s*const cw = parseCustomQueries\(state\.customQueries\)\.length;\n\s*refs\.customCount\.textContent = cw === 0 \? 'no words' : \(cw \+ \(cw === 1 \? ' word' : ' words'\)\);\n\s*if \(refs\.clearWords\) refs\.clearWords\.hidden = cw === 0;\n\s*\}\n\s*if \(refs\.wordPack\) \{\n\s*const wi = wordPackAt\(state\.customQueries\);\n\s*refs\.wordPack\.value = wi >= 0 \? String\(wi\) : 'custom';\n\s*\}\n\s*if \(refs\.tierCard\) \{\n\s*const ti = tierInfo\(stats\.tier, stats\.tierLevel\);\n\s*refs\.tierCard\.hidden = !ti\.on;\n\s*if \(ti\.on\) \{\n\s*refs\.tierName\.textContent = ti\.name;\n\s*refs\.tierLine\.textContent = ti\.line;\n\s*refs\.tierCard\.setAttribute\('data-level', String\(ti\.level\)\);\n\s*const tn = tierNext\(stats\.tier, stats\.month, stats\.tierLevel\);\n\s*if \(refs\.tierNext\) refs\.tierNext\.textContent = tn\.on \? tn\.line : '';\n\s*const tp = tierPerks\(stats\.tier, stats\.tierLevel, stats\.monthlyBonuses\);\n\s*if \(refs\.tierPerks\) refs\.tierPerks\.textContent = tp\.on \? tp\.line : '';\n\s*const ts = stampLine\(stats\.stamps\);\n\s*if \(refs\.tierStamps\) refs\.tierStamps\.textContent = ts\.on \? ts\.line : '';\n\s*\}\n\s*\}/);
   assert.match(source, /'\.customq-count\{margin-left:auto;font-size:10px;font-weight:700;color:var\(--dim\);white-space:nowrap\}',/);
   assert.match(source, /'\.wordpack\{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var\(--line\);background:color-mix\(in srgb,var\(--panel\) 70%,transparent\);color:var\(--ink\);font-size:12px;font-weight:700;cursor:pointer;outline:none;transition:border-color \.16s ease,box-shadow \.16s ease\}',/);
   assert.match(source, /'\.wordpack:focus\{border-color:var\(--brass\);box-shadow:0 0 0 3px color-mix\(in srgb,var\(--brass\) 16%,transparent\)\}',/);
@@ -205,25 +205,25 @@ test('3.13.0: the finish notification uses runDoneText', () => {
 
 test('3.13.0: the hook payload carries tier and the agent exports the helpers', () => {
   assert.match(source, /tier: \(typeof tierInfo === 'function' \? tierInfo\(stats\.tier, stats\.tierLevel\) : null\),/);
-  assert.match(source, /parseCustomQueries: parseCustomQueries,\n\s*WORD_PACKS: WORD_PACKS,\n\s*wordPackWords: wordPackWords,\n\s*wordPackAt: wordPackAt,\n\s*tierInfo: tierInfo,\n\s*tierNext: tierNext,\n\s*tierPerks: tierPerks,\n\s*streakRiskNote: streakRiskNote,\n\s*testNotify: testNotify,\n\s*runDoneText: runDoneText,/);
+  assert.match(source, /parseCustomQueries: parseCustomQueries,\n\s*WORD_PACKS: WORD_PACKS,\n\s*wordPackWords: wordPackWords,\n\s*wordPackAt: wordPackAt,\n\s*tierInfo: tierInfo,\n\s*tierNext: tierNext,\n\s*tierPerks: tierPerks,\n\s*streakRiskNote: streakRiskNote,\n\s*stampLine: stampLine,\n\s*testNotify: testNotify,\n\s*runDoneText: runDoneText,/);
 });
 
 test('3.13.0: the extension version is 3.13.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.15\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.15\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.15\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.15\.0</);
-  assert.match(ext('update.js'), /let version = '3\.15\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.15\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.15\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.16\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.16\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.16\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.16\.0</);
+  assert.match(ext('update.js'), /let version = '3\.16\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.16\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.16\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
 test('3.13.0: the extension popup shows the level in the header', () => {
   const js = ext('popup.js');
   const html = ext('popup.html');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\n\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \},\n\s*\{ v: '3\.13\.0', text: 'word packs, your level, run done note' \}\n\];/);
-  assert.match(js, /const tierEl = \$\('tier'\);\n\s*if \(tierEl\) \{\n\s*const ti = st && st\.tier && st\.tier\.on \? st\.tier : null;\n\s*const tn = st && st\.tierNext && st\.tierNext\.on \? st\.tierNext : null;\n\s*tierEl\.hidden = !ti;\n\s*tierEl\.textContent = ti \? ti\.name : '';\n\s*if \(ti\) tierEl\.title = \(ti\.line \|\| ''\) \+ \(tn \? ' · ' \+ tn\.line : ''\);\n\s*\}/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\n\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \}\n\];/);
+  assert.match(js, /const tierEl = \$\('tier'\);\n\s*if \(tierEl\) \{\n\s*const ti = st && st\.tier && st\.tier\.on \? st\.tier : null;\n\s*const tn = st && st\.tierNext && st\.tierNext\.on \? st\.tierNext : null;\n\s*const tp = st && st\.tierPerks && st\.tierPerks\.on \? st\.tierPerks : null;\n\s*const ts = st && st\.stamps && st\.stamps\.on \? st\.stamps : null;\n\s*tierEl\.hidden = !ti;\n\s*tierEl\.textContent = ti \? ti\.name : '';\n\s*if \(ti\) tierEl\.title = \(ti\.line \|\| ''\) \+ \(tn \? ' · ' \+ tn\.line : ''\) \+ \(tp \? ' · ' \+ tp\.line : ''\) \+ \(ts \? ' · ' \+ ts\.line : ''\);\n\s*\}/);
   assert.match(html, /<span class="sub" id="tier" hidden><\/span>/);
 });
 
@@ -235,8 +235,8 @@ test('3.13.0: the docs cover 3.13.0', () => {
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.13.0.md'), 'utf8');
   assert.match(readme, /\*\*Word packs, your level, run done note\*\* \(3\.13\.0\)/);
   assert.match(readme, /## What 3\.13\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.15\.0\.zip/);
-  assert.match(changelog, /## 3\.15\.0 - 2026-12-26/);
+  assert.match(readme, /rewards-automator-extension-3\.16\.0\.zip/);
+  assert.match(changelog, /## 3\.16\.0 - 2026-12-26/);
   assert.match(changelog, /WORD_PACKS/);
   assert.match(changelog, /wordPackWords\(i\)/);
   assert.match(changelog, /wordPackAt\(text\)/);
@@ -254,7 +254,7 @@ test('3.13.0: the docs cover 3.13.0', () => {
 
 test('3.13.0: the Edge gate tool covers the new checks', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.15\.0'/);
+  assert.match(gate, /A\.version === '3\.16\.0'/);
   assert.match(gate, /A\.WORD_PACKS/);
   assert.match(gate, /A\.wordPackWords\(0\)/);
   assert.match(gate, /A\.wordPackAt\(/);
@@ -271,7 +271,7 @@ test('3.13.0: the Edge gate tool covers the new checks', () => {
 
 test('3.13.0: the popup gate tool checks the level in the header', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.15\.0'/);
+  assert.match(gate, /payload\.version === '3\.16\.0'/);
   assert.match(gate, /payload\.tier\.on === false/);
   assert.match(gate, /tierShown: shown\('tier'\)/);
   assert.match(gate, /add\('popupTier',/);
@@ -281,9 +281,9 @@ test('3.13.0: the popup gate tool checks the level in the header', () => {
 
 test('3.13.0: the render tool covers the new case', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.15\.0: pause from popup, level perks, streak note · level progress, clear words, test note, copy diagnose · word packs, your level, run done note'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.15\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.15\\\.0/);
+  assert.match(render, /'New in 3\.16\.0: points on the icon, icon menu · pause from popup, level perks, streak note · level progress, clear words, test note, copy diagnose'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.16\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.16\\\.0/);
   assert.match(render, /panel-level-advanced-1440x900\.png/);
   assert.match(render, /panel-word-packs-advanced-1440x900\.png/);
   assert.match(render, /result\.wordPacksLevel = \{/);
@@ -295,11 +295,11 @@ test('3.13.0: the render tool covers the new case', () => {
 
 test('3.13.0: the package covers 3.13.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.15\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.15.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.16\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.16.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.13.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.15\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.16\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.12.0.zip')), false, 'the old zip is gone');

@@ -91,6 +91,14 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Today's points on the icon and the icon menu
+
+- The extension icon shows today's points in a small badge: amber while the script runs, gray while auto is paused, `!` when the account is suspended and `1` when an update is ready. The number is the same `today` value the panel shows; it comes from the page, never from a new request.
+- The icon tooltip shows `today 120 pts · daily set 1/3 · streak 111 days`.
+- Right-click the icon for `Start`, `Stop`, `Daily tasks`, `Pause 1 hour` and `Pause until tomorrow`. They send the same commands as the popup buttons.
+- The badge is refreshed every 5 minutes, when a bing tab finishes loading and when the popup or the script sends new numbers. Nothing new runs because of the badge.
+- The keyboard shortcuts (`Alt+Shift+S` Start, `Alt+Shift+X` Stop, `Alt+Shift+D` Daily tasks, `Alt+Shift+P` Pause 1 hour, `Alt+Shift+T` Pause until tomorrow) send the same commands as the popup buttons. Edge may list them under `edge://extensions/shortcuts`; change or clear them there.
+
 ## Pause from the popup, level perks and streak risk note
 
 - The **pause buttons** in the popup only pause auto on your computer: `pause 1 hour` stops searches for the snooze length and `pause until tomorrow` stops them until the Bing day resets. Auto comes back by itself. Nothing is sent to Bing or Rewards.

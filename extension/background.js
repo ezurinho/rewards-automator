@@ -1,4 +1,4 @@
-// Rewards Automator 3.15.0 - Edge extension background (MV3 service worker).
+// Rewards Automator 3.16.0 - Edge extension background (MV3 service worker).
 // Injects the userscript on Bing pages, runs the GM_xmlhttpRequest calls with
 // the browser cookies, opens and closes the hidden work tabs, shows the
 // notifications and checks GitHub for a newer release.
@@ -20,6 +20,112 @@ const SUSPEND_RE = /account has been suspended|account (?:is|was) suspended|rewa
 let suspendedFlag = false;
 let suspendCheckedAt = 0;
 let suspendBusy = false;
+const BADGE_ALARM = 'ra-badge';
+const BADGE_COLOR = '#e9b04a';
+const BADGE_PAUSED_COLOR = '#6f7787';
+let updateNewer = false;
+let badgeToday = null;
+let badgePaused = false;
+const MENU_ITEMS = [
+    ['ra-start', 'Start', 'start'],
+    ['ra-stop', 'Stop', 'stop'],
+    ['ra-daily', 'Daily tasks', 'daily'],
+    ['ra-pause-hour', 'Pause 1 hour', 'snooze'],
+    ['ra-pause-tomorrow', 'Pause until tomorrow', 'tomorrow']
+];
+try {
+    if (chrome.commands && chrome.commands.onCommand) {
+        chrome.commands.onCommand.addListener(function (cmd) {
+            const it = MENU_ITEMS.find(function (x) { return x[0] === cmd; });
+            if (it) sendCommand(it[2]);
+        });
+    }
+} catch (e) { /* ignore */ }
+
+// 3.16.0: the icon shows today's points. The order is: suspended (!), update
+// ready (1), today's points (amber, gray while auto is paused), empty.
+function paintBadge() {
+    try {
+        if (suspendedFlag) {
+            chrome.action.setBadgeText({ text: '!' });
+            chrome.action.setBadgeBackgroundColor({ color: '#ef7b6b' });
+            return;
+        }
+        if (updateNewer) {
+            chrome.action.setBadgeText({ text: '1' });
+            chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+            return;
+        }
+        if (badgeToday != null && badgeToday > 0) {
+            chrome.action.setBadgeText({ text: String(Math.min(9999, Math.round(badgeToday))) });
+            chrome.action.setBadgeBackgroundColor({ color: badgePaused ? BADGE_PAUSED_COLOR : BADGE_COLOR });
+            return;
+        }
+        chrome.action.setBadgeText({ text: '' });
+    } catch (e) { /* ignore */ }
+}
+function setBadgeStatus(st) {
+    if (!st || st.today == null) return;
+    const n = Math.max(0, Math.floor(Number(st.today) || 0));
+    badgeToday = n;
+    badgePaused = !!(st.paused || st.autoPaused);
+    paintBadge();
+    const bits = ['today ' + n + ' pts'];
+    if (st.dailySetDone != null && st.dailySetMax != null) bits.push('daily set ' + Number(st.dailySetDone) + '/' + Number(st.dailySetMax));
+    if (st.streak != null) bits.push('streak ' + Number(st.streak) + ' days');
+    try { chrome.action.setTitle({ title: 'Rewards Automator — ' + bits.join(' · ') }); } catch (e) { /* ignore */ }
+}
+function bingTabs() {
+    return chrome.tabs.query({ url: ['https://www.bing.com/*', 'https://*.bing.com/*'] }).then(function (tabs) {
+        return Array.isArray(tabs) ? tabs : [];
+    }).catch(function () { return []; });
+}
+function tabStatus(tabId) {
+    return new Promise(function (resolve) {
+        try {
+            chrome.tabs.sendMessage(tabId, { t: 'ra-status' }, function (res) {
+                if (chrome.runtime.lastError) { resolve(null); return; }
+                resolve(res && res.ok ? res.status : null);
+            });
+        } catch (e) { resolve(null); }
+    });
+}
+function refreshBadge() {
+    if (suspendedFlag) { paintBadge(); return Promise.resolve(false); }
+    return bingTabs().then(function (tabs) {
+        return Promise.all(tabs.map(function (t) { return tabStatus(t.id); }));
+    }).then(function (all) {
+        const st = (all || []).find(function (s) { return s && s.today != null; });
+        if (st) setBadgeStatus(st);
+        return !!st;
+    }).catch(function () { return false; });
+}
+function sendCommand(cmd) {
+    return bingTabs().then(function (tabs) {
+        return Promise.all(tabs.map(function (t) {
+            return new Promise(function (resolve) {
+                try { chrome.tabs.sendMessage(t.id, { t: 'ra-cmd', cmd: cmd }, function (res) { const err = chrome.runtime.lastError; resolve(err ? false : !!(res && res.ok)); }); } catch (e) { resolve(false); }
+            });
+        }));
+    }).then(function (got) { return got.some(Boolean); }).catch(function () { return false; });
+}
+function installMenu() {
+    try {
+        chrome.contextMenus.removeAll(function () {
+            MENU_ITEMS.forEach(function (it) {
+                try { chrome.contextMenus.create({ id: it[0], title: it[1], contexts: ['action'] }); } catch (e) { /* ignore */ }
+            });
+        });
+    } catch (e) { /* ignore */ }
+}
+try {
+    if (chrome.contextMenus && chrome.contextMenus.onClicked) {
+        chrome.contextMenus.onClicked.addListener(function (info) {
+            const it = MENU_ITEMS.find(function (x) { return x[0] === (info && info.menuItemId); });
+            if (it) sendCommand(it[2]);
+        });
+    }
+} catch (e) { /* ignore */ }
 
 // 3.0.9: Microsoft can suspend a Rewards account. The dashboard page says so.
 // The extension reads that page with the account cookies, stops everything and
@@ -37,7 +143,7 @@ function noteSuspended(where) {
     const rec = { at: Date.now(), where: String(where || 'page') };
     return chrome.storage.local.set({ [SUSPEND_KEY]: rec }).then(function () {
         try { chrome.action.setTitle({ title: 'Account suspended — automation stopped' }); } catch (e) { /* ignore */ }
-        try { chrome.action.setBadgeText({ text: '!' }); chrome.action.setBadgeBackgroundColor({ color: '#ef7b6b' }); } catch (e) { /* ignore */ }
+        paintBadge();
         try {
             chrome.notifications.create('ra-suspended', {
                 type: 'basic', iconUrl: 'icons/icon128.png',
@@ -170,17 +276,8 @@ function checkUpdate(manual) {
     const now = Date.now();
     const save = function (out) {
         return chrome.storage.local.set({ [UPDATE_KEY]: out }).then(function () {
-            try {
-                if (suspendedFlag) {
-                    chrome.action.setBadgeText({ text: '!' });
-                    chrome.action.setBadgeBackgroundColor({ color: '#ef7b6b' });
-                } else if (out.state === 'newer') {
-                    chrome.action.setBadgeText({ text: '1' });
-                    chrome.action.setBadgeBackgroundColor({ color: '#e9b04a' });
-                } else {
-                    chrome.action.setBadgeText({ text: '' });
-                }
-            } catch (e) { /* ignore */ }
+            updateNewer = out.state === 'newer';
+            paintBadge();
             return out;
         });
     };
@@ -267,6 +364,11 @@ chrome.runtime.onMessage.addListener(function (m, sender, send) {
         });
         return true;
     }
+    if (m.t === 'ra-badge') {
+        if (m.status && typeof m.status === 'object') setBadgeStatus(m.status);
+        send({ ok: true });
+        return true;
+    }
     if (m.t === 'ra-version') {
         send({ version: VERSION });
         return true;
@@ -282,6 +384,7 @@ chrome.tabs.onUpdated.addListener(function (tabId, info, tab) {
     if (info && info.status === 'loading') injected.delete(tabId);
     const url = (tab && tab.url) || (info && info.url) || '';
     if (url) noteBlockedTab(tabId, url);
+    if (info && info.status === 'complete' && /^https:\/\/([a-z0-9-]+\.)?bing\.com\//i.test(String(url))) refreshBadge();
 });
 chrome.tabs.onActivated.addListener(function (activeInfo) {
     if (!activeInfo || typeof activeInfo.tabId !== 'number') return;
@@ -290,7 +393,10 @@ chrome.tabs.onActivated.addListener(function (activeInfo) {
 
 chrome.runtime.onInstalled.addListener(function (details) {
     try { chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360 }); } catch (e) { /* ignore */ }
+    try { chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 5 }); } catch (e) { /* ignore */ }
+    installMenu();
     checkUpdate(false);
+    refreshBadge();
     loadSuspended().then(function () { return checkSuspended(false); });
     if (details && details.reason === 'install') {
         try { chrome.tabs.create({ url: 'https://www.bing.com/' }); } catch (e) { /* ignore */ }
@@ -298,9 +404,13 @@ chrome.runtime.onInstalled.addListener(function (details) {
 });
 chrome.runtime.onStartup.addListener(function () {
     try { chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360 }); } catch (e) { /* ignore */ }
+    try { chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 5 }); } catch (e) { /* ignore */ }
+    installMenu();
     checkUpdate(false);
+    refreshBadge();
     loadSuspended().then(function () { return checkSuspended(false); });
 });
 chrome.alarms.onAlarm.addListener(function (alarm) {
     if (alarm && alarm.name === UPDATE_ALARM) { checkUpdate(false); checkSuspended(false); }
+    if (alarm && alarm.name === BADGE_ALARM) refreshBadge();
 });
