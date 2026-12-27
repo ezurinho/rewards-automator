@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The streak milestone note (3.35.0)
+
+- `streakMilestone(days, seen)` returns the highest mark (7, 30, 50, 100, 200, 365) not above `days` and above `seen`, or 0. `render()` stores `state.streakMile` and sends `Streak milestone: N days` when notes are on.
+
 ## Save the summary as an image (3.34.0)
 
 - `summaryCardSvg(d)` returns an SVG card (400×356) with the title, the range and the rows (`thisPts`, `prevPts`, `best`, `streakDays`, `goalPct`).

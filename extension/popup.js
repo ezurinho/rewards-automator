@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.34.0';
+let version = '3.35.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.35.0', text: 'streak milestone' },
   { v: '3.34.0', text: 'save image' },
-  { v: '3.33.0', text: 'delta color' },
-  { v: '3.32.0', text: 'popup keys' }
+  { v: '3.33.0', text: 'delta color' }
 ];
 let badgeKey = '';
 function pushBadge() {

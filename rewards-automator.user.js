@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.34.0
+// @version      3.35.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.34.0';
+    const VERSION = '3.35.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.35.0', text: 'streak milestone' },
         { v: '3.34.0', text: 'save image' },
-        { v: '3.33.0', text: 'delta color' },
-        { v: '3.32.0', text: 'popup keys' }
+        { v: '3.33.0', text: 'delta color' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12127,6 +12127,16 @@
         }
         return { current: current, best: Math.max(best, current) };
     }
+    // 3.35.0: the streak milestone reached (7, 30, 50, 100, 200, 365 days).
+    function streakMilestone(days, seen) {
+        const d = Math.floor(Number(days) || 0);
+        const was = Math.floor(Number(seen) || 0);
+        if (!(d > 0)) return 0;
+        const marks = [7, 30, 50, 100, 200, 365];
+        let hit = 0;
+        for (let i = 0; i < marks.length; i += 1) { if (d >= marks[i] && marks[i] > was) hit = marks[i]; }
+        return hit;
+    }
     // 3.27.0: one note when the goal is reached.
     function goalNote(reached, goal, st, day) {
         if (!st || !st.notify) return '';
@@ -14983,6 +14993,12 @@
                     state.targetDoneDay = dailyDayKey();
                     try { save(); } catch (e) { /* optional */ }
                     try { notify('Rewards Automator', 'Daily target reached · ' + fmtPts(state.dailyTarget) + ' pts'); } catch (e) { /* optional */ }
+                }
+                const msNow = streakMilestone(stats.streak, state.streakMile);
+                if (msNow > 0 && state.notify) {
+                    state.streakMile = msNow;
+                    try { save(); } catch (e) { /* optional */ }
+                    try { notify('Rewards Automator', 'Streak milestone: ' + msNow + ' days'); } catch (e) { /* optional */ }
                 }
                 const quizNote = quizNewNote(stats.dailySetCards, state, dailyDayKey());
                 if (quizNote) {
@@ -19852,6 +19868,7 @@
                 weekSummaryNote: weekSummaryNote,
                 weekEndNote: weekEndNote,
                 summaryCardSvg: summaryCardSvg,
+                streakMilestone: streakMilestone,
                 goalNote: goalNote,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
