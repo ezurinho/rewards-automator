@@ -1,4 +1,11 @@
 # Changelog
+## 3.22.0 - 2026-12-26
+
+- **Level up note.** `levelUpNote(seen, level, tier, notifyOn)` returns `Level up: <tier>` when the level goes up (Member, Silver, Gold). `render()` keeps `state.levelSeen` (first sighting only records it) and sends the note once.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `levelUpNote` (75 total).
+- **What's new note.** The note now reads `New in 3.22.0: level up note · target note · quiz note`.
+- **Tests:** 1091 checks (8 new in `tests/round3220.test.js`). Offline only.
+
 ## 3.21.0 - 2026-12-26
 
 - **Daily target note.** `targetDoneNote(st, day)` returns true when the daily target is on, today's points reach it, notes are on and the day was not noted yet. `render()` sends `Daily target reached · 150 pts` once and stores `state.targetDoneDay`.

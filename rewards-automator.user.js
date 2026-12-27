@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.21.0
+// @version      3.22.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.21.0';
+    const VERSION = '3.22.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.22.0', text: 'level up note' },
         { v: '3.21.0', text: 'target note' },
-        { v: '3.20.0', text: 'quiz note' },
-        { v: '3.19.0', text: 'compact popup, trend line' }
+        { v: '3.20.0', text: 'quiz note' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12127,6 +12127,15 @@
         }
         return { current: current, best: Math.max(best, current) };
     }
+    // 3.22.0: one note when the level goes up (Member, Silver, Gold).
+    function levelUpNote(seen, level, tier, notifyOn) {
+        if (!notifyOn) return '';
+        const lvl = Math.max(0, Math.floor(Number(level) || 0));
+        const was = Math.max(0, Math.floor(Number(seen) || 0));
+        if (!(lvl > 0) || !(was > 0) || lvl <= was) return '';
+        const name = String(tier || '').trim() || (lvl === 1 ? 'Member' : lvl === 2 ? 'Silver' : 'Gold');
+        return 'Level up: ' + name;
+    }
     // 3.21.0: one note when today's points reach the daily target.
     function targetDoneNote(st, day) {
         if (!st || !st.notify) return false;
@@ -14900,6 +14909,14 @@
                     state.streakRiskDay = dailyDayKey();
                     try { save(); } catch (e) { /* optional */ }
                     try { notify('Rewards Automator', 'Streak at risk: do 1 search or the daily set to keep it.'); } catch (e) { /* optional */ }
+                }
+                const lvlNow = Math.max(0, Math.floor(Number(stats.tierLevel) || 0));
+                if (lvlNow > 0 && !(Number(state.levelSeen) > 0)) { state.levelSeen = lvlNow; try { save(); } catch (e) { /* optional */ } }
+                const lvlNote = levelUpNote(state.levelSeen, lvlNow, stats.tier, state.notify);
+                if (lvlNote) {
+                    state.levelSeen = lvlNow;
+                    try { save(); } catch (e) { /* optional */ }
+                    try { notify('Rewards Automator', lvlNote); } catch (e) { /* optional */ }
                 }
                 if (targetDoneNote(state, dailyDayKey())) {
                     state.targetDoneDay = dailyDayKey();
@@ -19660,6 +19677,7 @@
                 leftTodayNote: leftTodayNote,
                 quizNewNote: quizNewNote,
                 targetDoneNote: targetDoneNote,
+                levelUpNote: levelUpNote,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,

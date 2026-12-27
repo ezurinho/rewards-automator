@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The level up note (3.22.0)
+
+- `levelUpNote(seen, level, tier, notifyOn)` returns `Level up: <tier>` when `notifyOn`, `level > seen > 0`. `render()` keeps `state.levelSeen` (the first sighting only records it) and sends the note once; `__RA_AGENT__` exports `levelUpNote`.
+
 ## The daily target note (3.21.0)
 
 - `targetDoneNote(st, day)` returns true when `st.notify` is on, `st.dailyTarget > 0`, `st.today >= st.dailyTarget` and `st.targetDoneDay` is not `day`. `render()` stores `state.targetDoneDay` and sends the note once; `__RA_AGENT__` exports `targetDoneNote`.

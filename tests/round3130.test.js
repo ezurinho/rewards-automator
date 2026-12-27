@@ -72,14 +72,14 @@ function doneLib() {
 }
 
 test('3.13.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.21\.0/);
-  assert.match(source, /const VERSION = '3\.21\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.21\.0', text: 'target note' \},\n\s*\{ v: '3\.20\.0', text: 'quiz note' \},\n\s*\{ v: '3\.19\.0', text: 'compact popup, trend line' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.22\.0/);
+  assert.match(source, /const VERSION = '3\.22\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \},\n\s*\{ v: '3\.20\.0', text: 'quiz note' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.21.0', '3.20.0', '3.19.0']);
-  assert.equal(whats[0].text, 'target note');
-  assert.equal(whats[1].text, 'quiz note');
-  assert.equal(whats[2].text, 'compact popup, trend line');
+  assert.deepEqual(whats.map((w) => w.v), ['3.22.0', '3.21.0', '3.20.0']);
+  assert.equal(whats[0].text, 'level up note');
+  assert.equal(whats[1].text, 'target note');
+  assert.equal(whats[2].text, 'quiz note');
 });
 
 test('3.13.0: WORD_PACKS: 6 packs of 8 words', () => {
@@ -205,24 +205,24 @@ test('3.13.0: the finish notification uses runDoneText', () => {
 
 test('3.13.0: the hook payload carries tier and the agent exports the helpers', () => {
   assert.match(source, /tier: \(typeof tierInfo === 'function' \? tierInfo\(stats\.tier, stats\.tierLevel\) : null\),/);
-  assert.match(source, /parseCustomQueries: parseCustomQueries,\n\s*WORD_PACKS: WORD_PACKS,\n\s*wordPackWords: wordPackWords,\n\s*wordPackAt: wordPackAt,\n\s*tierInfo: tierInfo,\n\s*tierNext: tierNext,\n\s*tierPerks: tierPerks,\n\s*streakRiskNote: streakRiskNote,\n\s*stampLine: stampLine,\n\s*streakBest: streakBest,\n\s*leftTodayNote: leftTodayNote,\n\s*quizNewNote: quizNewNote,\n\s*targetDoneNote: targetDoneNote,\n\s*testNotify: testNotify,\n\s*runDoneText: runDoneText,/);
+  assert.match(source, /parseCustomQueries: parseCustomQueries,\n\s*WORD_PACKS: WORD_PACKS,\n\s*wordPackWords: wordPackWords,\n\s*wordPackAt: wordPackAt,\n\s*tierInfo: tierInfo,\n\s*tierNext: tierNext,\n\s*tierPerks: tierPerks,\n\s*streakRiskNote: streakRiskNote,\n\s*stampLine: stampLine,\n\s*streakBest: streakBest,\n\s*leftTodayNote: leftTodayNote,\n\s*quizNewNote: quizNewNote,\n\s*targetDoneNote: targetDoneNote,\n\s*levelUpNote: levelUpNote,\n\s*testNotify: testNotify,\n\s*runDoneText: runDoneText,/);
 });
 
 test('3.13.0: the extension version is 3.13.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.21\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.21\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.21\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.21\.0</);
-  assert.match(ext('update.js'), /let version = '3\.21\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.21\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.21\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.22\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.22\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.22\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.22\.0</);
+  assert.match(ext('update.js'), /let version = '3\.22\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.22\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.22\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
 test('3.13.0: the extension popup shows the level in the header', () => {
   const js = ext('popup.js');
   const html = ext('popup.html');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.21\.0', text: 'target note' \},\n\s*\{ v: '3\.20\.0', text: 'quiz note' \},\n\s*\{ v: '3\.19\.0', text: 'compact popup, trend line' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.22\.0', text: 'level up note' \},\n\s*\{ v: '3\.21\.0', text: 'target note' \},\n\s*\{ v: '3\.20\.0', text: 'quiz note' \}\n\];/);
   assert.match(js, /const tierEl = \$\('tier'\);\n\s*if \(tierEl\) \{\n\s*const ti = st && st\.tier && st\.tier\.on \? st\.tier : null;\n\s*const tn = st && st\.tierNext && st\.tierNext\.on \? st\.tierNext : null;\n\s*const tp = st && st\.tierPerks && st\.tierPerks\.on \? st\.tierPerks : null;\n\s*const ts = st && st\.stamps && st\.stamps\.on \? st\.stamps : null;\n\s*tierEl\.hidden = !ti;\n\s*tierEl\.textContent = ti \? ti\.name : '';\n\s*if \(ti\) tierEl\.title = \(ti\.line \|\| ''\) \+ \(tn \? ' · ' \+ tn\.line : ''\) \+ \(tp \? ' · ' \+ tp\.line : ''\) \+ \(ts \? ' · ' \+ ts\.line : ''\);\n\s*\}/);
   assert.match(html, /<span class="sub" id="tier" hidden><\/span>/);
 });
@@ -235,8 +235,8 @@ test('3.13.0: the docs cover 3.13.0', () => {
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.13.0.md'), 'utf8');
   assert.match(readme, /\*\*Word packs, your level, run done note\*\* \(3\.13\.0\)/);
   assert.match(readme, /## What 3\.13\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.21\.0\.zip/);
-  assert.match(changelog, /## 3\.21\.0 - 2026-12-26/);
+  assert.match(readme, /rewards-automator-extension-3\.22\.0\.zip/);
+  assert.match(changelog, /## 3\.22\.0 - 2026-12-26/);
   assert.match(changelog, /WORD_PACKS/);
   assert.match(changelog, /wordPackWords\(i\)/);
   assert.match(changelog, /wordPackAt\(text\)/);
@@ -254,7 +254,7 @@ test('3.13.0: the docs cover 3.13.0', () => {
 
 test('3.13.0: the Edge gate tool covers the new checks', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.21\.0'/);
+  assert.match(gate, /A\.version === '3\.22\.0'/);
   assert.match(gate, /A\.WORD_PACKS/);
   assert.match(gate, /A\.wordPackWords\(0\)/);
   assert.match(gate, /A\.wordPackAt\(/);
@@ -271,7 +271,7 @@ test('3.13.0: the Edge gate tool covers the new checks', () => {
 
 test('3.13.0: the popup gate tool checks the level in the header', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.21\.0'/);
+  assert.match(gate, /payload\.version === '3\.22\.0'/);
   assert.match(gate, /payload\.tier\.on === false/);
   assert.match(gate, /tierShown: shown\('tier'\)/);
   assert.match(gate, /add\('popupTier',/);
@@ -281,9 +281,9 @@ test('3.13.0: the popup gate tool checks the level in the header', () => {
 
 test('3.13.0: the render tool covers the new case', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.21\.0: target note · quiz note · compact popup, trend line'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.21\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.21\\\.0/);
+  assert.match(render, /'New in 3\.22\.0: level up note · target note · quiz note'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.22\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.22\\\.0/);
   assert.match(render, /panel-level-advanced-1440x900\.png/);
   assert.match(render, /panel-word-packs-advanced-1440x900\.png/);
   assert.match(render, /result\.wordPacksLevel = \{/);
@@ -295,11 +295,11 @@ test('3.13.0: the render tool covers the new case', () => {
 
 test('3.13.0: the package covers 3.13.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.21\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.21.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.22\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.22.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.13.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.21\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.22\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.12.0.zip')), false, 'the old zip is gone');
