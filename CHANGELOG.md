@@ -1,4 +1,12 @@
 # Changelog
+## 3.40.0 - 2026-12-27
+
+- **Panel pace.** The panel's Simple view shows one more line: `5.2 pts/min · 3 min saved today` (`savedTodaySec()` reads today's `savedSec` from the week log; `rateToday()` gives the pace).
+- **Copy today adds the pace.** `copy today` now ends with `· 5.2 pts/min` when there is a pace to show.
+- **Green pace.** The popup pace line turns green when today's points reach the daily target.
+- **What's new note.** The note now reads `New in 3.40.0: panel pace, copy pace · small popup, pace line · copy key`.
+- **Tests:** 1236 checks (8 new in `tests/round3400.test.js`). Offline only.
+
 ## 3.39.0 - 2026-12-27
 
 - **Small popup.** The popup now fits a narrow window (`max-width: 100vw`, tighter side margins and a smaller hero number below 344 px), the header stays on top while you scroll, and short windows (560 px or less) get a tighter rhythm.

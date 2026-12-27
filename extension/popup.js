@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.39.0';
+let version = '3.40.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.40.0', text: 'panel pace, copy pace' },
   { v: '3.39.0', text: 'small popup, pace line' },
-  { v: '3.38.0', text: 'copy key' },
-  { v: '3.37.0', text: 'level chip, redeem link' }
+  { v: '3.38.0', text: 'copy key' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -298,6 +298,7 @@ function paint() {
     if (savedSec >= 5) bits.push(savedMinText(savedSec) + ' saved today');
     rtEl.hidden = bits.length === 0;
     rtEl.textContent = bits.join(' · ');
+    rtEl.setAttribute('data-good', st && st.target && st.target.on && st.target.hit ? 'true' : 'false');
   }
   const cdEl = $('copyday');
   if (cdEl) cdEl.hidden = !(st && st.today != null);
@@ -742,7 +743,8 @@ async function init() {
 
 $('copyday').addEventListener('click', async function () {
   const st = status || {};
-  const text = 'today ' + (st.today != null ? fmt(st.today) : '–') + ' pts · daily set ' + (st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–') + ' · streak ' + (st.streak != null ? fmt(st.streak) : '–') + ' days · ' + (st.points != null ? fmt(st.points) + ' pts total' : '–');
+  let text = 'today ' + (st.today != null ? fmt(st.today) : '–') + ' pts · daily set ' + (st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–') + ' · streak ' + (st.streak != null ? fmt(st.streak) : '–') + ' days · ' + (st.points != null ? fmt(st.points) + ' pts total' : '–');
+  if (st.rate && Number(st.rate.perMin) > 0) text += ' · ' + Number(st.rate.perMin).toFixed(1) + ' pts/min';
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
   this.textContent = ok ? 'copied ✓' : 'copy failed';

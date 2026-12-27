@@ -3,12 +3,12 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.39.0",
+ "version": "3.40.0",
  "checks": [
   {
    "name": "payload",
    "ok": true,
-   "detail": "{\"version\":\"3.39.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,"
+   "detail": "{\"version\":\"3.40.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,"
   },
   {
    "name": "payloadForecast",
@@ -28,7 +28,7 @@
   {
    "name": "popup",
    "ok": true,
-   "detail": "{\"ver\":\"v3.39.0\",\"upd\":\"v3.39.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
+   "detail": "{\"ver\":\"v3.40.0\",\"upd\":\"v3.40.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
   },
   {
    "name": "popupPlan",
@@ -58,7 +58,7 @@
   {
    "name": "popupTier",
    "ok": true,
-   "detail": "{\"shown\":true,\"tier\":\"Gold\",\"title\":\"60 pts/day from searches · coupon 200 pts off one reward this month\",\"ver\":\"v3.39.0\"}"
+   "detail": "{\"shown\":true,\"tier\":\"Gold\",\"title\":\"60 pts/day from searches · coupon 200 pts off one reward this month\",\"ver\":\"v3.40.0\"}"
   },
   {
    "name": "popupTierNext",
@@ -193,7 +193,7 @@
   {
    "name": "popupUpdateIdle",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.39.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.39.0small popup, pace line\",\"3.38.0copy key\",\"3.37.0level chip, redeem link\"]}"
+   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.40.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.40.0panel pace, copy pace\",\"3.39.0small popup, pace line\",\"3.38.0copy key\"]}"
   },
   {
    "name": "popupOnboardOpen",
@@ -203,7 +203,7 @@
   {
    "name": "popupUpdate",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.39.0 · latest v3.39.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.39.0small popup, pace line\",\"3.38.0copy key\",\"3.37.0level chip, redeem link\"],\"upd\":\"v3.39.0 · up to date\"}"
+   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.40.0 · latest v3.40.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.40.0panel pace, copy pace\",\"3.39.0small popup, pace line\",\"3.38.0copy key\"],\"upd\":\"v3.40.0 · up to date\"}"
   },
   {
    "name": "popupUpdateCheck",
@@ -213,7 +213,7 @@
   {
    "name": "popupUpdateReady",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.39.0 → v3.40.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.40.0 ready\"}"
+   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.40.0 → v3.41.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.41.0 ready\"}"
   },
   {
    "name": "popupUpdateNow",

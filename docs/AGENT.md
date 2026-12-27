@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The panel pace line (3.40.0)
+
+- `savedTodaySec()` reads today's `savedSec` from the week log; the panel's `#paceline` (`.paceline`) shows `5.2 pts/min · 3 min saved today` in Simple and is hidden in Advanced.
+- The popup pace line carries `data-good="true"` when `st.target.hit`; `copy today` appends `· 5.2 pts/min`.
+
 ## The small popup and the pace line (3.39.0)
 
 - `extension/popup.css`: `body{max-width:100vw}`, `.head{position:sticky;top:0}`, the `@media (max-width:344px)` and `@media (max-height:560px)` blocks.

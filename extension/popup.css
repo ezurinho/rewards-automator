@@ -186,6 +186,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
   text-wrap: pretty;
 }
 .rateline[hidden] { display: none; }
+.rateline[data-good="true"] { color: var(--ok); }
 .monthmini[data-good="true"] { color: #5fd08a; }
 .monthmini {
   margin: 6px 14px 0;
