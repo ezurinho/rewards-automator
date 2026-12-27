@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.14.0';
+let version = '3.15.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.15.0', text: 'pause from popup, level perks, streak note' },
   { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' },
-  { v: '3.13.0', text: 'word packs, your level, run done note' },
-  { v: '3.12.0', text: 'my search words, target bar, reset, snooze' }
+  { v: '3.13.0', text: 'word packs, your level, run done note' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -459,6 +459,10 @@ function paint() {
   $('start').textContent = tab && !injected ? 'Reload page' : 'Start';
   $('daily').disabled = !tab || !injected || blocked || suspended;
   $('daily').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
+  $('snooze').disabled = !tab || !injected || blocked || suspended;
+  $('snooze').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
+  $('tomorrow').disabled = !tab || !injected || blocked || suspended;
+  $('tomorrow').style.opacity = (!tab || !injected || blocked || suspended) ? '.55' : '';
   $('open').setAttribute('data-hot', blocked || suspended ? 'true' : 'false');
 
   const ag = st && st.agent ? st.agent : null;
@@ -586,6 +590,8 @@ async function init() {
 $('start').addEventListener('click', function () { command('start'); });
 $('stop').addEventListener('click', function () { command('stop'); });
 $('daily').addEventListener('click', function () { command('daily'); });
+$('snooze').addEventListener('click', function () { command('snooze'); });
+$('tomorrow').addEventListener('click', function () { command('tomorrow'); });
 $('open').addEventListener('click', function () {
   if (blocked && activeTab && typeof activeTab.id === 'number') {
     chrome.tabs.update(activeTab.id, { url: 'https://www.bing.com/' });
