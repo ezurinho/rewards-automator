@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Best streak and the left today note
+
+- The popup meta line shows the best streak on record when it is higher than the live streak (`streak 111 days · best 120 · 9,346 pts`). It comes from the points the script already recorded; no new request.
+- One note in the evening (20:00 or later, notes on) says what is left today when the plan still has items: `Left today: 2 tasks. …`. It is sent once a day.
+
 ## The level bar and the all done state
 
 - The popup shows a thin bar under the header with the monthly points to the next level (Member to Silver, Silver to Gold). It comes from the same page numbers the level card shows; it hides when there is no next level.

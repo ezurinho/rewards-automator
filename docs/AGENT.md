@@ -109,6 +109,12 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Best streak and the left today note (3.18.0)
+
+- `streakBest(history, today)` returns `{ current, best }` from the points history (recorded days). The hook payload adds `streakBest` and `__RA_AGENT__` exports `streakBest` and `leftTodayNote`.
+- `leftTodayNote(plan, st, day, now)` is true when `plan.left > 0`, `st.notify` is on, the hour is 20 or later and `st.leftNoteDay` is not today. `paintTodayPlan` sends `Left today: N tasks. …` and stores `state.leftNoteDay`.
+- The popup meta line adds `best N` when `streakBest.best` is higher than the live streak.
+
 ## The level bar and the all done state (3.17.0)
 
 - The popup adds `#tierBar` under the header: shown when `tierNext.on`, the fill width is `tierNext.pct`.
