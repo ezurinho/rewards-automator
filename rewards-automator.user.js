@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.23.0
+// @version      3.24.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.23.0';
+    const VERSION = '3.24.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.24.0', text: 'travel mode, month line' },
         { v: '3.23.0', text: 'done sound' },
-        { v: '3.22.0', text: 'level up note' },
-        { v: '3.21.0', text: 'target note' }
+        { v: '3.22.0', text: 'level up note' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12179,13 +12179,19 @@
         const t = String(list[0].title || 'Daily set').replace(/\s+/g, ' ').trim();
         return 'New quiz today: ' + t + (list.length > 1 ? ' (+' + (list.length - 1) + ' more)' : '');
     }
+    // 3.24.0: travel mode: shift the note hour to your time zone.
+    function travelHour(h, shift) {
+        const s = Number(shift) || 0;
+        return ((Math.floor(Number(h) || 0) + s) % 24 + 24) % 24;
+    }
     // 3.18.0: one note in the evening when the day still has tasks left.
     function leftTodayNote(plan, st, day, now) {
         if (!plan || !(Number(plan.left) > 0)) return false;
         if (!st || !st.notify) return false;
         if (!day) return false;
         if (st.leftNoteDay === day) return false;
-        return new Date(now == null ? Date.now() : now).getHours() >= 20;
+        const h0 = new Date(now == null ? Date.now() : now).getHours();
+        return (typeof travelHour === 'function' ? travelHour(h0, st.travelShift) : h0) >= 20;
     }
     // 2.94.0: how many Daily set cards are still open today, from the live
     // numbers first and the flyout card list second. known is false when the
@@ -19290,6 +19296,17 @@
             GM_registerMenuCommand('Pause for 1 hour', function () { snoozeAuto(); });
             GM_registerMenuCommand('Run daily tasks now', function () { runDailyNow(); });
             GM_registerMenuCommand('Run AI agent round now', function () { agentRunNow(); });
+            GM_registerMenuCommand('Travel mode: note 1 hour later', function () {
+                state.travelShift = (Number(state.travelShift) || 0) + 1;
+                if (state.travelShift > 12) state.travelShift = -12;
+                try { save(); } catch (e) { /* optional */ }
+                flashStatus('Travel mode: ' + (state.travelShift > 0 ? '+' : '') + state.travelShift + ' h');
+            });
+            GM_registerMenuCommand('Travel mode: off', function () {
+                state.travelShift = 0;
+                try { save(); } catch (e) { /* optional */ }
+                flashStatus('Travel mode: off');
+            });
             GM_registerMenuCommand('Turn the done sound on or off', function () {
                 state.soundOn = !state.soundOn;
                 try { save(); } catch (e) { /* optional */ }
@@ -19715,6 +19732,7 @@
                 levelUpNote: levelUpNote,
                 doneChime: doneChime,
                 chime: chime,
+                travelHour: travelHour,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,
