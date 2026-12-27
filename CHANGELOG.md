@@ -1,4 +1,10 @@
 # Changelog
+## 3.30.0 - 2026-12-26
+
+- **Stat color cues.** The hero stats turn green (`data-good="true"`, `#5fd08a`) when there is good news: `0 pts` left today, the Daily set is done, or there are points to claim.
+- **What's new note.** The note now reads `New in 3.30.0: stat color cues · clickable stats · yesterday delta`.
+- **Tests:** 1156 checks (8 new in `tests/round3300.test.js`). Offline only.
+
 ## 3.29.0 - 2026-12-26
 
 - **Clickable stats.** The popup hero stats get titles (what each number means) and the `Daily set` stat is a button (`data-act="daily"`): one click runs the daily tasks.

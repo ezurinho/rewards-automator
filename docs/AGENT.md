@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Stat color cues (3.30.0)
+
+- The popup sets `data-good="true"` on `#left` (leftPoints 0), `#dset` (done >= max) and `#claim` (claimable > 0); CSS `.stat .v[data-good="true"] { color: #5fd08a; }`.
+
 ## Clickable stats (3.29.0)
 
 - The popup hero `.stat` items have `title` texts; the `Daily set` stat is `data-act="daily"` and click runs `command('daily')`.

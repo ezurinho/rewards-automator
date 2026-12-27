@@ -340,6 +340,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .forecast-graph { position: relative; }
 .forecast-graph .trend { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .trend polyline { fill: none; stroke: #e9b04a; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .85; }
+.stat .v[data-good="true"] { color: #5fd08a; }
 .stat[data-act] { cursor: pointer; }
 .stat[data-act]:hover .k { color: #e9b04a; }
 .mini { margin-left: auto; height: 22px; min-width: 22px; padding: 0 5px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--dim); font-size: 11px; font-weight: 700; cursor: pointer; }

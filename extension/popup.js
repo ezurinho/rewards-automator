@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.29.0';
+let version = '3.30.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.30.0', text: 'stat color cues' },
   { v: '3.29.0', text: 'clickable stats' },
-  { v: '3.28.0', text: 'yesterday delta' },
-  { v: '3.27.0', text: 'goal note' }
+  { v: '3.28.0', text: 'yesterday delta' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -229,8 +229,11 @@ function paint() {
 
   $('today').textContent = st && st.today != null ? fmt(st.today) : '–';
   $('left').textContent = st && st.leftPoints != null ? fmt(st.leftPoints) + ' pts' : (st && st.left != null ? st.left + ' left' : '–');
+  $('left').setAttribute('data-good', st && Number(st.leftPoints) === 0 ? 'true' : 'false');
   $('dset').textContent = st && st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–';
+  $('dset').setAttribute('data-good', st && st.dailySetDone != null && st.dailySetMax != null && Number(st.dailySetDone) >= Number(st.dailySetMax) ? 'true' : 'false');
   $('claim').textContent = st && st.claimable != null ? fmt(st.claimable) + ' pts' : '–';
+  $('claim').setAttribute('data-good', st && Number(st.claimable) > 0 ? 'true' : 'false');
   const ydeltaEl = $('ydelta');
   if (ydeltaEl) {
     const ydays = st && st.forecast && Array.isArray(st.forecast.days) ? st.forecast.days.filter(function (d) { return d.recorded; }) : [];
