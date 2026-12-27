@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The new quiz note (3.20.0)
+
+- `quizNewNote(cards, st, day)` returns the text when `st.notify` is on, `st.quizSeenDay` is not `day` and `cards` has at least one item with an id: `New quiz today: <title>` plus `(+N more)`.
+- `render()` stores `state.quizSeenDay = dailyDayKey()` and sends the note once; `__RA_AGENT__` exports `quizNewNote`.
+
 ## Compact popup and the trend line (3.19.0)
 
 - `#mini` in the popup header toggles `compactView`; `paint()` sets `.wrap.compact` and `aria-pressed`, and the value is saved in `ra_popup_compact_v1` (read in `init()`).

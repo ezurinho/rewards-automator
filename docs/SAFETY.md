@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The new quiz note
+
+- When the daily set has cards and the day was not noted yet, one note says `New quiz today: <title>` (with `(+N more)` when there are more cards). It is sent once a day and needs notes on.
+- The titles come from the page the script already reads; no new request.
+
 ## Compact popup and the trend line
 
 - The `#mini` button in the popup header hides the secondary cards (warm-up, health, forecast, week, money, goal, agent, more, updates). Today, the plan, the buttons and the meta stay. The choice is saved (`ra_popup_compact_v1`); it is the same popup, only fewer cards.
