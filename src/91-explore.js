@@ -474,6 +474,7 @@
         return { ok: false, ig: sent.ig };
     }
     function maybeExploreQuiet(now) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return true;
         if (exploreQuietBusy) return true;
@@ -554,6 +555,7 @@
     // flyout JSON in the background and closes itself. The old stages stay
     // for a manager without GM_xmlhttpRequest.
     function tickExplore(now) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         if (!state.workTab || state.running) return false;
         const ex = readExplore();
         const cur = ex.current;
@@ -934,6 +936,7 @@
         try { GM_setValue(VISUAL_KEY, JSON.stringify(v)); } catch (e) { /* storage blocked */ }
     }
     function tickVisual(now) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         if (!state.workTab || state.running) return false;
         const v = readVisual();
         if (v.done || v.tried) return false;
@@ -1102,8 +1105,8 @@
                 ? completeFlyoutMoreOffers(true).catch(function () { /* optional */ })
                 : completeBonusOffersRsc(window).catch(function () { /* optional */ });
             morePass
-                .then(function () { return (typeof warmupBlocks === 'function' && warmupBlocks('punch')) ? false : completePunchCardsRsc(window); })
-                .then(function () { return (typeof warmupBlocks === 'function' && warmupBlocks('quest')) ? false : completeAppQuest(window); })
+                .then(function () { return ((typeof state !== 'undefined' && state.quickOnly) || (typeof warmupBlocks === 'function' && warmupBlocks('punch'))) ? false : completePunchCardsRsc(window); })
+                .then(function () { return ((typeof state !== 'undefined' && state.quickOnly) || (typeof warmupBlocks === 'function' && warmupBlocks('quest'))) ? false : completeAppQuest(window); })
                 .then(function () { return (typeof agentEarn === 'function' && agentEarn('keep') && typeof completeFlyoutMoreOffers === 'function') ? completeFlyoutMoreOffers(false).catch(function () { /* optional */ }) : false; })
                 .then(finish, finish);
         } catch (e) { finish(); }

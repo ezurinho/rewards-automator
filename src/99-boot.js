@@ -45,6 +45,14 @@
                         return streakGuard(stats, Date.now(), doneToday);
                     })() : null,
                     forecast: (typeof pointsForecast === 'function' && stats.signedIn !== false) ? pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog) : null,
+                    projection: (typeof pointsProjection === 'function' && stats.signedIn !== false) ? pointsProjection(readPtsHistory(), todayKey(), stats.points) : null,
+                    sources: (typeof pointsBySource === 'function' && stats.signedIn !== false) ? pointsBySource(Date.now()) : null,
+                    streakAlert: (typeof streakAlert === 'function' && stats.signedIn !== false) ? (function () {
+                        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+                        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+                        return streakAlert(stats, Date.now(), doneToday);
+                    })() : null,
+                    quick: !!state.quickOnly,
                     week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? weekRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     month: (typeof monthRecap === 'function' && stats.signedIn !== false) ? monthRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     year: (typeof yearRecap === 'function' && stats.signedIn !== false) ? yearRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
@@ -115,6 +123,7 @@
             },
             stop: function () { stopRun(); return true; },
             daily: function () { runDailyNow(); return true; },
+            quick: function () { toggleQuickOnly(); return true; },
             snooze: function () { snoozeAuto(); return true; },
             tomorrow: function () { pauseUntilTomorrow(); return true; },
             goal: function () { openGoalPicker(); return true; },
@@ -300,8 +309,12 @@
                 warmupBlocks: warmupBlocks,
                 healthScore: healthScore,
                 pointsForecast: pointsForecast,
+                pointsProjection: pointsProjection,
+                pointsBySource: pointsBySource,
                 nextGiftCard: nextGiftCard,
                 streakGuard: streakGuard,
+                streakAlert: streakAlert,
+                toggleQuickOnly: toggleQuickOnly,
                 streakDailyDue: streakDailyDue,
                 streakInfo: streakInfo,
                 readPtsHistory: readPtsHistory,

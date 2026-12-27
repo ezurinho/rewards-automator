@@ -784,6 +784,11 @@
         '.card[data-ui="simple"] .forecastcard{margin-top:3px;padding:4px 10px 3px;border-radius:13px}',
         '.card[data-ui="simple"] .fc-bars{height:16px}',
         '.card[data-ui="simple"] .fc-line{margin-top:2px}',
+        // 3.44.0: the projection line and the streak alert stay compact so Simple still fits 1440x900.
+        '.card[data-ui="simple"]{padding-bottom:6px}',
+        '.card[data-ui="simple"] .fc-head{margin-bottom:3px}',
+        '.card[data-ui="simple"] .fc-line{margin-top:1px}',
+        '.card[data-ui="simple"] .fc-proj{margin-top:2px;font-size:10px;line-height:1.25}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:20px}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.title{font-size:15px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}',
         // ---- 3.0.1 light theme and theme toggle --------------------------------
@@ -1056,6 +1061,27 @@
         '.fc-line b{color:var(--ink);font-weight:800}',
         '.fc-line .fc-date{color:var(--brass)}',
         '.fc-line .fc-ready{color:var(--ok);font-weight:800}',
+        '.fc-proj{margin-top:4px;font:700 10.5px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);text-wrap:pretty;overflow-wrap:anywhere}',
+        '.fc-proj[hidden]{display:none}',
+        '.quickpill{flex:0 0 auto;display:inline-flex;align-items:center;font:800 10px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.06em;padding:3px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brass) 50%,transparent);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent)}',
+        '.quickpill[hidden]{display:none}',
+        '.streakalert{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;padding:5px 9px;border-radius:11px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 9%,var(--panel));font-size:11px;font-weight:700;color:var(--ink);line-height:1.35;text-wrap:pretty}',
+        '.streakalert[hidden]{display:none}',
+        '.streakalert[data-level="off"]{border-color:color-mix(in srgb,var(--brass) 45%,var(--line));background:color-mix(in srgb,var(--brass) 9%,var(--panel))}',
+        '.sourcecard{margin:8px 14px 0;padding:9px 11px 8px;border-radius:16px;border:1px solid color-mix(in srgb,var(--brass) 24%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 6%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 55%,transparent) 62%);display:flex;flex-direction:column;gap:6px}',
+        '.sourcecard[hidden]{display:none}',
+        '.card[data-ui="simple"] .sourcecard{display:none}',
+        '.src-head{display:flex;align-items:center;gap:6px}',
+        '.src-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:color-mix(in srgb,var(--brass) 18%,transparent);color:var(--brass)}',
+        '.src-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}',
+        '.src-sum{margin-left:auto;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}',
+        '.src-list{display:flex;flex-direction:column;gap:4px}',
+        '.src-row{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--ink)}',
+        '.src-label{flex:0 0 92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.src-bar{flex:1 1 auto;height:7px;border-radius:4px;background:color-mix(in srgb,var(--line) 55%,transparent);overflow:hidden}',
+        '.src-fill{display:block;height:100%;border-radius:4px;background:var(--brass)}',
+        '.src-pts{flex:0 0 auto;font:800 10.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);font-variant-numeric:tabular-nums}',
+        '.src-foot{font-size:10.5px;font-weight:700;color:var(--dim)}',
         '.hforecast{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:color-mix(in srgb,var(--brass) 8%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--ink)}',
         '.guard-cta{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
         '.guard-cta:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
@@ -1136,6 +1162,14 @@
         '.card[data-ui="simple"] .pills{margin-top:2px}',
         '.card[data-ui="simple"] .streakbar{margin-top:2px}',
         '.card[data-ui="simple"] .foot{margin-top:1px}',
+        // 3.44.0: the projection line and the streak alert stay compact so Simple still fits 1440x900.
+        '.card[data-ui="simple"] .weekrecap{padding:3px 10px 2px;gap:1px}',
+        '.card[data-ui="simple"] .whatsnew{margin-top:2px}',
+        '.card[data-ui="simple"] .fc-bars{height:10px}',
+        '.card[data-ui="simple"] .fc-proj{margin-top:1px}',
+        '.card[data-ui="simple"] .streakbar{padding:1px 10px}',
+        '.card[data-ui="simple"] .goal{padding:4px 11px}',
+        '.card[data-ui="simple"] .foot{padding-top:0}',
         '.card[data-ui="simple"].goal-open .goal{display:block}',
         '@media (prefers-reduced-motion:reduce){.wr-goal-fill,.wr-goal-btn{transition:none}}',
         // 3.9.0: the year in points (Advanced only): 53 weeks of small cells,
@@ -1729,10 +1763,12 @@
         const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
         const rgbBtn = el('button', { class: 'rgbbtn', type: 'button', 'aria-pressed': 'false', title: 'Cycle the accent color through the hue wheel (RGB)', 'aria-label': 'Toggle RGB accent cycling', text: 'rgb' });
         const autoPill = el('span', { class: 'autopill', 'data-auto': 'on', text: 'AUTO ON' });
+        // 3.44.0: quick tasks only pill in the header.
+        const quickPill = el('span', { class: 'quickpill', hidden: true, text: 'QUICK ONLY', title: 'Quick tasks only: Daily set, claims, Read to earn and check-in. No searches.' });
         const edgePill = el('span', { class: 'edgepill', hidden: true, text: 'Edge mode', title: 'Edge blocks the Rewards page. The tasks run from Bing with the site API.' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
-            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'runs by itself' }), edgePill)),
+            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, quickPill, el('span', { class: 'subtitle', text: 'runs by itself' }), edgePill)),
             rgbBtn,
             uiBtn,
             minBtn
@@ -1978,9 +2014,11 @@
         const fcAvg = el('span', { class: 'fc-avg', text: '' });
         const fcBars = el('div', { class: 'fc-bars', role: 'img', 'aria-label': 'Points earned on the last 14 days' });
         const fcLine = el('div', { class: 'fc-line', text: '' });
+        // 3.44.0: the 7 and 30 day points projection under the 14 day bars.
+        const fcProj = el('div', { class: 'fc-proj', hidden: true, text: '' });
         const forecastCard = el('section', { class: 'forecastcard', hidden: true, 'aria-label': 'Points history and forecast' },
             el('div', { class: 'fc-head' }, el('span', { class: 'fc-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'fc-title', text: 'Points forecast' }), fcAvg),
-            fcBars, fcLine);
+            fcBars, fcLine, fcProj);
         // 3.0.2: Advanced shows the streak calendar: the current month with the
         // streak days and the points days marked.
         const streakCalHead = el('div', { class: 'section-label streakcal-head', text: 'Streak calendar' });
@@ -2062,6 +2100,9 @@
         // 3.14.0: Advanced only: a test notification.
         const testNotifyBtn = el('button', { class: 'autoday testnotify', type: 'button', title: 'Send a test notification to check the browser allows them' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'test notification' }));
+        // 3.44.0: quick tasks only: the fast tasks, no searches, no Explore, no punch cards.
+        const quickBtn = el('button', { class: 'autoday quickonly', type: 'button', 'aria-pressed': 'false', title: 'Quick tasks only: Daily set, claims, Read to earn, check-in and More activities. No searches, no Explore cards, no punch cards.' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'quick tasks only' }));
         // 2.51.0: Advanced only: retries, fail streak, auto starts and the last run.
         const debugLine = el('div', { class: 'debugline', hidden: true, text: '' });
         // 3.0.4: the Diagnose box: version, page, GM functions and a storage
@@ -2079,6 +2120,9 @@
         // 2.94.0: Simple streak guard: a clear warning when the streak is at
         // risk or the Daily set is not done and the Bing day is almost over.
         const guardLine = el('div', { class: 'guardline', hidden: true, 'data-level': 'risk' });
+        // 3.44.0: the streak alert line: late in the day with today not done, or
+        // streak protection off. The guard card wins when the streak is at risk.
+        const streakAlertLine = el('div', { class: 'streakalert', hidden: true, 'data-level': 'today', text: '' });
         // 2.88.0: Simple shows one small pill with today's points and the streak.
         const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points from your Rewards account" });
         // 2.89.0: Simple shows the points left today in one more small pill.
@@ -2204,6 +2248,14 @@
             wrGoal,
             el('div', { class: 'wr-foot' }, wrTasks, wrCopy, wrSave, wrSay, wrCsv));
 
+        // 3.44.0: Advanced only: where the points came from this week.
+        const srcSum = el('span', { class: 'src-sum', text: '' });
+        const srcList = el('div', { class: 'src-list', role: 'list', 'aria-label': 'Points by source this week' });
+        const srcFoot = el('div', { class: 'src-foot', text: '' });
+        const sourceCard = el('section', { class: 'sourcecard', hidden: true, 'aria-label': 'Points by source' },
+            el('div', { class: 'src-head' }, el('span', { class: 'src-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'src-title', text: 'Points by source' }), srcSum),
+            srcList, srcFoot);
+
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
         upd.insertBefore(updDot, upd.firstChild);
@@ -2268,11 +2320,13 @@
         card.insertBefore(yearMapHead, streakCalHead);
         card.insertBefore(yearMap, streakCalHead);
         card.insertBefore(guardLine, riskLine);
+        card.insertBefore(streakAlertLine, riskLine);
         card.insertBefore(streakBar, guardLine);
         const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
         card.insertBefore(pills, weekLine);
         card.insertBefore(runNow, autoDay);
         card.insertBefore(testNotifyBtn, autoDay);
+        card.insertBefore(quickBtn, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(agentCard, resetNode);
@@ -2281,6 +2335,7 @@
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
         card.insertBefore(weekRecapCard, todayBox);
+        card.insertBefore(sourceCard, todayBox);
         card.insertBefore(installHelp, foot);
         card.insertBefore(diagBox, goalBox);
 
@@ -2305,7 +2360,7 @@
 
         refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         Object.assign(refs, { warmupCard: warmupCard, wuDay: wuDay, wuLine: wuLine, wuRail: wuRail, wuFill: wuFill, wuDays: wuDays, wuEnd: wuEnd, healthCard: healthCard, hlScore: hlScore, hlLevel: hlLevel, hlBar: hlBar, hlFill: hlFill, hlWarn: hlWarn, hlTips: hlTips, hlParts: hlPartNodes });
-        Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine });
+        Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine, fcProj: fcProj });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -2317,6 +2372,8 @@
         refs.goalForecast = goalForecast;
         refs.runNow = runNow;
         refs.testNotify = testNotifyBtn;
+        refs.quickBtn = quickBtn;
+        refs.quickPill = quickPill;
         refs.diagBox = diagBox;
         refs.diagBtn = diagBtn;
         refs.doneBtn = doneBtn;
@@ -2328,6 +2385,11 @@
         refs.history = historyNode;
         refs.valueBox = valueNode;
         refs.guardLine = guardLine;
+        refs.streakAlertLine = streakAlertLine;
+        refs.sourceCard = sourceCard;
+        refs.srcSum = srcSum;
+        refs.srcList = srcList;
+        refs.srcFoot = srcFoot;
         refs.todayPlan = todayPlanNode;
         refs.tpSum = tpSum;
         refs.tpList = tpList;
@@ -2570,6 +2632,9 @@
         });
         testNotifyBtn.addEventListener('click', function () {
             testNotify();
+        });
+        quickBtn.addEventListener('click', function () {
+            toggleQuickOnly();
         });
         tabTitleBtn.addEventListener('click', function () {
             state.tabTitle = !state.tabTitle;
@@ -3033,6 +3098,12 @@
             refs.autoPill.setAttribute('data-auto', autoState);
             refs.autoPill.textContent = autoState === 'on' ? 'AUTO ON' : (autoState === 'paused' ? 'PAUSED' : 'AUTO OFF');
         }
+        if (refs.quickPill) refs.quickPill.hidden = !state.quickOnly;
+        if (refs.quickBtn) {
+            refs.quickBtn.setAttribute('aria-pressed', state.quickOnly ? 'true' : 'false');
+            refs.quickBtn.classList.toggle('on', !!state.quickOnly);
+        }
+        if (refs.card) refs.card.setAttribute('data-quick', state.quickOnly ? 'true' : 'false');
         if (refs.signinWarn) {
             const needSignIn = state.paused === 'signin' || (typeof bingSignedOut !== 'undefined' && bingSignedOut && stats.signedIn !== false);
             refs.signinWarn.hidden = !needSignIn;
@@ -3116,6 +3187,8 @@
         paintWarmup();
         paintHealth();
         paintForecast();
+        paintSources();
+        paintStreakAlert();
         paintWeekRecap();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');

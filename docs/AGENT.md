@@ -109,6 +109,14 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The forecast, the streak alert, the sources and quick tasks (3.44.0)
+
+- The hook payload adds `projection`, `sources`, `streakAlert` and `quick`.
+- The hook command `quick` toggles quick tasks only (`toggleQuickOnly`).
+- `__RA_AGENT__` exports `pointsProjection`, `pointsBySource`, `streakAlert` and `toggleQuickOnly`.
+- With quick tasks only on, `agentRunRound` returns `{ skipped: 'quick' }` and the agent makes no change.
+- The agent gate checks the new payload fields and the quick command.
+
 ## The audit round (3.43.0)
 
 - `window.__RA_AGENT__` is only exposed when `window.__RA_GATE__ === true`; the three tools (`agent-gate`, `popup-gate`, `render`) set it.

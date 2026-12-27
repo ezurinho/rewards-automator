@@ -154,7 +154,7 @@
             try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
             try { maybeClaim(); } catch (e) { /* optional */ }
             try { maybeClaimEdge(Date.now()); } catch (e) { /* optional */ }
-            try { maybeExploreQuiet(Date.now()); } catch (e) { /* optional */ }
+            if (!(typeof state !== 'undefined' && state.quickOnly)) { try { maybeExploreQuiet(Date.now()); } catch (e) { /* optional */ } }
             return true;
         }
         state.dailyOnly = true;
@@ -173,6 +173,20 @@
         }
         render();
         return true;
+    }
+
+    // 3.44.0: quick tasks only: the fast tasks (Daily set, claims, Read to earn,
+    // check-in, More activities) and no searches, Explore cards or punch cards.
+    function toggleQuickOnly() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return false; }
+        state.quickOnly = !state.quickOnly;
+        save();
+        if (state.quickOnly) {
+            if (state.running) { try { stopRun(); } catch (e) { /* optional */ } }
+            if (!state.dailyOnly) { try { runDailyNow(); } catch (e) { /* optional */ } }
+        }
+        render();
+        return state.quickOnly;
     }
 
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
@@ -1395,9 +1409,9 @@
                 if (extrasOpen && typeof dailyDayKey === 'function' && state.bonusDay !== dailyDayKey() && Date.now() - (state.dailyOnlyAt || 0) < 90000) { render(); return; }
                 // 2.51.0: stay open while an Explore card or a Visual Search step runs.
                 const exNow = typeof readExplore === 'function' ? readExplore() : null;
-                const exOpen = !!(exNow && (exNow.current || (dailySetResting(now) && onDashboardPage(document) && exploreTodo(document).todo.length)));
+                const exOpen = !(typeof state !== 'undefined' && state.quickOnly) && !!(exNow && (exNow.current || (dailySetResting(now) && onDashboardPage(document) && exploreTodo(document).todo.length)));
                 const vNow = typeof readVisual === 'function' ? readVisual() : null;
-                const vOpen = !!(vNow && vNow.stage && !vNow.done && !vNow.tried);
+                const vOpen = !(typeof state !== 'undefined' && state.quickOnly) && !!(vNow && vNow.stage && !vNow.done && !vNow.tried);
                 if (exOpen || vOpen) { render(); return; }
                 if (Date.now() - (state.dailyOnlyAt || 0) < 8000) { render(); return; }
                 // 2.15.0: daily-only worker finished the cards: close the hidden window.
@@ -1598,6 +1612,8 @@
         // 3.0.9: a suspended account never runs again. A verification stop
         // clears only when the user presses Start again.
         if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return; }
+        // 3.44.0: quick tasks only: no searches, just the fast tasks.
+        if (typeof state !== 'undefined' && state.quickOnly) { runDailyNow(); return; }
         if (typeof daySearchesLeft === 'function' && daySearchesLeft() <= 0) { flashStatus('Safe mode: daily search limit reached. More tomorrow.'); return; }
         // 3.10.0: no search run on a weekend off or after the daily target.
         if (typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) { flashStatus('Weekend off · resumes Monday'); return; }

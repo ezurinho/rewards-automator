@@ -784,6 +784,7 @@
     }
     let punchBusy = false;
     async function completePunchCardsRsc(win) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
@@ -1083,6 +1084,7 @@
         });
     }
     async function completeAppQuest(win) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         if (typeof warmupBlocks === 'function' && warmupBlocks('quest')) return false;

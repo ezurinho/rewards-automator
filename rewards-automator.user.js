@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.43.0
+// @version      3.44.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.43.0';
+    const VERSION = '3.44.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -198,6 +198,7 @@
     // read live from the signed-in account; nothing here is a sample number.
     const GOAL_KEY = 'ra_goal_v1';       // { kind: 'reward'|'custom', id, title, points }
     const PTS_KEY = 'ra_pts_v1';         // { 'YYYY-MM-DD': { points, lifetime, today } } last 60 days
+    const SRC_KEY = 'ra_src_v1';         // 3.44.0: { 'YYYY-MM-DD': { kind: pts } } points by source, last 60 days
     const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
@@ -206,9 +207,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
         { v: '3.43.0', text: 'modules, short docs, safer update' },
-        { v: '3.42.0', text: 'flat points notice' },
-        { v: '3.41.0', text: 'target eta' }
+        { v: '3.42.0', text: 'flat points notice' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -267,6 +268,7 @@
         notify: false,       // 2.43.0: notifications off by default (silent mode)
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
+        quickOnly: false,    // 3.44.0: only the fast tasks: Daily set, claims, Read to earn, check-in, More activities
         dailyOnlyAt: 0,      // 2.43.0: when the hidden dashboard worker started (claim grace)
         claimWorkerAt: 0,    // 2.43.0: last time a claim worker was opened
         claimCheckDay: '',   // 2.43.0: Bing day of the last claim check (no API number)
@@ -339,6 +341,7 @@
         out.quietTo = clampInt(s && typeof s === 'object' && s.quietTo != null ? s.quietTo : 7, 0, 24, 7);
         out.dailyTarget = clampInt(s && typeof s === 'object' && s.dailyTarget != null ? s.dailyTarget : 0, 0, 1000, 0);
         out.weekendOff = s && typeof s === 'object' ? s.weekendOff === true : false;
+        out.quickOnly = s && typeof s === 'object' ? s.quickOnly === true : false;
         out.pausedUntil = s && typeof s === 'object' ? Math.max(0, Number(s.pausedUntil) || 0) : 0;
         out.pausedKind = s && typeof s === 'object' && (s.pausedKind === 'tomorrow' || s.pausedKind === 'snooze') ? s.pausedKind : '';
         out.weeklyTarget = clampInt(s && typeof s === 'object' && s.weeklyTarget != null ? s.weeklyTarget : 0, 0, 5000, 0);
@@ -483,7 +486,26 @@
         if (last && last.text === item.text && Math.abs(item.at - (Number(last.at) || 0)) < 60000) return;
         log.items.push(item);
         writeActLog(log);
+        try { noteSource(text, pts); } catch (e) { /* optional */ }
         try { if (typeof render === 'function') render(); } catch (e) { /* optional */ }
+    }
+    // 3.44.0: points by source: one row per day and kind, kept 60 days.
+    function readSrcLog() {
+        const h = readJsonKey(SRC_KEY, {});
+        return h && typeof h === 'object' && !Array.isArray(h) ? h : {};
+    }
+    function noteSource(text, pts) {
+        const p = Math.round(Number(pts) || 0);
+        if (!(p > 0)) return;
+        const kind = typeof actKind === 'function' ? actKind(text) : 'other';
+        const h = readSrcLog();
+        const key = todayKey();
+        const row = h[key] && typeof h[key] === 'object' ? h[key] : {};
+        row[kind] = Math.max(0, Math.round(Number(row[kind]) || 0)) + p;
+        h[key] = row;
+        const keys = Object.keys(h).sort();
+        if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete h[k]; });
+        writeJsonKey(SRC_KEY, h);
     }
     // 2.92.0: daily task retries. A task that fails (network, slow page, a
     // Microsoft page change) is noted in today's log and tried again by
@@ -1129,6 +1151,7 @@
         const now = o.now == null ? Date.now() : Number(o.now);
         const force = o.force === true;
         if (typeof suspendedNow === 'function' && suspendedNow()) return { skipped: 'suspended' };
+        if (typeof state !== 'undefined' && state.quickOnly) return { skipped: 'quick' };
         if (typeof warmupNow === 'function' && warmupNow()) return { skipped: 'warmup' };
         if (state.captchaStop) return { skipped: 'captcha' };
         const mem = readAgentMem();
@@ -5028,6 +5051,7 @@
     }
     let punchBusy = false;
     async function completePunchCardsRsc(win) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         const rf = (typeof rewardsFetch === 'function') ? rewardsFetch : function (w, u, o) { return w.fetch(u, o); };
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
@@ -5327,6 +5351,7 @@
         });
     }
     async function completeAppQuest(win) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         const w = win || (typeof window !== 'undefined' ? window : null);
         if (!w || !w.document || !(typeof rewardsApiMode === 'function' ? rewardsApiMode() : onDashboardPage(w.document))) return false;
         if (typeof warmupBlocks === 'function' && warmupBlocks('quest')) return false;
@@ -5891,6 +5916,7 @@
         return { ok: false, ig: sent.ig };
     }
     function maybeExploreQuiet(now) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         if (typeof GM_xmlhttpRequest !== 'function') return false;
         if (typeof warmupBlocks === 'function' && warmupBlocks('extras')) return true;
         if (exploreQuietBusy) return true;
@@ -5971,6 +5997,7 @@
     // flyout JSON in the background and closes itself. The old stages stay
     // for a manager without GM_xmlhttpRequest.
     function tickExplore(now) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         if (!state.workTab || state.running) return false;
         const ex = readExplore();
         const cur = ex.current;
@@ -6351,6 +6378,7 @@
         try { GM_setValue(VISUAL_KEY, JSON.stringify(v)); } catch (e) { /* storage blocked */ }
     }
     function tickVisual(now) {
+        if (typeof state !== 'undefined' && state.quickOnly) return false;
         if (!state.workTab || state.running) return false;
         const v = readVisual();
         if (v.done || v.tried) return false;
@@ -6519,8 +6547,8 @@
                 ? completeFlyoutMoreOffers(true).catch(function () { /* optional */ })
                 : completeBonusOffersRsc(window).catch(function () { /* optional */ });
             morePass
-                .then(function () { return (typeof warmupBlocks === 'function' && warmupBlocks('punch')) ? false : completePunchCardsRsc(window); })
-                .then(function () { return (typeof warmupBlocks === 'function' && warmupBlocks('quest')) ? false : completeAppQuest(window); })
+                .then(function () { return ((typeof state !== 'undefined' && state.quickOnly) || (typeof warmupBlocks === 'function' && warmupBlocks('punch'))) ? false : completePunchCardsRsc(window); })
+                .then(function () { return ((typeof state !== 'undefined' && state.quickOnly) || (typeof warmupBlocks === 'function' && warmupBlocks('quest'))) ? false : completeAppQuest(window); })
                 .then(function () { return (typeof agentEarn === 'function' && agentEarn('keep') && typeof completeFlyoutMoreOffers === 'function') ? completeFlyoutMoreOffers(false).catch(function () { /* optional */ }) : false; })
                 .then(finish, finish);
         } catch (e) { finish(); }
@@ -6681,7 +6709,7 @@
             try { maybeDiscovery(Date.now()); } catch (e) { /* optional */ }
             try { maybeClaim(); } catch (e) { /* optional */ }
             try { maybeClaimEdge(Date.now()); } catch (e) { /* optional */ }
-            try { maybeExploreQuiet(Date.now()); } catch (e) { /* optional */ }
+            if (!(typeof state !== 'undefined' && state.quickOnly)) { try { maybeExploreQuiet(Date.now()); } catch (e) { /* optional */ } }
             return true;
         }
         state.dailyOnly = true;
@@ -6700,6 +6728,20 @@
         }
         render();
         return true;
+    }
+
+    // 3.44.0: quick tasks only: the fast tasks (Daily set, claims, Read to earn,
+    // check-in, More activities) and no searches, Explore cards or punch cards.
+    function toggleQuickOnly() {
+        if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return false; }
+        state.quickOnly = !state.quickOnly;
+        save();
+        if (state.quickOnly) {
+            if (state.running) { try { stopRun(); } catch (e) { /* optional */ } }
+            if (!state.dailyOnly) { try { runDailyNow(); } catch (e) { /* optional */ } }
+        }
+        render();
+        return state.quickOnly;
     }
 
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
@@ -7922,9 +7964,9 @@
                 if (extrasOpen && typeof dailyDayKey === 'function' && state.bonusDay !== dailyDayKey() && Date.now() - (state.dailyOnlyAt || 0) < 90000) { render(); return; }
                 // 2.51.0: stay open while an Explore card or a Visual Search step runs.
                 const exNow = typeof readExplore === 'function' ? readExplore() : null;
-                const exOpen = !!(exNow && (exNow.current || (dailySetResting(now) && onDashboardPage(document) && exploreTodo(document).todo.length)));
+                const exOpen = !(typeof state !== 'undefined' && state.quickOnly) && !!(exNow && (exNow.current || (dailySetResting(now) && onDashboardPage(document) && exploreTodo(document).todo.length)));
                 const vNow = typeof readVisual === 'function' ? readVisual() : null;
-                const vOpen = !!(vNow && vNow.stage && !vNow.done && !vNow.tried);
+                const vOpen = !(typeof state !== 'undefined' && state.quickOnly) && !!(vNow && vNow.stage && !vNow.done && !vNow.tried);
                 if (exOpen || vOpen) { render(); return; }
                 if (Date.now() - (state.dailyOnlyAt || 0) < 8000) { render(); return; }
                 // 2.15.0: daily-only worker finished the cards: close the hidden window.
@@ -8125,6 +8167,8 @@
         // 3.0.9: a suspended account never runs again. A verification stop
         // clears only when the user presses Start again.
         if (typeof suspendedNow === 'function' && suspendedNow()) { flashStatus('Account suspended — automation stopped'); return; }
+        // 3.44.0: quick tasks only: no searches, just the fast tasks.
+        if (typeof state !== 'undefined' && state.quickOnly) { runDailyNow(); return; }
         if (typeof daySearchesLeft === 'function' && daySearchesLeft() <= 0) { flashStatus('Safe mode: daily search limit reached. More tomorrow.'); return; }
         // 3.10.0: no search run on a weekend off or after the daily target.
         if (typeof weekendOffNow === 'function' && weekendOffNow(Date.now(), state)) { flashStatus('Weekend off · resumes Monday'); return; }
@@ -9608,6 +9652,53 @@
         else if (needDays == null) text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts) — needs a daily pace';
         else text = 'next gift card: ' + gift.title + ' (' + fmtPts(gift.points) + ' pts) → ' + label + ' · ' + needDays + (needDays === 1 ? ' day' : ' days') + ' at +' + fmtPts(avg) + '/day';
         return { days: days, total: sum.total, avg: sum.avg, best: sum.best, gift: { title: gift.title, points: gift.points, missing: missing, days: needDays, date: key, label: label, reached: reached }, text: text };
+    }
+    // 3.44.0: the points projection: where the balance lands in 7 and 30 days
+    // at the recent pace (the last 14 recorded days). Null when there is no
+    // pace or no balance yet.
+    function pointsProjection(history, today, points) {
+        const have = points != null && Number.isFinite(Number(points)) ? Math.max(0, Math.round(Number(points))) : null;
+        const sum = historySummary(history, today, 14);
+        const avg = sum && sum.avg > 0 ? sum.avg : 0;
+        if (!(avg > 0) || have == null) return { on: false, avg: 0, d7: null, d30: null, add7: 0, add30: 0, line: '' };
+        const add7 = Math.round(avg * 7);
+        const add30 = Math.round(avg * 30);
+        const d7 = have + add7;
+        const d30 = have + add30;
+        return { on: true, avg: avg, d7: d7, d30: d30, add7: add7, add30: add30, line: 'in 7 days ' + fmtPts(d7) + ' pts (+' + fmtPts(add7) + ') · in 30 days ' + fmtPts(d30) + ' pts (+' + fmtPts(add30) + ')' };
+    }
+    // 3.44.0: points by source: where the points came from today, this week and
+    // this month, from the per-day source log. Pure over the stored rows.
+    const SRC_LABELS = { searches: 'Searches', dailySet: 'Daily set', explore: 'Explore', keep: 'Keep earning', bonus: 'More activities', punch: 'Punch cards', claim: 'Claims', read: 'Read to earn', app: 'App check-in', appBonus: 'App bonus', discovery: 'Discovery', protection: 'Streak protection', other: 'Other' };
+    function pointsBySource(now) {
+        const t = now == null ? Date.now() : Number(now);
+        const h = typeof readSrcLog === 'function' ? readSrcLog() : {};
+        const d = new Date(t);
+        d.setHours(0, 0, 0, 0);
+        const d0 = d.getTime();
+        const w0 = d0 - 6 * 86400000;
+        const m0 = d0 - 29 * 86400000;
+        const rows = {};
+        let today = 0;
+        let week = 0;
+        let month = 0;
+        Object.keys(h).forEach(function (k) {
+            const day = new Date(String(k) + 'T12:00:00').getTime();
+            if (isNaN(day) || day < m0) return;
+            const row = h[k] && typeof h[k] === 'object' ? h[k] : {};
+            Object.keys(row).forEach(function (kind) {
+                const pts = Math.max(0, Math.round(Number(row[kind]) || 0));
+                if (!(pts > 0)) return;
+                const r = rows[kind] || (rows[kind] = { key: kind, label: SRC_LABELS[kind] || kind, today: 0, week: 0, month: 0 });
+                r.month += pts; month += pts;
+                if (day >= w0) { r.week += pts; week += pts; }
+                if (day >= d0) { r.today += pts; today += pts; }
+            });
+        });
+        const list = Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return (b.month - a.month) || (b.week - a.week) || (a.key < b.key ? -1 : 1); });
+        const top = list.slice(0, 4);
+        const line = top.length ? top.map(function (r) { return r.label.toLowerCase() + ' ' + fmtPts(r.week); }).join(' · ') : '';
+        return { on: list.length > 0, today: today, week: week, month: month, list: list, top: top, line: line };
     }
     // 2.51.0: what the points are worth in dollars, from the live catalog. The
     // cheapest dollar-priced reward gives the best rate (for example a $5 gift
@@ -12365,6 +12456,30 @@
             resetIn: resetIn,
             cardsLeft: ds.left
         };
+    }
+    // 3.44.0: the streak alert: one short line for the popup and the panel.
+    // level: 'risk' (today not done and the Bing day ends soon), 'today' (today
+    // not done yet and it is late), 'off' (streak protection is off), or ''.
+    function streakAlert(st, now, doneToday, info) {
+        const s = st || {};
+        const t = now == null ? Date.now() : now;
+        const inf = info !== undefined ? info : streakInfo(s, t, doneToday);
+        if (!inf) return { on: false, level: '', text: '', days: null, resetIn: 0, cards: 0, prot: '' };
+        const resetIn = Math.max(0, dailyDayResetAt(t) - t);
+        const ds = dailySetLeft(s);
+        const prot = protectionNote(s.streakProtection);
+        const protWarn = !!(s.streakProtection && (s.streakProtection.on === false || s.streakProtection.usedUp === true));
+        const hour = new Date(t).getHours();
+        let level = '';
+        if (inf.atRisk) level = 'risk';
+        else if (!inf.doneToday && (hour >= 18 || resetIn <= 6 * 3600000)) level = 'today';
+        else if (protWarn) level = 'off';
+        if (!level) return { on: false, level: '', text: '', days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
+        let text;
+        if (level === 'risk') text = 'streak ' + inf.days + ' days at risk · resets in ' + fmtResetIn(resetIn) + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else if (level === 'today') text = 'streak ' + inf.days + ' days · today not done yet' + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else text = 'streak ' + inf.days + ' days · ' + prot;
+        return { on: true, level: level, text: text, days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
     }
     // 3.15.0: one note a day when the streak is at risk and notes are on.
     function streakRiskNote(guard, st, day) {
@@ -15747,10 +15862,11 @@
         if (!refs.forecastCard) return;
         const signedOut = stats.signedIn === false;
         const fc = signedOut ? null : pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog);
+        const proj = signedOut ? null : pointsProjection(readPtsHistory(), todayKey(), stats.points);
         const show = !!fc && uiMode === 'simple';
         refs.forecastCard.hidden = !show;
         if (!show) { forecastSig = ''; return; }
-        const sig = JSON.stringify([fc.total, fc.avg, fc.gift.title, fc.gift.points, fc.gift.days, fc.gift.reached, fc.days.map(function (d) { return d.earned; }), stats.points]);
+        const sig = JSON.stringify([fc.total, fc.avg, fc.gift.title, fc.gift.points, fc.gift.days, fc.gift.reached, fc.days.map(function (d) { return d.earned; }), stats.points, proj.on, proj.d7, proj.d30]);
         if (sig === forecastSig) return;
         forecastSig = sig;
         refs.fcAvg.textContent = fc.avg > 0 ? '+' + fmtPts(fc.avg) + ' pts/day' : 'no pace yet';
@@ -15777,6 +15893,63 @@
             refs.fcLine.appendChild(el('span', { text: ' · ' + fc.gift.days + (fc.gift.days === 1 ? ' day' : ' days') + ' at +' + fmtPts(fc.avg) + '/day' }));
         } else if (fc.gift.missing != null) refs.fcLine.appendChild(el('span', { text: ' — needs a daily pace' }));
         refs.fcLine.title = '14 days: +' + fmtPts(fc.total) + ' pts · avg +' + fmtPts(fc.avg) + '/day' + (fc.best ? ' · best ' + fmtPts(fc.best.earned) + ' on ' + fc.best.label : '');
+        if (refs.fcProj) {
+            const showProj = !!(proj && proj.on);
+            refs.fcProj.hidden = !showProj;
+            refs.fcProj.textContent = showProj ? proj.line : '';
+            refs.fcProj.title = showProj ? 'At +' + fmtPts(proj.avg) + ' pts/day from the last 14 days' : '';
+        }
+    }
+    // 3.44.0: the points by source card (Advanced): where the points came from
+    // today, this week and this month.
+    let sourcesSig = '';
+    function paintSources() {
+        if (!refs.sourceCard) return;
+        const signedOut = stats.signedIn === false;
+        const so = signedOut ? null : pointsBySource(Date.now());
+        const show = !!so && so.on && uiMode === 'advanced';
+        refs.sourceCard.hidden = !show;
+        if (!show) { sourcesSig = ''; return; }
+        const sig = JSON.stringify([so.today, so.week, so.month, so.top.map(function (r) { return [r.key, r.today, r.week, r.month]; })]);
+        if (sig === sourcesSig) return;
+        sourcesSig = sig;
+        refs.srcSum.textContent = 'this week +' + fmtPts(so.week) + ' pts';
+        refs.srcList.textContent = '';
+        const max = so.top.reduce(function (m, r) { return Math.max(m, r.week); }, 0) || 1;
+        so.top.forEach(function (r) {
+            const row = el('div', { class: 'src-row', role: 'listitem' });
+            row.appendChild(el('span', { class: 'src-label', text: r.label }));
+            const bar = el('span', { class: 'src-bar', 'aria-hidden': 'true' });
+            const fill = el('i', { class: 'src-fill' });
+            fill.style.width = Math.max(6, Math.round(r.week / max * 100)) + '%';
+            bar.appendChild(fill);
+            row.appendChild(bar);
+            row.appendChild(el('b', { class: 'src-pts', text: '+' + fmtPts(r.week) }));
+            row.title = r.label + ': today +' + fmtPts(r.today) + ' · this week +' + fmtPts(r.week) + ' · this month +' + fmtPts(r.month);
+            refs.srcList.appendChild(row);
+        });
+        refs.srcFoot.textContent = 'today +' + fmtPts(so.today) + ' pts · this month +' + fmtPts(so.month) + ' pts';
+    }
+    // 3.44.0: the streak alert line: shown when the guard card is not up (late
+    // day with today not done, or streak protection off).
+    let streakAlertSig = '';
+    function paintStreakAlert() {
+        if (!refs.streakAlertLine) return;
+        const signedOut = stats.signedIn === false;
+        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+        const info = signedOut ? null : streakInfo(stats, Date.now(), doneToday);
+        const guard = signedOut ? null : streakGuard(stats, Date.now(), doneToday, info);
+        const alert = signedOut ? null : streakAlert(stats, Date.now(), doneToday, info);
+        const show = !!(alert && alert.on && !guard);
+        refs.streakAlertLine.hidden = !show;
+        if (!show) { streakAlertSig = ''; return; }
+        const sig = alert.level + '|' + alert.text;
+        if (sig === streakAlertSig) return;
+        streakAlertSig = sig;
+        refs.streakAlertLine.setAttribute('data-level', alert.level);
+        refs.streakAlertLine.textContent = alert.text;
+        refs.streakAlertLine.title = alert.level === 'off' ? 'Streak protection is off in the Rewards dashboard' : 'The Bing day resets in ' + fmtResetIn(alert.resetIn) + '. Do the daily set or one search to keep the streak.';
     }
     // 3.3.0: while the account is suspended, look again every 5 minutes: if the
     // account is back (points show and no suspension text), start the warm-up.
@@ -16992,6 +17165,11 @@
         '.card[data-ui="simple"] .forecastcard{margin-top:3px;padding:4px 10px 3px;border-radius:13px}',
         '.card[data-ui="simple"] .fc-bars{height:16px}',
         '.card[data-ui="simple"] .fc-line{margin-top:2px}',
+        // 3.44.0: the projection line and the streak alert stay compact so Simple still fits 1440x900.
+        '.card[data-ui="simple"]{padding-bottom:6px}',
+        '.card[data-ui="simple"] .fc-head{margin-bottom:3px}',
+        '.card[data-ui="simple"] .fc-line{margin-top:1px}',
+        '.card[data-ui="simple"] .fc-proj{margin-top:2px;font-size:10px;line-height:1.25}',
         '@media (max-width:460px){.card{right:8px;left:8px;top:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow-y:auto;border-radius:20px}.ball{right:8px;top:8px}}',
         '@media (max-width:460px){.title{font-size:15px}.minbtn{width:28px;height:28px}.minbtn,.uimode,.rgbbtn{height:28px}.uimode,.rgbbtn{padding:0 8px;font-size:10.5px}.hero{gap:10px;padding:9px}.ringwrap,.ring{width:72px;height:72px}.meter-num{font-size:22px}.mode{font-size:11.5px;padding:7px 4px}.goal-main{font-size:15px}}',
         // ---- 3.0.1 light theme and theme toggle --------------------------------
@@ -17264,6 +17442,27 @@
         '.fc-line b{color:var(--ink);font-weight:800}',
         '.fc-line .fc-date{color:var(--brass)}',
         '.fc-line .fc-ready{color:var(--ok);font-weight:800}',
+        '.fc-proj{margin-top:4px;font:700 10.5px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);text-wrap:pretty;overflow-wrap:anywhere}',
+        '.fc-proj[hidden]{display:none}',
+        '.quickpill{flex:0 0 auto;display:inline-flex;align-items:center;font:800 10px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.06em;padding:3px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brass) 50%,transparent);color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent)}',
+        '.quickpill[hidden]{display:none}',
+        '.streakalert{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;padding:5px 9px;border-radius:11px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 9%,var(--panel));font-size:11px;font-weight:700;color:var(--ink);line-height:1.35;text-wrap:pretty}',
+        '.streakalert[hidden]{display:none}',
+        '.streakalert[data-level="off"]{border-color:color-mix(in srgb,var(--brass) 45%,var(--line));background:color-mix(in srgb,var(--brass) 9%,var(--panel))}',
+        '.sourcecard{margin:8px 14px 0;padding:9px 11px 8px;border-radius:16px;border:1px solid color-mix(in srgb,var(--brass) 24%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 6%,var(--panel2)) 0%,color-mix(in srgb,var(--panel2) 55%,transparent) 62%);display:flex;flex-direction:column;gap:6px}',
+        '.sourcecard[hidden]{display:none}',
+        '.card[data-ui="simple"] .sourcecard{display:none}',
+        '.src-head{display:flex;align-items:center;gap:6px}',
+        '.src-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:color-mix(in srgb,var(--brass) 18%,transparent);color:var(--brass)}',
+        '.src-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}',
+        '.src-sum{margin-left:auto;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}',
+        '.src-list{display:flex;flex-direction:column;gap:4px}',
+        '.src-row{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--ink)}',
+        '.src-label{flex:0 0 92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.src-bar{flex:1 1 auto;height:7px;border-radius:4px;background:color-mix(in srgb,var(--line) 55%,transparent);overflow:hidden}',
+        '.src-fill{display:block;height:100%;border-radius:4px;background:var(--brass)}',
+        '.src-pts{flex:0 0 auto;font:800 10.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);font-variant-numeric:tabular-nums}',
+        '.src-foot{font-size:10.5px;font-weight:700;color:var(--dim)}',
         '.hforecast{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:color-mix(in srgb,var(--brass) 8%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--ink)}',
         '.guard-cta{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
         '.guard-cta:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
@@ -17344,6 +17543,14 @@
         '.card[data-ui="simple"] .pills{margin-top:2px}',
         '.card[data-ui="simple"] .streakbar{margin-top:2px}',
         '.card[data-ui="simple"] .foot{margin-top:1px}',
+        // 3.44.0: the projection line and the streak alert stay compact so Simple still fits 1440x900.
+        '.card[data-ui="simple"] .weekrecap{padding:3px 10px 2px;gap:1px}',
+        '.card[data-ui="simple"] .whatsnew{margin-top:2px}',
+        '.card[data-ui="simple"] .fc-bars{height:10px}',
+        '.card[data-ui="simple"] .fc-proj{margin-top:1px}',
+        '.card[data-ui="simple"] .streakbar{padding:1px 10px}',
+        '.card[data-ui="simple"] .goal{padding:4px 11px}',
+        '.card[data-ui="simple"] .foot{padding-top:0}',
         '.card[data-ui="simple"].goal-open .goal{display:block}',
         '@media (prefers-reduced-motion:reduce){.wr-goal-fill,.wr-goal-btn{transition:none}}',
         // 3.9.0: the year in points (Advanced only): 53 weeks of small cells,
@@ -17937,10 +18144,12 @@
         const uiBtn = el('button', { class: 'uimode', type: 'button', 'aria-pressed': 'false', title: 'Switch between Simple and Advanced', 'aria-label': 'Switch between Simple and Advanced', text: 'advanced' });
         const rgbBtn = el('button', { class: 'rgbbtn', type: 'button', 'aria-pressed': 'false', title: 'Cycle the accent color through the hue wheel (RGB)', 'aria-label': 'Toggle RGB accent cycling', text: 'rgb' });
         const autoPill = el('span', { class: 'autopill', 'data-auto': 'on', text: 'AUTO ON' });
+        // 3.44.0: quick tasks only pill in the header.
+        const quickPill = el('span', { class: 'quickpill', hidden: true, text: 'QUICK ONLY', title: 'Quick tasks only: Daily set, claims, Read to earn and check-in. No searches.' });
         const edgePill = el('span', { class: 'edgepill', hidden: true, text: 'Edge mode', title: 'Edge blocks the Rewards page. The tasks run from Bing with the site API.' });
         const head = el('div', { class: 'head' },
             el('div', { class: 'mark' }, icon('trophy', 20)),
-            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, el('span', { class: 'subtitle', text: 'runs by itself' }), edgePill)),
+            el('div', { class: 'headtext' }, title, el('div', { class: 'subrow' }, autoPill, quickPill, el('span', { class: 'subtitle', text: 'runs by itself' }), edgePill)),
             rgbBtn,
             uiBtn,
             minBtn
@@ -18186,9 +18395,11 @@
         const fcAvg = el('span', { class: 'fc-avg', text: '' });
         const fcBars = el('div', { class: 'fc-bars', role: 'img', 'aria-label': 'Points earned on the last 14 days' });
         const fcLine = el('div', { class: 'fc-line', text: '' });
+        // 3.44.0: the 7 and 30 day points projection under the 14 day bars.
+        const fcProj = el('div', { class: 'fc-proj', hidden: true, text: '' });
         const forecastCard = el('section', { class: 'forecastcard', hidden: true, 'aria-label': 'Points history and forecast' },
             el('div', { class: 'fc-head' }, el('span', { class: 'fc-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'fc-title', text: 'Points forecast' }), fcAvg),
-            fcBars, fcLine);
+            fcBars, fcLine, fcProj);
         // 3.0.2: Advanced shows the streak calendar: the current month with the
         // streak days and the points days marked.
         const streakCalHead = el('div', { class: 'section-label streakcal-head', text: 'Streak calendar' });
@@ -18270,6 +18481,9 @@
         // 3.14.0: Advanced only: a test notification.
         const testNotifyBtn = el('button', { class: 'autoday testnotify', type: 'button', title: 'Send a test notification to check the browser allows them' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'test notification' }));
+        // 3.44.0: quick tasks only: the fast tasks, no searches, no Explore, no punch cards.
+        const quickBtn = el('button', { class: 'autoday quickonly', type: 'button', 'aria-pressed': 'false', title: 'Quick tasks only: Daily set, claims, Read to earn, check-in and More activities. No searches, no Explore cards, no punch cards.' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'quick tasks only' }));
         // 2.51.0: Advanced only: retries, fail streak, auto starts and the last run.
         const debugLine = el('div', { class: 'debugline', hidden: true, text: '' });
         // 3.0.4: the Diagnose box: version, page, GM functions and a storage
@@ -18287,6 +18501,9 @@
         // 2.94.0: Simple streak guard: a clear warning when the streak is at
         // risk or the Daily set is not done and the Bing day is almost over.
         const guardLine = el('div', { class: 'guardline', hidden: true, 'data-level': 'risk' });
+        // 3.44.0: the streak alert line: late in the day with today not done, or
+        // streak protection off. The guard card wins when the streak is at risk.
+        const streakAlertLine = el('div', { class: 'streakalert', hidden: true, 'data-level': 'today', text: '' });
         // 2.88.0: Simple shows one small pill with today's points and the streak.
         const simpleStat = el('div', { class: 'simplestat', hidden: true, text: '', title: "Today's points from your Rewards account" });
         // 2.89.0: Simple shows the points left today in one more small pill.
@@ -18412,6 +18629,14 @@
             wrGoal,
             el('div', { class: 'wr-foot' }, wrTasks, wrCopy, wrSave, wrSay, wrCsv));
 
+        // 3.44.0: Advanced only: where the points came from this week.
+        const srcSum = el('span', { class: 'src-sum', text: '' });
+        const srcList = el('div', { class: 'src-list', role: 'list', 'aria-label': 'Points by source this week' });
+        const srcFoot = el('div', { class: 'src-foot', text: '' });
+        const sourceCard = el('section', { class: 'sourcecard', hidden: true, 'aria-label': 'Points by source' },
+            el('div', { class: 'src-head' }, el('span', { class: 'src-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'src-title', text: 'Points by source' }), srcSum),
+            srcList, srcFoot);
+
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
         upd.insertBefore(updDot, upd.firstChild);
@@ -18476,11 +18701,13 @@
         card.insertBefore(yearMapHead, streakCalHead);
         card.insertBefore(yearMap, streakCalHead);
         card.insertBefore(guardLine, riskLine);
+        card.insertBefore(streakAlertLine, riskLine);
         card.insertBefore(streakBar, guardLine);
         const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
         card.insertBefore(pills, weekLine);
         card.insertBefore(runNow, autoDay);
         card.insertBefore(testNotifyBtn, autoDay);
+        card.insertBefore(quickBtn, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(agentCard, resetNode);
@@ -18489,6 +18716,7 @@
         card.insertBefore(reportCard, todayBox);
         card.insertBefore(weekCard, todayBox);
         card.insertBefore(weekRecapCard, todayBox);
+        card.insertBefore(sourceCard, todayBox);
         card.insertBefore(installHelp, foot);
         card.insertBefore(diagBox, goalBox);
 
@@ -18513,7 +18741,7 @@
 
         refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         Object.assign(refs, { warmupCard: warmupCard, wuDay: wuDay, wuLine: wuLine, wuRail: wuRail, wuFill: wuFill, wuDays: wuDays, wuEnd: wuEnd, healthCard: healthCard, hlScore: hlScore, hlLevel: hlLevel, hlBar: hlBar, hlFill: hlFill, hlWarn: hlWarn, hlTips: hlTips, hlParts: hlPartNodes });
-        Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine });
+        Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine, fcProj: fcProj });
         refs.actLog = actLog;
         refs.lastAct = lastAct;
         refs.goalRedeem = goalRedeem;
@@ -18525,6 +18753,8 @@
         refs.goalForecast = goalForecast;
         refs.runNow = runNow;
         refs.testNotify = testNotifyBtn;
+        refs.quickBtn = quickBtn;
+        refs.quickPill = quickPill;
         refs.diagBox = diagBox;
         refs.diagBtn = diagBtn;
         refs.doneBtn = doneBtn;
@@ -18536,6 +18766,11 @@
         refs.history = historyNode;
         refs.valueBox = valueNode;
         refs.guardLine = guardLine;
+        refs.streakAlertLine = streakAlertLine;
+        refs.sourceCard = sourceCard;
+        refs.srcSum = srcSum;
+        refs.srcList = srcList;
+        refs.srcFoot = srcFoot;
         refs.todayPlan = todayPlanNode;
         refs.tpSum = tpSum;
         refs.tpList = tpList;
@@ -18778,6 +19013,9 @@
         });
         testNotifyBtn.addEventListener('click', function () {
             testNotify();
+        });
+        quickBtn.addEventListener('click', function () {
+            toggleQuickOnly();
         });
         tabTitleBtn.addEventListener('click', function () {
             state.tabTitle = !state.tabTitle;
@@ -19241,6 +19479,12 @@
             refs.autoPill.setAttribute('data-auto', autoState);
             refs.autoPill.textContent = autoState === 'on' ? 'AUTO ON' : (autoState === 'paused' ? 'PAUSED' : 'AUTO OFF');
         }
+        if (refs.quickPill) refs.quickPill.hidden = !state.quickOnly;
+        if (refs.quickBtn) {
+            refs.quickBtn.setAttribute('aria-pressed', state.quickOnly ? 'true' : 'false');
+            refs.quickBtn.classList.toggle('on', !!state.quickOnly);
+        }
+        if (refs.card) refs.card.setAttribute('data-quick', state.quickOnly ? 'true' : 'false');
         if (refs.signinWarn) {
             const needSignIn = state.paused === 'signin' || (typeof bingSignedOut !== 'undefined' && bingSignedOut && stats.signedIn !== false);
             refs.signinWarn.hidden = !needSignIn;
@@ -19324,6 +19568,8 @@
         paintWarmup();
         paintHealth();
         paintForecast();
+        paintSources();
+        paintStreakAlert();
         paintWeekRecap();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
@@ -19594,6 +19840,14 @@
                         return streakGuard(stats, Date.now(), doneToday);
                     })() : null,
                     forecast: (typeof pointsForecast === 'function' && stats.signedIn !== false) ? pointsForecast(readPtsHistory(), todayKey(), stats.points, catalog) : null,
+                    projection: (typeof pointsProjection === 'function' && stats.signedIn !== false) ? pointsProjection(readPtsHistory(), todayKey(), stats.points) : null,
+                    sources: (typeof pointsBySource === 'function' && stats.signedIn !== false) ? pointsBySource(Date.now()) : null,
+                    streakAlert: (typeof streakAlert === 'function' && stats.signedIn !== false) ? (function () {
+                        const dsDone = stats.dailySetDone != null && stats.dailySetMax != null && Number(stats.dailySetDone) >= Number(stats.dailySetMax);
+                        const doneToday = dailyDoneToday() || searchesLeft(stats) === 0 || dsDone || !!(stats.streakProtection && stats.streakProtection.todayDone);
+                        return streakAlert(stats, Date.now(), doneToday);
+                    })() : null,
+                    quick: !!state.quickOnly,
                     week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? weekRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     month: (typeof monthRecap === 'function' && stats.signedIn !== false) ? monthRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     year: (typeof yearRecap === 'function' && stats.signedIn !== false) ? yearRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
@@ -19664,6 +19918,7 @@
             },
             stop: function () { stopRun(); return true; },
             daily: function () { runDailyNow(); return true; },
+            quick: function () { toggleQuickOnly(); return true; },
             snooze: function () { snoozeAuto(); return true; },
             tomorrow: function () { pauseUntilTomorrow(); return true; },
             goal: function () { openGoalPicker(); return true; },
@@ -19849,8 +20104,12 @@
                 warmupBlocks: warmupBlocks,
                 healthScore: healthScore,
                 pointsForecast: pointsForecast,
+                pointsProjection: pointsProjection,
+                pointsBySource: pointsBySource,
                 nextGiftCard: nextGiftCard,
                 streakGuard: streakGuard,
+                streakAlert: streakAlert,
+                toggleQuickOnly: toggleQuickOnly,
                 streakDailyDue: streakDailyDue,
                 streakInfo: streakInfo,
                 readPtsHistory: readPtsHistory,

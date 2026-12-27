@@ -1,5 +1,5 @@
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.43.0';
+    const VERSION = '3.44.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -160,6 +160,7 @@
     // read live from the signed-in account; nothing here is a sample number.
     const GOAL_KEY = 'ra_goal_v1';       // { kind: 'reward'|'custom', id, title, points }
     const PTS_KEY = 'ra_pts_v1';         // { 'YYYY-MM-DD': { points, lifetime, today } } last 60 days
+    const SRC_KEY = 'ra_src_v1';         // 3.44.0: { 'YYYY-MM-DD': { kind: pts } } points by source, last 60 days
     const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
@@ -168,9 +169,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
         { v: '3.43.0', text: 'modules, short docs, safer update' },
-        { v: '3.42.0', text: 'flat points notice' },
-        { v: '3.41.0', text: 'target eta' }
+        { v: '3.42.0', text: 'flat points notice' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -229,6 +230,7 @@
         notify: false,       // 2.43.0: notifications off by default (silent mode)
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
+        quickOnly: false,    // 3.44.0: only the fast tasks: Daily set, claims, Read to earn, check-in, More activities
         dailyOnlyAt: 0,      // 2.43.0: when the hidden dashboard worker started (claim grace)
         claimWorkerAt: 0,    // 2.43.0: last time a claim worker was opened
         claimCheckDay: '',   // 2.43.0: Bing day of the last claim check (no API number)
