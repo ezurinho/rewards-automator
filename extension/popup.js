@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.30.0';
+let version = '3.31.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.31.0', text: 'copy today' },
   { v: '3.30.0', text: 'stat color cues' },
-  { v: '3.29.0', text: 'clickable stats' },
-  { v: '3.28.0', text: 'yesterday delta' }
+  { v: '3.29.0', text: 'clickable stats' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -276,6 +276,8 @@ function paint() {
     slEl.hidden = bits.length === 0;
     slEl.textContent = bits.length ? bits.join(' · ') : '';
   }
+  const cdEl = $('copyday');
+  if (cdEl) cdEl.hidden = !(st && st.today != null);
   const mmEl = $('monthmini');
   if (mmEl) {
     const mo2 = st && st.month ? st.month : null;
@@ -694,6 +696,14 @@ async function init() {
   setInterval(refresh, 1500);
 }
 
+$('copyday').addEventListener('click', async function () {
+  const st = status || {};
+  const text = 'today ' + (st.today != null ? fmt(st.today) : '–') + ' pts · daily set ' + (st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–') + ' · streak ' + (st.streak != null ? fmt(st.streak) : '–') + ' days · ' + (st.points != null ? fmt(st.points) + ' pts total' : '–');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+  this.textContent = ok ? 'copied ✓' : 'copy failed';
+  setTimeout(() => { this.textContent = 'copy today'; }, 1800);
+});
 document.querySelectorAll('.stat[data-act]').forEach(function (n) {
   n.addEventListener('click', function () { command(n.getAttribute('data-act')); });
 });

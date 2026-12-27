@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Copy today (3.31.0)
+
+- The popup `#copyday` button: copies `today <n> pts · daily set <done>/<max> · streak <n> days · <points> pts total` and flashes `copied ✓`.
+
 ## Stat color cues (3.30.0)
 
 - The popup sets `data-good="true"` on `#left` (leftPoints 0), `#dset` (done >= max) and `#claim` (claimable > 0); CSS `.stat .v[data-good="true"] { color: #5fd08a; }`.
