@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.13.0
+// @version      3.14.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.13.0';
+    const VERSION = '3.14.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' },
         { v: '3.13.0', text: 'word packs, your level, run done note' },
-        { v: '3.12.0', text: 'my search words, target bar, reset, snooze' },
-        { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' }
+        { v: '3.12.0', text: 'my search words, target bar, reset, snooze' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -1516,6 +1516,15 @@
         if (!state.notify) return;
         if (typeof GM_notification !== 'function') return;
         try { GM_notification({ title: title, text: text, timeout: 6000, silent: true }); } catch (e) { /* not available */ }
+    }
+    // 3.14.0: a test notification: checks the browser allows them.
+    function testNotify() {
+        if (typeof GM_notification !== 'function') { flashStatus('Notifications not available'); return false; }
+        try {
+            GM_notification({ title: 'Rewards Automator', text: 'Test notification: this is how a run note looks.', timeout: 6000, silent: true });
+            flashStatus('Test notification sent');
+            return true;
+        } catch (e) { flashStatus('Notifications not available'); return false; }
     }
 
     // ---- query corpus ------------------------------------------------------
@@ -12717,6 +12726,24 @@
         if (coupon > 0) parts.push('coupon ' + coupon + ' pts off one reward this month');
         return { on: true, name: t.name, level: t.level, cap: t.cap, coupon: coupon, line: parts.join(' · ') };
     }
+    // 3.14.0: the monthly level requirements (Microsoft Rewards status levels
+    // page): Silver at 500 points a month, Gold at 750 points a month.
+    const TIER_NEED = { 1: 500, 2: 750, 3: 0 };
+    const TIER_BONUS = { 1: 60, 2: 180, 3: 420 };
+    function tierNext(tier, monthPoints, level) {
+        const t = tierOf(tier != null && String(tier).trim() !== '' ? tier : level);
+        if (!t) return { on: false, next: '', need: 0, have: 0, left: 0, pct: 0, bonus: 0, line: '' };
+        const raw = Number(monthPoints);
+        const have = Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
+        const bonus = TIER_BONUS[t.level] || 0;
+        if (t.level >= 3) return { on: true, next: '', need: 0, have: have, left: 0, pct: 100, bonus: bonus, line: 'Gold kept · 750 pts a month' };
+        const need = TIER_NEED[t.level] || 500;
+        const next = t.level === 1 ? 'Silver' : 'Gold';
+        const left = Math.max(0, need - have);
+        const pct = Math.min(100, Math.round(have / need * 100));
+        const line = next + ' at ' + fmtPts(need) + ' pts this month · ' + (left > 0 ? fmtPts(left) + ' to go' : 'done');
+        return { on: true, next: next, need: need, have: have, left: left, pct: pct, bonus: bonus, line: line };
+    }
     function parseLevelInfo(html) {
         const raw = (typeof flightText === 'function' ? flightText(html) : '') || String(html == null ? '' : html);
         const text = raw.replace(/\\"/g, '"');
@@ -17020,6 +17047,10 @@
         '.tier-title{flex:1;min-width:0;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}',
         '.tier-name{font:800 12px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass)}',
         '.tier-line{margin-top:4px;font-size:11px;font-weight:700;line-height:1.35;color:var(--dim);text-wrap:pretty}',
+        '.tier-next{margin-top:3px;font-size:11px;font-weight:800;line-height:1.35;color:var(--ink);text-wrap:pretty}',
+        '.clearwords{margin-left:6px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--dim);font-size:10px;font-weight:800;line-height:1.4;cursor:pointer}',
+        '.clearwords:hover{color:var(--ink);border-color:var(--brass)}',
+        '.clearwords[hidden]{display:none}',
     ].join('\n');
 
     // ---- UI construction ---------------------------------------------------
@@ -17681,10 +17712,11 @@
         const customInput = el('input', { class: 'customq', type: 'text', autocomplete: 'off', maxlength: '300', placeholder: 'e.g. recipes, football, python', title: 'Your own search words, comma separated. They mix with the built-in searches.', value: state.customQueries || '' });
         // 3.13.0: the word count and the word packs: one click fills the field.
         const customCount = el('span', { class: 'customq-count', text: '' });
+        const clearWordsBtn = el('button', { class: 'clearwords', type: 'button', hidden: true, title: 'Clear My search words' }, el('span', { text: 'clear' }));
         const wordPackSel = el('select', { class: 'wordpack', 'aria-label': 'Word pack', title: 'Fill the field with a pack of search words' },
             el('option', { value: 'custom', text: 'custom' }),
             WORD_PACKS.map(function (p, i) { return el('option', { value: String(i), text: p[1] }); }));
-        const customField = el('div', { class: 'field custom' }, el('label', {}, icon('globe', 13), el('span', { text: 'My search words' }), customCount), customInput, wordPackSel);
+        const customField = el('div', { class: 'field custom' }, el('label', {}, icon('globe', 13), el('span', { text: 'My search words' }), customCount, clearWordsBtn), customInput, wordPackSel);
         const grid = el('div', { class: 'grid' },
             field('Desktop', 'monitor', 'desktopCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
             field('Mobile', 'phone', 'mobileCount', { min: '0', max: String(MAX_COUNT), step: '1' }),
@@ -17810,9 +17842,10 @@
         // monthly coupon. Advanced only; hidden when the tier is unknown.
         const tierName = el('span', { class: 'tier-name', text: '' });
         const tierLine = el('div', { class: 'tier-line', text: '' });
+        const tierNextLine = el('div', { class: 'tier-next', text: '' });
         const tierCard = el('section', { class: 'tiercard', hidden: true, 'aria-label': 'Your level' },
             el('div', { class: 'tier-head' }, el('span', { class: 'tier-title', text: 'Your level' }), tierName),
-            tierLine);
+            tierLine, tierNextLine);
         const valueHead = el('div', { class: 'section-label', text: 'Best value' });
         const valueNode = el('div', { class: 'valuebox', hidden: true, role: 'group', 'aria-label': 'Best value rewards' });
         const dailyNode = el('div', { class: 'dailyline', 'data-daily': 'idle' });
@@ -17860,11 +17893,19 @@
         // claims right now, the same as the Tampermonkey menu item.
         const runNow = el('button', { class: 'autoday runnow', type: 'button', title: 'Do the Daily set, the open activities and the claims now' },
             el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'run daily tasks now' }));
+        // 3.14.0: Advanced only: a test notification.
+        const testNotifyBtn = el('button', { class: 'autoday testnotify', type: 'button', title: 'Send a test notification to check the browser allows them' },
+            el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { text: 'test notification' }));
         // 2.51.0: Advanced only: retries, fail streak, auto starts and the last run.
         const debugLine = el('div', { class: 'debugline', hidden: true, text: '' });
         // 3.0.4: the Diagnose box: version, page, GM functions and a storage
         // test. It shows only after the Diagnose menu command or button.
         const diagBox = el('div', { class: 'diagbox', hidden: true, role: 'status', 'aria-live': 'polite', text: '' });
+        diagBox.title = 'Click to copy';
+        diagBox.addEventListener('click', function () {
+            if (!diagOpen) return;
+            copyText(diagLines().join('\n')).then(function (ok) { flashStatus(ok ? 'Diagnose copied' : 'Copy failed'); });
+        });
 
         const status = el('div', { class: 'status', role: 'status', text: 'Ready.' });
         // 2.87.0: Simple shows the streak warning when the day is close to its end.
@@ -18061,6 +18102,7 @@
         const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
         card.insertBefore(pills, weekLine);
         card.insertBefore(runNow, autoDay);
+        card.insertBefore(testNotifyBtn, autoDay);
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(agentCard, resetNode);
@@ -18104,6 +18146,7 @@
         refs.goalPick = goalPick;
         refs.goalForecast = goalForecast;
         refs.runNow = runNow;
+        refs.testNotify = testNotifyBtn;
         refs.diagBox = diagBox;
         refs.diagBtn = diagBtn;
         refs.doneBtn = doneBtn;
@@ -18198,10 +18241,12 @@
         refs.gapPreset = gapSel;
         refs.customQueries = customInput;
         refs.customCount = customCount;
+        refs.clearWords = clearWordsBtn;
         refs.wordPack = wordPackSel;
         refs.tierCard = tierCard;
         refs.tierName = tierName;
         refs.tierLine = tierLine;
+        refs.tierNext = tierNextLine;
 
         // ---- events ----
         modes.addEventListener('click', function (ev) {
@@ -18350,6 +18395,9 @@
             const started = runDailyNow();
             try { flashStatus(started ? 'Daily tasks started.' : 'Daily tasks could not start.'); } catch (e) { /* optional */ }
         });
+        testNotifyBtn.addEventListener('click', function () {
+            testNotify();
+        });
         tabTitleBtn.addEventListener('click', function () {
             state.tabTitle = !state.tabTitle;
             save();
@@ -18434,6 +18482,7 @@
             if (refs.customCount) {
                 const cw = parseCustomQueries(state.customQueries).length;
                 refs.customCount.textContent = cw === 0 ? 'no words' : (cw + (cw === 1 ? ' word' : ' words'));
+                if (refs.clearWords) refs.clearWords.hidden = cw === 0;
             }
             if (refs.wordPack) {
                 const wi = wordPackAt(state.customQueries);
@@ -18448,6 +18497,12 @@
             save();
             render();
             flashStatus('Word pack added');
+        });
+        clearWordsBtn.addEventListener('click', function () {
+            state.customQueries = '';
+            save();
+            render();
+            flashStatus('Search words cleared');
         });
         resetSettingsBtn.addEventListener('click', function () {
             if (Date.now() < resetArmUntil) {
@@ -18953,6 +19008,7 @@
         if (refs.customCount) {
             const cw = parseCustomQueries(state.customQueries).length;
             refs.customCount.textContent = cw === 0 ? 'no words' : (cw + (cw === 1 ? ' word' : ' words'));
+            if (refs.clearWords) refs.clearWords.hidden = cw === 0;
         }
         if (refs.wordPack) {
             const wi = wordPackAt(state.customQueries);
@@ -18965,6 +19021,8 @@
                 refs.tierName.textContent = ti.name;
                 refs.tierLine.textContent = ti.line;
                 refs.tierCard.setAttribute('data-level', String(ti.level));
+                const tn = tierNext(stats.tier, stats.month, stats.tierLevel);
+                if (refs.tierNext) refs.tierNext.textContent = tn.on ? tn.line : '';
             }
         }
         if (refs.gapPreset) {
@@ -19159,6 +19217,7 @@
                     pausedKind: state.pausedKind || '',
                     snoozeMin: clampInt(state.snoozeMin, 5, 720, 60),
                     tier: (typeof tierInfo === 'function' ? tierInfo(stats.tier, stats.tierLevel) : null),
+                    tierNext: (typeof tierNext === 'function' ? tierNext(stats.tier, stats.month, stats.tierLevel) : null),
                     weekTarget: (function () {
                         const t = Math.max(0, Number(state.weeklyTarget) || 0);
                         const pts = (typeof weekPts === 'function') ? weekPts(readPtsHistory(), todayKey()) : null;
@@ -19448,6 +19507,8 @@
                 wordPackWords: wordPackWords,
                 wordPackAt: wordPackAt,
                 tierInfo: tierInfo,
+                tierNext: tierNext,
+                testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,
                 resetSettings: resetSettings,

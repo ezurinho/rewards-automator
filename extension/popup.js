@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.13.0';
+let version = '3.14.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,9 +31,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' },
   { v: '3.13.0', text: 'word packs, your level, run done note' },
-  { v: '3.12.0', text: 'my search words, target bar, reset, snooze' },
-  { v: '3.11.0', text: 'snooze, weekly target, settings backup, gap presets' }
+  { v: '3.12.0', text: 'my search words, target bar, reset, snooze' }
 ];
 function agoText(at) {
   const t = Number(at) || 0;
@@ -186,9 +186,10 @@ function paint() {
   const tierEl = $('tier');
   if (tierEl) {
     const ti = st && st.tier && st.tier.on ? st.tier : null;
+    const tn = st && st.tierNext && st.tierNext.on ? st.tierNext : null;
     tierEl.hidden = !ti;
     tierEl.textContent = ti ? ti.name : '';
-    if (ti) tierEl.title = ti.line || '';
+    if (ti) tierEl.title = (ti.line || '') + (tn ? ' · ' + tn.line : '');
   }
   $('susp').hidden = !suspended;
   $('appeal').hidden = !suspended;

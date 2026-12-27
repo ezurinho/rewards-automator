@@ -1,4 +1,15 @@
 # Changelog
+## 3.14.0 - 2026-12-26
+
+- **Level progress.** `tierNext(tier, monthPoints, level)` returns `{ on, next, need, have, left, pct, bonus, line }`: Member shows `Silver at 500 pts this month · 340 to go` (or `· done`), Silver shows `Gold at 750 pts this month · 150 to go`, Gold shows `Gold kept · 750 pts a month`. `TIER_NEED` 500 / 750 and `TIER_BONUS` 60 / 180 / 420 come from the Microsoft Rewards status levels page. The level card adds the `.tier-next` line; the popup header title adds the same line; the hook payload adds `tierNext`.
+- **Clear search words.** A `clear` button (`.clearwords`) sits next to the word count in the `My search words` label. It hides when there are no words; clicking it empties the field, saves, renders and flashes `Search words cleared`.
+- **Test notification.** Advanced adds a `test notification` button (`.testnotify`): `testNotify()` sends one test note (`Test notification: this is how a run note looks.`) and flashes `Test notification sent` (or `Notifications not available`).
+- **Copy diagnose.** Click the diagnose box to copy its text (`Diagnose copied`); the box title says `Click to copy`.
+- **UI and docs.** The level progress line sits under the level line; the clear button sits at the right of the `My search words` label; the test notification button sits after `run daily tasks now`. `docs/SAFETY.md` has a **Level progress, clear words, test notification and copy diagnose** section; `docs/AGENT.md` covers `tierNext`, `TIER_NEED`, `TIER_BONUS`, `testNotify` and the clear button; `docs/research/round-3.14.0.md` has the research and design.
+- **Edge gates.** `tools/agent-gate.mjs` adds 4 checks: `tierNext`, `clearWords`, `testNotify` and `diagCopy` (63 total). `tools/popup-gate.mjs` adds 1 check: `popupTierNext` (38 total). `tools/render.mjs` adds the `levelProgress` case with two screenshots (`panel-level-progress-advanced-1440x900.png`, `panel-clear-words-advanced-1440x900.png`).
+- **What's new note.** The note now reads `New in 3.14.0: level progress, clear words, test note, copy diagnose · word packs, your level, run done note · my search words, target bar, reset, snooze`.
+- **Tests:** 977 checks (18 new in `tests/round3140.test.js`). Offline only. Research: `docs/research/round-3.14.0.md`.
+
 ## 3.13.0 - 2026-12-26
 
 - **Word packs.** Advanced adds a `Word pack` select under `My search words` with 6 packs of 8 words: `Food`, `Travel`, `Tech`, `Sports`, `Movies` and `Nature` (`WORD_PACKS`, `wordPackWords(i)`, `wordPackAt(text)`). Picking a pack fills the field, saves it and flashes `Word pack added`. The select shows `custom` when the words are your own. The label shows the word count: `no words`, `1 word` or `3 words`.

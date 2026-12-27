@@ -3,7 +3,7 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.13.0",
+ "version": "3.14.0",
  "kinds": [
   "fix",
   "timing",
@@ -13,7 +13,7 @@
   {
    "name": "hook",
    "ok": true,
-   "detail": "{\"version\":\"3.13.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
+   "detail": "{\"version\":\"3.14.0\",\"gate\":{\"edge\":\"159.0.4402.78\",\"at\":\"2026-12-25\",\"kinds\":[\"fix\",\"timing\",\"earn\"],\"ok\":true}}"
   },
   {
    "name": "cardHidden",
@@ -103,7 +103,7 @@
   {
    "name": "warmup",
    "ok": true,
-   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":{\"day\":3,\"days\":3,\"maxSearches\":20,\"gapMin\":60000,\"gapMax\":150000,\"extras\":\"light\",\"punch\":true,\"quest\":false,\"label\":\"plus punch cards\",\"at\":1798221600000,\"until\":1798480800000},\"w4\":null,\"cap1\":10,\"d1\":122036,\"b1\":1331444,\"blocks1\":[true,true,true,true,true],\"blocks2\":[false,true,true,true],\"blocks3\":[false,false,true,true]}"
+   "detail": "{\"w1\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"w2\":{\"day\":2,\"days\":3,\"maxSearches\":15,\"gapMin\":90000,\"gapMax\":180000,\"extras\":\"light\",\"punch\":false,\"quest\":false,\"label\":\"plus explore and more activities\",\"at\":1798221600000,\"until\":1798480800000},\"w3\":{\"day\":3,\"days\":3,\"maxSearches\":20,\"gapMin\":60000,\"gapMax\":150000,\"extras\":\"light\",\"punch\":true,\"quest\":false,\"label\":\"plus punch cards\",\"at\":1798221600000,\"until\":1798480800000},\"w4\":null,\"cap1\":10,\"d1\":224930,\"b1\":1971033,\"blocks1\":[true,true,true,true,true],\"blocks2\":[false,true,true,true],\"blocks3\":[false,false,true,true]}"
   },
   {
    "name": "warmupSkip",
@@ -123,7 +123,7 @@
   {
    "name": "back",
    "ok": true,
-   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.13.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
+   "detail": "{\"backShown\":true,\"backTxt\":\"I'm back\",\"backOk\":true,\"backWarm\":1,\"backBannerHidden\":true,\"backAuto\":true,\"backAutoCleared\":true,\"backAutoWarm\":1,\"ext\":{\"version\":\"3.14.0\",\"warmup\":1,\"daySearches\":0,\"health\":75},\"hookBack\":true}"
   },
   {
    "name": "forecast",
@@ -148,7 +148,7 @@
   {
    "name": "weekCard",
    "ok": true,
-   "detail": "{\"wShown\":true,\"wDelta\":\"+200 pts vs last week\",\"wDeltaKind\":\"up\",\"wThis\":\"+900 pts\",\"wPrev\":\"+700 pts\",\"wBest\":\"180 pts\",\"wBestLabel\":\"best · 12/22\",\"wStreak\":\"111 days\",\"wGoalTitle\":\"no goal yet\",\"wGoalBtn\":\"set goal\",\"wOldLine\":false,\"wOldCard\":false,\"wCsv\":\"export CSV\",\"wFormOpen\":true,\"wGoalOpen\":true,\"wAdvShown\":true,\"wAdvOld\":false,\"wTitle\":\"this week +900 pts · avg 129/day · last week +700 pts · +200 pts vs last week · best day 180 pts on 12/22 · streak 111 days · Dec 19 – Dec 25\",\"wWhats\":\"3.13.0:word packs, your level, run done note|3.12.0:my search words, target bar, reset, snooze|3.11.0:snooze, weekly target, settings backup, gap presets\"}"
+   "detail": "{\"wShown\":true,\"wDelta\":\"+200 pts vs last week\",\"wDeltaKind\":\"up\",\"wThis\":\"+900 pts\",\"wPrev\":\"+700 pts\",\"wBest\":\"180 pts\",\"wBestLabel\":\"best · 12/22\",\"wStreak\":\"111 days\",\"wGoalTitle\":\"no goal yet\",\"wGoalBtn\":\"set goal\",\"wOldLine\":false,\"wOldCard\":false,\"wCsv\":\"export CSV\",\"wFormOpen\":true,\"wGoalOpen\":true,\"wAdvShown\":true,\"wAdvOld\":false,\"wTitle\":\"this week +900 pts · avg 129/day · last week +700 pts · +200 pts vs last week · best day 180 pts on 12/22 · streak 111 days · Dec 19 – Dec 25\",\"wWhats\":\"3.14.0:level progress, clear words, test note, copy diagnose|3.13.0:word packs, your level, run done note|3.12.0:my search words, target bar, reset, snooze\"}"
   },
   {
    "name": "money",
@@ -248,12 +248,12 @@
   {
    "name": "pauseUntil",
    "ok": true,
-   "detail": "{\"puBefore\":{\"shown\":true,\"text\":\"pause until tomorrow\",\"pressed\":\"false\",\"on\":false},\"puUntil\":1798272000405,\"puAfter\":{\"until\":1798272000405,\"paused\":true,\"stored\":1798272000405,\"pressed\":\"true\",\"on\":true,\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"puEarly\":false,\"puStill\":true,\"puBack\":true,\"puDone\":{\"paused\":false,\"stored\":0,\"autoDaily\":true}}"
+   "detail": "{\"puBefore\":{\"shown\":true,\"text\":\"pause until tomorrow\",\"pressed\":\"false\",\"on\":false},\"puUntil\":1798272000549,\"puAfter\":{\"until\":1798272000549,\"paused\":true,\"stored\":1798272000549,\"pressed\":\"true\",\"on\":true,\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"puEarly\":false,\"puStill\":true,\"puBack\":true,\"puDone\":{\"paused\":false,\"stored\":0,\"autoDaily\":true}}"
   },
   {
    "name": "snooze",
    "ok": true,
-   "detail": "{\"snBefore\":{\"shown\":true,\"text\":\"pause 1 hour\",\"pressed\":\"false\",\"on\":false},\"snUntil\":1798225202000,\"snAfter\":{\"until\":1798225202000,\"paused\":true,\"stored\":1798225202000,\"kind\":\"snooze\",\"pressed\":\"true\",\"on\":true,\"status\":\"Paused for 1 hour · resumes at 13:00 (1h 00m).\"},\"snSimple\":{\"btn\":false,\"status\":\"Paused for 1 hour\"},\"snEarly\":false,\"snStill\":true,\"snBack\":true,\"snDone\":{\"paused\":false,\"stored\":0,\"kind\":\"\",\"autoDaily\":true},\"snTom\":{\"kind\":\"tomorrow\",\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"snTomBack\":true}"
+   "detail": "{\"snBefore\":{\"shown\":true,\"text\":\"pause 1 hour\",\"pressed\":\"false\",\"on\":false},\"snUntil\":1798225205000,\"snAfter\":{\"until\":1798225205000,\"paused\":true,\"stored\":1798225205000,\"kind\":\"snooze\",\"pressed\":\"true\",\"on\":true,\"status\":\"Paused for 1 hour · resumes at 13:00 (1h 00m).\"},\"snSimple\":{\"btn\":false,\"status\":\"Paused for 1 hour\"},\"snEarly\":false,\"snStill\":true,\"snBack\":true,\"snDone\":{\"paused\":false,\"stored\":0,\"kind\":\"\",\"autoDaily\":true},\"snTom\":{\"kind\":\"tomorrow\",\"status\":\"Paused until tomorrow · resumes at 02:00 (13h 59m).\"},\"snTomBack\":true}"
   },
   {
    "name": "weeklyTarget",
@@ -263,7 +263,7 @@
   {
    "name": "settingsBackup",
    "ok": true,
-   "detail": "{\"sbKeys\":\"autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries\",\"sbJson\":{\"app\":\"rewards-automator\",\"v\":1,\"version\":\"3.13.0\",\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"},\"sbNoProg\":true,\"sbBack\":{\"ok\":true,\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"extra\":{\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"}},\"sbBad\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbOther\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbClamp\":{\"ok\":true,\"state\":{\"dailyTarget\":1000,\"weeklyTarget\":5000,\"quietFrom\":23,\"quietTo\":24,\"minMs\":45000,\"maxMs\":45000,\"desktopCount\":100,\"mobileCount\":0},\"goal\":null,\"extra\":{}},\"sbBtns\":{\"copyShown\":true,\"copyText\":\"copy settings\",\"pasteShown\":true,\"pasteText\":\"paste settings\"},\"sbSimple\":{\"copy\":false,\"paste\":false},\"sbCopied\":\"Settings copied\",\"sbRestored\":\"Settings restored\"}"
+   "detail": "{\"sbKeys\":\"autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries\",\"sbJson\":{\"app\":\"rewards-automator\",\"v\":1,\"version\":\"3.14.0\",\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"},\"sbNoProg\":true,\"sbBack\":{\"ok\":true,\"goal\":{\"kind\":\"reward\",\"id\":\"g1\",\"title\":\"Test goal\",\"points\":500},\"extra\":{\"theme\":\"dark\",\"ui\":\"advanced\",\"rgb\":\"off\"}},\"sbBad\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbOther\":{\"ok\":false,\"error\":\"Not rewards-automator settings\"},\"sbClamp\":{\"ok\":true,\"state\":{\"dailyTarget\":1000,\"weeklyTarget\":5000,\"quietFrom\":23,\"quietTo\":24,\"minMs\":45000,\"maxMs\":45000,\"desktopCount\":100,\"mobileCount\":0},\"goal\":null,\"extra\":{}},\"sbBtns\":{\"copyShown\":true,\"copyText\":\"copy settings\",\"pasteShown\":true,\"pasteText\":\"paste settings\"},\"sbSimple\":{\"copy\":false,\"paste\":false},\"sbCopied\":\"Settings copied\",\"sbRestored\":\"Settings restored\"}"
   },
   {
    "name": "gapPresets",
@@ -288,7 +288,7 @@
   {
    "name": "snoozePresets",
    "ok": true,
-   "detail": "{\"spList\":\"15:15 min|60:1 hour|240:4 hours\",\"spLabel15\":\"15 min\",\"spLabel60\":\"1 hour\",\"spLabel240\":\"4 hours\",\"spLabel45\":\"45 min\",\"spLabel120\":\"2 hours\",\"spMs15\":900000,\"spMs60\":3600000,\"spAt15\":0,\"spAt60\":1,\"spAt240\":2,\"spAtNone\":-1,\"spBefore\":{\"shown\":true,\"value\":\"1\",\"opts\":[\"15 min\",\"1 hour\",\"4 hours\"],\"btn\":\"pause 1 hour\"},\"spAfter\":{\"min\":15,\"value\":\"0\",\"btn\":\"pause 15 min\"},\"spPaused\":{\"until\":1798222502000,\"kind\":\"snooze\",\"status\":\"Paused for 15 min · resumes at 12:15 (15m 00s).\"},\"spSimple\":{\"sel\":false,\"status\":\"Paused for 15 min\"},\"spCustom\":{\"value\":\"custom\",\"text\":\"45 min\",\"btn\":\"pause 45 min\"}}"
+   "detail": "{\"spList\":\"15:15 min|60:1 hour|240:4 hours\",\"spLabel15\":\"15 min\",\"spLabel60\":\"1 hour\",\"spLabel240\":\"4 hours\",\"spLabel45\":\"45 min\",\"spLabel120\":\"2 hours\",\"spMs15\":900000,\"spMs60\":3600000,\"spAt15\":0,\"spAt60\":1,\"spAt240\":2,\"spAtNone\":-1,\"spBefore\":{\"shown\":true,\"value\":\"1\",\"opts\":[\"15 min\",\"1 hour\",\"4 hours\"],\"btn\":\"pause 1 hour\"},\"spAfter\":{\"min\":15,\"value\":\"0\",\"btn\":\"pause 15 min\"},\"spPaused\":{\"until\":1798222508000,\"kind\":\"snooze\",\"status\":\"Paused for 15 min · resumes at 12:15 (15m 00s).\"},\"spSimple\":{\"sel\":false,\"status\":\"Paused for 15 min\"},\"spCustom\":{\"value\":\"custom\",\"text\":\"45 min\",\"btn\":\"pause 45 min\"}}"
   },
   {
    "name": "wordPacks",
@@ -304,6 +304,26 @@
    "name": "runDoneText",
    "ok": true,
    "detail": "{\"rd1\":\"Run finished: 5/5 searches · +120 pts today.\",\"rd2\":\"Run finished: 5/5 searches.\",\"rd3\":\"Run finished: 0/0 searches.\",\"rd4\":\"Run finished: 3/5 searches · +1,234 pts today.\",\"rd5\":\"Run finished: 0/0 searches.\"}"
+  },
+  {
+   "name": "tierNext",
+   "ok": true,
+   "detail": "{\"tnM\":{\"on\":true,\"next\":\"Silver\",\"need\":500,\"have\":160,\"left\":340,\"pct\":32,\"bonus\":60,\"line\":\"Silver at 500 pts this month · 340 to go\"},\"tnMHit\":{\"on\":true,\"next\":\"Silver\",\"need\":500,\"have\":500,\"left\":0,\"pct\":100,\"bonus\":60,\"line\":\"Silver at 500 pts this month · done\"},\"tnS\":{\"on\":true,\"next\":\"Gold\",\"need\":750,\"have\":600,\"left\":150,\"pct\":80,\"bonus\":180,\"line\":\"Gold at 750 pts this month · 150 to go\"},\"tnG\":{\"on\":true,\"next\":\"\",\"need\":0,\"have\":900,\"left\":0,\"pct\":100,\"bonus\":420,\"line\":\"Gold kept · 750 pts a month\"},\"tnNone\":{\"on\":false,\"next\":\"\",\"need\":0,\"have\":0,\"left\":0,\"pct\":0,\"bonus\":0,\"line\":\"\"},\"tnLvl\":{\"on\":true,\"next\":\"Gold\",\"need\":750,\"have\":100,\"left\":650,\"pct\":13,\"bonus\":180,\"line\":\"Gold at 750 pts this month · 650 to go\"},\"tnNull\":{\"on\":true,\"next\":\"Gold\",\"need\":750,\"have\":0,\"left\":750,\"pct\":0,\"bonus\":180,\"line\":\"Gold at 750 pts this month · 750 to go\"},\"tnBad\":{\"on\":true,\"next\":\"Silver\",\"need\":500,\"have\":0,\"left\":500,\"pct\":0,\"bonus\":60,\"line\":\"Silver at 500 pts this month · 500 to go\"},\"tnOver\":{\"on\":true,\"next\":\"Silver\",\"need\":500,\"have\":1234,\"left\":0,\"pct\":100,\"bonus\":60,\"line\":\"Silver at 500 pts this month · done\"},\"tnDom\":{\"shown\":true,\"text\":\"Gold at 750 pts this month · 150 to go\",\"card\":true},\"tnGold\":\"Gold kept · 750 pts a month\"}"
+  },
+  {
+   "name": "clearWords",
+   "ok": true,
+   "detail": "{\"cwBefore\":{\"shown\":true,\"text\":\"clear\",\"count\":\"2 words\"},\"cwAfter\":{\"value\":\"\",\"input\":\"\",\"count\":\"no words\",\"shown\":false,\"status\":\"Search words cleared\"},\"cwEmpty\":{\"shown\":false,\"count\":\"no words\"}}"
+  },
+  {
+   "name": "testNotify",
+   "ok": true,
+   "detail": "{\"btn\":\"test notification\",\"tnStatus\":\"Test notification sent\",\"tnOk\":true}"
+  },
+  {
+   "name": "diagCopy",
+   "ok": true,
+   "detail": "{\"shown\":true,\"title\":\"Click to copy\",\"text\":\"Rewards Automator v3.14.0\\npage: www.bing.com/\\npanel open: ye\",\"clip\":\"Rewards Automator v3.14.0\\r\\npage: www.bing.com/\\r\\npanel open: \",\"dgStatus\":\"Diagnose copied\"}"
   }
  ],
  "errors": []

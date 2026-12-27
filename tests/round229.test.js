@@ -24,8 +24,8 @@ const extractFn = (name) => {
 };
 
 test('2.31.0: metadata and version pin', () => {
-  assert.match(source, /@version\s+3.13.0/);
-  assert.match(source, /const VERSION = '3.13.0';/);
+  assert.match(source, /@version\s+3.14.0/);
+  assert.match(source, /const VERSION = '3.14.0';/);
 });
 
 test('2.31.0: totalsFromStats and totalsLine read live numbers only', () => {
