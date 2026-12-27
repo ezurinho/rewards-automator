@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.19.0
+// @version      3.20.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.19.0';
+    const VERSION = '3.20.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.20.0', text: 'quiz note' },
         { v: '3.19.0', text: 'compact popup, trend line' },
-        { v: '3.18.0', text: 'best streak, left today note' },
-        { v: '3.17.0', text: 'level bar, done tick, shortcut keys' }
+        { v: '3.18.0', text: 'best streak, left today note' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12127,6 +12127,16 @@
         }
         return { current: current, best: Math.max(best, current) };
     }
+    // 3.20.0: one note when the daily set has new cards for the day.
+    function quizNewNote(cards, st, day) {
+        if (!st || !st.notify) return '';
+        if (!day) return '';
+        if (st.quizSeenDay === day) return '';
+        const list = Array.isArray(cards) ? cards.filter(function (c) { return c && c.id; }) : [];
+        if (!list.length) return '';
+        const t = String(list[0].title || 'Daily set').replace(/\s+/g, ' ').trim();
+        return 'New quiz today: ' + t + (list.length > 1 ? ' (+' + (list.length - 1) + ' more)' : '');
+    }
     // 3.18.0: one note in the evening when the day still has tasks left.
     function leftTodayNote(plan, st, day, now) {
         if (!plan || !(Number(plan.left) > 0)) return false;
@@ -14882,6 +14892,12 @@
                     state.streakRiskDay = dailyDayKey();
                     try { save(); } catch (e) { /* optional */ }
                     try { notify('Rewards Automator', 'Streak at risk: do 1 search or the daily set to keep it.'); } catch (e) { /* optional */ }
+                }
+                const quizNote = quizNewNote(stats.dailySetCards, state, dailyDayKey());
+                if (quizNote) {
+                    state.quizSeenDay = dailyDayKey();
+                    try { save(); } catch (e) { /* optional */ }
+                    try { notify('Rewards Automator', quizNote); } catch (e) { /* optional */ }
                 }
                 refs.guardLine.hidden = !guard;
                 refs.guardLine.textContent = '';
@@ -19629,6 +19645,7 @@
                 stampLine: stampLine,
                 streakBest: streakBest,
                 leftTodayNote: leftTodayNote,
+                quizNewNote: quizNewNote,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,

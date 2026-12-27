@@ -1,4 +1,11 @@
 # Changelog
+## 3.20.0 - 2026-12-26
+
+- **New quiz note.** `quizNewNote(cards, st, day)` returns a note once a day when the daily set has cards and the day was not noted yet: `New quiz today: <first card title> (+N more)`. `render()` sends it and stores `state.quizSeenDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `quizNewNote` (73 total).
+- **What's new note.** The note now reads `New in 3.20.0: quiz note · compact popup, trend line · best streak, left today note`.
+- **Tests:** 1075 checks (11 new in `tests/round3200.test.js`). Offline only. Research: `docs/research/round-3.20.0.md`.
+
 ## 3.19.0 - 2026-12-26
 
 - **Compact popup.** A small `#mini` button in the header hides the secondary cards (warm-up, health, forecast, week, money, goal, agent, more, updates) and keeps today, the rail, the plan, the buttons and the meta. The choice is saved in `ra_popup_compact_v1`.

@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.19.0';
+let version = '3.20.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.20.0', text: 'quiz note' },
   { v: '3.19.0', text: 'compact popup, trend line' },
-  { v: '3.18.0', text: 'best streak, left today note' },
-  { v: '3.17.0', text: 'level bar, done tick, shortcut keys' }
+  { v: '3.18.0', text: 'best streak, left today note' }
 ];
 let badgeKey = '';
 function pushBadge() {
