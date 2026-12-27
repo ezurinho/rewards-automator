@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The goal note (3.27.0)
+
+- `goalNote(reached, goal, st, day)` returns `Goal reached: <title>` when `st.notify`, `reached.reached`, `goal` and `st.goalDoneDay !== day`. `render()` stores `state.goalDoneDay`; `__RA_AGENT__` exports `goalNote`.
+
 ## The weekly notes (3.26.0)
 
 - `weekSummaryNote(week, st, day, now)` returns `Last week: <n> pts` on Monday when `st.notify` and `st.weekSumDay !== day`.

@@ -12,7 +12,7 @@ rewards-automator.user.js   single file, no dependencies, installable as-is
 
 Edge blocks user scripts on `rewards.bing.com` (it is a restricted page, like the extension gallery), so Tampermonkey cannot run there. The **Rewards Automator** Edge extension does not need Tampermonkey: it loads the same script on `bing.com` and does the Rewards tasks with the site API from the Bing tab.
 
-1. Download `rewards-automator-extension-3.26.0.zip` from the [latest release](https://github.com/ezurinho/rewards-automator/releases/latest) and unzip it to a folder you keep (for example `Documents\RewardsAutomator`).
+1. Download `rewards-automator-extension-3.27.0.zip` from the [latest release](https://github.com/ezurinho/rewards-automator/releases/latest) and unzip it to a folder you keep (for example `Documents\RewardsAutomator`).
 2. Open Edge and type `edge://extensions` in the address bar.
 3. Turn on **Developer mode** (the switch on the left side).
 4. Click **Load unpacked** and pick the folder with `manifest.json` in it.
@@ -141,6 +141,7 @@ The card is dark by default ("midnight brass": deep blue-black surface, warm ivo
 | **update vX.Y.Z** | Shown only when GitHub has a newer release: one short changelog line and a download link. Tampermonkey updates the script by itself from `@updateURL`/`@downloadURL`, which point at the latest GitHub release asset. The button is a safe fallback: it downloads the tag-pinned file, checks it against that tag's `SHA256SUMS.txt`, checks the `@version` inside the file, and only then opens Tampermonkey's install page. A bad file is refused. Settings, goal, history and the claim log stay in `GM_setValue`, so the update keeps them. Hidden when the account is up to date or the check failed. |
 | **AI agent** (3.1.0) | A native AI agent that runs inside the script, offline, with no outside AI service. Every task attempt writes to the task journal (`ra_journal_v1`: type, result, points, time, endpoint or selector, error). The attribution engine shows what pays most, what fails and why, by hour and by day. Each round (every 6 hours, or **run now**) reads the journal, the account state and the attempts memory and proposes at most 4 small changes: fixes for failing tasks (a new selector or endpoint), better timing and new ways to earn. Every proposal goes through the gate: the guard (never redeem, never spend, never touch the account), the learned memory, the max 2 changes per round, the real Edge headless gate (`tools/agent-gate.mjs`, `agent-gate.json`) and the probe of the real page. Only what passes enters, with a version; the rest becomes learned. A change that does not help is rolled back after 2 days. The **AI agent** card in Advanced shows the round, what it learned, the proposals and the result; the popup shows the same card in a small form. Full guide: [docs/AGENT.md](docs/AGENT.md). |
 | **Warm-up, health score** (3.3.0) | After a suspension, **I'm back** in the red banner (panel or popup) clears the flag and starts a **3-day warm-up**: day 1 is 10 searches with 2 to 4 minute gaps and only the Daily set and claim; day 2 is 15 searches with 1.5 to 3 minute gaps plus Explore and More activities; day 3 is 20 searches with 1 to 2.5 minute gaps plus punch cards; day 4 is the normal pace. The agent can also notice the account is back by itself. The warm-up card shows in the panel and the popup. The **health score** (0 to 100) in Advanced and the popup scores gaps, failures, speed and hours, and warns when the pace is too fast. |
+| **Goal note** (3.27.0) | One note when the goal is reached: `Goal reached: 1 month Game Pass Ultimate`. |
 | **Weekly notes** (3.26.0) | One note on Monday with last week's points (`Last week: 840 pts`) and one at the end of the week when the weekly target is still short (`Weekly target: 120 pts to go`). |
 | **Settings line** (3.25.0) | The popup shows the active limits under the month line: `target 150 pts · weekend off · quiet 00–07`; the plan line has a tooltip. |
 | **Travel mode, month line** (3.24.0) | The menu shifts the evening note hour for your time zone (`Travel mode: note 1 hour later`, `Travel mode: off`) and the popup shows `this month 1,860 pts · 62% of 15,000 pts goal`. |
@@ -274,6 +275,13 @@ searches with 1 to 2.5 minute gaps plus punch cards; day 4 is the normal pace.
 The warm-up card shows the day, the cap and the slower gap in the panel and the
 popup. The **health score** (0 to 100) in Advanced and the popup scores gaps,
 failures, speed and hours, and warns when the pace is too fast.
+
+## What 3.27.0 changes
+
+- **Goal note.** `goalNote(reached, goal, st, day)` returns `Goal reached: <goal title>` once when the goal is reached (notes on). `render()` stores `state.goalDoneDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `goalNote` (80 total).
+- **What's new note.** The note now reads `New in 3.27.0: goal note · weekly note · settings line`.
+- **Tests:** 1132 checks (8 new in `tests/round3270.test.js`). Offline only.
 
 ## What 3.26.0 changes
 
