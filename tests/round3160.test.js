@@ -11,13 +11,13 @@
 // 8) the background takes the ra-badge message;
 // 9) the icon menu: the items, the click and the command;
 // 10) the manifest adds the contextMenus permission;
-// 11) the extension version is 3.26.0 everywhere;
-// 12) the extension popup shows the 3.26.0 what's new;
-// 13) the docs cover 3.26.0;
+// 11) the extension version is 3.27.0 everywhere;
+// 12) the extension popup shows the 3.27.0 what's new;
+// 13) the docs cover 3.27.0;
 // 14) the Edge gate tool covers the new check;
 // 15) the popup gate tool checks the badge push;
 // 16) the render tool moves the version pins;
-// 17) the package covers 3.26.0;
+// 17) the package covers 3.27.0;
 // 18) the what's new note stays short.
 
 const test = require('node:test');
@@ -30,13 +30,13 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 
 test('3.16.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.26\.0/);
-  assert.match(source, /const VERSION = '3\.26\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.26\.0', text: 'weekly note' \},\n\s*\{ v: '3\.25\.0', text: 'settings line' \},\n\s*\{ v: '3\.24\.0', text: 'travel mode, month line' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.27\.0/);
+  assert.match(source, /const VERSION = '3\.27\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.27\.0', text: 'goal note' \},\n\s*\{ v: '3\.26\.0', text: 'weekly note' \},\n\s*\{ v: '3\.25\.0', text: 'settings line' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.26.0', '3.25.0', '3.24.0']);
-  assert.equal(whats[0].text, 'weekly note');
+  assert.deepEqual(whats.map((w) => w.v), ['3.27.0', '3.26.0', '3.25.0']);
+  assert.equal(whats[0].text, 'goal note');
 });
 
 test('3.16.0: the userscript pushes today\'s points to the extension icon', () => {
@@ -127,35 +127,35 @@ test('3.16.0: the icon menu: the items, the click and the command', () => {
 test('3.16.0: the manifest adds the contextMenus permission', () => {
   const man = ext('manifest.json');
   assert.match(man, /"alarms",\n    "notifications",\n    "contextMenus",/);
-  assert.match(man, /"version": "3\.26\.0"/);
+  assert.match(man, /"version": "3\.27\.0"/);
 });
 
-test('3.16.0: the extension version is 3.26.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.26\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.26\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.26\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.26\.0</);
-  assert.match(ext('update.js'), /let version = '3\.26\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.26\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.26\.0/);
+test('3.16.0: the extension version is 3.27.0 everywhere', () => {
+  assert.match(ext('manifest.json'), /"version": "3\.27\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.27\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.27\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.27\.0</);
+  assert.match(ext('update.js'), /let version = '3\.27\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.27\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.27\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
-test('3.16.0: the extension popup shows the 3.26.0 what\'s new', () => {
+test('3.16.0: the extension popup shows the 3.27.0 what\'s new', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.26\.0', text: 'weekly note' \},\n\s*\{ v: '3\.25\.0', text: 'settings line' \},\n\s*\{ v: '3\.24\.0', text: 'travel mode, month line' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.27\.0', text: 'goal note' \},\n\s*\{ v: '3\.26\.0', text: 'weekly note' \},\n\s*\{ v: '3\.25\.0', text: 'settings line' \}\n\];/);
 });
 
-test('3.16.0: the docs cover 3.26.0', () => {
+test('3.16.0: the docs cover 3.27.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.16.0.md'), 'utf8');
   assert.match(readme, /\*\*Today's points on the icon, icon menu\*\* \(3\.16\.0\)/);
-  assert.match(readme, /## What 3\.26\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.26\.0\.zip/);
-  assert.match(changelog, /## 3\.26\.0 - 2026-12-26/);
+  assert.match(readme, /## What 3\.27\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.27\.0\.zip/);
+  assert.match(changelog, /## 3\.27\.0 - 2026-12-26/);
   assert.match(changelog, /paintBadge/);
   assert.match(changelog, /contextMenus/);
   assert.match(safety, /## Today's points on the icon and the icon menu/);
@@ -169,35 +169,35 @@ test('3.16.0: the docs cover 3.26.0', () => {
 
 test('3.16.0: the Edge gate tool covers the new check', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.26\.0'/);
+  assert.match(gate, /A\.version === '3\.27\.0'/);
   assert.match(gate, /window\.__RA_EXT_BADGE__ = function \(b\) \{ ibLog\.push\(b\); \};/);
   assert.match(gate, /add\('iconBadge', ibLog\.length === 1 && ibLog\[0\]\.today === 120 && ibLog\[0\]\.dailySetDone === 1 && ibLog\[0\]\.dailySetMax === 3 && ibLog\[0\]\.streak === 111 && ibLog\[0\]\.autoPaused === false,/);
-  assert.match(gate, /wWhats === '3\.26\.0:weekly note\|3\.25\.0:settings line\|3\.24\.0:travel mode, month line'/);
+  assert.match(gate, /wWhats === '3\.27\.0:goal note\|3\.26\.0:weekly note\|3\.25\.0:settings line'/);
 });
 
 test('3.16.0: the popup gate tool checks the badge push', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.26\.0'/);
+  assert.match(gate, /payload\.version === '3\.27\.0'/);
   assert.match(gate, /add\('popupBadge', Array\.isArray\(pa\.badge\) && pa\.badge\.length === 1 && pa\.badge\[0\]\.today === 120 && pa\.badge\[0\]\.dailySetDone === 1 && pa\.badge\[0\]\.dailySetMax === 3 && pa\.badge\[0\]\.streak === 111 && pa\.badge\[0\]\.autoPaused === false,/);
   assert.match(gate, /badge: \(window\.__popupLog \|\| \[\]\)\.filter\(\(m\) => m && m\.t === 'ra-badge'\)\.map\(\(m\) => m\.status\)/);
-  assert.match(gate, /po\.updateWhats\[0\] === '3\.26\.0weekly note' && po\.updateWhats\[1\] === '3\.25\.0settings line' && po\.updateWhats\[2\] === '3\.24\.0travel mode, month line'/);
+  assert.match(gate, /po\.updateWhats\[0\] === '3\.27\.0goal note' && po\.updateWhats\[1\] === '3\.26\.0weekly note' && po\.updateWhats\[2\] === '3\.25\.0settings line'/);
 });
 
 test('3.16.0: the render tool moves the version pins', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.26\.0: weekly note · settings line · travel mode, month line'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.26\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.26\\\.0/);
-  assert.match(render, /v\.simple\.whatsNewTitle === 'New in 3\.26\.0'/);
+  assert.match(render, /'New in 3\.27\.0: goal note · weekly note · settings line'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.27\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.27\\\.0/);
+  assert.match(render, /v\.simple\.whatsNewTitle === 'New in 3\.27\.0'/);
 });
 
-test('3.16.0: the package covers 3.26.0', () => {
+test('3.16.0: the package covers 3.27.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.26\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.26.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.26.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.27\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.27.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.27.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.26\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.27\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.15.0.zip')), false, 'the old zip is gone');
@@ -206,9 +206,9 @@ test('3.16.0: the package covers 3.26.0', () => {
 
 test('3.16.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.26.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.27.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.26.0: weekly note · settings line · travel mode, month line');
+  assert.equal(note, 'New in 3.27.0: goal note · weekly note · settings line');
 });
 
 const extractTop = (name) => {
@@ -240,7 +240,7 @@ test('3.16.0: the panel shows the stamps line in the level card', () => {
 test('3.16.0: the hook payload adds the today plan and the stamps', () => {
   assert.match(source, /tierPerks: \(typeof tierPerks === 'function' \? tierPerks\(stats\.tier, stats\.tierLevel, stats\.monthlyBonuses\) : null\),\n\s*plan: \(typeof todayPlan === 'function' \? \(function \(\) \{ const p = todayPlan\(stats, null\); return \{ left: p\.left, text: p\.text, ready: p\.ready \}; \}\)\(\) : null\),/);
   assert.match(source, /return \{ left: p\.left, text: p\.text, ready: p\.ready \}; \}\)\(\) : null\),\n\s*stamps: \(typeof stampLine === 'function' \? stampLine\(stats\.stamps\) : null\),/);
-  assert.match(source, /streakRiskNote: streakRiskNote,\n\s*stampLine: stampLine,\n\s*streakBest: streakBest,\n\s*leftTodayNote: leftTodayNote,\n\s*quizNewNote: quizNewNote,\n\s*targetDoneNote: targetDoneNote,\n\s*levelUpNote: levelUpNote,\n\s*doneChime: doneChime,\n\s*chime: chime,\n\s*travelHour: travelHour,\n\s*weekSummaryNote: weekSummaryNote,\n\s*weekEndNote: weekEndNote,\n\s*testNotify: testNotify,/);
+  assert.match(source, /streakRiskNote: streakRiskNote,\n\s*stampLine: stampLine,\n\s*streakBest: streakBest,\n\s*leftTodayNote: leftTodayNote,\n\s*quizNewNote: quizNewNote,\n\s*targetDoneNote: targetDoneNote,\n\s*levelUpNote: levelUpNote,\n\s*doneChime: doneChime,\n\s*chime: chime,\n\s*travelHour: travelHour,\n\s*weekSummaryNote: weekSummaryNote,\n\s*weekEndNote: weekEndNote,\n\s*goalNote: goalNote,\n\s*testNotify: testNotify,/);
 });
 
 test('3.16.0: the extension keyboard shortcuts', () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.26.0
+// @version      3.27.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.26.0';
+    const VERSION = '3.27.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.27.0', text: 'goal note' },
         { v: '3.26.0', text: 'weekly note' },
-        { v: '3.25.0', text: 'settings line' },
-        { v: '3.24.0', text: 'travel mode, month line' }
+        { v: '3.25.0', text: 'settings line' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -12127,6 +12127,14 @@
         }
         return { current: current, best: Math.max(best, current) };
     }
+    // 3.27.0: one note when the goal is reached.
+    function goalNote(reached, goal, st, day) {
+        if (!st || !st.notify) return '';
+        if (!day || !reached || !reached.reached || !goal) return '';
+        if (st.goalDoneDay === day) return '';
+        const t = (typeof goalTitleLive === 'function' ? goalTitleLive(goal) : String(goal.title || '')).trim();
+        return 'Goal reached: ' + (t || 'your goal');
+    }
     // 3.26.0: one note on Monday with last week's points.
     function weekSummaryNote(week, st, day, now) {
         if (!st || !st.notify) return '';
@@ -15466,6 +15474,12 @@
         }
         paintGoalChart();
         paintGoalSelect();
+        const gNote = goalNote(reached, goal, state, dailyDayKey());
+        if (gNote) {
+            state.goalDoneDay = dailyDayKey();
+            try { save(); } catch (e) { /* optional */ }
+            try { notify('Rewards Automator', gNote); } catch (e) { /* optional */ }
+        }
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
         if (refs.ball) {
@@ -19769,6 +19783,7 @@
                 travelHour: travelHour,
                 weekSummaryNote: weekSummaryNote,
                 weekEndNote: weekEndNote,
+                goalNote: goalNote,
                 testNotify: testNotify,
                 runDoneText: runDoneText,
                 weeklyTargetInfo: weeklyTargetInfo,

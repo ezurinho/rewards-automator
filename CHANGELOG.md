@@ -1,4 +1,11 @@
 # Changelog
+## 3.27.0 - 2026-12-26
+
+- **Goal note.** `goalNote(reached, goal, st, day)` returns `Goal reached: <goal title>` once when the goal is reached (notes on). `render()` stores `state.goalDoneDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `goalNote` (80 total).
+- **What's new note.** The note now reads `New in 3.27.0: goal note · weekly note · settings line`.
+- **Tests:** 1132 checks (8 new in `tests/round3270.test.js`). Offline only.
+
 ## 3.26.0 - 2026-12-26
 
 - **Weekly summary note.** `weekSummaryNote(week, st, day, now)` sends `Last week: 840 pts` once on Monday (needs notes on). `render()` stores `state.weekSumDay`.
