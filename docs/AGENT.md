@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Level chip and the redeem link (3.37.0)
+
+- The level badge text adds ` Math.round(tierNext.pct)%` when `tierNext.on`.
+- `#redeem` in the footer: `chrome.tabs.create({ url: 'https://rewards.bing.com/redeem' })` then closes the popup.
+
 ## Achievement badges (3.36.0)
 
 - The popup `#badges` row: chips from `tier.name`, `points` (>= 1000 / 10000) and `streak` (>= 7 / 30 / 100), max three; hidden when empty.

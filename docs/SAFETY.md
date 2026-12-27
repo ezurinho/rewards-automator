@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Level chip and the redeem link
+
+- The level badge chip shows the progress to the next level (e.g. `Gold 80%`).
+- The footer `Redeem` link opens the Rewards redeem page in a new tab; it is a plain link, no automation.
+
 ## Achievement badges
 
 - The popup shows up to three chips under the meta line: the level name, the points badge (1k or 10k) and the streak badge (7, 30 or 100 days). They come from the payload.

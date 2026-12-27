@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.36.0';
+let version = '3.37.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.37.0', text: 'level chip, redeem link' },
   { v: '3.36.0', text: 'achievement badges' },
-  { v: '3.35.0', text: 'streak milestone' },
-  { v: '3.34.0', text: 'save image' }
+  { v: '3.35.0', text: 'streak milestone' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -306,7 +306,7 @@ function paint() {
   if (bdEl) {
     const chips = [];
     if (st) {
-      if (st.tier && st.tier.name) chips.push(st.tier.name);
+      if (st.tier && st.tier.name) chips.push(st.tier.name + (st.tierNext && st.tierNext.on ? ' ' + Math.round(Number(st.tierNext.pct) || 0) + '%' : ''));
       if (st.points != null && Number(st.points) >= 10000) chips.push('10k pts');
       else if (st.points != null && Number(st.points) >= 1000) chips.push('1k pts');
       if (st.streak != null && Number(st.streak) >= 100) chips.push('100 days');
@@ -755,6 +755,10 @@ $('open').addEventListener('click', function () {
   } else {
     chrome.tabs.create({ url: 'https://www.bing.com/' });
   }
+  window.close();
+});
+$('redeem').addEventListener('click', function () {
+  chrome.tabs.create({ url: 'https://rewards.bing.com/redeem' });
   window.close();
 });
 $('check').addEventListener('click', async function () {

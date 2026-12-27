@@ -1,4 +1,11 @@
 # Changelog
+## 3.37.0 - 2026-12-26
+
+- **Level chip with progress.** The level badge chip shows the progress to the next level: `Gold 80%` (from `tierNext.pct`).
+- **Redeem link.** The popup footer adds a `Redeem` link that opens `https://rewards.bing.com/redeem` in a new tab.
+- **What's new note.** The note now reads `New in 3.37.0: level chip, redeem link · achievement badges · streak milestone`.
+- **Tests:** 1212 checks (8 new in `tests/round3370.test.js`). Offline only.
+
 ## 3.36.0 - 2026-12-26
 
 - **Achievement badges.** A `#badges` row under the popup meta shows up to three chips from the payload: the level name, `1k pts` / `10k pts` and `7 days` / `30 days` / `100 days`.
