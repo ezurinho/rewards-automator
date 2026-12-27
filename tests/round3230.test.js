@@ -5,9 +5,9 @@
 // 2) doneChime: sound on, plan done, once a day;
 // 3) the render plays the chime and the menu toggles the sound;
 // 4) the agent exports the helpers;
-// 5) the extension version is 3.27.0 everywhere and the popup what's new;
-// 6) the docs cover 3.27.0;
-// 7) the package covers 3.27.0;
+// 5) the extension version is 3.28.0 everywhere and the popup what's new;
+// 6) the docs cover 3.28.0;
+// 7) the package covers 3.28.0;
 // 8) the what's new note stays short.
 
 const test = require('node:test');
@@ -27,12 +27,12 @@ const extractFn = (name) => {
 const chimeLib = () => new Function(extractFn('doneChime') + '\nreturn doneChime;')();
 
 test('3.23.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.27\.0/);
-  assert.match(source, /const VERSION = '3\.27\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.28\.0/);
+  assert.match(source, /const VERSION = '3\.28\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.27.0', '3.26.0', '3.25.0']);
-  assert.equal(whats[0].text, 'goal note');
+  assert.deepEqual(whats.map((w) => w.v), ['3.28.0', '3.27.0', '3.26.0']);
+  assert.equal(whats[0].text, 'yesterday delta');
 });
 
 test('3.23.0: doneChime: sound on, plan done, once a day', () => {
@@ -60,42 +60,42 @@ test('3.23.0: the agent exports the helpers', () => {
   assert.match(source, /levelUpNote: levelUpNote,\n\s*doneChime: doneChime,\n\s*chime: chime,/);
 });
 
-test('3.23.0: the extension version is 3.27.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.27\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.27\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.27\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.27\.0</);
-  assert.match(ext('update.js'), /let version = '3\.27\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.27\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.27\.0/);
+test('3.23.0: the extension version is 3.28.0 everywhere and the popup what\'s new', () => {
+  assert.match(ext('manifest.json'), /"version": "3\.28\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.28\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.28\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.28\.0</);
+  assert.match(ext('update.js'), /let version = '3\.28\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.28\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.28\.0/);
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.27\.0', text: 'goal note' \},\n\s*\{ v: '3\.26\.0', text: 'weekly note' \},\n\s*\{ v: '3\.25\.0', text: 'settings line' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.28\.0', text: 'yesterday delta' \},\n\s*\{ v: '3\.27\.0', text: 'goal note' \},\n\s*\{ v: '3\.26\.0', text: 'weekly note' \}\n\];/);
 });
 
-test('3.23.0: the docs cover 3.27.0', () => {
+test('3.23.0: the docs cover 3.28.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.23.0.md'), 'utf8');
   assert.match(readme, /\*\*Done sound\*\* \(3\.23\.0\)/);
-  assert.match(readme, /## What 3\.27\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.27\.0\.zip/);
-  assert.match(changelog, /## 3\.27\.0 - 2026-12-26/);
+  assert.match(readme, /## What 3\.28\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.28\.0\.zip/);
+  assert.match(changelog, /## 3\.28\.0 - 2026-12-26/);
   assert.match(changelog, /doneChime\(st, plan, day\)/);
   assert.match(safety, /## The done sound/);
   assert.match(agentDoc, /## The done sound \(3\.23\.0\)/);
   assert.match(research, /# Round 3\.23\.0/);
 });
 
-test('3.23.0: the package covers 3.27.0', () => {
+test('3.23.0: the package covers 3.28.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.27\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.28\.0\.zip/);
 });
 
 test('3.23.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.27.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.28.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.27.0: goal note · weekly note · settings line');
+  assert.equal(note, 'New in 3.28.0: yesterday delta · goal note · weekly note');
 });

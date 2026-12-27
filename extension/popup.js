@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.27.0';
+let version = '3.28.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.28.0', text: 'yesterday delta' },
   { v: '3.27.0', text: 'goal note' },
-  { v: '3.26.0', text: 'weekly note' },
-  { v: '3.25.0', text: 'settings line' }
+  { v: '3.26.0', text: 'weekly note' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -231,6 +231,18 @@ function paint() {
   $('left').textContent = st && st.leftPoints != null ? fmt(st.leftPoints) + ' pts' : (st && st.left != null ? st.left + ' left' : '–');
   $('dset').textContent = st && st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–';
   $('claim').textContent = st && st.claimable != null ? fmt(st.claimable) + ' pts' : '–';
+  const ydeltaEl = $('ydelta');
+  if (ydeltaEl) {
+    const ydays = st && st.forecast && Array.isArray(st.forecast.days) ? st.forecast.days.filter(function (d) { return d.recorded; }) : [];
+    let ydelta = '–';
+    if (ydays.length >= 2) {
+      const yLast = Number(ydays[ydays.length - 1].earned) || 0;
+      const yPrev = Number(ydays[ydays.length - 2].earned) || 0;
+      const yDiff = yLast - yPrev;
+      ydelta = (yDiff > 0 ? '+' : '') + yDiff + ' pts';
+    }
+    ydeltaEl.textContent = ydelta;
+  }
 
   const todayN = st && st.today != null ? Number(st.today) : null;
   const leftN = st && st.leftPoints != null ? Number(st.leftPoints) : null;
