@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Save the summary as an image (3.34.0)
+
+- `summaryCardSvg(d)` returns an SVG card (400×356) with the title, the range and the rows (`thisPts`, `prevPts`, `best`, `streakDays`, `goalPct`).
+- `saveSummaryImage()` reads `lastSummary` (set in `paintWeekRecap`), draws the SVG to an 800×712 canvas and downloads `rewards-<day>.png`; flashes `Image saved`.
+
 ## Delta and month colors (3.33.0)
 
 - `#ydelta` sets `data-good` when the last recorded day is ahead of the one before; `#monthmini` sets `data-good` when `goal.reached`.
