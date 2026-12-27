@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.41.0';
+let version = '3.42.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -32,9 +32,9 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.42.0', text: 'flat points notice' },
   { v: '3.41.0', text: 'target eta' },
-  { v: '3.40.0', text: 'panel pace, copy pace' },
-  { v: '3.39.0', text: 'small popup, pace line' }
+  { v: '3.40.0', text: 'panel pace, copy pace' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -301,6 +301,13 @@ function paint() {
     rtEl.textContent = bits.join(' · ');
     rtEl.setAttribute('data-good', st && st.target && st.target.on && st.target.hit ? 'true' : 'false');
     rtEl.title = 'Points per minute today, the time saved today and the minutes to the daily target at this pace';
+  }
+  const flEl = $('flatline');
+  if (flEl) {
+    const flatN = st && st.flat != null ? Number(st.flat) || 0 : 0;
+    const showFlat = flatN >= 3;
+    flEl.hidden = !showFlat;
+    flEl.textContent = showFlat ? 'points flat ' + flatN + ' days — check your account' : '';
   }
   const cdEl = $('copyday');
   if (cdEl) cdEl.hidden = !(st && st.today != null);
@@ -747,6 +754,7 @@ $('copyday').addEventListener('click', async function () {
   const st = status || {};
   let text = 'today ' + (st.today != null ? fmt(st.today) : '–') + ' pts · daily set ' + (st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–') + ' · streak ' + (st.streak != null ? fmt(st.streak) : '–') + ' days · ' + (st.points != null ? fmt(st.points) + ' pts total' : '–');
   if (st.rate && Number(st.rate.perMin) > 0) text += ' · ' + Number(st.rate.perMin).toFixed(1) + ' pts/min';
+  if (st.eta && Number(st.eta.min) > 0) text += ' · ~' + Number(st.eta.min) + ' min to target';
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
   this.textContent = ok ? 'copied ✓' : 'copy failed';

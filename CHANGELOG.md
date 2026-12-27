@@ -1,4 +1,11 @@
 # Changelog
+## 3.42.0 - 2026-12-27
+
+- **Flat points notice.** `flatDays()` counts the days in a row with no new points; the payload field is `flat` and the popup shows `points flat 5 days — check your account` when it is 3 days or more (suspended account, signed out, or a broken run).
+- **Copy today adds the ETA.** `copy today` now ends with `· ~12 min to target` when the daily target ETA is set.
+- **What's new note.** The note now reads `New in 3.42.0: flat points notice · target eta · panel pace, copy pace`.
+- **Tests:** 1252 checks (8 new in `tests/round3420.test.js`). Offline only.
+
 ## 3.41.0 - 2026-12-27
 
 - **Target ETA.** `targetEta()` returns `{ left, min }`: minutes to the daily target at today's pace; the payload field is `eta` and both pace lines add `~12 min to target`.

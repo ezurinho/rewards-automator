@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.41.0
+// @version      3.42.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.41.0';
+    const VERSION = '3.42.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.42.0', text: 'flat points notice' },
         { v: '3.41.0', text: 'target eta' },
-        { v: '3.40.0', text: 'panel pace, copy pace' },
-        { v: '3.39.0', text: 'small popup, pace line' }
+        { v: '3.40.0', text: 'panel pace, copy pace' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -3373,6 +3373,20 @@
         if (typeof readWeekLog !== 'function' || typeof todayKey !== 'function') return 0;
         const row = (readWeekLog().days || {})[todayKey()];
         return Math.max(0, Number(row && row.savedSec) || 0);
+    }
+    // 3.42.0: days in a row with no new points (a quiet account or a broken run).
+    function flatDays() {
+        if (typeof readPtsHistory !== 'function' || typeof todayKey !== 'function') return 0;
+        const h = readPtsHistory();
+        const keys = Object.keys(h || {}).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey(); }).sort();
+        if (keys.length < 3) return 0;
+        let n = 0;
+        for (let i = keys.length - 1; i > 0; i -= 1) {
+            const cur = Number(h[keys[i]] && h[keys[i]].points) || 0;
+            const prev = Number(h[keys[i - 1]] && h[keys[i - 1]].points) || 0;
+            if (cur <= prev) n += 1; else break;
+        }
+        return n;
     }
     // 3.41.0: minutes to today's target at today's pace.
     function targetEta(now) {
@@ -19623,6 +19637,7 @@
                     })(),
                     rate: (typeof rateToday === 'function' ? rateToday(Date.now()) : null),
                     eta: (typeof targetEta === 'function' ? targetEta(Date.now()) : null),
+                    flat: (typeof flatDays === 'function' ? flatDays() : 0),
                     status: (typeof statusText === 'function' ? statusText() : ''),
                     at: stats.at || 0
                 };
