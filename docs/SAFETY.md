@@ -91,6 +91,12 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Pause from the popup, level perks and streak risk note
+
+- The **pause buttons** in the popup only pause auto on your computer: `pause 1 hour` stops searches for the snooze length and `pause until tomorrow` stops them until the Bing day resets. Auto comes back by itself. Nothing is sent to Bing or Rewards.
+- The **level perks** line only reads the level the Rewards page shows and the monthly bonus and level-up activities the script already counted (`stats.monthlyBonuses`). It makes no new request and changes nothing on the account.
+- The **streak risk note** is one browser notification a day, only when notes are on (`state.notify`) and the streak is at risk. It makes no request to Bing or Rewards.
+
 ## Level progress, clear words, test notification and copy diagnose
 
 - The **level progress** line only reads the level the Rewards page shows and the points the script already counted this month (`stats.month`). The monthly requirements (Silver 500 points, Gold 750 points) and the monthly bonus (60 / 180 / 420 points) come from the Microsoft Rewards status levels page. It makes no new request and changes nothing on the account.

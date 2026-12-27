@@ -1,4 +1,14 @@
 # Changelog
+## 3.15.0 - 2026-12-26
+
+- **Pause from the popup.** The popup adds a second row of buttons: `pause 1 hour` (`#snooze`) and `pause until tomorrow` (`#tomorrow`). They send `ra-cmd` with `snooze` and `tomorrow`; the extension hook adds `snooze()` (`snoozeAuto()`) and `tomorrow()` (`pauseUntilTomorrow()`). The buttons are disabled when there is no tab, the script is not injected, the page is blocked or the account is suspended.
+- **Level perks.** `tierPerks(tier, level, mb)` returns `{ on, bonus, acts, line }`: `monthly bonus +180 pts` (Member 60, Silver 180, Gold 420) and, when `mb.actions.need > 0`, `level-up activities 1/2`. The `.tier-perks` line sits under `.tier-next` in the level card; the hook payload adds `tierPerks`.
+- **Streak risk note.** `streakRiskNote(guard, st, day)` is true when the guard level is `risk`, notes are on (`st.notify`) and `st.streakRiskDay` is not today. `render()` sends one note: `Streak at risk: do 1 search or the daily set to keep it.` and stores `state.streakRiskDay = dailyDayKey()`.
+- **UI and docs.** The pause buttons sit in their own row under Start, Stop and Daily tasks; the perks line sits under the level progress line. `docs/SAFETY.md` has a **Pause from the popup, level perks and streak risk note** section; `docs/AGENT.md` covers `tierPerks`, `streakRiskNote`, `snooze()` and `tomorrow()`; `docs/research/round-3.15.0.md` has the research and design.
+- **Edge gates.** `tools/agent-gate.mjs` adds 3 checks: `tierPerks`, `hookPause` and `streakRiskNote` (66 total). `tools/popup-gate.mjs` adds 1 check: `popupPause` (39 total). `tools/render.mjs` adds the `levelPerks` checks and the `panel-level-perks-advanced-1440x900.png` screenshot.
+- **What's new note.** The note now reads `New in 3.15.0: pause from popup, level perks, streak note · level progress, clear words, test note, copy diagnose · word packs, your level, run done note`.
+- **Tests:** 996 checks (18 new in `tests/round3150.test.js`). Offline only. Research: `docs/research/round-3.15.0.md`.
+
 ## 3.14.0 - 2026-12-26
 
 - **Level progress.** `tierNext(tier, monthPoints, level)` returns `{ on, next, need, have, left, pct, bonus, line }`: Member shows `Silver at 500 pts this month · 340 to go` (or `· done`), Silver shows `Gold at 750 pts this month · 150 to go`, Gold shows `Gold kept · 750 pts a month`. `TIER_NEED` 500 / 750 and `TIER_BONUS` 60 / 180 / 420 come from the Microsoft Rewards status levels page. The level card adds the `.tier-next` line; the popup header title adds the same line; the hook payload adds `tierNext`.

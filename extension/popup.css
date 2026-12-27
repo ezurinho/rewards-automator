@@ -101,6 +101,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .status[data-tone="bad"] { border-color: rgba(239, 123, 107, .45); }
 
 .actions { display: flex; gap: 8px; margin: 10px 14px 0; }
+.actions.pause { margin-top: 8px; }
+.btn.small { height: 32px; font-size: 11.5px; }
 .btn {
   flex: 1; height: 38px; border-radius: 12px; cursor: pointer;
   font: 800 12.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;

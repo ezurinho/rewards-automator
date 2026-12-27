@@ -109,6 +109,12 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Pause from the popup, level perks and streak risk note (3.15.0)
+
+- The extension hook adds `snooze()` (`snoozeAuto()`) and `tomorrow()` (`pauseUntilTomorrow()`); the popup buttons `#snooze` (`pause 1 hour`) and `#tomorrow` (`pause until tomorrow`) send `ra-cmd` with `snooze` and `tomorrow`.
+- `tierPerks(tier, level, mb)` returns `{ on, bonus, acts, line }`: `monthly bonus +180 pts` (Member 60, Silver 180, Gold 420) and, when `mb.actions.need > 0`, `level-up activities 1/2`. The `.tier-perks` line sits under `.tier-next` in the level card; the hook payload adds `tierPerks`.
+- `streakRiskNote(guard, st, day)` is true when the guard level is `risk`, `st.notify` is on and `st.streakRiskDay` is not `day`. `render()` sends one note (`Streak at risk: do 1 search or the daily set to keep it.`) and stores `state.streakRiskDay = dailyDayKey()`.
+
 ## Level progress, clear words, test notification and copy diagnose (3.14.0)
 
 - `TIER_NEED = { 1: 500, 2: 750, 3: 0 }` and `TIER_BONUS = { 1: 60, 2: 180, 3: 420 }`. `tierNext(tier, monthPoints, level)` returns `{ on, next, need, have, left, pct, bonus, line }`: Member → `Silver at 500 pts this month · 340 to go` (or `· done`), Silver → `Gold at 750 pts this month · 150 to go`, Gold → `Gold kept · 750 pts a month`; `on` is false when the level is unknown. `pct` is 0–100 for the bar.
