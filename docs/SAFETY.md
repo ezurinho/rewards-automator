@@ -91,6 +91,11 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The level bar and the all done state
+
+- The popup shows a thin bar under the header with the monthly points to the next level (Member to Silver, Silver to Gold). It comes from the same page numbers the level card shows; it hides when there is no next level.
+- When the Today plan has nothing left (searches, Daily set, open activities and claims done), the popup plan line shows `✓ all done today` in green, the icon badge turns green and the icon tooltip adds `all done`. The numbers are the same ones the panel shows.
+
 ## Today's points on the icon and the icon menu
 
 - The extension icon shows today's points in a small badge: amber while the script runs, gray while auto is paused, `!` when the account is suspended and `1` when an update is ready. The number is the same `today` value the panel shows; it comes from the page, never from a new request.

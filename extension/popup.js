@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.16.0';
+let version = '3.17.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,16 +31,16 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.17.0', text: 'level bar, done tick, shortcut keys' },
   { v: '3.16.0', text: 'points on the icon, icon menu' },
-  { v: '3.15.0', text: 'pause from popup, level perks, streak note' },
-  { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' }
+  { v: '3.15.0', text: 'pause from popup, level perks, streak note' }
 ];
 let badgeKey = '';
 function pushBadge() {
   const st = status;
   if (!st || st.today == null || !tab || !injected) return;
-  const b = { today: st.today, dailySetDone: st.dailySetDone, dailySetMax: st.dailySetMax, streak: st.streak, autoPaused: !!st.autoPaused };
-  const key = [b.today, b.dailySetDone, b.dailySetMax, b.streak, b.autoPaused ? 1 : 0].join('|');
+  const b = { today: st.today, dailySetDone: st.dailySetDone, dailySetMax: st.dailySetMax, streak: st.streak, autoPaused: !!st.autoPaused, planLeft: st.plan && typeof st.plan.left === 'number' ? st.plan.left : null };
+  const key = [b.today, b.dailySetDone, b.dailySetMax, b.streak, b.autoPaused ? 1 : 0, b.planLeft].join('|');
   if (key === badgeKey) return;
   badgeKey = key;
   bg({ t: 'ra-badge', status: b });
@@ -203,6 +203,12 @@ function paint() {
     tierEl.textContent = ti ? ti.name : '';
     if (ti) tierEl.title = (ti.line || '') + (tn ? ' · ' + tn.line : '') + (tp ? ' · ' + tp.line : '') + (ts ? ' · ' + ts.line : '');
   }
+  const tierBar = $('tierBar');
+  if (tierBar) {
+    const tb = st && st.tierNext && st.tierNext.on ? st.tierNext : null;
+    tierBar.hidden = !tb;
+    if (tb) $('tierBarFill').style.width = Math.max(0, Math.min(100, Math.round(Number(tb.pct) || 0))) + '%';
+  }
   $('susp').hidden = !suspended;
   $('appeal').hidden = !suspended;
   $('suspBack').hidden = !suspended;
@@ -244,9 +250,12 @@ function paint() {
   }
   const planEl = $('plan');
   if (planEl) {
-    const ptxt = st && st.plan && st.plan.text ? String(st.plan.text) : '';
+    const p = st && st.plan ? st.plan : null;
+    const pDone = !!(p && p.ready && p.left === 0);
+    const ptxt = pDone ? '✓ all done today' : (p && p.text ? String(p.text) : '');
     planEl.hidden = !ptxt;
     planEl.textContent = ptxt;
+    planEl.setAttribute('data-done', pDone ? 'true' : 'false');
   }
   const meta = $('meta');
   if (meta) {

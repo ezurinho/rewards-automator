@@ -1,4 +1,13 @@
 # Changelog
+## 3.17.0 - 2026-12-26
+
+- **The level bar in the popup.** Under the header the popup shows a thin bar (`#tierBar`) with the progress to the next level, from `tierNext.pct` (`32%` for `Silver at 500 pts this month · 340 to go`). It hides when there is no next level.
+- **All done today.** `pushExtBadge()` adds `planLeft` (`todayPlan(stats, null).left`) to the badge push. When the today plan has nothing left (`plan.left === 0` and `plan.ready`) the popup plan line shows `✓ all done today` in green (`data-done`), the icon badge turns green (`#5fd08a`) and the icon tooltip adds `all done`.
+- **Shortcut hints.** The popup buttons show the key combo in the tooltip: `Start (Alt+Shift+S)`, `Stop (Alt+Shift+X)`, `Daily tasks (Alt+Shift+D)`, `Pause 1 hour (Alt+Shift+P)`, `Pause until tomorrow (Alt+Shift+T)`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `badgeDone` (70 total). `tools/popup-gate.mjs` adds 1 check: `popupDone` (43 total).
+- **What's new note.** The note now reads `New in 3.17.0: level bar, done tick, shortcut keys · points on the icon, icon menu · pause from popup, level perks, streak note`.
+- **Tests:** 1038 checks (18 new in `tests/round3170.test.js`). Offline only. Research: `docs/research/round-3.17.0.md`.
+
 ## 3.16.0 - 2026-12-26
 
 - **Today's points on the icon.** The extension icon shows today's points in a badge (`paintBadge`): suspended `!` (red), update ready `1`, today's points in amber `#e9b04a` (gray `#6f7787` while auto is paused), empty. The icon tooltip reads `Rewards Automator — today 120 pts · daily set 1/3 · streak 111 days`.

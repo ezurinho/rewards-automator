@@ -180,7 +180,7 @@ test('3.0.3: the streak calendar and the line are wired in the panel', () => {
   assert.match(source, /el\('span', \{ class: 'sc-lg today' \}, el\('i', \{ 'aria-hidden': 'true' \}\), el\('span', \{ text: 'today' \}\)\)/);
   assert.match(source, /const show = !!\(cal && \(cal\.streakDays > 0 \|\| cal\.doneCount > 0 \|\| cal\.hasData\)\);/);
   assert.match(source, /if \(refs\.streakCalHead\) refs\.streakCalHead\.hidden = !show;/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.17\.0', text: 'level bar, done tick, shortcut keys' \},\s*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \}\s*\];/);
 });
 
 test('3.0.3: the Simple pill drops the streak text and the pills share one row', () => {
@@ -240,6 +240,6 @@ test('3.0.3: the research doc covers the streak calendar and the line', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.16\.0/);
-  assert.match(source, /const VERSION = '3\.16\.0';/);
+  assert.match(source, /@version\s+3\.17\.0/);
+  assert.match(source, /const VERSION = '3\.17\.0';/);
 });

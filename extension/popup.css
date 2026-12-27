@@ -115,6 +115,21 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 }
 .week-bar.rec i { background: rgba(233, 176, 74, .85); }
 .week-bar.now i { background: #e9b04a; }
+.tierbar {
+  height: 4px;
+  margin: 0 14px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .07);
+  overflow: hidden;
+}
+.tierbar[hidden] { display: none; }
+.tierbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #e9b04a;
+}
+.plan[data-done="true"] { color: #5fd08a; }
 .plan {
   margin: 8px 14px 0;
   font-size: 11px;
