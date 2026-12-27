@@ -76,7 +76,7 @@ function settingsLib() {
   const keys = source.match(/const SETTINGS_KEYS = \[[^\]]*\];/);
   assert.ok(keys, 'SETTINGS_KEYS is in the userscript');
   const body = [
-    "const VERSION = '3.39.0';",
+    "const VERSION = '3.40.0';",
     'const MIN_DELAY = 45000;',
     'const MAX_COUNT = 100;',
     keys[0],
@@ -89,12 +89,12 @@ function settingsLib() {
 }
 
 test('3.12.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.39\.0/);
-  assert.match(source, /const VERSION = '3\.39\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.39\.0', text: 'small popup, pace line' \},\n\s*\{ v: '3\.38\.0', text: 'copy key' \},\n\s*\{ v: '3\.37\.0', text: 'level chip, redeem link' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.40\.0/);
+  assert.match(source, /const VERSION = '3\.40\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.40\.0', text: 'panel pace, copy pace' \},\n\s*\{ v: '3\.39\.0', text: 'small popup, pace line' \},\n\s*\{ v: '3\.38\.0', text: 'copy key' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  assert.deepEqual(whats.map((w) => w.v), ['3.39.0', '3.38.0', '3.37.0']);
-  assert.equal(whats[0].text, 'small popup, pace line');
+  assert.deepEqual(whats.map((w) => w.v), ['3.40.0', '3.39.0', '3.38.0']);
+  assert.equal(whats[0].text, 'panel pace, copy pace');
   assert.match(source, /snoozeMin: 60,\s*\/\/ 3\.12\.0: snooze length in minutes \(15, 60 or 240; 5 to 720\)/);
   assert.match(source, /customQueries: '',\s*\/\/ 3\.12\.0: the user's own search words, comma separated, mixed into the searches/);
   assert.match(source, /out\.snoozeMin = clampInt\(s && typeof s === 'object' && s\.snoozeMin != null \? s\.snoozeMin : 60, 5, 720, 60\);/);
@@ -236,7 +236,7 @@ test('3.12.0: settingsExport and settingsImport carry snoozeMin and customQuerie
   const st = { autoDaily: true, dailyTarget: 150, weeklyTarget: 900, weekendOff: true, quietHours: true, quietFrom: 22, quietTo: 6, minMs: 60000, maxMs: 120000, desktopCount: 5, mobileCount: 0, tabTitle: false, showGoals: true, hideDone: false, notify: false, snoozeMin: 15, customQueries: 'recipes, football' };
   const text = lib.settingsExport(st, null, { theme: 'dark', ui: 'simple', rgb: 'off' });
   const o = JSON.parse(text);
-  assert.equal(o.version, '3.39.0');
+  assert.equal(o.version, '3.40.0');
   assert.equal(o.state.snoozeMin, 15);
   assert.equal(o.state.customQueries, 'recipes, football');
   const r = lib.settingsImport(text);
@@ -291,13 +291,13 @@ test('3.12.0: the hook payload carries snoozeMin and the agent exports the helpe
 });
 
 test('3.12.0: the extension version is 3.12.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.39\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.39\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.39\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.39\.0</);
-  assert.match(ext('update.js'), /let version = '3\.39\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.39\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.39\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.40\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.40\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.40\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.40\.0</);
+  assert.match(ext('update.js'), /let version = '3\.40\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.40\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.40\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
@@ -305,7 +305,7 @@ test('3.12.0: the extension popup shows the snooze pill by length and the weekly
   const js = ext('popup.js');
   const html = ext('popup.html');
   const css = ext('popup.css');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.39\.0', text: 'small popup, pace line' \},\n\s*\{ v: '3\.38\.0', text: 'copy key' \},\n\s*\{ v: '3\.37\.0', text: 'level chip, redeem link' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.40\.0', text: 'panel pace, copy pace' \},\n\s*\{ v: '3\.39\.0', text: 'small popup, pace line' \},\n\s*\{ v: '3\.38\.0', text: 'copy key' \}\n\];/);
   assert.match(js, /const snoozeMin = st && st\.snoozeMin != null \? Number\(st\.snoozeMin\) \|\| 60 : 60;/);
   assert.match(js, /const snoozeTxt = snoozeMin >= 60 \? 'paused ' \+ Math\.round\(snoozeMin \/ 60\) \+ 'h' : 'paused ' \+ snoozeMin \+ 'm';/);
   assert.match(js, /snooze \? snoozeTxt : state === 'running' \? 'running'/);
@@ -329,7 +329,7 @@ test('3.12.0: the docs cover 3.12.0', () => {
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.12.0.md'), 'utf8');
   assert.match(readme, /\*\*My search words, weekly target progress, reset settings, snooze presets\*\* \(3\.12\.0\)/);
   assert.match(readme, /## What 3\.12\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.39\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.40\.0\.zip/);
   assert.match(changelog, /## 3\.12\.0 - 2026-12-26/);
   assert.match(changelog, /parseCustomQueries\(text\)/);
   assert.match(changelog, /weeklyTargetInfo\(weekPoints, target\)/);
@@ -345,7 +345,7 @@ test('3.12.0: the docs cover 3.12.0', () => {
 
 test('3.12.0: the Edge gate tool covers the new checks', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.39\.0'/);
+  assert.match(gate, /A\.version === '3\.40\.0'/);
   assert.match(gate, /A\.parseCustomQueries\(/);
   assert.match(gate, /A\.weeklyTargetInfo\(/);
   assert.match(gate, /A\.resetSettings|resetSettings/);
@@ -361,7 +361,7 @@ test('3.12.0: the Edge gate tool covers the new checks', () => {
 
 test('3.12.0: the popup gate tool checks the new popup parts in Edge', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.39\.0'/);
+  assert.match(gate, /payload\.version === '3\.40\.0'/);
   assert.match(gate, /payload\.snoozeMin === 60/);
   assert.match(gate, /weekTargetShown: shown\('weekTarget'\)/);
   assert.match(gate, /add\('popupSnooze15',/);
@@ -373,8 +373,8 @@ test('3.12.0: the popup gate tool checks the new popup parts in Edge', () => {
 
 test('3.12.0: the render tool covers the new case', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.39\.0: small popup, pace line · copy key · level chip, redeem link'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.39\.0'/);
+  assert.match(render, /'New in 3\.40\.0: panel pace, copy pace · small popup, pace line · copy key'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.40\.0'/);
   assert.match(render, /panel-search-words-advanced-1440x900\.png/);
   assert.match(render, /panel-reset-settings-advanced-1440x900\.png/);
   assert.match(render, /result\.customSnooze = \{/);
@@ -388,11 +388,11 @@ test('3.12.0: the render tool covers the new case', () => {
 
 test('3.12.0: the package covers 3.12.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.39\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.39.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.40\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.40.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.12.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.39\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.40\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.11.0.zip')), false, 'the old zip is gone');

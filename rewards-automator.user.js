@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.39.0
+// @version      3.40.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.39.0';
+    const VERSION = '3.40.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -206,9 +206,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.40.0', text: 'panel pace, copy pace' },
         { v: '3.39.0', text: 'small popup, pace line' },
-        { v: '3.38.0', text: 'copy key' },
-        { v: '3.37.0', text: 'level chip, redeem link' }
+        { v: '3.38.0', text: 'copy key' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -3367,6 +3367,12 @@
         const wu = (typeof warmupNow === 'function') ? warmupNow() : null;
         const cap = wu ? Math.min(SAFE_SEARCHES_PER_DAY, wu.maxSearches) : SAFE_SEARCHES_PER_DAY;
         return Math.max(0, cap - daySearches());
+    }
+    // 3.40.0: seconds saved today, from the week log.
+    function savedTodaySec() {
+        if (typeof readWeekLog !== 'function' || typeof todayKey !== 'function') return 0;
+        const row = (readWeekLog().days || {})[todayKey()];
+        return Math.max(0, Number(row && row.savedSec) || 0);
     }
     // 3.39.0: points per minute today, from the journal.
     function rateToday(now) {
@@ -14652,6 +14658,15 @@
                 }
             }
         }
+        if (refs.paceLine) {
+            const rt = (typeof rateToday === 'function') ? rateToday(Date.now()) : null;
+            const ss = (typeof savedTodaySec === 'function') ? savedTodaySec() : 0;
+            const bits = [];
+            if (rt && rt.perMin > 0) bits.push(rt.perMin.toFixed(1) + ' pts/min');
+            if (ss >= 5 && typeof savedTimeText === 'function') bits.push(savedTimeText(ss) + ' saved today');
+            refs.paceLine.hidden = bits.length === 0;
+            if (bits.length) refs.paceLine.textContent = bits.join(' · ');
+        }
         const rows = signedOut ? [] : bestValueRewards(catalog, 3);
         if (refs.valueLine) {
             refs.valueLine.hidden = !rows.length;
@@ -16635,7 +16650,9 @@
         // Simple: two small lines under the pills (this week's points and the
         // best value reward). Advanced hides them and shows the full blocks.
         '.weekline,.valueline{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;font-size:11px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty}',
-        '.weekline[hidden],.valueline[hidden]{display:none}',
+        '.weekline[hidden],.valueline[hidden],.paceline[hidden]{display:none}',
+        '.paceline{display:flex;width:fit-content;max-width:calc(100% - 28px);align-items:center;margin:6px 14px 0;font-size:11px;font-weight:700;color:var(--dim);line-height:1.35;text-wrap:pretty}',
+        '.card[data-ui="advanced"] .paceline{display:none}',
         '.card[data-ui="advanced"] .weekline,.card[data-ui="advanced"] .valueline{display:none}',
         '.card[data-ui="simple"] .history,.card[data-ui="simple"] .valuebox{display:none}',
         '.history{margin:8px 14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel2) 55%,transparent)}',
@@ -18235,6 +18252,8 @@
         // 2.90.0: Simple shows this week's points and the best value reward in two small lines.
         const weekLine = el('div', { class: 'weekline', hidden: true, text: '', title: 'Points earned on the days this script recorded in the last 7 days' });
         const valueLine = el('div', { class: 'valueline', hidden: true, text: '', title: 'The reward with the fewest points per dollar from your live catalog' });
+        // 3.40.0: Simple shows today's pace: points per minute and the time saved today.
+        const paceLine = el('div', { class: 'paceline', hidden: true, text: '', title: 'Points per minute today from the journal, and the time this script saved you today' });
         // 2.92.0: Simple shows the today plan: what is left to do today and
         // how much is left for the goal. Advanced has the Today block.
         const tpSum = el('span', { class: 'tp-sum', text: '' });
@@ -18403,6 +18422,7 @@
         card.insertBefore(leftStat, lastAct);
         card.insertBefore(weekLine, lastAct);
         card.insertBefore(valueLine, lastAct);
+        card.insertBefore(paceLine, lastAct);
         card.insertBefore(forecastCard, valueLine);
         card.insertBefore(historyHead, dailyNode);
         card.insertBefore(historyNode, dailyNode);
@@ -18470,6 +18490,7 @@
         refs.leftStat = leftStat;
         refs.weekLine = weekLine;
         refs.valueLine = valueLine;
+        refs.paceLine = paceLine;
         refs.history = historyNode;
         refs.valueBox = valueNode;
         refs.guardLine = guardLine;
