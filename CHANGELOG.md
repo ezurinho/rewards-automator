@@ -1,4 +1,11 @@
 # Changelog
+## 3.35.0 - 2026-12-26
+
+- **Streak milestone note.** `streakMilestone(days, seen)` returns the highest milestone reached (7, 30, 50, 100, 200, 365) above the last one seen; `render()` sends `Streak milestone: 100 days` once and stores `state.streakMile`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `streakMilestone` (82 total).
+- **What's new note.** The note now reads `New in 3.35.0: streak milestone · save image · delta color`.
+- **Tests:** 1196 checks (8 new in `tests/round3350.test.js`). Offline only.
+
 ## 3.34.0 - 2026-12-26
 
 - **Save the summary as an image.** The report card adds a `save image` button (`.wr-save`): `summaryCardSvg` draws the current view (week, month or year) on a dark card and `saveSummaryImage()` turns it into a PNG (`rewards-<day>.png`) and flashes `Image saved`.

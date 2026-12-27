@@ -91,6 +91,10 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The streak milestone note
+
+- When the streak reaches 7, 30, 50, 100, 200 or 365 days and the notes are on, one note says `Streak milestone: N days`. It is kept in `state.streakMile` so it is sent once.
+
 ## Save the summary as an image
 
 - The report card has a `save image` button: it draws the current view (week, month or year) on a dark card and downloads it as `rewards-<day>.png`. It runs in the page (SVG to canvas), no network.

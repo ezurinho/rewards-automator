@@ -177,7 +177,7 @@ test('3.0.5: the README, CHANGELOG and research doc cover the desktop app and mo
   assert.match(doc, /EdgA/);
   assert.match(doc, /CDP/);
   assert.match(doc, /RewardsAutomator\.exe/);
-  assert.match(source, /\/\/ @version\s+3\.34\.0/);
-  assert.match(source, /const VERSION = '3\.34\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.35\.0/);
+  assert.match(source, /const VERSION = '3\.35\.0';/);
   assert.match(readme, /desktop app, mobile searches/);
 });
