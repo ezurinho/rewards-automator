@@ -14,7 +14,7 @@
     </div>
     <div class="headtext">
       <h1>Rewards Automator</h1>
-      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><button class="mini" id="mini" type="button" title="Compact view" aria-pressed="false">▾</button><span class="sub" id="ver">v3.24.0</span><span class="sub" id="mode" hidden>Edge mode</span><span class="sub" id="tier" hidden></span></div>
+      <div class="subrow"><span class="pill" id="pill" data-state="idle">checking</span><button class="mini" id="mini" type="button" title="Compact view" aria-pressed="false">▾</button><span class="sub" id="ver">v3.25.0</span><span class="sub" id="mode" hidden>Edge mode</span><span class="sub" id="tier" hidden></span></div>
     </div>
   </header>
   <div class="tierbar" id="tierBar" hidden aria-hidden="true"><span class="tierbar-fill" id="tierBarFill"></span></div>
@@ -63,7 +63,7 @@
     </div>
   </section>
   <div class="rail" id="rail" hidden><span class="rail-fill" id="railFill"></span></div>
-  <p class="plan" id="plan" hidden></p>
+  <p class="plan" id="plan" hidden title="What is left today"></p>
 
   <p class="status" id="status">Open bing.com to start.</p>
   <div class="actions">
@@ -77,6 +77,7 @@
   </div>
   <div class="meta" id="meta" hidden></div>
   <p class="monthmini" id="monthmini" hidden></p>
+  <p class="setline" id="setline" hidden></p>
 
   <section class="risk" id="risk" hidden aria-label="Streak at risk">
     <div class="risk-head"><span class="risk-icon" aria-hidden="true">!</span><b class="risk-title" id="riskTitle">streak at risk</b><span class="risk-time" id="riskTime"></span></div>
@@ -152,7 +153,7 @@
 
   <section class="update" id="update" hidden aria-label="Version and updates">
     <div class="update-head"><span class="update-title">Version &amp; updates</span><span class="update-state" id="updateState" data-state="idle">not checked yet</span></div>
-    <div class="update-line" id="updateLine">v3.24.0</div>
+    <div class="update-line" id="updateLine">v3.25.0</div>
     <div class="update-meta" id="updateMeta">auto-check every 6 h</div>
     <div class="update-actions">
       <button class="update-btn" id="updateNow" type="button" hidden>Update now →</button>
@@ -165,7 +166,7 @@
   </section>
 
   <footer class="foot">
-    <span class="upd" id="upd">v3.24.0</span>
+    <span class="upd" id="upd">v3.25.0</span>
     <button id="check" class="link" type="button">Check for updates</button>
     <button id="open" class="link" type="button">Open bing.com</button>
   </footer>

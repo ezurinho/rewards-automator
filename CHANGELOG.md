@@ -1,4 +1,11 @@
 # Changelog
+## 3.25.0 - 2026-12-26
+
+- **Settings line in the popup.** `#setline` under the month line shows the active limits: `target 150 pts · weekend off · quiet 00–07`. It hides when none is on.
+- **Plan tooltip.** The `#plan` line has the title `What is left today`.
+- **What's new note.** The note now reads `New in 3.25.0: settings line · travel mode, month line · done sound`.
+- **Tests:** 1116 checks (8 new in `tests/round3250.test.js`). Offline only.
+
 ## 3.24.0 - 2026-12-26
 
 - **Travel mode.** `travelHour(h, shift)` moves the note hour by `state.travelShift` hours (between -12 and +12); `leftTodayNote` uses it for the 20:00 evening threshold. The menu has `Travel mode: note 1 hour later` (cycles +1 each click) and `Travel mode: off`.

@@ -130,6 +130,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
   background: #e9b04a;
 }
 .plan[data-done="true"] { color: #5fd08a; }
+.setline {
+  margin: 4px 14px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--dim);
+  text-wrap: pretty;
+}
 .monthmini {
   margin: 6px 14px 0;
   font-size: 11px;

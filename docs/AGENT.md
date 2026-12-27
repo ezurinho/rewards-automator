@@ -109,6 +109,11 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The settings line in the popup (3.25.0)
+
+- `#setline` under `#monthmini` joins the active limits from the payload: `target <points> pts`, `weekend off`, `quiet <from>–<to>`.
+- `#plan` has the title `What is left today`.
+
 ## Travel mode and the month line (3.24.0)
 
 - `travelHour(h, shift)` returns `((h + shift) % 24 + 24) % 24`; `leftTodayNote` uses it with `st.travelShift` against the 20:00 threshold. The menu items set `state.travelShift` (+1 per click, wraps at +12 to -12) and reset it to 0. `__RA_AGENT__` exports `travelHour`.
