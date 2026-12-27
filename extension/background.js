@@ -1,4 +1,4 @@
-// Rewards Automator 3.16.0 - Edge extension background (MV3 service worker).
+// Rewards Automator 3.17.0 - Edge extension background (MV3 service worker).
 // Injects the userscript on Bing pages, runs the GM_xmlhttpRequest calls with
 // the browser cookies, opens and closes the hidden work tabs, shows the
 // notifications and checks GitHub for a newer release.
@@ -23,9 +23,11 @@ let suspendBusy = false;
 const BADGE_ALARM = 'ra-badge';
 const BADGE_COLOR = '#e9b04a';
 const BADGE_PAUSED_COLOR = '#6f7787';
+const BADGE_DONE_COLOR = '#5fd08a';
 let updateNewer = false;
 let badgeToday = null;
 let badgePaused = false;
+let badgeDone = false;
 const MENU_ITEMS = [
     ['ra-start', 'Start', 'start'],
     ['ra-stop', 'Stop', 'stop'],
@@ -58,7 +60,7 @@ function paintBadge() {
         }
         if (badgeToday != null && badgeToday > 0) {
             chrome.action.setBadgeText({ text: String(Math.min(9999, Math.round(badgeToday))) });
-            chrome.action.setBadgeBackgroundColor({ color: badgePaused ? BADGE_PAUSED_COLOR : BADGE_COLOR });
+            chrome.action.setBadgeBackgroundColor({ color: badgeDone ? BADGE_DONE_COLOR : (badgePaused ? BADGE_PAUSED_COLOR : BADGE_COLOR) });
             return;
         }
         chrome.action.setBadgeText({ text: '' });
@@ -69,10 +71,12 @@ function setBadgeStatus(st) {
     const n = Math.max(0, Math.floor(Number(st.today) || 0));
     badgeToday = n;
     badgePaused = !!(st.paused || st.autoPaused);
+    badgeDone = n > 0 && st.planLeft === 0;
     paintBadge();
     const bits = ['today ' + n + ' pts'];
     if (st.dailySetDone != null && st.dailySetMax != null) bits.push('daily set ' + Number(st.dailySetDone) + '/' + Number(st.dailySetMax));
     if (st.streak != null) bits.push('streak ' + Number(st.streak) + ' days');
+    if (badgeDone) bits.push('all done');
     try { chrome.action.setTitle({ title: 'Rewards Automator — ' + bits.join(' · ') }); } catch (e) { /* ignore */ }
 }
 function bingTabs() {

@@ -11,13 +11,13 @@
 // 8) the background takes the ra-badge message;
 // 9) the icon menu: the items, the click and the command;
 // 10) the manifest adds the contextMenus permission;
-// 11) the extension version is 3.16.0 everywhere;
-// 12) the extension popup shows the 3.16.0 what's new;
-// 13) the docs cover 3.16.0;
+// 11) the extension version is 3.17.0 everywhere;
+// 12) the extension popup shows the 3.17.0 what's new;
+// 13) the docs cover 3.17.0;
 // 14) the Edge gate tool covers the new check;
 // 15) the popup gate tool checks the badge push;
 // 16) the render tool moves the version pins;
-// 17) the package covers 3.16.0;
+// 17) the package covers 3.17.0;
 // 18) the what's new note stays short.
 
 const test = require('node:test');
@@ -30,19 +30,19 @@ const source = fs.readFileSync(path.join(root, 'rewards-automator.user.js'), 'ut
 const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 
 test('3.16.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.16\.0/);
-  assert.match(source, /const VERSION = '3\.16\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\n\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \}\s*\];/);
+  assert.match(source, /\/\/ @version\s+3\.17\.0/);
+  assert.match(source, /const VERSION = '3\.17\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.17\.0', text: 'level bar, done tick, shortcut keys' \},\n\s*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \}\s*\];/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.16.0', '3.15.0', '3.14.0']);
-  assert.equal(whats[0].text, 'points on the icon, icon menu');
+  assert.deepEqual(whats.map((w) => w.v), ['3.17.0', '3.16.0', '3.15.0']);
+  assert.equal(whats[0].text, 'level bar, done tick, shortcut keys');
 });
 
 test('3.16.0: the userscript pushes today\'s points to the extension icon', () => {
   assert.match(source, /let extBadgeKey = '';\n\s*function pushExtBadge\(\) \{\n\s*if \(typeof window === 'undefined' \|\| !window\.__RA_EXT__ \|\| typeof window\.__RA_EXT_BADGE__ !== 'function'\) return;\n\s*if \(stats\.today == null\) return;/);
-  assert.match(source, /const b = \{\n\s*today: Number\(stats\.today\) \|\| 0,\n\s*dailySetDone: stats\.dailySetDone != null \? Number\(stats\.dailySetDone\) : null,\n\s*dailySetMax: stats\.dailySetMax != null \? Number\(stats\.dailySetMax\) : null,\n\s*streak: stats\.streak != null \? Number\(stats\.streak\) : null,\n\s*autoPaused: !!state\.autoPaused\n\s*\};/);
-  assert.match(source, /const key = \[b\.today, b\.dailySetDone, b\.dailySetMax, b\.streak, b\.autoPaused \? 1 : 0\]\.join\('\|'\);\n\s*if \(key === extBadgeKey\) return;\n\s*extBadgeKey = key;\n\s*try \{ window\.__RA_EXT_BADGE__\(b\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
+  assert.match(source, /const b = \{\n\s*today: Number\(stats\.today\) \|\| 0,\n\s*dailySetDone: stats\.dailySetDone != null \? Number\(stats\.dailySetDone\) : null,\n\s*dailySetMax: stats\.dailySetMax != null \? Number\(stats\.dailySetMax\) : null,\n\s*streak: stats\.streak != null \? Number\(stats\.streak\) : null,\n\s*autoPaused: !!state\.autoPaused,\n\s*planLeft: \(typeof todayPlan === 'function' \? todayPlan\(stats, null\)\.left : null\)\n\s*\};/);
+  assert.match(source, /const key = \[b\.today, b\.dailySetDone, b\.dailySetMax, b\.streak, b\.autoPaused \? 1 : 0, b\.planLeft\]\.join\('\|'\);\n\s*if \(key === extBadgeKey\) return;\n\s*extBadgeKey = key;\n\s*try \{ window\.__RA_EXT_BADGE__\(b\); \} catch \(e\) \{ \/\* optional \*\/ \}/);
   assert.match(source, /statusEl\.setAttribute\('data-tone', tone\);\n\s*pushExtBadge\(\);\n\s*\}/);
 });
 
@@ -53,8 +53,8 @@ test('3.16.0: the shim sends the ra-badge message', () => {
 
 test('3.16.0: the popup pushes the badge after each status read', () => {
   const js = ext('popup.js');
-  assert.match(js, /let badgeKey = '';\nfunction pushBadge\(\) \{\n  const st = status;\n  if \(!st \|\| st\.today == null \|\| !tab \|\| !injected\) return;\n  const b = \{ today: st\.today, dailySetDone: st\.dailySetDone, dailySetMax: st\.dailySetMax, streak: st\.streak, autoPaused: !!st\.autoPaused \};/);
-  assert.match(js, /const key = \[b\.today, b\.dailySetDone, b\.dailySetMax, b\.streak, b\.autoPaused \? 1 : 0\]\.join\('\|'\);\n  if \(key === badgeKey\) return;\n  badgeKey = key;\n  bg\(\{ t: 'ra-badge', status: b \}\);/);
+  assert.match(js, /let badgeKey = '';\nfunction pushBadge\(\) \{\n  const st = status;\n  if \(!st \|\| st\.today == null \|\| !tab \|\| !injected\) return;\n  const b = \{ today: st\.today, dailySetDone: st\.dailySetDone, dailySetMax: st\.dailySetMax, streak: st\.streak, autoPaused: !!st\.autoPaused, planLeft: st\.plan && typeof st\.plan\.left === 'number' \? st\.plan\.left : null \};/);
+  assert.match(js, /const key = \[b\.today, b\.dailySetDone, b\.dailySetMax, b\.streak, b\.autoPaused \? 1 : 0, b\.planLeft\]\.join\('\|'\);\n  if \(key === badgeKey\) return;\n  badgeKey = key;\n  bg\(\{ t: 'ra-badge', status: b \}\);/);
   assert.match(js, /suspended = !!\(sus && sus\.suspended\) \|\| !!\(status && status\.suspended\);\n  paint\(\);\n  pushBadge\(\);/);
 });
 
@@ -62,21 +62,23 @@ test('3.16.0: paintBadge: suspended, update, points, paused and empty', () => {
   const bg = ext('background.js');
   const m = bg.match(/function paintBadge\(\) \{[\s\S]*?\n\}/);
   assert.ok(m, 'paintBadge is in background.js');
-  const paint = new Function('suspendedFlag', 'updateNewer', 'badgeToday', 'badgePaused', 'BADGE_COLOR', 'BADGE_PAUSED_COLOR', 'chrome', m[0] + '\nreturn paintBadge;');
+  const paint = new Function('suspendedFlag', 'updateNewer', 'badgeToday', 'badgePaused', 'badgeDone', 'BADGE_COLOR', 'BADGE_PAUSED_COLOR', 'BADGE_DONE_COLOR', 'chrome', m[0] + '\nreturn paintBadge;');
   const mk = () => {
     const out = { text: null, color: null };
     const chrome = { action: { setBadgeText: (o) => { out.text = o.text; }, setBadgeBackgroundColor: (o) => { out.color = o.color; } } };
     return { out, chrome };
   };
-  const run = (suspendedFlag, updateNewer, badgeToday, badgePaused) => {
+  const run = (suspendedFlag, updateNewer, badgeToday, badgePaused, badgeDone) => {
     const { out, chrome } = mk();
-    paint(suspendedFlag, updateNewer, badgeToday, badgePaused, '#e9b04a', '#6f7787', chrome)();
+    paint(suspendedFlag, updateNewer, badgeToday, badgePaused, !!badgeDone, '#e9b04a', '#6f7787', '#5fd08a', chrome)();
     return out;
   };
   assert.deepEqual(run(true, true, 120, false), { text: '!', color: '#ef7b6b' });
   assert.deepEqual(run(false, true, 120, false), { text: '1', color: '#e9b04a' });
   assert.deepEqual(run(false, false, 120, false), { text: '120', color: '#e9b04a' });
   assert.deepEqual(run(false, false, 120, true), { text: '120', color: '#6f7787' });
+  assert.deepEqual(run(false, false, 120, false, true), { text: '120', color: '#5fd08a' });
+  assert.deepEqual(run(false, false, 0, false, true), { text: '', color: null });
   assert.deepEqual(run(false, false, 0, false), { text: '', color: null });
   assert.deepEqual(run(false, false, null, false), { text: '', color: null });
   assert.deepEqual(run(false, false, 123456, false), { text: '9999', color: '#e9b04a' });
@@ -87,7 +89,7 @@ test('3.16.0: paintBadge: suspended, update, points, paused and empty', () => {
 
 test('3.16.0: setBadgeStatus: today, the daily set, the streak and the icon tooltip', () => {
   const bg = ext('background.js');
-  assert.match(bg, /function setBadgeStatus\(st\) \{\n\s*if \(!st \|\| st\.today == null\) return;\n\s*const n = Math\.max\(0, Math\.floor\(Number\(st\.today\) \|\| 0\)\);\n\s*badgeToday = n;\n\s*badgePaused = !!\(st\.paused \|\| st\.autoPaused\);\n\s*paintBadge\(\);/);
+  assert.match(bg, /function setBadgeStatus\(st\) \{\n\s*if \(!st \|\| st\.today == null\) return;\n\s*const n = Math\.max\(0, Math\.floor\(Number\(st\.today\) \|\| 0\)\);\n\s*badgeToday = n;\n\s*badgePaused = !!\(st\.paused \|\| st\.autoPaused\);\n\s*badgeDone = n > 0 && st\.planLeft === 0;\n\s*paintBadge\(\);/);
   assert.match(bg, /const bits = \['today ' \+ n \+ ' pts'\];/);
   assert.match(bg, /if \(st\.dailySetDone != null && st\.dailySetMax != null\) bits\.push\('daily set ' \+ Number\(st\.dailySetDone\) \+ '\/' \+ Number\(st\.dailySetMax\)\);/);
   assert.match(bg, /if \(st\.streak != null\) bits\.push\('streak ' \+ Number\(st\.streak\) \+ ' days'\);/);
@@ -125,35 +127,35 @@ test('3.16.0: the icon menu: the items, the click and the command', () => {
 test('3.16.0: the manifest adds the contextMenus permission', () => {
   const man = ext('manifest.json');
   assert.match(man, /"alarms",\n    "notifications",\n    "contextMenus",/);
-  assert.match(man, /"version": "3\.16\.0"/);
+  assert.match(man, /"version": "3\.17\.0"/);
 });
 
-test('3.16.0: the extension version is 3.16.0 everywhere', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.16\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.16\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.16\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.16\.0</);
-  assert.match(ext('update.js'), /let version = '3\.16\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.16\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.16\.0/);
+test('3.16.0: the extension version is 3.17.0 everywhere', () => {
+  assert.match(ext('manifest.json'), /"version": "3\.17\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.17\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.17\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.17\.0</);
+  assert.match(ext('update.js'), /let version = '3\.17\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.17\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.17\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
 });
 
-test('3.16.0: the extension popup shows the 3.16.0 what\'s new', () => {
+test('3.16.0: the extension popup shows the 3.17.0 what\'s new', () => {
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \},\n\s*\{ v: '3\.14\.0', text: 'level progress, clear words, test note, copy diagnose' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.17\.0', text: 'level bar, done tick, shortcut keys' \},\n\s*\{ v: '3\.16\.0', text: 'points on the icon, icon menu' \},\n\s*\{ v: '3\.15\.0', text: 'pause from popup, level perks, streak note' \}\n\];/);
 });
 
-test('3.16.0: the docs cover 3.16.0', () => {
+test('3.16.0: the docs cover 3.17.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.16.0.md'), 'utf8');
   assert.match(readme, /\*\*Today's points on the icon, icon menu\*\* \(3\.16\.0\)/);
-  assert.match(readme, /## What 3\.16\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.16\.0\.zip/);
-  assert.match(changelog, /## 3\.16\.0 - 2026-12-26/);
+  assert.match(readme, /## What 3\.17\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.17\.0\.zip/);
+  assert.match(changelog, /## 3\.17\.0 - 2026-12-26/);
   assert.match(changelog, /paintBadge/);
   assert.match(changelog, /contextMenus/);
   assert.match(safety, /## Today's points on the icon and the icon menu/);
@@ -167,35 +169,35 @@ test('3.16.0: the docs cover 3.16.0', () => {
 
 test('3.16.0: the Edge gate tool covers the new check', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.16\.0'/);
+  assert.match(gate, /A\.version === '3\.17\.0'/);
   assert.match(gate, /window\.__RA_EXT_BADGE__ = function \(b\) \{ ibLog\.push\(b\); \};/);
   assert.match(gate, /add\('iconBadge', ibLog\.length === 1 && ibLog\[0\]\.today === 120 && ibLog\[0\]\.dailySetDone === 1 && ibLog\[0\]\.dailySetMax === 3 && ibLog\[0\]\.streak === 111 && ibLog\[0\]\.autoPaused === false,/);
-  assert.match(gate, /wWhats === '3\.16\.0:points on the icon, icon menu\|3\.15\.0:pause from popup, level perks, streak note\|3\.14\.0:level progress, clear words, test note, copy diagnose'/);
+  assert.match(gate, /wWhats === '3\.17\.0:level bar, done tick, shortcut keys\|3\.16\.0:points on the icon, icon menu\|3\.15\.0:pause from popup, level perks, streak note'/);
 });
 
 test('3.16.0: the popup gate tool checks the badge push', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(gate, /payload\.version === '3\.16\.0'/);
+  assert.match(gate, /payload\.version === '3\.17\.0'/);
   assert.match(gate, /add\('popupBadge', Array\.isArray\(pa\.badge\) && pa\.badge\.length === 1 && pa\.badge\[0\]\.today === 120 && pa\.badge\[0\]\.dailySetDone === 1 && pa\.badge\[0\]\.dailySetMax === 3 && pa\.badge\[0\]\.streak === 111 && pa\.badge\[0\]\.autoPaused === false,/);
   assert.match(gate, /badge: \(window\.__popupLog \|\| \[\]\)\.filter\(\(m\) => m && m\.t === 'ra-badge'\)\.map\(\(m\) => m\.status\)/);
-  assert.match(gate, /po\.updateWhats\[0\] === '3\.16\.0points on the icon, icon menu' && po\.updateWhats\[1\] === '3\.15\.0pause from popup, level perks, streak note' && po\.updateWhats\[2\] === '3\.14\.0level progress, clear words, test note, copy diagnose'/);
+  assert.match(gate, /po\.updateWhats\[0\] === '3\.17\.0level bar, done tick, shortcut keys' && po\.updateWhats\[1\] === '3\.16\.0points on the icon, icon menu' && po\.updateWhats\[2\] === '3\.15\.0pause from popup, level perks, streak note'/);
 });
 
 test('3.16.0: the render tool moves the version pins', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(render, /'New in 3\.16\.0: points on the icon, icon menu · pause from popup, level perks, streak note · level progress, clear words, test note, copy diagnose'/);
-  assert.match(render, /result\.whatsNew\.stored === '3\.16\.0'/);
-  assert.match(render, /Rewards Automator v3\\\.16\\\.0/);
-  assert.match(render, /v\.simple\.whatsNewTitle === 'New in 3\.16\.0'/);
+  assert.match(render, /'New in 3\.17\.0: level bar, done tick, shortcut keys · points on the icon, icon menu · pause from popup, level perks, streak note'/);
+  assert.match(render, /result\.whatsNew\.stored === '3\.17\.0'/);
+  assert.match(render, /Rewards Automator v3\\\.17\\\.0/);
+  assert.match(render, /v\.simple\.whatsNewTitle === 'New in 3\.17\.0'/);
 });
 
-test('3.16.0: the package covers 3.16.0', () => {
+test('3.16.0: the package covers 3.17.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.16\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.16.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.16.0 extension zip');
+  assert.match(readme, /rewards-automator-extension-3\.17\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.17.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.17.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.16\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.17\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.15.0.zip')), false, 'the old zip is gone');
@@ -204,9 +206,9 @@ test('3.16.0: the package covers 3.16.0', () => {
 
 test('3.16.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.16.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.17.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.16.0: points on the icon, icon menu · pause from popup, level perks, streak note · level progress, clear words, test note, copy diagnose');
+  assert.equal(note, 'New in 3.17.0: level bar, done tick, shortcut keys · points on the icon, icon menu · pause from popup, level perks, streak note');
 });
 
 const extractTop = (name) => {
@@ -257,7 +259,7 @@ test('3.16.0: the popup shows the today plan and the tooltip adds perks and stam
   const html = ext('popup.html');
   assert.match(html, /<div class="rail" id="rail" hidden><span class="rail-fill" id="railFill"><\/span><\/div>\n  <p class="plan" id="plan" hidden><\/p>/);
   const js = ext('popup.js');
-  assert.match(js, /const planEl = \$\('plan'\);\n  if \(planEl\) \{\n    const ptxt = st && st\.plan && st\.plan\.text \? String\(st\.plan\.text\) : '';\n    planEl\.hidden = !ptxt;\n    planEl\.textContent = ptxt;\n  \}/);
+  assert.match(js, /const planEl = \$\('plan'\);\n  if \(planEl\) \{\n    const p = st && st\.plan \? st\.plan : null;\n    const pDone = !!\(p && p\.ready && p\.left === 0\);\n    const ptxt = pDone \? '✓ all done today' : \(p && p\.text \? String\(p\.text\) : ''\);\n    planEl\.hidden = !ptxt;\n    planEl\.textContent = ptxt;\n    planEl\.setAttribute\('data-done', pDone \? 'true' : 'false'\);\n  \}/);
   assert.match(js, /const tp = st && st\.tierPerks && st\.tierPerks\.on \? st\.tierPerks : null;\n    const ts = st && st\.stamps && st\.stamps\.on \? st\.stamps : null;/);
   assert.match(js, /tierEl\.title = \(ti\.line \|\| ''\) \+ \(tn \? ' · ' \+ tn\.line : ''\) \+ \(tp \? ' · ' \+ tp\.line : ''\) \+ \(ts \? ' · ' \+ ts\.line : ''\);/);
   const css = ext('popup.css');

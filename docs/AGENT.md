@@ -109,6 +109,13 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The level bar and the all done state (3.17.0)
+
+- The popup adds `#tierBar` under the header: shown when `tierNext.on`, the fill width is `tierNext.pct`.
+- `pushExtBadge()` adds `planLeft` (`todayPlan(stats, null).left`) to the badge push; `setBadgeStatus` stores `badgeDone = today > 0 && planLeft === 0`, `paintBadge` uses the green `#5fd08a` and the icon tooltip adds `all done`.
+- The popup `#plan` line shows `✓ all done today` with `data-done="true"` when `plan.left === 0` and `plan.ready`.
+- The popup buttons carry the shortcut in the `title`: `Start (Alt+Shift+S)`, `Stop (Alt+Shift+X)`, `Daily tasks (Alt+Shift+D)`, `Pause 1 hour (Alt+Shift+P)`, `Pause until tomorrow (Alt+Shift+T)`.
+
 ## Today's points on the icon and the icon menu (3.16.0)
 
 - The userscript calls `window.__RA_EXT_BADGE__(b)` from `pushExtBadge()` in `render()` when `today`, the daily set, the streak or `autoPaused` change: `{ today, dailySetDone, dailySetMax, streak, autoPaused }`.
