@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Rewards Automator",
   "short_name": "Rewards Automator",
-  "version": "3.15.0",
+  "version": "3.16.0",
   "description": "Full-auto Microsoft Rewards in Edge: searches, Daily set, Explore, claims and the Bing app offers. No visible tabs.",
   "author": "ezurinho",
   "minimum_chrome_version": "120",
@@ -13,6 +13,7 @@
     "scripting",
     "alarms",
     "notifications",
+    "contextMenus",
     "declarativeNetRequest"
   ],
   "host_permissions": [
@@ -47,6 +48,38 @@
       "all_frames": false
     }
   ],
+  "commands": {
+    "ra-start": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Start the run"
+    },
+    "ra-stop": {
+      "suggested_key": {
+        "default": "Alt+Shift+X"
+      },
+      "description": "Stop the run"
+    },
+    "ra-daily": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Run the daily tasks"
+    },
+    "ra-pause-hour": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Pause 1 hour"
+    },
+    "ra-pause-tomorrow": {
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
+      "description": "Pause until tomorrow"
+    }
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Rewards Automator",

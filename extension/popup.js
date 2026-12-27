@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.15.0';
+let version = '3.16.0';
 let weekView = 'week';
 const APPEAL_TEXT = [
   'Hello Microsoft Rewards Support,',
@@ -31,10 +31,20 @@ const APPEAL_STEPS = [
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.16.0', text: 'points on the icon, icon menu' },
   { v: '3.15.0', text: 'pause from popup, level perks, streak note' },
-  { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' },
-  { v: '3.13.0', text: 'word packs, your level, run done note' }
+  { v: '3.14.0', text: 'level progress, clear words, test note, copy diagnose' }
 ];
+let badgeKey = '';
+function pushBadge() {
+  const st = status;
+  if (!st || st.today == null || !tab || !injected) return;
+  const b = { today: st.today, dailySetDone: st.dailySetDone, dailySetMax: st.dailySetMax, streak: st.streak, autoPaused: !!st.autoPaused };
+  const key = [b.today, b.dailySetDone, b.dailySetMax, b.streak, b.autoPaused ? 1 : 0].join('|');
+  if (key === badgeKey) return;
+  badgeKey = key;
+  bg({ t: 'ra-badge', status: b });
+}
 function agoText(at) {
   const t = Number(at) || 0;
   if (!t) return '';
@@ -187,9 +197,11 @@ function paint() {
   if (tierEl) {
     const ti = st && st.tier && st.tier.on ? st.tier : null;
     const tn = st && st.tierNext && st.tierNext.on ? st.tierNext : null;
+    const tp = st && st.tierPerks && st.tierPerks.on ? st.tierPerks : null;
+    const ts = st && st.stamps && st.stamps.on ? st.stamps : null;
     tierEl.hidden = !ti;
     tierEl.textContent = ti ? ti.name : '';
-    if (ti) tierEl.title = (ti.line || '') + (tn ? ' · ' + tn.line : '');
+    if (ti) tierEl.title = (ti.line || '') + (tn ? ' · ' + tn.line : '') + (tp ? ' · ' + tp.line : '') + (ts ? ' · ' + ts.line : '');
   }
   $('susp').hidden = !suspended;
   $('appeal').hidden = !suspended;
@@ -229,6 +241,12 @@ function paint() {
       if (targetN > 0) rail.title += ' · daily target';
       rail.setAttribute('aria-label', rail.title);
     }
+  }
+  const planEl = $('plan');
+  if (planEl) {
+    const ptxt = st && st.plan && st.plan.text ? String(st.plan.text) : '';
+    planEl.hidden = !ptxt;
+    planEl.textContent = ptxt;
   }
   const meta = $('meta');
   if (meta) {
@@ -410,6 +428,22 @@ function paint() {
           $('weekTargetLine').textContent = fmt(pts) + ' of ' + fmt(t) + ' pts · ' + (hit ? 'hit' : fmt(left) + ' to go');
         }
       }
+      const wbars = $('weekBars');
+      if (wbars) {
+        wbars.textContent = '';
+        const list = Array.isArray(rec.days7) ? rec.days7 : [];
+        const maxE = list.reduce(function (m, d) { return Math.max(m, Number(d.earned) || 0); }, 0) || 1;
+        wbars.hidden = list.length === 0;
+        list.forEach(function (d) {
+          const bar = document.createElement('span');
+          bar.className = 'week-bar' + (d.today ? ' now' : '') + (d.recorded ? ' rec' : '');
+          bar.title = d.label + ': ' + (d.recorded ? '+' + fmt(d.earned) + ' pts' : 'no data');
+          const fill = document.createElement('i');
+          fill.style.height = d.recorded || Number(d.earned) > 0 ? Math.max(10, Math.round((Number(d.earned) || 0) / maxE * 100)) + '%' : '0%';
+          bar.appendChild(fill);
+          wbars.appendChild(bar);
+        });
+      }
       const vBtn = $('weekView');
       if (vBtn) {
         vBtn.textContent = yearView ? '‹ week' : (monthView ? 'year ›' : 'month ›');
@@ -530,6 +564,7 @@ async function refresh() {
   const sus = await bg({ t: 'ra-suspend-check' });
   suspended = !!(sus && sus.suspended) || !!(status && status.suspended);
   paint();
+  pushBadge();
   if (tab && injected && !menuLoaded) loadMenu();
 }
 

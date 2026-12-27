@@ -90,6 +90,39 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .k { font-size: 11.5px; font-weight: 600; color: var(--dim); }
 .v { font: 800 12.5px/1 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); white-space: nowrap; }
 
+.week-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 34px;
+  margin: 8px 14px 0;
+}
+.week-bars[hidden] { display: none; }
+.week-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .05);
+  overflow: hidden;
+}
+.week-bar i {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  background: rgba(233, 176, 74, .55);
+}
+.week-bar.rec i { background: rgba(233, 176, 74, .85); }
+.week-bar.now i { background: #e9b04a; }
+.plan {
+  margin: 8px 14px 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--dim);
+  text-wrap: pretty;
+}
 .status {
   margin: 10px 14px 0; padding: 9px 11px;
   font-size: 12px; line-height: 1.4; color: var(--ink);

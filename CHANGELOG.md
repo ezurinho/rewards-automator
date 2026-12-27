@@ -1,4 +1,18 @@
 # Changelog
+## 3.16.0 - 2026-12-26
+
+- **Today's points on the icon.** The extension icon shows today's points in a badge (`paintBadge`): suspended `!` (red), update ready `1`, today's points in amber `#e9b04a` (gray `#6f7787` while auto is paused), empty. The icon tooltip reads `Rewards Automator — today 120 pts · daily set 1/3 · streak 111 days`.
+- **Where the numbers come from.** `pushExtBadge()` in `render()` calls `window.__RA_EXT_BADGE__(b)` when `today`, the daily set, the streak or `autoPaused` change; the shim sends `ra-badge` to the background and the popup sends the same after each `ra-status` read. `background.js` also refreshes it every 5 minutes (`ra-badge` alarm), when a bing tab finishes loading and on install/startup.
+- **Right-click the icon.** `contextMenus` on the action: `Start`, `Stop`, `Daily tasks`, `Pause 1 hour` and `Pause until tomorrow` (`sendCommand` sends `ra-cmd` to the bing tabs). The manifest adds the `contextMenus` permission.
+- **Keyboard shortcuts.** The manifest adds `commands`: `Alt+Shift+S` Start, `Alt+Shift+X` Stop, `Alt+Shift+D` Daily tasks, `Alt+Shift+P` Pause 1 hour and `Alt+Shift+T` Pause until tomorrow. `chrome.commands.onCommand` sends the same `ra-cmd` as the icon menu.
+- **The popup shows the today plan.** The hook payload adds `plan` (`{ left, text, ready }` from `todayPlan(stats, null)`), and the popup adds `#plan` under the rail: `32 searches +160 pts · 2 daily set cards +30 pts` (it hides when there is nothing left).
+- **The stamps line.** `stampLine(stamps)` returns `{ on, done, max, points, line }`: `stamps 7/12 · 1,000 pts bonus`. The `.tier-stamps` line sits under the level perks line in the level card; the hook payload adds `stamps` and the popup level tooltip adds the perks and the stamps lines.
+- **Weekly bars in the popup.** The popup weekly report adds a 7-bar chart (`#weekBars`) from `week.days7`: each day is one bar with `+120 pts` in its tooltip, today in full brass and recorded days in light brass. It hides on the month and year views.
+- **UI and docs.** `docs/SAFETY.md` has a **Today's points on the icon and the icon menu** section; `docs/AGENT.md` covers `pushExtBadge`, `__RA_EXT_BADGE__`, `ra-badge` and `sendCommand`; `docs/research/round-3.16.0.md` has the research and design.
+- **Edge gates.** `tools/agent-gate.mjs` adds 3 checks: `iconBadge`, `stampLine` and `hookPlan` (69 total). `tools/popup-gate.mjs` adds 3 checks: `popupBadge`, `popupPlan` and `popupWeekBars` (42 total).
+- **What's new note.** The note now reads `New in 3.16.0: points on the icon, icon menu · pause from popup, level perks, streak note · level progress, clear words, test note, copy diagnose`.
+- **Tests:** 1020 checks (24 new in `tests/round3160.test.js`). Offline only. Research: `docs/research/round-3.16.0.md`.
+
 ## 3.15.0 - 2026-12-26
 
 - **Pause from the popup.** The popup adds a second row of buttons: `pause 1 hour` (`#snooze`) and `pause until tomorrow` (`#tomorrow`). They send `ra-cmd` with `snooze` and `tomorrow`; the extension hook adds `snooze()` (`snoozeAuto()`) and `tomorrow()` (`pauseUntilTomorrow()`). The buttons are disabled when there is no tab, the script is not injected, the page is blocked or the account is suspended.
