@@ -1,5 +1,5 @@
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.45.0';
+    const VERSION = '3.46.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -33,6 +33,19 @@
         'Pick Earning points, then Broken Streak.',
         'Describe the missed day and send the form.'
     ];
+    // 3.46.0: the ready-to-copy restore request. The script never sends it;
+    // the user copies it and fills the date, name and email.
+    const STREAK_RESTORE_TEXT = [
+        'Hello Microsoft Rewards Support,',
+        '',
+        'My Microsoft Rewards Daily Set streak of [DAYS] days broke on or around [DATE]. I would like to ask for a streak restore.',
+        '',
+        'I do the Daily set every day. I missed that day by mistake. Please check my account and restore my streak.',
+        '',
+        'Thank you for your time,',
+        '[YOUR NAME]',
+        '[THE EMAIL OF THE ACCOUNT]'
+    ].join('\n');
     const APPEAL_STEPS = [
         'Open the support page and sign in with the suspended account.',
         'Pick the Rewards account topic (Account suspended).',
@@ -179,9 +192,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
         { v: '3.45.0', text: 'streak restore helper' },
-        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
-        { v: '3.43.0', text: 'modules, short docs, safer update' }
+        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;

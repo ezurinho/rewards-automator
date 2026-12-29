@@ -1,6 +1,6 @@
 'use strict';
 
-// Rewards Automator 3.45.0 - update page.
+// Rewards Automator 3.46.0 - update page.
 // Downloads the new extension zip from the GitHub release, checks its sha256
 // against SHA256SUMS.txt, writes the files into the extension folder (picked
 // once with the folder picker) and reloads the extension.
@@ -10,7 +10,7 @@ const REPO = 'https://github.com/ezurinho/rewards-automator/releases/download/';
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 let info = null;
 let dirHandle = null;
-let version = '3.45.0';
+let version = '3.46.0';
 
 function log(text, cls) {
   const box = $('log');

@@ -1321,15 +1321,19 @@
         const d = new Date(t);
         d.setHours(0, 0, 0, 0);
         const d0 = d.getTime();
-        const w0 = d0 - 6 * 86400000;
-        const m0 = d0 - 29 * 86400000;
+        // 3.46.0: the week and the month follow the local calendar, like the
+        // weekly and monthly reports (a rolling 30 days is not "this month").
+        // Future days are left out too, so a clock change cannot add points.
+        const w0 = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 6).getTime();
+        const m0 = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+        const d1 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
         const rows = {};
         let today = 0;
         let week = 0;
         let month = 0;
         Object.keys(h).forEach(function (k) {
             const day = new Date(String(k) + 'T12:00:00').getTime();
-            if (isNaN(day) || day < m0) return;
+            if (isNaN(day) || day < m0 || day >= d1) return;
             const row = h[k] && typeof h[k] === 'object' ? h[k] : {};
             Object.keys(row).forEach(function (kind) {
                 const pts = Math.max(0, Math.round(Number(row[kind]) || 0));
@@ -1341,6 +1345,8 @@
             });
         });
         const list = Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return (b.month - a.month) || (b.week - a.week) || (a.key < b.key ? -1 : 1); });
+        // 3.46.0: each row carries its share of this week, so the bars have a number.
+        list.forEach(function (r) { r.share = week > 0 ? Math.round(r.week / week * 100) : 0; });
         const top = list.slice(0, 4);
         const line = top.length ? top.map(function (r) { return r.label.toLowerCase() + ' ' + fmtPts(r.week); }).join(' · ') : '';
         return { on: list.length > 0, today: today, week: week, month: month, list: list, top: top, line: line };
@@ -4121,9 +4127,11 @@
         else if (protWarn) level = 'off';
         if (!level) return { on: false, level: '', text: '', days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
         let text;
-        if (level === 'risk') text = 'streak ' + inf.days + ' days at risk · resets in ' + fmtResetIn(resetIn) + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
-        else if (level === 'today') text = 'streak ' + inf.days + ' days · today not done yet' + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
-        else text = 'streak ' + inf.days + ' days · ' + prot;
+        // 3.46.0: "streak 1 day", not "streak 1 days".
+        const dw = inf.days === 1 ? ' day' : ' days';
+        if (level === 'risk') text = 'streak ' + inf.days + dw + ' at risk · resets in ' + fmtResetIn(resetIn) + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else if (level === 'today') text = 'streak ' + inf.days + dw + ' · today not done yet' + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else text = 'streak ' + inf.days + dw + ' · ' + prot;
         return { on: true, level: level, text: text, days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
     }
     // 3.45.0: the streak restore helper. When the live streak drops to 0 or 1
@@ -4142,7 +4150,9 @@
         const d = String(day || '');
         const on = broken && (!dismissed || String(dismissed) !== d);
         const line = broken ? 'streak broken after ' + best + ' days · Microsoft may restore it ' + (long ? 'once a month' : 'once every 60 days') : '';
-        return { on: on, broken: broken, best: best, cur: cur, long: long, line: line, url: STREAK_RESTORE_URL, steps: STREAK_RESTORE_STEPS };
+        // 3.46.0: the ready-to-copy message for the support form.
+        const text = broken ? STREAK_RESTORE_TEXT.replace(/\[DAYS\]/g, String(best)) : '';
+        return { on: on, broken: broken, best: best, cur: cur, long: long, line: line, url: STREAK_RESTORE_URL, steps: STREAK_RESTORE_STEPS, text: text };
     }
     // 3.15.0: one note a day when the streak is at risk and notes are on.
     function streakRiskNote(guard, st, day) {

@@ -91,6 +91,12 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## The restore text and small fixes
+
+- **The restore text stays on your clipboard.** `copy restore text` only copies a short English message to the clipboard. The script never opens the support page, never fills the form and never sends the text anywhere.
+- **The source month is the calendar month.** The points by source card reads the same local `ra_src_v1` log and now starts "this month" on day 1, so it matches the monthly report.
+- **The flat points count is honest.** It only counts real days in a row with a saved snapshot; a missing day stops it.
+
 ## The streak restore helper
 
 - **No request, no click.** The helper only shows a card with the 3 steps and a link to `https://rewards.microsoft.com/support`. The script never opens the page, never fills the form and never sends anything to Microsoft.

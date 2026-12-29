@@ -1534,7 +1534,7 @@
         const head = [];
         if (stats.points != null) head.push(fmtPts(stats.points) + ' pts');
         if (stats.today != null) head.push('today ' + fmtPts(stats.today));
-        if (stats.streak != null) head.push('streak ' + stats.streak + ' days');
+        if (stats.streak != null) head.push('streak ' + stats.streak + (Number(stats.streak) === 1 ? ' day' : ' days'));
         const tot = totalsFromStats(stats);
         if (tot && tot.goalsTotal) head.push('goals ' + tot.goalsDone + '/' + tot.goalsTotal);
         if (stats.claimable != null) head.push('ready to claim ' + fmtPts(stats.claimable));
@@ -2429,7 +2429,7 @@
             bar.appendChild(fill);
             row.appendChild(bar);
             row.appendChild(el('b', { class: 'src-pts', text: '+' + fmtPts(r.week) }));
-            row.title = r.label + ': today +' + fmtPts(r.today) + ' · this week +' + fmtPts(r.week) + ' · this month +' + fmtPts(r.month);
+            row.title = r.label + ': today +' + fmtPts(r.today) + ' · this week +' + fmtPts(r.week) + ' (' + (Number(r.share) || 0) + '%) · this month +' + fmtPts(r.month);
             refs.srcList.appendChild(row);
         });
         refs.srcFoot.textContent = 'today +' + fmtPts(so.today) + ' pts · this month +' + fmtPts(so.month) + ' pts';
@@ -2567,6 +2567,24 @@
         };
         try {
             const p = copyText(APPEAL_TEXT);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
+    // 3.46.0: copy the ready-to-send restore request from the restore card.
+    let restoreSayTimer = 0;
+    function copyRestoreText() {
+        const flash = function (ok) {
+            if (refs.srSay) refs.srSay.textContent = ok ? 'copied' : 'copy failed';
+            if (restoreSayTimer) { try { clearTimeout(restoreSayTimer); } catch (e) { /* optional */ } }
+            restoreSayTimer = setTimeout(function () { restoreSayTimer = 0; if (refs.srSay) refs.srSay.textContent = ''; }, 1900);
+        };
+        const rs = streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay);
+        const text = rs && rs.text ? rs.text : '';
+        if (!text) { flash(false); return Promise.resolve(false); }
+        try {
+            const p = copyText(text);
             if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
         } catch (e) { /* fall through */ }
         flash(false);

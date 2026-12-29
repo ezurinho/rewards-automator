@@ -533,15 +533,25 @@
     }
     // 3.42.0: days in a row with no new points (a quiet account or a broken run).
     function flatDays() {
+        // 3.46.0: real calendar days in a row; a missing day stops the count.
         if (typeof readPtsHistory !== 'function' || typeof todayKey !== 'function') return 0;
-        const h = readPtsHistory();
-        const keys = Object.keys(h || {}).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey(); }).sort();
+        const h = readPtsHistory() || {};
+        const keys = Object.keys(h).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey(); }).sort();
         if (keys.length < 3) return 0;
+        const keyOf = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        let d = new Date(keys[keys.length - 1] + 'T12:00:00');
+        if (isNaN(d.getTime())) return 0;
         let n = 0;
-        for (let i = keys.length - 1; i > 0; i -= 1) {
-            const cur = Number(h[keys[i]] && h[keys[i]].points) || 0;
-            const prev = Number(h[keys[i - 1]] && h[keys[i - 1]].points) || 0;
+        for (let i = 0; i < 60; i += 1) {
+            const curRow = h[keyOf(d)];
+            const p = new Date(d.getTime());
+            p.setDate(p.getDate() - 1);
+            const prevRow = h[keyOf(p)];
+            if (!curRow || !prevRow) break;
+            const cur = Number(curRow.points) || 0;
+            const prev = Number(prevRow.points) || 0;
             if (cur <= prev) n += 1; else break;
+            d = p;
         }
         return n;
     }

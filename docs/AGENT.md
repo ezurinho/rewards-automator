@@ -109,6 +109,14 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The restore text and small fixes (3.46.0)
+
+- `STREAK_RESTORE_TEXT` holds the support message with `[DAYS]`, `[DATE]`, `[YOUR NAME]` and `[THE EMAIL OF THE ACCOUNT]`. `streakRestore` returns the filled text in `text`; `copyRestoreText()` copies it from the panel card, and the popup `#restoreCopy` button copies `status.streakRestore.text`.
+- `pointsBySource` starts the week 6 local days back and the month on the first day of the local month; each row adds `share` (percent of this week).
+- `flatDays` counts real calendar days in a row and stops at a missing day.
+- `streakAlert` and the live line use `1 day` for a one-day streak.
+- The agent gate checks the restore text, the panel copy button, the real month sources and the one-day alert.
+
 ## The streak restore helper (3.45.0)
 
 - `streakRestore(st, stored, day, dismissed)` returns `{ on, broken, best, cur, long, line, url, steps }`; `broken` is true when the current streak is 1 or 0 and the best streak is 2 or more.

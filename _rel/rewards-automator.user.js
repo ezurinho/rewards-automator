@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.45.0
+// @version      3.46.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.45.0';
+    const VERSION = '3.46.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -71,6 +71,19 @@
         'Pick Earning points, then Broken Streak.',
         'Describe the missed day and send the form.'
     ];
+    // 3.46.0: the ready-to-copy restore request. The script never sends it;
+    // the user copies it and fills the date, name and email.
+    const STREAK_RESTORE_TEXT = [
+        'Hello Microsoft Rewards Support,',
+        '',
+        'My Microsoft Rewards Daily Set streak of [DAYS] days broke on or around [DATE]. I would like to ask for a streak restore.',
+        '',
+        'I do the Daily set every day. I missed that day by mistake. Please check my account and restore my streak.',
+        '',
+        'Thank you for your time,',
+        '[YOUR NAME]',
+        '[THE EMAIL OF THE ACCOUNT]'
+    ].join('\n');
     const APPEAL_STEPS = [
         'Open the support page and sign in with the suspended account.',
         'Pick the Rewards account topic (Account suspended).',
@@ -217,9 +230,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
         { v: '3.45.0', text: 'streak restore helper' },
-        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
-        { v: '3.43.0', text: 'modules, short docs, safer update' }
+        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -3439,15 +3452,25 @@
     }
     // 3.42.0: days in a row with no new points (a quiet account or a broken run).
     function flatDays() {
+        // 3.46.0: real calendar days in a row; a missing day stops the count.
         if (typeof readPtsHistory !== 'function' || typeof todayKey !== 'function') return 0;
-        const h = readPtsHistory();
-        const keys = Object.keys(h || {}).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey(); }).sort();
+        const h = readPtsHistory() || {};
+        const keys = Object.keys(h).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey(); }).sort();
         if (keys.length < 3) return 0;
+        const keyOf = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        let d = new Date(keys[keys.length - 1] + 'T12:00:00');
+        if (isNaN(d.getTime())) return 0;
         let n = 0;
-        for (let i = keys.length - 1; i > 0; i -= 1) {
-            const cur = Number(h[keys[i]] && h[keys[i]].points) || 0;
-            const prev = Number(h[keys[i - 1]] && h[keys[i - 1]].points) || 0;
+        for (let i = 0; i < 60; i += 1) {
+            const curRow = h[keyOf(d)];
+            const p = new Date(d.getTime());
+            p.setDate(p.getDate() - 1);
+            const prevRow = h[keyOf(p)];
+            if (!curRow || !prevRow) break;
+            const cur = Number(curRow.points) || 0;
+            const prev = Number(prevRow.points) || 0;
             if (cur <= prev) n += 1; else break;
+            d = p;
         }
         return n;
     }
@@ -9719,15 +9742,19 @@
         const d = new Date(t);
         d.setHours(0, 0, 0, 0);
         const d0 = d.getTime();
-        const w0 = d0 - 6 * 86400000;
-        const m0 = d0 - 29 * 86400000;
+        // 3.46.0: the week and the month follow the local calendar, like the
+        // weekly and monthly reports (a rolling 30 days is not "this month").
+        // Future days are left out too, so a clock change cannot add points.
+        const w0 = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 6).getTime();
+        const m0 = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+        const d1 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
         const rows = {};
         let today = 0;
         let week = 0;
         let month = 0;
         Object.keys(h).forEach(function (k) {
             const day = new Date(String(k) + 'T12:00:00').getTime();
-            if (isNaN(day) || day < m0) return;
+            if (isNaN(day) || day < m0 || day >= d1) return;
             const row = h[k] && typeof h[k] === 'object' ? h[k] : {};
             Object.keys(row).forEach(function (kind) {
                 const pts = Math.max(0, Math.round(Number(row[kind]) || 0));
@@ -9739,6 +9766,8 @@
             });
         });
         const list = Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return (b.month - a.month) || (b.week - a.week) || (a.key < b.key ? -1 : 1); });
+        // 3.46.0: each row carries its share of this week, so the bars have a number.
+        list.forEach(function (r) { r.share = week > 0 ? Math.round(r.week / week * 100) : 0; });
         const top = list.slice(0, 4);
         const line = top.length ? top.map(function (r) { return r.label.toLowerCase() + ' ' + fmtPts(r.week); }).join(' · ') : '';
         return { on: list.length > 0, today: today, week: week, month: month, list: list, top: top, line: line };
@@ -12519,9 +12548,11 @@
         else if (protWarn) level = 'off';
         if (!level) return { on: false, level: '', text: '', days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
         let text;
-        if (level === 'risk') text = 'streak ' + inf.days + ' days at risk · resets in ' + fmtResetIn(resetIn) + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
-        else if (level === 'today') text = 'streak ' + inf.days + ' days · today not done yet' + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
-        else text = 'streak ' + inf.days + ' days · ' + prot;
+        // 3.46.0: "streak 1 day", not "streak 1 days".
+        const dw = inf.days === 1 ? ' day' : ' days';
+        if (level === 'risk') text = 'streak ' + inf.days + dw + ' at risk · resets in ' + fmtResetIn(resetIn) + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else if (level === 'today') text = 'streak ' + inf.days + dw + ' · today not done yet' + (ds.left > 0 ? ' · daily set ' + ds.left + ' left' : '');
+        else text = 'streak ' + inf.days + dw + ' · ' + prot;
         return { on: true, level: level, text: text, days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
     }
     // 3.45.0: the streak restore helper. When the live streak drops to 0 or 1
@@ -12540,7 +12571,9 @@
         const d = String(day || '');
         const on = broken && (!dismissed || String(dismissed) !== d);
         const line = broken ? 'streak broken after ' + best + ' days · Microsoft may restore it ' + (long ? 'once a month' : 'once every 60 days') : '';
-        return { on: on, broken: broken, best: best, cur: cur, long: long, line: line, url: STREAK_RESTORE_URL, steps: STREAK_RESTORE_STEPS };
+        // 3.46.0: the ready-to-copy message for the support form.
+        const text = broken ? STREAK_RESTORE_TEXT.replace(/\[DAYS\]/g, String(best)) : '';
+        return { on: on, broken: broken, best: best, cur: cur, long: long, line: line, url: STREAK_RESTORE_URL, steps: STREAK_RESTORE_STEPS, text: text };
     }
     // 3.15.0: one note a day when the streak is at risk and notes are on.
     function streakRiskNote(guard, st, day) {
@@ -15091,7 +15124,7 @@
         const head = [];
         if (stats.points != null) head.push(fmtPts(stats.points) + ' pts');
         if (stats.today != null) head.push('today ' + fmtPts(stats.today));
-        if (stats.streak != null) head.push('streak ' + stats.streak + ' days');
+        if (stats.streak != null) head.push('streak ' + stats.streak + (Number(stats.streak) === 1 ? ' day' : ' days'));
         const tot = totalsFromStats(stats);
         if (tot && tot.goalsTotal) head.push('goals ' + tot.goalsDone + '/' + tot.goalsTotal);
         if (stats.claimable != null) head.push('ready to claim ' + fmtPts(stats.claimable));
@@ -15986,7 +16019,7 @@
             bar.appendChild(fill);
             row.appendChild(bar);
             row.appendChild(el('b', { class: 'src-pts', text: '+' + fmtPts(r.week) }));
-            row.title = r.label + ': today +' + fmtPts(r.today) + ' · this week +' + fmtPts(r.week) + ' · this month +' + fmtPts(r.month);
+            row.title = r.label + ': today +' + fmtPts(r.today) + ' · this week +' + fmtPts(r.week) + ' (' + (Number(r.share) || 0) + '%) · this month +' + fmtPts(r.month);
             refs.srcList.appendChild(row);
         });
         refs.srcFoot.textContent = 'today +' + fmtPts(so.today) + ' pts · this month +' + fmtPts(so.month) + ' pts';
@@ -16124,6 +16157,24 @@
         };
         try {
             const p = copyText(APPEAL_TEXT);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
+    // 3.46.0: copy the ready-to-send restore request from the restore card.
+    let restoreSayTimer = 0;
+    function copyRestoreText() {
+        const flash = function (ok) {
+            if (refs.srSay) refs.srSay.textContent = ok ? 'copied' : 'copy failed';
+            if (restoreSayTimer) { try { clearTimeout(restoreSayTimer); } catch (e) { /* optional */ } }
+            restoreSayTimer = setTimeout(function () { restoreSayTimer = 0; if (refs.srSay) refs.srSay.textContent = ''; }, 1900);
+        };
+        const rs = streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay);
+        const text = rs && rs.text ? rs.text : '';
+        if (!text) { flash(false); return Promise.resolve(false); }
+        try {
+            const p = copyText(text);
             if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
         } catch (e) { /* fall through */ }
         flash(false);
@@ -17466,6 +17517,10 @@
         '.sr-line{font-size:11.5px;line-height:1.4;color:var(--ink);margin-bottom:6px}',
         '.sr-steps{margin:0 0 6px;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
         '.sr-steps li{font-size:11.5px;line-height:1.4;color:var(--dim)}',
+        '.sr-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+        '.sr-copy{font-size:11px;font-weight:700;color:var(--brass);background:transparent;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));border-radius:8px;padding:3px 8px;cursor:pointer}',
+        '.sr-copy:hover{border-color:var(--brass)}',
+        '.sr-say{font-size:10.5px;font-weight:700;color:var(--brass)}',
         '.sr-link{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
         '.sr-link:hover{text-decoration:underline}',
         '.card[data-ui="simple"] .whatsnew{margin-top:4px;padding:3px 8px 3px 9px}',
@@ -18274,13 +18329,17 @@
         );
         // 3.45.0: the streak restore helper: shown when the streak broke after
         // a run of 2 or more days. The steps, the support link and "got it".
+        // 3.46.0: a copy button with the ready-to-send restore message.
         const srLine = el('div', { class: 'sr-line', text: '' });
         const srSteps = el('ol', { class: 'sr-steps' }, STREAK_RESTORE_STEPS.map(function (st) { return el('li', { text: st }); }));
         const srClose = el('button', { class: 'sr-close', type: 'button', text: 'got it', title: 'Hide the streak restore note for today', 'aria-label': 'Hide the streak restore note for today', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dismissStreakRestore(); } } });
+        const srSay = el('span', { class: 'sr-say', role: 'status', 'aria-live': 'polite', text: '' });
+        const srCopy = el('button', { class: 'sr-copy', type: 'button', text: 'copy restore text', title: 'Copy the restore request text', 'aria-label': 'Copy the restore request text', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyRestoreText(); } } });
         const restoreCard = el('section', { class: 'restorecard', hidden: true, 'aria-label': 'Streak restore' },
             el('div', { class: 'sr-head' }, el('span', { class: 'sr-title', text: 'Streak broken?' }), srClose),
             srLine, srSteps,
-            el('a', { class: 'sr-link', href: STREAK_RESTORE_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
+            el('div', { class: 'sr-actions' }, srCopy, srSay,
+                el('a', { class: 'sr-link', href: STREAK_RESTORE_URL, target: '_blank', rel: 'noopener', text: 'open support page →' }))
         );
         // 3.3.0: the warm-up card after a suspension: day 1-3, the cap, the
         // slower gap and the day rail. Shown in Simple and Advanced.
@@ -18875,6 +18934,8 @@
         refs.srcSum = srcSum;
         refs.srcList = srcList;
         refs.srcFoot = srcFoot;
+        refs.srSay = srSay;
+        refs.srCopy = srCopy;
         refs.todayPlan = todayPlanNode;
         refs.tpSum = tpSum;
         refs.tpList = tpList;

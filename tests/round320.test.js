@@ -299,7 +299,7 @@ test('3.2.0: the popup polish (rail, meta line, color scheme, focus rings, reduc
   assert.match(popup, /const pct = Math\.max\(0, Math\.min\(100, Math\.round\(todayN \/ totalN \* 100\)\)\);/);
   assert.match(popup, /railFill\.style\.width = pct \+ '%';/);
   assert.match(popup, /rail\.title = 'today ' \+ fmt\(todayN\) \+ ' of ' \+ fmt\(totalN\) \+ ' pts';/);
-  assert.match(popup, /if \(st && st\.streak != null\) parts\.push\('streak ' \+ fmt\(st\.streak\) \+ ' days'\);/);
+  assert.match(popup, /if \(st && st\.streak != null\) parts\.push\('streak ' \+ fmt\(st\.streak\) \+ \(Number\(st\.streak\) === 1 \? ' day' : ' days'\)\);/);
   assert.match(popup, /if \(st && st\.points != null\) parts\.push\(fmt\(st\.points\) \+ ' pts'\);/);
   assert.match(popup, /meta\.textContent = parts\.join\(' · '\);/);
   const css = ext('popup.css');
@@ -390,16 +390,16 @@ test('3.2.0: the panel appeal card shows in Simple and Advanced and hides when t
 
 test('3.2.0: the extension package is 3.2.0 and the popup has the appeal helper', () => {
   const manifest = JSON.parse(ext('manifest.json'));
-  assert.equal(manifest.version, '3.45.0');
+  assert.equal(manifest.version, '3.46.0');
   assert.equal(ext('rewards-automator.user.js'), source);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.45\.0';/);
-  assert.match(ext('popup.html'), /v3\.45\.0/);
-  assert.match(ext('popup.js'), /let version = '3\.45\.0';/);
-  assert.match(ext('update.js'), /let version = '3\.45\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.45\.0 - Edge extension background/);
-  assert.match(source, /\/\/ @version\s+3\.45\.0/);
-  assert.match(source, /const VERSION = '3\.45\.0';/);
-  assert.match(source, /\{ v: '3\.43\.0', text: 'modules, short docs, safer update' \}/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.46\.0';/);
+  assert.match(ext('popup.html'), /v3\.46\.0/);
+  assert.match(ext('popup.js'), /let version = '3\.46\.0';/);
+  assert.match(ext('update.js'), /let version = '3\.46\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.46\.0 - Edge extension background/);
+  assert.match(source, /\/\/ @version\s+3\.46\.0/);
+  assert.match(source, /const VERSION = '3\.46\.0';/);
+  assert.match(source, /\{ v: '3\.44\.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' \}/);
 });
 
 test('3.2.0: the docs cover 3.2.0 (README, CHANGELOG, SAFETY, research, AGENT)', () => {
@@ -414,7 +414,7 @@ test('3.2.0: the docs cover 3.2.0 (README, CHANGELOG, SAFETY, research, AGENT)',
   assert.match(readme, /docs\/SAFETY\.md/);
   assert.match(readme, /How to lower the risk/);
   assert.match(readme, /insight line/);
-  assert.match(readme, /rewards-automator-extension-3\.45\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.46\.0\.zip/);
   assert.match(changelog, /^## 3\.2\.0 - 2026-12-25/m);
   assert.match(changelog, /Appeal helper/);
   assert.match(changelog, /byVia/);

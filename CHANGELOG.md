@@ -1,4 +1,12 @@
 # Changelog
+## 3.46.0 - 2026-12-29
+
+- **Copy restore text.** The streak restore card in the panel and the popup adds a `copy restore text` button. It copies a short English message for the Microsoft Rewards support form, with the best streak filled in and `[DATE]`, `[YOUR NAME]` and `[THE EMAIL OF THE ACCOUNT]` placeholders to fill. The script never sends it. `streakRestore` returns the text in its `text` field.
+- **Points by source uses the real month.** `pointsBySource` now starts "this month" on the first day of the local month, like the monthly report (it used a rolling 30 days). The week starts 6 local days back. Each row also has its `share` of this week, shown in the row tooltip.
+- **Flat points uses real days.** `flatDays` now counts real calendar days in a row; a missing day stops the count, so the popup notice no longer adds up days that were never recorded.
+- **Small fixes.** The streak alert and the live line say `streak 1 day` instead of `streak 1 days`. The popup footer now lists the `Q quick` key that already works.
+- **Tests:** 1292 checks (10 new in `tests/round3460.test.js`). Offline only.
+
 ## 3.45.0 - 2026-12-28
 
 - **Streak restore helper.** When the streak breaks (the best streak was 2 days or more and the current streak is 1 or 0), the panel and the popup show a small card: `streak broken after 111 days · Microsoft may restore it once a month` (or `once every 60 days` for a shorter streak), the 3 steps to ask Microsoft Rewards support to restore it, and a link to the support page. `got it` hides the card for the rest of the Bing day.

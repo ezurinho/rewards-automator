@@ -27,12 +27,12 @@ const extractFn = (name) => {
 const svgLib = () => new Function(extractFn('fmtPts') + '\n' + extractFn('summaryCardSvg') + '\nreturn summaryCardSvg;')();
 
 test('3.34.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.45\.0/);
-  assert.match(source, /const VERSION = '3\.45\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.46\.0/);
+  assert.match(source, /const VERSION = '3\.46\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.45.0', '3.44.0', '3.43.0']);
-  assert.equal(whats[0].text, 'streak restore helper');
+  assert.deepEqual(whats.map((w) => w.v), ['3.46.0', '3.45.0', '3.44.0']);
+  assert.equal(whats[0].text, 'restore copy, real month sources, small fixes');
 });
 
 test('3.34.0: summaryCardSvg: the SVG card with the numbers', () => {
@@ -78,16 +78,16 @@ test('3.34.0: the save image button, the function and the export', () => {
 });
 
 test('3.34.0: the extension version is 3.39.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.45\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.45\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.45\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.45\.0</);
-  assert.match(ext('update.js'), /let version = '3\.45\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.45\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.45\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.46\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.46\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.46\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.46\.0</);
+  assert.match(ext('update.js'), /let version = '3\.46\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.46\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.46\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.45\.0', text: 'streak restore helper' \},\n\s*\{ v: '3\.44\.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' \},\n\s*\{ v: '3\.43\.0', text: 'modules, short docs, safer update' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.46\.0', text: 'restore copy, real month sources, small fixes' \},\n\s*\{ v: '3\.45\.0', text: 'streak restore helper' \},\n\s*\{ v: '3\.44\.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' \}\n\];/);
 });
 
 test('3.34.0: the docs cover 3.39.0', () => {
@@ -97,9 +97,9 @@ test('3.34.0: the docs cover 3.39.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.34.0.md'), 'utf8');
   assert.match(readme, /\*\*Save the summary as an image\*\* \(3\.34\.0\)/);
-  assert.match(readme, /## What 3\.45\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.45\.0\.zip/);
-  assert.match(changelog, /## 3\.45\.0 - 2026-12-28/);
+  assert.match(readme, /## What 3\.46\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.46\.0\.zip/);
+  assert.match(changelog, /## 3\.46\.0 - 2026-12-29/);
   assert.match(changelog, /summaryCardSvg/);
   assert.match(safety, /## Save the summary as an image/);
   assert.match(agentDoc, /## Save the summary as an image \(3\.34\.0\)/);
@@ -108,18 +108,18 @@ test('3.34.0: the docs cover 3.39.0', () => {
 
 test('3.34.0: the Edge gate and the package cover 3.34.0', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.45\.0'/);
+  assert.match(gate, /A\.version === '3\.46\.0'/);
   assert.match(gate, /add\('summaryCardSvg',/);
-  assert.match(gate, /wWhats === '3\.45\.0:streak restore helper\|3\.44\.0:forecast 7-30, streak alert, points by source, quick tasks\|3\.43\.0:modules, short docs, safer update'/);
+  assert.match(gate, /wWhats === '3\.46\.0:restore copy, real month sources, small fixes\|3\.45\.0:streak restore helper\|3\.44\.0:forecast 7-30, streak alert, points by source, quick tasks'/);
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.45\.0'/);
-  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.45\.0' && payload\.whatsNew\[0\]\.text === 'streak restore helper'/);
+  assert.match(popup, /payload\.version === '3\.46\.0'/);
+  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.46\.0' && payload\.whatsNew\[0\]\.text === 'restore copy, real month sources, small fixes'/);
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.45\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.45.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.46\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.46.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.39.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.45\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.46\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.33.0.zip')), false, 'the old zip is gone');
@@ -127,7 +127,7 @@ test('3.34.0: the Edge gate and the package cover 3.34.0', () => {
 
 test('3.34.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.45.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.46.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.45.0: streak restore helper · forecast 7-30, streak alert, points by source, quick tasks · modules, short docs, safer update');
+  assert.equal(note, 'New in 3.46.0: restore copy, real month sources, small fixes · streak restore helper · forecast 7-30, streak alert, points by source, quick tasks');
 });

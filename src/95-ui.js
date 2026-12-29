@@ -1005,6 +1005,10 @@
         '.sr-line{font-size:11.5px;line-height:1.4;color:var(--ink);margin-bottom:6px}',
         '.sr-steps{margin:0 0 6px;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
         '.sr-steps li{font-size:11.5px;line-height:1.4;color:var(--dim)}',
+        '.sr-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+        '.sr-copy{font-size:11px;font-weight:700;color:var(--brass);background:transparent;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));border-radius:8px;padding:3px 8px;cursor:pointer}',
+        '.sr-copy:hover{border-color:var(--brass)}',
+        '.sr-say{font-size:10.5px;font-weight:700;color:var(--brass)}',
         '.sr-link{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
         '.sr-link:hover{text-decoration:underline}',
         '.card[data-ui="simple"] .whatsnew{margin-top:4px;padding:3px 8px 3px 9px}',
@@ -1813,13 +1817,17 @@
         );
         // 3.45.0: the streak restore helper: shown when the streak broke after
         // a run of 2 or more days. The steps, the support link and "got it".
+        // 3.46.0: a copy button with the ready-to-send restore message.
         const srLine = el('div', { class: 'sr-line', text: '' });
         const srSteps = el('ol', { class: 'sr-steps' }, STREAK_RESTORE_STEPS.map(function (st) { return el('li', { text: st }); }));
         const srClose = el('button', { class: 'sr-close', type: 'button', text: 'got it', title: 'Hide the streak restore note for today', 'aria-label': 'Hide the streak restore note for today', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dismissStreakRestore(); } } });
+        const srSay = el('span', { class: 'sr-say', role: 'status', 'aria-live': 'polite', text: '' });
+        const srCopy = el('button', { class: 'sr-copy', type: 'button', text: 'copy restore text', title: 'Copy the restore request text', 'aria-label': 'Copy the restore request text', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copyRestoreText(); } } });
         const restoreCard = el('section', { class: 'restorecard', hidden: true, 'aria-label': 'Streak restore' },
             el('div', { class: 'sr-head' }, el('span', { class: 'sr-title', text: 'Streak broken?' }), srClose),
             srLine, srSteps,
-            el('a', { class: 'sr-link', href: STREAK_RESTORE_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
+            el('div', { class: 'sr-actions' }, srCopy, srSay,
+                el('a', { class: 'sr-link', href: STREAK_RESTORE_URL, target: '_blank', rel: 'noopener', text: 'open support page →' }))
         );
         // 3.3.0: the warm-up card after a suspension: day 1-3, the cap, the
         // slower gap and the day rail. Shown in Simple and Advanced.
@@ -2414,6 +2422,8 @@
         refs.srcSum = srcSum;
         refs.srcList = srcList;
         refs.srcFoot = srcFoot;
+        refs.srSay = srSay;
+        refs.srCopy = srCopy;
         refs.todayPlan = todayPlanNode;
         refs.tpSum = tpSum;
         refs.tpList = tpList;

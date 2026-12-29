@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.45.0';
+let version = '3.46.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -37,9 +37,9 @@ const STREAK_RESTORE_STEPS = [
   'Describe the missed day and send the form.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
   { v: '3.45.0', text: 'streak restore helper' },
-  { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
-  { v: '3.43.0', text: 'modules, short docs, safer update' }
+  { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -376,7 +376,7 @@ function paint() {
   const meta = $('meta');
   if (meta) {
     const parts = [];
-    if (st && st.streak != null) parts.push('streak ' + fmt(st.streak) + ' days');
+    if (st && st.streak != null) parts.push('streak ' + fmt(st.streak) + (Number(st.streak) === 1 ? ' day' : ' days'));
     if (st && st.streakBest && Number(st.streakBest.best) > Number(st.streak)) parts.push('best ' + fmt(st.streakBest.best));
     if (st && st.points != null) parts.push(fmt(st.points) + ' pts');
     meta.hidden = parts.length === 0;
@@ -652,7 +652,7 @@ function paint() {
         const pts = document.createElement('b');
         pts.className = 'sources-pts';
         pts.textContent = '+' + fmt(r.week);
-        row.title = r.label + ': today +' + fmt(r.today) + ' · this week +' + fmt(r.week) + ' · this month +' + fmt(r.month);
+        row.title = r.label + ': today +' + fmt(r.today) + ' · this week +' + fmt(r.week) + ' (' + (Number(r.share) || 0) + '%) · this month +' + fmt(r.month);
         row.appendChild(label);
         row.appendChild(bar);
         row.appendChild(pts);
@@ -933,6 +933,32 @@ $('obOpen').addEventListener('click', function () {
 });
 $('riskCta').addEventListener('click', function () { command('daily'); });
 $('restoreClose').addEventListener('click', function () { command('restoreSeen'); });
+$('restoreCopy').addEventListener('click', async function () {
+  const btn = $('restoreCopy');
+  const say = $('restoreSay');
+  const rs = status && status.streakRestore ? status.streakRestore : null;
+  const text = rs && rs.text ? String(rs.text) : '';
+  let ok = false;
+  if (text) {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = !!document.execCommand('copy');
+        ta.remove();
+      } catch (e2) { ok = false; }
+    }
+  }
+  btn.textContent = ok ? 'copied ✓' : 'copy failed';
+  if (say) say.textContent = ok ? 'restore text copied' : 'copy failed';
+  setTimeout(function () { btn.textContent = 'copy restore text'; if (say) say.textContent = ''; }, 1800);
+});
 (function () {
   const box = $('restoreSteps');
   if (!box) return;
