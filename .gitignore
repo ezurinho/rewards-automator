@@ -1,3 +1,5 @@
 node_modules/
 dist/
 desktop/lib/
+.agent/tests.json
+.agent/memory.archive-*.json

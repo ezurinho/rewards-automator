@@ -109,6 +109,10 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Repo agent (3.48.0)
+
+The repo agent is separate from the AI agent in this file. The AI agent lives inside the script and learns from the task journal; the repo agent keeps the repo healthy (version copies, what's new list, build, checksums, docs, README facts, English, tests and memory) with no LLM and no network. Its core is `src/35-repo-agent.js`, the CLI is `tools/agent-cli.mjs`, the memory is `.agent/memory.json` and the full notes are in [REPO-AGENT.md](REPO-AGENT.md). The panel and the popup show one light paper line: `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`.
+
 ## Goal milestones, copy sources and small fixes (3.47.0)
 
 - **Goal milestones.** `goalMilestone(reached, goal, st)` returns `{ pct, key, text }` when the goal passes 25, 50 or 75 percent and notifications are on, or `null`. The key is `<goal id or title>|<percent>` and the state saves the last one in `state.goalMile`, so each milestone is noted once per goal. `paintGoal` shows it as a notification (`Goal 50%: 1 month Game Pass Ultimate`).

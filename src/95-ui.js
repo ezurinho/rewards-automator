@@ -984,6 +984,9 @@
         '.ag-result{margin-top:5px;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
         '.ag-insight{font-size:11px;line-height:1.4;color:var(--dim);margin:-2px 0 5px}',
         '.ag-insight[hidden]{display:none}',
+        // 3.48.0: the repo agent line: a light paper strip on the dark card.
+        '.repoline{margin:8px 14px 0;padding:7px 10px;border-radius:9px;border:1px solid var(--brass);border-left:4px solid var(--brass);background:var(--ink);color:var(--brass-ink);font:700 10.5px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.01em;overflow-wrap:anywhere}',
+        '.card[data-ui="simple"] .repoline{display:block}',
         '.appealcard{margin:8px 14px 0;padding:11px 12px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 34%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 9%,var(--panel)) 0%,var(--panel) 60%)}',
         '.appealcard[hidden]{display:none}',
         '.ap-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}',
@@ -2192,6 +2195,9 @@
         const agentCard = el('section', { class: 'agentcard', hidden: true, 'aria-label': 'AI agent' },
             el('div', { class: 'ag-head' }, el('span', { class: 'ag-title', text: 'AI agent' }), agRound, agRun),
             agLearned, agInsight, agList, agResult);
+        // 3.48.0: the repo agent line (light paper strip). It shows the last
+        // decision, the hit rate and the blocked count from the repo agent.
+        const repoLine = el('p', { class: 'repoline', id: 'repoAgentLine', text: 'agent: nothing to do · hit rate 0% (0/0) · 0 blocked' });
         // 2.97.0: Simple shows the report card of the day: what was done
         // today, the points earned and the time saved. Advanced hides it.
         const rcBadge = el('span', { class: 'rc-badge', text: '' });
@@ -2367,6 +2373,7 @@
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(agentCard, resetNode);
+        card.insertBefore(repoLine, resetNode);
         card.insertBefore(healthCard, agentCard);
         card.insertBefore(warmupCard, suspBanner);
         card.insertBefore(reportCard, todayBox);
@@ -2395,7 +2402,7 @@
         wrap.appendChild(edgeCard);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, repoLine: repoLine, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         Object.assign(refs, { warmupCard: warmupCard, wuDay: wuDay, wuLine: wuLine, wuRail: wuRail, wuFill: wuFill, wuDays: wuDays, wuEnd: wuEnd, healthCard: healthCard, hlScore: hlScore, hlLevel: hlLevel, hlBar: hlBar, hlFill: hlFill, hlWarn: hlWarn, hlTips: hlTips, hlParts: hlPartNodes });
         Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine, fcProj: fcProj });
         refs.actLog = actLog;
@@ -3234,6 +3241,7 @@
         paintStreakAlert();
         paintStreakRestore();
         paintWeekRecap();
+        paintRepoAgent();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);

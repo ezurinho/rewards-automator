@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.47.0
+// @version      3.48.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.47.0';
+    const VERSION = '3.48.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -230,9 +230,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.48.0', text: 'repo agent: observe, decide, act, learn' },
         { v: '3.47.0', text: 'goal milestones, copy sources, small fixes' },
-        { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
-        { v: '3.45.0', text: 'streak restore helper' }
+        { v: '3.46.0', text: 'restore copy, real month sources, small fixes' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -1497,6 +1497,999 @@
         return n;
     }
 
+    // ---- 3.48.0: the repo agent ---------------------------------------------
+    // The repo agent keeps the repo healthy on its own. It has no LLM and no
+    // network. It runs the same loop as the ezur-bot research agent:
+    // OBSERVE the repo, DECIDE with rules, ACT (safe, idempotent fixes) and
+    // LEARN from memory (an action that failed twice is left alone).
+    // The Node CLI tools/agent-cli.mjs imports this same core and keeps its
+    // memory in .agent/memory.json. In the page the agent checks the running
+    // version and keeps the same memory schema in GM storage (ra_repo_agent_mem_v1).
+    function createRepoAgent(env) {
+        const E = env || {};
+        const MODE = E.mode === 'browser' ? 'browser' : 'node';
+        const MEMORY_VERSION = 1;
+        const HISTORY_MAX = 200;
+        const BLOCK_AFTER = 2;
+        const MEMORY_FILE = '.agent/memory.json';
+        const TESTS_FILE = '.agent/tests.json';
+        const TEST_COMMAND = 'node --test tests/*.test.js';
+        const KIND_TITLES = {
+            fix_version: 'fix version copy',
+            fix_whats_new: "sync what's new list",
+            rebuild_userscript: 'rebuild userscript',
+            refresh_extension: 'refresh extension package',
+            fix_readme_truth: 'fix README facts',
+            add_research_note: 'write the round research note',
+            fix_english: 'fix English leftovers',
+            refresh_tests: 'run the test suite',
+            memory_health: 'check memory health'
+        };
+        const ENGLISH_RE = /\b(?:el|la|los|las|una|uno|unos|unas|del|que|como|pero|muy|sobre|entre|hasta|desde|cuando|donde|todo|toda|todos|todas|esta|este|estos|estas|ese|esa|tiene|tienen|hacer|puede|pueden|tambien|funcion|pagina|dia|dias)\b|[áéíóúüñÁÉÍÓÚÜÑ¿¡]/i;
+        const ENGLISH_FIX = [
+            [/\btambién\b/gi, 'too'], [/\bfunción\b/gi, 'function'], [/\bpágina\b/gi, 'page'], [/\bdía\b/gi, 'day'], [/\bdías\b/gi, 'days'],
+            [/\bsí\b/gi, 'yes'], [/\bestá\b/gi, 'is'], [/\bestán\b/gi, 'are'], [/\bmás\b/gi, 'more'], [/\bqué\b/gi, 'what'], [/\bcómo\b/gi, 'how'],
+            [/\bcuándo\b/gi, 'when'], [/\bdónde\b/gi, 'where'], [/\bporque\b/gi, 'because'], [/\bpara\b/gi, 'for'], [/\bdesde\b/gi, 'from'],
+            [/\bhasta\b/gi, 'until'], [/\bcuando\b/gi, 'when'], [/\bdonde\b/gi, 'where'], [/\bpero\b/gi, 'but'], [/\bmuy\b/gi, 'very'],
+            [/\blos\b/gi, 'the'], [/\blas\b/gi, 'the'], [/\buna\b/gi, 'a'], [/\buno\b/gi, 'a'], [/\bdel\b/gi, 'of the'], [/\bel\b/gi, 'the'], [/\bla\b/gi, 'the'],
+            [/\bque\b/gi, 'that'], [/\bcomo\b/gi, 'like'], [/\bsobre\b/gi, 'about'], [/\bentre\b/gi, 'between'], [/\btodo\b/gi, 'all'], [/\btoda\b/gi, 'all'],
+            [/\btodos\b/gi, 'all'], [/\btodas\b/gi, 'all'], [/\beste\b/gi, 'this'], [/\besta\b/gi, 'this'], [/\bestos\b/gi, 'these'], [/\bestas\b/gi, 'these'],
+            [/\bese\b/gi, 'that'], [/\besa\b/gi, 'that'], [/\btiene\b/gi, 'has'], [/\btienen\b/gi, 'have'], [/\bhacer\b/gi, 'do'], [/\bpuede\b/gi, 'can'], [/\bpueden\b/gi, 'can']
+        ];
+
+        function round4(n) {
+            const v = Number(n);
+            if (!Number.isFinite(v)) return 0;
+            return Math.round(v * 10000) / 10000;
+        }
+        function nowMs() {
+            try { return typeof E.now === 'function' ? (Number(E.now()) || Date.now()) : Date.now(); } catch (e) { return Date.now(); }
+        }
+        function iso(ms) {
+            return new Date(ms == null ? nowMs() : ms).toISOString();
+        }
+        function read(rel) {
+            try { return typeof E.read === 'function' ? E.read(rel) : null; } catch (e) { return null; }
+        }
+        function exists(rel) {
+            try {
+                if (typeof E.exists === 'function') return !!E.exists(rel);
+                return read(rel) != null;
+            } catch (e) { return false; }
+        }
+        function list(rel) {
+            try { return typeof E.list === 'function' ? (E.list(rel) || []) : []; } catch (e) { return []; }
+        }
+        function run(cmd, args, opts) {
+            if (MODE !== 'node' || typeof E.run !== 'function') return { ok: false, code: -1, out: '', err: 'commands are not available here' };
+            try { return E.run(cmd, args, opts || {}); } catch (e) { return { ok: false, code: -1, out: '', err: String(e && e.message || e) }; }
+        }
+        function sha256(rel) {
+            try { return typeof E.sha256 === 'function' ? E.sha256(rel) : null; } catch (e) { return null; }
+        }
+        function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+        function freshMemory() {
+            return { version: MEMORY_VERSION, stats: {}, blocked: [], history: [] };
+        }
+        function readMemoryRaw() {
+            try { return typeof E.readMemoryRaw === 'function' ? E.readMemoryRaw() : null; } catch (e) { return null; }
+        }
+        function parseMemory(raw) {
+            if (raw == null || raw === '') return null;
+            if (typeof raw === 'object') return raw;
+            try { const v = JSON.parse(String(raw)); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+        }
+        function normalizeMemory(m) {
+            const src = m && typeof m === 'object' ? m : {};
+            const out = freshMemory();
+            const stats = src.stats && typeof src.stats === 'object' && !Array.isArray(src.stats) ? src.stats : {};
+            Object.keys(stats).forEach(function (k) {
+                const s = stats[k];
+                if (!s || typeof s !== 'object') return;
+                const wins = Math.max(0, Math.floor(Number(s.wins) || 0));
+                const losses = Math.max(0, Math.floor(Number(s.losses) || 0));
+                const tries = Math.max(wins + losses, Math.floor(Number(s.tries) || 0));
+                out.stats[k] = { wins: wins, losses: losses, tries: tries, last: typeof s.last === 'string' ? s.last : '' };
+            });
+            const seen = {};
+            (Array.isArray(src.blocked) ? src.blocked : []).forEach(function (b) {
+                if (!b || typeof b !== 'object') return;
+                const kind = String(b.kind || '');
+                const context = String(b.context == null ? '' : b.context);
+                const failures = Math.floor(Number(b.failures) || 0);
+                if (!kind || failures < BLOCK_AFTER) return;
+                const key = kind + '|' + context;
+                if (seen[key]) return;
+                seen[key] = true;
+                out.blocked.push({ kind: kind, context: context, failures: failures, since: typeof b.since === 'string' && b.since ? b.since : iso() });
+            });
+            (Array.isArray(src.history) ? src.history : []).forEach(function (h) {
+                if (!h || typeof h !== 'object' || !h.kind) return;
+                out.history.push({
+                    ts: typeof h.ts === 'string' && h.ts ? h.ts : iso(),
+                    kind: String(h.kind),
+                    context: String(h.context == null ? '' : h.context),
+                    score: round4(Number(h.score) || 0),
+                    ok: h.ok === true,
+                    detail: String(h.detail == null ? '' : h.detail).slice(0, 200)
+                });
+            });
+            if (out.history.length > HISTORY_MAX) out.history = out.history.slice(-HISTORY_MAX);
+            return out;
+        }
+        function loadMemory() {
+            return normalizeMemory(parseMemory(readMemoryRaw()) || freshMemory());
+        }
+        function saveMemory(m) {
+            const text = JSON.stringify(normalizeMemory(m), null, 2) + '\n';
+            try {
+                if (typeof E.writeMemoryRaw === 'function') return E.writeMemoryRaw(text) !== false;
+            } catch (e) { return false; }
+            return false;
+        }
+        function kindRate(mem, kind) {
+            const s = mem && mem.stats ? mem.stats[kind] : null;
+            const w = s ? Math.max(0, Number(s.wins) || 0) : 0;
+            const l = s ? Math.max(0, Number(s.losses) || 0) : 0;
+            return (w + 1) / (w + l + 2);
+        }
+        function statusFrom(mem) {
+            const m = mem || freshMemory();
+            let wins = 0;
+            let tries = 0;
+            const perKind = {};
+            Object.keys(m.stats || {}).forEach(function (k) {
+                const s = m.stats[k] || {};
+                const w = Math.max(0, Number(s.wins) || 0);
+                const l = Math.max(0, Number(s.losses) || 0);
+                const t = Math.max(0, Number(s.tries) || 0);
+                wins += w;
+                tries += t;
+                perKind[k] = {
+                    wins: w,
+                    losses: l,
+                    tries: t,
+                    last: s.last || '',
+                    rate: round4((w + 1) / (w + l + 2)),
+                    hit_rate: (w + l) > 0 ? round4(w / (w + l)) : 0
+                };
+            });
+            return {
+                hit_rate: tries > 0 ? round4(wins / tries) : 0,
+                wins: wins,
+                tries: tries,
+                per_kind: perKind,
+                blocked: (m.blocked || []).slice(),
+                last: m.history.length ? m.history[m.history.length - 1] : null
+            };
+        }
+        function hitRate() {
+            return statusFrom(loadMemory()).hit_rate;
+        }
+        function lineFor(mem, title) {
+            const st = statusFrom(mem);
+            const name = title || (st.last && st.last.kind ? (KIND_TITLES[st.last.kind] || st.last.kind) : 'nothing to do');
+            return 'agent: ' + name + ' · hit rate ' + Math.round(st.hit_rate * 100) + '% (' + st.wins + '/' + st.tries + ') · ' + st.blocked.length + ' blocked';
+        }
+        function line() {
+            return lineFor(loadMemory(), '');
+        }
+
+        // ---- observation helpers ------------------------------------------
+        function versionOf() {
+            if (typeof E.version === 'function') {
+                try { const v = E.version(); if (v) return String(v); } catch (e) { /* fall through */ }
+            }
+            const src = read('src/10-constants.js') || '';
+            const m = src.match(/const VERSION = '([0-9][0-9.]*)';/);
+            return m ? m[1] : '';
+        }
+        function parseWhatsNew(text) {
+            const out = [];
+            if (!text) return out;
+            const m = String(text).match(/const WHATS_NEW = \[([\s\S]*?)\];/);
+            if (!m) return out;
+            const re = /\{\s*v:\s*'([^']+)',\s*text:\s*'([^']*)'\s*\}/g;
+            let x;
+            while ((x = re.exec(m[1]))) out.push({ v: x[1], text: x[2] });
+            return out;
+        }
+        function parseFallbackWhatsNew(text) {
+            const out = [];
+            if (!text) return out;
+            const m = String(text).match(/const FALLBACK_WHATS_NEW = \[([\s\S]*?)\];/);
+            if (!m) return out;
+            const re = /\{\s*v:\s*'([^']+)',\s*text:\s*'([^']*)'\s*\}/g;
+            let x;
+            while ((x = re.exec(m[1]))) out.push({ v: x[1], text: x[2] });
+            return out;
+        }
+        function countTests() {
+            let n = 0;
+            list('tests').filter(function (f) { return /\.test\.js$/.test(f); }).forEach(function (f) {
+                const t = read('tests/' + f) || '';
+                const m = t.match(/^test\s*\(/gm);
+                if (m) n += m.length;
+            });
+            return n;
+        }
+        function checkVersion(version) {
+            const bad = [];
+            function want(file, re, label) {
+                const t = read(file);
+                if (t == null) { bad.push({ file: file, found: 'missing', want: version, at: label }); return; }
+                const m = t.match(re);
+                const got = m ? m[1] : '';
+                if (got !== version) bad.push({ file: file, found: got || 'not found', want: version, at: label });
+            }
+            want('src/00-header.js', /@version\s+([0-9][0-9.]*)/, 'header');
+            want('src/10-constants.js', /const VERSION = '([0-9][0-9.]*)';/, 'VERSION');
+            {
+                const t = read('extension/manifest.json');
+                let got = '';
+                try { got = t ? String(JSON.parse(t).version || '') : ''; } catch (e) { got = 'bad json'; }
+                if (got !== version) bad.push({ file: 'extension/manifest.json', found: got || 'missing', want: version, at: 'version' });
+            }
+            want('extension/shim.js', /globalThis\.__RA_EXT__ = '([0-9][0-9.]*)';/, '__RA_EXT__');
+            want('extension/popup.html', /id="ver">v([0-9][0-9.]*)</, 'ver');
+            want('extension/popup.html', /id="upd">v([0-9][0-9.]*)</, 'upd');
+            want('extension/popup.html', /id="updateLine">v([0-9][0-9.]*)</, 'updateLine');
+            want('extension/popup.js', /let version = '([0-9][0-9.]*)';/, 'version');
+            want('extension/update.js', /let version = '([0-9][0-9.]*)';/, 'version');
+            want('extension/background.js', /Rewards Automator ([0-9][0-9.]*) - Edge extension background/, 'header');
+            want('extension/bridge.js', /Rewards Automator ([0-9][0-9.]*) - Edge extension content script/, 'header');
+            return { name: 'version', ok: bad.length === 0, detail: JSON.stringify({ version: version, bad: bad }) };
+        }
+        function checkWhatsNew(version) {
+            const whats = parseWhatsNew(read('src/10-constants.js') || '');
+            const fallback = parseFallbackWhatsNew(read('extension/popup.js') || '');
+            const issues = [];
+            if (whats.length !== 3) issues.push('whats_new_count_' + whats.length);
+            if (!whats.length || whats[0].v !== version) issues.push('whats_new_top');
+            whats.forEach(function (w, i) { if (!w.text) issues.push('whats_new_text_' + i); });
+            if (fallback.length !== whats.length) issues.push('popup_count_' + fallback.length);
+            for (let i = 0; i < Math.max(whats.length, fallback.length); i += 1) {
+                const a = whats[i] || {};
+                const b = fallback[i] || {};
+                if (a.v !== b.v || a.text !== b.text) { issues.push('popup_' + i); break; }
+            }
+            const note = whats.length ? ('New in ' + version + ': ' + whats.map(function (w) { return w.text; }).join(' · ')) : '';
+            if (note.length > 160) issues.push('note_too_long_' + note.length);
+            return { name: 'whats_new', ok: issues.length === 0, detail: JSON.stringify({ issues: issues, top: whats[0] || null, note: note.length }) };
+        }
+        function checkWhatsNewBundle(version) {
+            let list = [];
+            try { list = typeof E.whatsNew === 'function' ? E.whatsNew() : []; } catch (e) { list = []; }
+            if (!Array.isArray(list)) list = [];
+            const issues = [];
+            if (list.length !== 3) issues.push('whats_new_count_' + list.length);
+            if (!list.length || !list[0] || list[0].v !== version) issues.push('whats_new_top');
+            list.forEach(function (w, i) { if (!w || !w.text) issues.push('whats_new_text_' + i); });
+            const note = list.length ? ('New in ' + version + ': ' + list.map(function (w) { return w && w.text; }).join(' · ')) : '';
+            if (note.length > 160) issues.push('note_too_long_' + note.length);
+            return { name: 'whats_new', ok: issues.length === 0, detail: JSON.stringify({ issues: issues, top: list[0] || null, note: note.length, source: 'bundle' }) };
+        }
+        function checkBuild() {
+            const rootText = read('rewards-automator.user.js');
+            const extText = read('extension/rewards-automator.user.js');
+            const copyOk = rootText != null && extText != null && rootText === extText;
+            let runOk = false;
+            let info = '';
+            if (MODE === 'node' && typeof E.run === 'function') {
+                const r = run('node', ['tools/build-userscript.mjs', '--check']);
+                runOk = !!r.ok;
+                info = String(r.ok ? r.out : (r.err || r.out || 'failed')).trim().slice(0, 200);
+            } else {
+                runOk = copyOk;
+                info = 'browser mode: the build is not reachable';
+            }
+            return { name: 'build', ok: runOk && copyOk, detail: JSON.stringify({ check: runOk, copy: copyOk, info: info }) };
+        }
+        function checkChecksums(version) {
+            const sums = read('SHA256SUMS.txt');
+            const zipName = 'rewards-automator-extension-' + version + '.zip';
+            const issues = [];
+            const userHash = sha256('rewards-automator.user.js') || '';
+            const zipHash = sha256('_rel/' + zipName) || '';
+            const map = {};
+            String(sums || '').trim().split('\n').filter(Boolean).forEach(function (l) {
+                const m = l.match(/^([0-9a-f]{64}) \*(.+)$/);
+                if (m) map[m[2]] = m[1];
+            });
+            if (!sums) issues.push('no_sums');
+            if (!userHash || map['rewards-automator.user.js'] !== userHash) issues.push('user_hash');
+            if (!zipHash) issues.push('no_zip');
+            if (!zipHash || map[zipName] !== zipHash) issues.push('zip_hash');
+            const relSums = read('_rel/SHA256SUMS.txt');
+            if (relSums == null || relSums !== sums) issues.push('rel_sums');
+            const relUser = read('_rel/rewards-automator.user.js');
+            const rootUser = read('rewards-automator.user.js');
+            if (relUser == null || rootUser == null || relUser !== rootUser) issues.push('rel_user');
+            const relZips = list('_rel').filter(function (f) { return /^rewards-automator-extension-.*\.zip$/.test(f); });
+            if (relZips.length !== 1 || relZips[0] !== zipName) issues.push('old_zip:' + relZips.join(','));
+            return { name: 'checksums', ok: issues.length === 0, detail: JSON.stringify({ issues: issues, zip: zipName }) };
+        }
+        function checkDocs(version) {
+            const missing = [];
+            if (!exists('docs/research/round-' + version + '.md')) missing.push('research');
+            if ((read('docs/changes.md') || '').indexOf('## What ' + version + ' changes') < 0) missing.push('changes');
+            if (!new RegExp('^## ' + escapeRe(version) + ' - ', 'm').test(read('CHANGELOG.md') || '')) missing.push('changelog');
+            if ((read('docs/features.md') || '').indexOf('(' + version + ')') < 0) missing.push('features');
+            const repoDoc = read('docs/REPO-AGENT.md') || '';
+            if (!repoDoc || repoDoc.indexOf('node tools/agent-cli.mjs run') < 0) missing.push('repo_agent_doc');
+            const readme = read('README.md') || '';
+            if (readme.indexOf('## Repo agent') < 0) missing.push('readme_repo_agent');
+            const links = [];
+            const re = /\]\(([^)#\s]+)\)/g;
+            let m;
+            while ((m = re.exec(readme))) {
+                const target = m[1];
+                if (/^(https?:|mailto:|#)/.test(target)) continue;
+                const rel = target.replace(/^\.\//, '').replace(/\/$/, '');
+                if (rel && !exists(rel)) links.push(target);
+            }
+            if (links.length) missing.push('links:' + links.join(','));
+            return { name: 'docs', ok: missing.length === 0, detail: JSON.stringify({ missing: missing }) };
+        }
+        function checkReadmeTruth(version) {
+            const readme = read('README.md') || '';
+            const testsCount = countTests();
+            const facts = {
+                zip: readme.indexOf('rewards-automator-extension-' + version + '.zip') >= 0,
+                latest: readme.indexOf('The latest round is ' + version + '.') >= 0,
+                metadata: readme.indexOf('metadata ' + version) >= 0,
+                count: new RegExp('\\b' + testsCount + ' checks\\b').test(readme),
+                range: readme.indexOf('from 2.40.0 to ' + version) >= 0
+            };
+            const bad = Object.keys(facts).filter(function (k) { return !facts[k]; });
+            return { name: 'readme', ok: bad.length === 0, detail: JSON.stringify({ bad: bad, wantCount: testsCount, facts: facts }) };
+        }
+        function englishTexts(version) {
+            const out = [];
+            ['README.md', 'CHANGELOG.md', 'docs/REPO-AGENT.md', 'docs/SAFETY.md', 'docs/features.md', 'docs/AGENT.md', 'docs/research/round-' + version + '.md'].forEach(function (f) {
+                const t = read(f);
+                if (t != null) out.push({ file: f, text: t });
+            });
+            const changes = read('docs/changes.md');
+            if (changes != null) {
+                const start = changes.indexOf('## What ' + version + ' changes');
+                if (start >= 0) {
+                    const rest = changes.slice(start + 1);
+                    const next = rest.indexOf('\n## What ');
+                    const end = next < 0 ? changes.length : start + 1 + next;
+                    out.push({ file: 'docs/changes.md (latest)', text: changes.slice(start, end) });
+                }
+            }
+            return out;
+        }
+        function checkEnglish(version) {
+            const hits = [];
+            englishTexts(version).forEach(function (item) {
+                const re = new RegExp(ENGLISH_RE.source, 'gi');
+                let m;
+                while ((m = re.exec(item.text))) {
+                    hits.push(item.file + ': ' + m[0]);
+                    if (hits.length >= 10) break;
+                }
+            });
+            return { name: 'english', ok: hits.length === 0, detail: JSON.stringify({ hits: hits }) };
+        }
+        function checkMemory(parsed, raw) {
+            const issues = [];
+            if (raw != null && raw !== '' && parsed == null) issues.push('unreadable');
+            const m = parsed || freshMemory();
+            if (m.version !== MEMORY_VERSION) issues.push('version');
+            if (!m.stats || typeof m.stats !== 'object' || Array.isArray(m.stats)) issues.push('stats');
+            else {
+                Object.keys(m.stats).forEach(function (k) {
+                    const s = m.stats[k] || {};
+                    if (!(Number(s.wins) >= 0) || !(Number(s.losses) >= 0) || !(Number(s.tries) >= 0)) issues.push('stats:' + k);
+                });
+            }
+            if (!Array.isArray(m.blocked)) issues.push('blocked');
+            else {
+                const seen = {};
+                m.blocked.forEach(function (b) {
+                    if (!b || !b.kind || typeof b.context !== 'string' || !(Number(b.failures) >= BLOCK_AFTER) || !b.since) issues.push('blocked_item');
+                    else {
+                        const key = b.kind + '|' + b.context;
+                        if (seen[key]) issues.push('blocked_dup:' + key);
+                        seen[key] = true;
+                    }
+                });
+            }
+            if (!Array.isArray(m.history)) issues.push('history');
+            else {
+                if (m.history.length > HISTORY_MAX) issues.push('history_long:' + m.history.length);
+                m.history.forEach(function (h) { if (!h || !h.kind || typeof h.ok !== 'boolean' || !h.ts) issues.push('history_item'); });
+            }
+            return { name: 'memory', ok: issues.length === 0, detail: JSON.stringify({ issues: issues.slice(0, 8), history: Array.isArray(m.history) ? m.history.length : 0, blocked: Array.isArray(m.blocked) ? m.blocked.length : 0 }) };
+        }
+        function readSavedTests() {
+            const raw = read(TESTS_FILE);
+            if (!raw) return null;
+            try {
+                const j = JSON.parse(raw);
+                if (!j || typeof j !== 'object') return null;
+                return {
+                    total: Math.max(0, Number(j.total) || 0),
+                    passed: Math.max(0, Number(j.passed) || 0),
+                    failed: Math.max(0, Number(j.failed) || 0),
+                    skipped: Math.max(0, Number(j.skipped) || 0),
+                    command: typeof j.command === 'string' ? j.command : TEST_COMMAND,
+                    at: typeof j.at === 'string' ? j.at : '',
+                    errors: Array.isArray(j.errors) ? j.errors.map(String).slice(0, 10) : []
+                };
+            } catch (e) { return null; }
+        }
+        function readCi() {
+            const wf = list('.github/workflows').filter(function (f) { return /\.ya?ml$/.test(f); });
+            const yml = read('.github/workflows/check.yml') || '';
+            const out = {
+                state: 'unknown',
+                available: wf.length > 0,
+                workflows: wf,
+                testStep: yml.indexOf('node --test tests/*.test.js') >= 0,
+                browserStep: yml.indexOf('browser-check.mjs') >= 0,
+                last: null
+            };
+            if (MODE === 'node' && typeof E.run === 'function' && exists('.git')) {
+                const r = run('gh', ['run', 'list', '--limit', '1', '--json', 'conclusion,status,workflowName,headBranch,createdAt'], { timeout: 6000 });
+                if (r.ok && r.out) {
+                    try {
+                        const arr = JSON.parse(r.out);
+                        if (Array.isArray(arr) && arr.length) {
+                            out.last = arr[0];
+                            out.state = String(arr[0].conclusion || arr[0].status || 'unknown');
+                        }
+                    } catch (e) { /* unknown */ }
+                }
+            }
+            return out;
+        }
+        function readDeps() {
+            const out = { manifest: false, missing: 0, outdated: 0, pinned: 0 };
+            const pkg = read('package.json');
+            if (!pkg) return out;
+            try {
+                const j = JSON.parse(pkg);
+                const deps = Object.assign({}, j.dependencies || {}, j.devDependencies || {});
+                const names = Object.keys(deps);
+                out.manifest = true;
+                out.pinned = names.filter(function (n) { return /^[0-9]/.test(String(deps[n])); }).length;
+                out.missing = names.filter(function (n) { return !exists('node_modules/' + n); }).length;
+            } catch (e) { /* no manifest */ }
+            return out;
+        }
+
+        function observe(options) {
+            const opts = options || {};
+            const ms = nowMs();
+            const version = versionOf();
+            const raw = readMemoryRaw();
+            const parsed = parseMemory(raw);
+            const checks = [];
+            const tests = { total: 0, passed: 0, failed: 0, skipped: 0, command: TEST_COMMAND };
+            let errors = [];
+            const ci = { state: 'unknown', available: false, workflows: [] };
+            const deps = { manifest: false, missing: 0, outdated: 0, pinned: 0 };
+            if (MODE === 'browser') {
+                checks.push(checkWhatsNewBundle(version));
+                const ext = typeof E.extVersion === 'function' ? String(E.extVersion() || '') : '';
+                checks.push({ name: 'ext_version', ok: !ext || ext === version, detail: JSON.stringify({ ext: ext || 'standalone', version: version }) });
+                checks.push(checkMemory(parsed, raw));
+                return { version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps, timestamp: iso(ms) };
+            }
+            const saved = readSavedTests();
+            if (saved) {
+                tests.total = saved.total;
+                tests.passed = saved.passed;
+                tests.failed = saved.failed;
+                tests.skipped = saved.skipped;
+                tests.command = saved.command || TEST_COMMAND;
+                errors = saved.errors.slice(0, 10);
+            }
+            checks.push(checkVersion(version));
+            checks.push(checkWhatsNew(version));
+            checks.push(checkBuild());
+            checks.push(checkChecksums(version));
+            checks.push(checkDocs(version));
+            checks.push(checkReadmeTruth(version));
+            checks.push(checkEnglish(version));
+            checks.push({
+                name: 'tests',
+                ok: saved ? saved.failed === 0 : true,
+                detail: JSON.stringify({ saved: !!saved, total: tests.total, passed: tests.passed, failed: tests.failed, at: saved ? saved.at : '' })
+            });
+            checks.push(checkMemory(parsed, raw));
+            const ciInfo = readCi();
+            checks.push({
+                name: 'ci',
+                ok: ciInfo.available && ciInfo.testStep && ciInfo.browserStep,
+                detail: JSON.stringify({ available: ciInfo.available, workflows: ciInfo.workflows, testStep: ciInfo.testStep, browserStep: ciInfo.browserStep, last: ciInfo.last })
+            });
+            const depsInfo = readDeps();
+            return {
+                version: version,
+                tests: tests,
+                checks: checks,
+                ci: { state: ciInfo.state, available: ciInfo.available, workflows: ciInfo.workflows, testStep: ciInfo.testStep, browserStep: ciInfo.browserStep, last: ciInfo.last },
+                errors: errors.slice(0, 10),
+                deps: depsInfo,
+                timestamp: iso(ms)
+            };
+        }
+
+        // ---- decide ---------------------------------------------------------
+        function decide(observation) {
+            const obs = observation || {};
+            const mem = loadMemory();
+            const checks = Array.isArray(obs.checks) ? obs.checks : [];
+            const by = {};
+            checks.forEach(function (c) { if (c && c.name) by[c.name] = c; });
+            const list = [];
+            function add(kind, context, reason, base, expected) {
+                const rate = kindRate(mem, kind);
+                list.push({
+                    id: kind + ':' + context,
+                    kind: kind,
+                    context: context,
+                    title: KIND_TITLES[kind] || kind,
+                    reason: String(reason || '').slice(0, 240),
+                    base: round4(base),
+                    score: round4(base * (0.25 + 0.75 * rate)),
+                    expected: String(expected || '')
+                });
+            }
+            function failed(name) { return !!by[name] && by[name].ok === false; }
+            function detailOf(name) { return by[name] ? String(by[name].detail || '') : ''; }
+            if (failed('version')) add('fix_version', 'version', 'version copies differ: ' + detailOf('version'), 0.95, 'all version copies match ' + obs.version);
+            if (failed('whats_new')) add('fix_whats_new', 'whats_new', "the what's new list differs: " + detailOf('whats_new'), 0.84, "the what's new list matches");
+            if (failed('build')) add('rebuild_userscript', 'build', 'the built userscript is stale: ' + detailOf('build'), 0.92, 'the userscript matches src/');
+            if (failed('checksums')) add('refresh_extension', 'checksums', 'the package sums or copies are stale: ' + detailOf('checksums'), 0.88, 'SHA256SUMS and _rel match the files');
+            if (failed('readme')) add('fix_readme_truth', 'readme', 'README facts are stale: ' + detailOf('readme'), 0.86, 'README facts match the repo');
+            if (failed('docs')) {
+                let missing = [];
+                try { missing = JSON.parse(detailOf('docs')).missing || []; } catch (e) { missing = []; }
+                if (missing.indexOf('research') >= 0) add('add_research_note', 'docs', 'the round research note is missing', 0.65, 'docs/research/round-' + obs.version + '.md exists');
+            }
+            if (failed('english')) add('fix_english', 'english', 'Spanish words or accents in the docs: ' + detailOf('english'), 0.78, 'the docs use simple English');
+            if (MODE === 'node' && !E.noTests) {
+                const saved = readSavedTests();
+                const stale = !saved || !saved.at || (nowMs() - Date.parse(saved.at)) > 24 * 3600 * 1000;
+                if (stale) add('refresh_tests', 'tests', saved ? 'the saved test result is old' : 'no saved test result yet', 0.6, 'test results are saved');
+            }
+            if (failed('memory')) add('memory_health', 'memory', 'the memory file has issues: ' + detailOf('memory'), 0.4, 'the memory file is valid');
+            if (MODE === 'browser' && failed('ext_version')) {
+                add('fix_version', 'ext_version', 'the extension version differs from the script: ' + detailOf('ext_version'), 0.9, 'extension and script versions match');
+            }
+            const hasIdle = list.some(function (c) { return c.kind === 'memory_health' && c.context === 'memory'; });
+            if (!hasIdle) add('memory_health', 'memory', list.length ? 'lower priority: check memory health' : 'nothing to fix; check memory health', 0.2, 'memory is clean');
+            list.sort(function (a, b) {
+                if (b.score !== a.score) return b.score - a.score;
+                if (b.base !== a.base) return b.base - a.base;
+                return a.kind < b.kind ? -1 : (a.kind > b.kind ? 1 : 0);
+            });
+            return list;
+        }
+
+        // ---- act ------------------------------------------------------------
+        function writeIfChanged(rel, text, dryRun) {
+            const cur = read(rel);
+            if (cur === text) return { ok: true, changed: false, detail: rel + ' is already current' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would update ' + rel };
+            if (typeof E.write !== 'function') return { ok: false, changed: false, detail: 'cannot write ' + rel + ' here' };
+            try {
+                const r = E.write(rel, text);
+                if (r && r.ok === false) return { ok: false, changed: false, detail: String(r.detail || ('could not write ' + rel)) };
+            } catch (e) {
+                return { ok: false, changed: false, detail: 'could not write ' + rel + ': ' + String(e && e.message || e).slice(0, 120) };
+            }
+            return { ok: true, changed: true, detail: 'updated ' + rel };
+        }
+        function actFixVersion(version, dryRun) {
+            if (!version) return { ok: false, changed: false, detail: 'no version found in src/10-constants.js' };
+            const edits = [
+                ['src/00-header.js', /(@version\s+)[0-9][0-9.]*/],
+                ['extension/shim.js', /(globalThis\.__RA_EXT__ = ')[0-9][0-9.]*(';)/],
+                ['extension/popup.html', /(id="ver">v)[0-9][0-9.]*(<\/span>)/],
+                ['extension/popup.html', /(id="upd">v)[0-9][0-9.]*(<\/span>)/],
+                ['extension/popup.html', /(id="updateLine">v)[0-9][0-9.]*(<\/div>)/],
+                ['extension/popup.js', /(let version = ')[0-9][0-9.]*(';)/],
+                ['extension/update.js', /(let version = ')[0-9][0-9.]*(';)/],
+                ['extension/background.js', /(Rewards Automator )[0-9][0-9.]*( - Edge extension background)/],
+                ['extension/bridge.js', /(Rewards Automator )[0-9][0-9.]*( - Edge extension content script)/]
+            ];
+            const texts = {};
+            const changedFiles = [];
+            const missing = [];
+            function load(rel) {
+                if (!(rel in texts)) texts[rel] = read(rel);
+                return texts[rel];
+            }
+            {
+                const rel = 'extension/manifest.json';
+                const t = load(rel);
+                if (t == null) missing.push(rel);
+                else {
+                    try {
+                        const j = JSON.parse(t);
+                        if (j.version !== version) {
+                            j.version = version;
+                            texts[rel] = JSON.stringify(j, null, 2) + '\n';
+                            changedFiles.push(rel);
+                        }
+                    } catch (e) { missing.push(rel + ':bad-json'); }
+                }
+            }
+            edits.forEach(function (ed) {
+                const rel = ed[0];
+                const t = load(rel);
+                if (t == null) { if (missing.indexOf(rel) < 0) missing.push(rel); return; }
+                const next = t.replace(ed[1], function (m, a, b) { return a + version + (typeof b === 'string' ? b : ''); });
+                if (next !== t) {
+                    texts[rel] = next;
+                    if (changedFiles.indexOf(rel) < 0) changedFiles.push(rel);
+                }
+            });
+            if (missing.length) return { ok: false, changed: false, detail: 'missing files: ' + missing.join(', ') };
+            if (!changedFiles.length) return { ok: true, changed: false, detail: 'all version copies already match ' + version };
+            if (dryRun) return { ok: true, changed: true, detail: 'would update ' + changedFiles.join(', ') };
+            for (let i = 0; i < changedFiles.length; i += 1) {
+                const rel = changedFiles[i];
+                const r = writeIfChanged(rel, texts[rel], false);
+                if (!r.ok) return r;
+            }
+            return { ok: true, changed: true, detail: 'updated ' + changedFiles.join(', ') };
+        }
+        function actFixWhatsNew(dryRun) {
+            const whats = parseWhatsNew(read('src/10-constants.js') || '');
+            if (whats.length !== 3) return { ok: false, changed: false, detail: 'src/10-constants.js WHATS_NEW must have 3 entries' };
+            const version = versionOf();
+            if (whats[0].v !== version) return { ok: false, changed: false, detail: "the what's new top version is " + whats[0].v + ', version is ' + version };
+            const popup = read('extension/popup.js');
+            if (popup == null) return { ok: false, changed: false, detail: 'extension/popup.js is missing' };
+            if (!/const FALLBACK_WHATS_NEW = \[[\s\S]*?\];/.test(popup)) return { ok: false, changed: false, detail: 'FALLBACK_WHATS_NEW was not found in extension/popup.js' };
+            const block = 'const FALLBACK_WHATS_NEW = [\n' + whats.map(function (w, i) {
+                return "  { v: '" + w.v + "', text: '" + w.text + "' }" + (i < whats.length - 1 ? ',' : '');
+            }).join('\n') + '\n];';
+            const next = popup.replace(/const FALLBACK_WHATS_NEW = \[[\s\S]*?\];/, block);
+            return writeIfChanged('extension/popup.js', next, dryRun);
+        }
+        function actRebuildUserscript(dryRun) {
+            if (MODE !== 'node' || typeof E.run !== 'function') return { ok: false, changed: false, detail: 'only the Node CLI can rebuild files' };
+            if (dryRun) {
+                const b = checkBuild();
+                return { ok: true, changed: !b.ok, detail: b.ok ? 'the userscript is already current' : 'would rebuild rewards-automator.user.js and the extension copy' };
+            }
+            const r = run('node', ['tools/build-userscript.mjs']);
+            if (!r.ok) return { ok: false, changed: false, detail: 'build-userscript failed: ' + String(r.err || r.out || '').trim().slice(0, 140) };
+            let info = {};
+            try { info = JSON.parse(String(r.out).trim().split('\n').pop()); } catch (e) { info = {}; }
+            let changed = !!info.changed;
+            const rootText = read('rewards-automator.user.js');
+            const extText = read('extension/rewards-automator.user.js');
+            if (rootText != null && extText !== rootText) {
+                const w = writeIfChanged('extension/rewards-automator.user.js', rootText, false);
+                if (!w.ok) return w;
+                changed = true;
+            }
+            return { ok: true, changed: changed, detail: 'rebuilt userscript' + (info.modules ? ' (' + info.modules + ' modules)' : '') + (changed ? '' : ', already current') };
+        }
+        function actRefreshExtension(dryRun) {
+            if (MODE !== 'node' || typeof E.run !== 'function') return { ok: false, changed: false, detail: 'only the Node CLI can rebuild files' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would rebuild the extension zip, SHA256SUMS.txt and the _rel copies' };
+            const version = versionOf();
+            const zipName = 'rewards-automator-extension-' + version + '.zip';
+            const before = [sha256('SHA256SUMS.txt'), sha256('rewards-automator.user.js'), sha256('_rel/' + zipName), sha256('_rel/SHA256SUMS.txt')].join('|');
+            const r = run('node', ['tools/build-extension.mjs']);
+            if (!r.ok) return { ok: false, changed: false, detail: 'build-extension failed: ' + String(r.err || r.out || '').trim().slice(0, 140) };
+            let info = {};
+            try { info = JSON.parse(String(r.out).trim()); } catch (e) { info = {}; }
+            const after = [sha256('SHA256SUMS.txt'), sha256('rewards-automator.user.js'), sha256('_rel/' + zipName), sha256('_rel/SHA256SUMS.txt')].join('|');
+            const changed = before !== after;
+            return { ok: true, changed: changed, detail: 'rebuilt ' + (info.zip || 'the extension zip') + (info.zipBytes ? ' (' + info.zipBytes + ' bytes)' : '') + (changed ? '' : ', already current') };
+        }
+        function actFixReadmeTruth(version, dryRun) {
+            const readme = read('README.md');
+            if (readme == null) return { ok: false, changed: false, detail: 'README.md is missing' };
+            const count = countTests();
+            let next = readme;
+            const fixes = [];
+            const zipNext = next.replace(/rewards-automator-extension-[0-9][0-9.]*\.zip/g, 'rewards-automator-extension-' + version + '.zip');
+            if (zipNext !== next) { next = zipNext; fixes.push('zip'); }
+            const latestRe = /The latest round is [0-9][0-9.]*\./;
+            if (latestRe.test(next) && next.indexOf('The latest round is ' + version + '.') < 0) { next = next.replace(latestRe, 'The latest round is ' + version + '.'); fixes.push('latest'); }
+            const metaRe = /metadata [0-9][0-9.]*/;
+            if (metaRe.test(next) && next.indexOf('metadata ' + version) < 0) { next = next.replace(metaRe, 'metadata ' + version); fixes.push('metadata'); }
+            const countRe = /\(\d+ checks across/;
+            if (countRe.test(next) && !new RegExp('\\(\\b' + count + ' checks across').test(next)) { next = next.replace(countRe, '(' + count + ' checks across'); fixes.push('count'); }
+            const rangeRe = /from 2\.40\.0 to [0-9][0-9.]*/;
+            if (rangeRe.test(next) && next.indexOf('from 2.40.0 to ' + version) < 0) { next = next.replace(rangeRe, 'from 2.40.0 to ' + version); fixes.push('range'); }
+            if (!fixes.length) return { ok: true, changed: false, detail: 'README facts already match the repo' };
+            const w = writeIfChanged('README.md', next, dryRun);
+            if (!w.ok) return w;
+            return { ok: true, changed: true, detail: (dryRun ? 'would update README: ' : 'updated README: ') + fixes.join(', ') };
+        }
+        function actAddResearchNote(version, observation, dryRun) {
+            const rel = 'docs/research/round-' + version + '.md';
+            if (exists(rel)) return { ok: true, changed: false, detail: rel + ' already exists' };
+            const obs = observation || observe();
+            const checks = Array.isArray(obs.checks) ? obs.checks : [];
+            const bad = checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.name; });
+            const t = obs.tests || {};
+            const text = '# Round ' + version + ' — repo agent\n\n'
+                + 'Written by the repo agent because the round research note was missing.\n\n'
+                + '- Version: ' + version + '\n'
+                + '- Date: ' + iso().slice(0, 10) + '\n'
+                + '- Checks: ' + (checks.length - bad.length) + '/' + checks.length + ' ok' + (bad.length ? ' (' + bad.join(', ') + ' failed)' : '') + '\n'
+                + '- Tests: ' + (Number(t.total) || 0) + ' total, ' + (Number(t.passed) || 0) + ' passed, ' + (Number(t.failed) || 0) + ' failed\n'
+                + '- Command: `' + TEST_COMMAND + '`\n';
+            const w = writeIfChanged(rel, text, dryRun);
+            if (!w.ok) return w;
+            return { ok: true, changed: true, detail: (dryRun ? 'would write ' : 'wrote ') + rel };
+        }
+        function fixEnglishText(text) {
+            let next = text;
+            for (let i = 0; i < ENGLISH_FIX.length; i += 1) next = next.replace(ENGLISH_FIX[i][0], ENGLISH_FIX[i][1]);
+            return next;
+        }
+        function actFixEnglish(version, dryRun) {
+            const changed = [];
+            const texts = {};
+            const files = ['README.md', 'CHANGELOG.md', 'docs/REPO-AGENT.md', 'docs/SAFETY.md', 'docs/features.md', 'docs/AGENT.md', 'docs/research/round-' + version + '.md'];
+            files.forEach(function (f) {
+                const t = read(f);
+                if (t == null) return;
+                const next = fixEnglishText(t);
+                if (next !== t) { texts[f] = next; changed.push(f); }
+            });
+            const changes = read('docs/changes.md');
+            if (changes != null) {
+                const start = changes.indexOf('## What ' + version + ' changes');
+                if (start >= 0) {
+                    const rest = changes.slice(start + 1);
+                    const nextIdx = rest.indexOf('\n## What ');
+                    const end = nextIdx < 0 ? changes.length : start + 1 + nextIdx;
+                    const sec = changes.slice(start, end);
+                    const secNext = fixEnglishText(sec);
+                    if (secNext !== sec) {
+                        texts['docs/changes.md'] = changes.slice(0, start) + secNext + changes.slice(end);
+                        changed.push('docs/changes.md (latest)');
+                    }
+                }
+            }
+            if (!changed.length) return { ok: true, changed: false, detail: 'docs already use simple English' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would fix English in ' + changed.join(', ') };
+            const keys = Object.keys(texts);
+            for (let i = 0; i < keys.length; i += 1) {
+                const w = writeIfChanged(keys[i], texts[keys[i]], false);
+                if (!w.ok) return w;
+            }
+            return { ok: true, changed: true, detail: 'fixed English in ' + changed.join(', ') };
+        }
+        function actRefreshTests(dryRun) {
+            if (MODE !== 'node' || typeof E.run !== 'function' || E.noTests) return { ok: false, changed: false, detail: 'the test runner is not available here' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would run ' + TEST_COMMAND + ' and save ' + TESTS_FILE };
+            const files = list('tests').filter(function (f) { return /\.test\.js$/.test(f); }).sort().map(function (f) { return 'tests/' + f; });
+            if (!files.length) return { ok: false, changed: false, detail: 'no test files found' };
+            const r = run('node', ['--test'].concat(files), { timeout: 300000 });
+            const out = String(r.out || '');
+            function num(label) {
+                const m = out.match(new RegExp('^\\u2139 ' + label + ' (\\d+)', 'm'));
+                return m ? Number(m[1]) : 0;
+            }
+            const total = num('tests');
+            const passed = num('pass');
+            const failed = num('fail');
+            const skipped = num('skipped');
+            const errors = [];
+            const failRe = /^\u2716\s+(.+)$/gm;
+            let fm;
+            while ((fm = failRe.exec(out)) && errors.length < 10) errors.push(fm[1].trim().slice(0, 120));
+            if (!total && !passed && !r.ok) return { ok: false, changed: false, detail: 'test run failed: ' + String(r.err || out || '').trim().slice(0, 140) };
+            const saved = { total: total, passed: passed, failed: failed, skipped: skipped, command: TEST_COMMAND, at: iso(), errors: errors };
+            if (typeof E.write === 'function') E.write(TESTS_FILE, JSON.stringify(saved, null, 2) + '\n');
+            return { ok: failed === 0, changed: true, detail: 'ran ' + total + ' tests: ' + passed + ' passed, ' + failed + ' failed' + (skipped ? ', ' + skipped + ' skipped' : '') };
+        }
+        function actMemoryHealth(dryRun) {
+            const raw = readMemoryRaw();
+            const parsed = parseMemory(raw);
+            const base = parsed || freshMemory();
+            const cleaned = normalizeMemory(base);
+            const changed = raw != null && (parsed == null || JSON.stringify(cleaned) !== JSON.stringify(parsed));
+            if (!changed) return { ok: true, changed: false, detail: 'memory is clean' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would clean the memory file' };
+            const ok = saveMemory(cleaned);
+            return ok ? { ok: true, changed: true, detail: 'cleaned the memory file' } : { ok: false, changed: false, detail: 'could not save the memory file' };
+        }
+        function act(candidate, options) {
+            const opts = options || {};
+            const dryRun = opts.dryRun === true;
+            const c = candidate || {};
+            const kind = String(c.kind || '');
+            if (MODE === 'browser' && kind !== 'memory_health') {
+                return { ok: false, changed: false, detail: 'only the Node CLI can change repo files (node tools/agent-cli.mjs run)' };
+            }
+            const version = versionOf();
+            try {
+                if (kind === 'fix_version') return actFixVersion(version, dryRun);
+                if (kind === 'fix_whats_new') return actFixWhatsNew(dryRun);
+                if (kind === 'rebuild_userscript') return actRebuildUserscript(dryRun);
+                if (kind === 'refresh_extension') return actRefreshExtension(dryRun);
+                if (kind === 'fix_readme_truth') return actFixReadmeTruth(version, dryRun);
+                if (kind === 'add_research_note') return actAddResearchNote(version, opts.observation, dryRun);
+                if (kind === 'fix_english') return actFixEnglish(version, dryRun);
+                if (kind === 'refresh_tests') return actRefreshTests(dryRun);
+                if (kind === 'memory_health') return actMemoryHealth(dryRun);
+                return { ok: false, changed: false, detail: 'unknown action kind: ' + kind };
+            } catch (e) {
+                return { ok: false, changed: false, detail: 'error: ' + String(e && e.message || e).slice(0, 160) };
+            }
+        }
+
+        // ---- learn ----------------------------------------------------------
+        function trailingFailures(mem, kind, context) {
+            let n = 0;
+            for (let i = mem.history.length - 1; i >= 0; i -= 1) {
+                const h = mem.history[i];
+                if (h.kind !== kind || h.context !== context) break;
+                if (h.ok === true) break;
+                n += 1;
+            }
+            return n;
+        }
+        function learn(candidate, result) {
+            const c = candidate || {};
+            const kind = String(c.kind || 'unknown');
+            const context = String(c.context == null ? '' : c.context);
+            const ok = !!(result && result.ok === true);
+            const ts = iso();
+            const mem = loadMemory();
+            const st = mem.stats[kind] || { wins: 0, losses: 0, tries: 0, last: '' };
+            st.tries += 1;
+            if (ok) st.wins += 1; else st.losses += 1;
+            st.last = ts;
+            mem.stats[kind] = st;
+            mem.history.push({
+                ts: ts,
+                kind: kind,
+                context: context,
+                score: round4(Number(c.score) || 0),
+                ok: ok,
+                detail: String(result && result.detail != null ? result.detail : '').slice(0, 200)
+            });
+            if (mem.history.length > HISTORY_MAX) mem.history = mem.history.slice(-HISTORY_MAX);
+            if (!ok) {
+                const streak = trailingFailures(mem, kind, context);
+                if (streak >= BLOCK_AFTER) {
+                    const hit = mem.blocked.filter(function (b) { return b.kind === kind && b.context === context; })[0];
+                    if (hit) hit.failures = Math.max(hit.failures, streak);
+                    else mem.blocked.push({ kind: kind, context: context, failures: streak, since: ts });
+                }
+            } else {
+                mem.blocked = mem.blocked.filter(function (b) { return !(b.kind === kind && b.context === context); });
+            }
+            saveMemory(mem);
+            return statusFrom(mem);
+        }
+
+        // ---- run cycle and status ------------------------------------------
+        function run_cycle(options) {
+            const opts = options || {};
+            const dryRun = opts.dryRun === true;
+            const memory = loadMemory();
+            const observation = observe(opts);
+            const candidates = decide(observation);
+            const blocked = {};
+            (memory.blocked || []).forEach(function (b) { blocked[b.kind + '|' + b.context] = true; });
+            const open = candidates.filter(function (c) { return !blocked[c.kind + '|' + c.context]; });
+            const chosen = open.length ? open[0] : null;
+            if (dryRun) {
+                const lineText = lineFor(memory, chosen ? chosen.title : 'nothing to do');
+                const st = statusFrom(memory);
+                return {
+                    observation: observation,
+                    candidates: candidates,
+                    chosen: chosen,
+                    result: null,
+                    memory: { hit_rate: st.hit_rate, per_kind: st.per_kind, blocked: st.blocked },
+                    report_line: lineText
+                };
+            }
+            if (!chosen) {
+                const st = statusFrom(memory);
+                return {
+                    observation: observation,
+                    candidates: candidates,
+                    chosen: null,
+                    result: null,
+                    memory: { hit_rate: st.hit_rate, per_kind: st.per_kind, blocked: st.blocked },
+                    report_line: lineFor(memory, 'nothing to do')
+                };
+            }
+            const actOpts = Object.assign({}, opts, { observation: observation });
+            const result = act(chosen, actOpts);
+            const st = learn(chosen, result);
+            return {
+                observation: observation,
+                candidates: candidates,
+                chosen: chosen,
+                result: result,
+                memory: { hit_rate: st.hit_rate, per_kind: st.per_kind, blocked: st.blocked },
+                report_line: lineFor(loadMemory(), chosen.title)
+            };
+        }
+        function maybe_run(options) {
+            const opts = options || {};
+            const mem = loadMemory();
+            const last = mem.history.length ? mem.history[mem.history.length - 1] : null;
+            const lastMs = last && last.ts ? Date.parse(last.ts) : 0;
+            if (!opts.force && lastMs && (nowMs() - lastMs) < 6 * 3600 * 1000) {
+                return { skipped: true, chosen: null, result: null, report_line: line() };
+            }
+            return run_cycle(opts);
+        }
+        function status() {
+            return statusFrom(loadMemory());
+        }
+        function reset_memory() {
+            const raw = readMemoryRaw();
+            let archived = '';
+            const ts = iso().replace(/[:.]/g, '-');
+            if (raw && typeof E.writeArchive === 'function') {
+                const name = 'memory.archive-' + ts + '.json';
+                try { if (E.writeArchive(name, raw)) archived = '.agent/' + name; } catch (e) { archived = ''; }
+            }
+            saveMemory(freshMemory());
+            return { ok: true, archived: archived, memory: statusFrom(freshMemory()) };
+        }
+
+        return {
+            mode: MODE,
+            memory_file: MEMORY_FILE,
+            tests_file: TESTS_FILE,
+            test_command: TEST_COMMAND,
+            kinds: KIND_TITLES,
+            observe: observe,
+            decide: decide,
+            act: act,
+            learn: learn,
+            run_cycle: run_cycle,
+            maybe_run: maybe_run,
+            status: status,
+            line: line,
+            hit_rate: hitRate,
+            rate: function (kind) { return round4(kindRate(loadMemory(), kind)); },
+            failure_streak: function (kind, context) { return trailingFailures(loadMemory(), kind, context); },
+            reset_memory: reset_memory
+        };
+    }
+
+    const RepoAgent = (typeof window !== 'undefined' && typeof GM_getValue === 'function') ? createRepoAgent({
+        mode: 'browser',
+        version: function () { return typeof VERSION !== 'undefined' ? VERSION : ''; },
+        whatsNew: function () { return typeof WHATS_NEW !== 'undefined' ? WHATS_NEW : null; },
+        extVersion: function () { return (typeof window !== 'undefined' && window.__RA_EXT__) ? String(window.__RA_EXT__) : ''; },
+        now: function () { return Date.now(); },
+        readMemoryRaw: function () {
+            try {
+                const v = GM_getValue('ra_repo_agent_mem_v1', '');
+                if (v == null || v === '') return null;
+                return typeof v === 'string' ? v : JSON.stringify(v);
+            } catch (e) { return null; }
+        },
+        writeMemoryRaw: function (text) {
+            try { GM_setValue('ra_repo_agent_mem_v1', text); return true; } catch (e) { return false; }
+        }
+    }) : null;
+    if (typeof window !== 'undefined' && RepoAgent) {
+        try { window.RewardsRepoAgent = RepoAgent; } catch (e) { /* optional */ }
+    }
+    if (typeof window === 'undefined' && typeof module !== 'undefined' && module.exports) {
+        module.exports = { createRepoAgent: createRepoAgent };
+    }
     // ---- misc helpers ------------------------------------------------------
     function rand(min, max) { return min + Math.random() * (max - min); }
     function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
@@ -15936,6 +16929,12 @@
         refs.agList.hidden = props.length === 0;
         refs.agResult.textContent = st.result;
     }
+    // 3.48.0: the repo agent line. Same text as the CLI report line.
+    function paintRepoAgent() {
+        if (!refs.repoLine) return;
+        const line = (typeof RepoAgent !== 'undefined' && RepoAgent && typeof RepoAgent.line === 'function') ? RepoAgent.line() : 'agent: nothing to do · hit rate 0% (0/0) · 0 blocked';
+        if (refs.repoLine.textContent !== line) refs.repoLine.textContent = line;
+    }
     // 3.3.0: the warm-up card: day, cap, slower gap and the day rail.
     let warmupSig = '';
     function paintWarmup() {
@@ -17555,6 +18554,9 @@
         '.ag-result{margin-top:5px;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim)}',
         '.ag-insight{font-size:11px;line-height:1.4;color:var(--dim);margin:-2px 0 5px}',
         '.ag-insight[hidden]{display:none}',
+        // 3.48.0: the repo agent line: a light paper strip on the dark card.
+        '.repoline{margin:8px 14px 0;padding:7px 10px;border-radius:9px;border:1px solid var(--brass);border-left:4px solid var(--brass);background:var(--ink);color:var(--brass-ink);font:700 10.5px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.01em;overflow-wrap:anywhere}',
+        '.card[data-ui="simple"] .repoline{display:block}',
         '.appealcard{margin:8px 14px 0;padding:11px 12px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--brass) 34%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--brass) 9%,var(--panel)) 0%,var(--panel) 60%)}',
         '.appealcard[hidden]{display:none}',
         '.ap-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}',
@@ -18763,6 +19765,9 @@
         const agentCard = el('section', { class: 'agentcard', hidden: true, 'aria-label': 'AI agent' },
             el('div', { class: 'ag-head' }, el('span', { class: 'ag-title', text: 'AI agent' }), agRound, agRun),
             agLearned, agInsight, agList, agResult);
+        // 3.48.0: the repo agent line (light paper strip). It shows the last
+        // decision, the hit rate and the blocked count from the repo agent.
+        const repoLine = el('p', { class: 'repoline', id: 'repoAgentLine', text: 'agent: nothing to do · hit rate 0% (0/0) · 0 blocked' });
         // 2.97.0: Simple shows the report card of the day: what was done
         // today, the points earned and the time saved. Advanced hides it.
         const rcBadge = el('span', { class: 'rc-badge', text: '' });
@@ -18938,6 +19943,7 @@
         card.insertBefore(todayPlanNode, todayBox);
         card.insertBefore(earnMoreNode, resetNode);
         card.insertBefore(agentCard, resetNode);
+        card.insertBefore(repoLine, resetNode);
         card.insertBefore(healthCard, agentCard);
         card.insertBefore(warmupCard, suspBanner);
         card.insertBefore(reportCard, todayBox);
@@ -18966,7 +19972,7 @@
         wrap.appendChild(edgeCard);
         shadow.appendChild(wrap);
 
-        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
+        refs = Object.assign(refs, { wrap: wrap, card: card, ball: ball, edgeCard: edgeCard, edgePill: edgePill, agentCard: agentCard, repoLine: repoLine, agRound: agRound, agLearned: agLearned, agInsight: agInsight, agList: agList, agResult: agResult, appealCard: appealCard, apSay: apSay, ballBadge: ballBadge, ballGoal: ballGoal, minBtn: minBtn, uiBtn: uiBtn, rgbBtn: rgbBtn, autoPill: autoPill, signinWarn: signinWarn, suspBanner: suspBanner, head: head, modes: modes, fill: fill, cta: cta, ctaLabel: ctaLabel, status: status, riskLine: riskLine, upd: upd, changelog: changelog, meterNum: meterNum, meterOf: meterOf, meterPct: meterPct, heroLabel: heroLabel, ringFill: ringFill, rail: rail, phaseDesk: phaseDesk, phaseMob: phaseMob, statsLine: statsLineNode, week: weekNode, weekNote: weekNoteNode, dailyLine: dailyNode, resetLine: resetNode, autoDay: autoDay, tabTitleBtn: tabTitleBtn, goalBox: goalBox, goalName: goalName, goalBtnEdit: goalBtnEdit, goalFill: goalFill, goalRail: goalRail, goalText: goalText, goalWorth: goalWorth, goalClaim: goalClaim, goalRetry: goalRetry, live: liveNode, liveMore: liveMoreNode, goalDrop: goalDrop, goalChart: goalChart, goalForm: goalForm, goalSelect: goalSelect, goalCustom: goalCustom, goalCName: goalCustomName, goalCPts: goalCustomPts, goalSave: goalSave, goalClear: goalClear, ptsLine: ptsLineNode, today: todayBox, planLine: planLine, streakLine: streakLine, todayPts: todayPts, todayMeta: todayMeta, lastRun: lastRun, streakRow: streakRow, dailyItems: dailyItems, goalItems: goalItems, goalNews: goalNews, goalsBtn: goalsBtn, debugLine: debugLine });
         Object.assign(refs, { warmupCard: warmupCard, wuDay: wuDay, wuLine: wuLine, wuRail: wuRail, wuFill: wuFill, wuDays: wuDays, wuEnd: wuEnd, healthCard: healthCard, hlScore: hlScore, hlLevel: hlLevel, hlBar: hlBar, hlFill: hlFill, hlWarn: hlWarn, hlTips: hlTips, hlParts: hlPartNodes });
         Object.assign(refs, { forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine, fcProj: fcProj });
         refs.actLog = actLog;
@@ -19805,6 +20811,7 @@
         paintStreakAlert();
         paintStreakRestore();
         paintWeekRecap();
+        paintRepoAgent();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
             refs.autoDay.classList.toggle('on', !!state.autoDaily);
@@ -20110,6 +21117,10 @@
                         return { title: goalTitleLive(g), missing: m.missing, need: m.need, percent: m.percent, reached: m.reached, forecast: fc ? fc.text : '', moneyText: money };
                     })(),
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
+                    repoAgent: (typeof RepoAgent !== 'undefined' && RepoAgent) ? (function () {
+                        const rs = RepoAgent.status();
+                        return { line: RepoAgent.line(), hit_rate: rs.hit_rate, wins: rs.wins, tries: rs.tries, blocked: rs.blocked.length };
+                    })() : null,
                     quiet: (function () {
                         const now = Date.now();
                         const until = (typeof quietNow === 'function' ? quietNow(now, state) : 0);
@@ -20168,6 +21179,8 @@
         try { console.log('[rewards-automator] v' + VERSION + ' running on ' + location.href); } catch (e) { /* optional */ }
         if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
+        // 3.48.0: the repo agent runs its light page cycle before the first paint.
+        try { if (typeof RepoAgent !== 'undefined' && RepoAgent && typeof RepoAgent.maybe_run === 'function') RepoAgent.maybe_run(); } catch (e) { /* optional */ }
         if (typeof edgeBlockedNow === 'function' && edgeBlockedNow()) { render(); return; }
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
@@ -20316,6 +21329,7 @@
                 agentRollback: agentRollback,
                 agentRunRound: agentRunRound,
                 agentStatus: agentStatus,
+                repoAgent: RepoAgent,
                 agentAttribution: agentAttribution,
                 agentProbe: agentProbe,
                 agentGuard: agentGuard,

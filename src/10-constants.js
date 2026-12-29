@@ -1,5 +1,5 @@
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.47.0';
+    const VERSION = '3.48.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -192,9 +192,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.48.0', text: 'repo agent: observe, decide, act, learn' },
         { v: '3.47.0', text: 'goal milestones, copy sources, small fixes' },
-        { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
-        { v: '3.45.0', text: 'streak restore helper' }
+        { v: '3.46.0', text: 'restore copy, real month sources, small fixes' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;

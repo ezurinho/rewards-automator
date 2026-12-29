@@ -81,6 +81,10 @@
                         return { title: goalTitleLive(g), missing: m.missing, need: m.need, percent: m.percent, reached: m.reached, forecast: fc ? fc.text : '', moneyText: money };
                     })(),
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
+                    repoAgent: (typeof RepoAgent !== 'undefined' && RepoAgent) ? (function () {
+                        const rs = RepoAgent.status();
+                        return { line: RepoAgent.line(), hit_rate: rs.hit_rate, wins: rs.wins, tries: rs.tries, blocked: rs.blocked.length };
+                    })() : null,
                     quiet: (function () {
                         const now = Date.now();
                         const until = (typeof quietNow === 'function' ? quietNow(now, state) : 0);
@@ -139,6 +143,8 @@
         try { console.log('[rewards-automator] v' + VERSION + ' running on ' + location.href); } catch (e) { /* optional */ }
         if (isWorkTab()) adoptWorkTab();
         if (!buildPanel()) return;
+        // 3.48.0: the repo agent runs its light page cycle before the first paint.
+        try { if (typeof RepoAgent !== 'undefined' && RepoAgent && typeof RepoAgent.maybe_run === 'function') RepoAgent.maybe_run(); } catch (e) { /* optional */ }
         if (typeof edgeBlockedNow === 'function' && edgeBlockedNow()) { render(); return; }
         // 2.22.0: saved settings take effect at open, without pressing anything.
         applySavedSettings(state);
@@ -287,6 +293,7 @@
                 agentRollback: agentRollback,
                 agentRunRound: agentRunRound,
                 agentStatus: agentStatus,
+                repoAgent: RepoAgent,
                 agentAttribution: agentAttribution,
                 agentProbe: agentProbe,
                 agentGuard: agentGuard,

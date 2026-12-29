@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.47.0';
+let version = '3.48.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -37,9 +37,9 @@ const STREAK_RESTORE_STEPS = [
   'Describe the missed day and send the form.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.48.0', text: 'repo agent: observe, decide, act, learn' },
   { v: '3.47.0', text: 'goal milestones, copy sources, small fixes' },
-  { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
-  { v: '3.45.0', text: 'streak restore helper' }
+  { v: '3.46.0', text: 'restore copy, real month sources, small fixes' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -716,6 +716,10 @@ function paint() {
     $('agentInsight').textContent = ag.insightLine || '–';
     $('agentLast').textContent = ag.last ? ag.result + ' · ' + (ag.last.proposals || []).map(function (p) { return p.title + ' (' + p.result + ')'; }).join(' · ') : 'no round yet';
   }
+
+  const ra = st && st.repoAgent ? st.repoAgent : null;
+  const repoLine = $('repoLine');
+  if (repoLine) repoLine.textContent = ra && ra.line ? ra.line : 'agent: nothing to do · hit rate 0% (0/0) · 0 blocked';
 
   const upd = $('upd');
   if (updateInfo && updateInfo.state === 'newer' && updateInfo.latest) {

@@ -338,6 +338,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .meta { margin: 6px 14px 0; font-size: 11px; font-weight: 600; color: var(--dim); }
 .meta[hidden] { display: none; }
 .agent-insight { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--dim); }
+.repoline { margin: 10px 14px 0; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--brass); border-left: 4px solid var(--brass); background: var(--ink); color: var(--brass-ink); font: 700 10.5px/1.35 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .01em; overflow-wrap: anywhere; }
 .appeal { margin: 8px 14px 0; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba(233, 176, 74, .34); background: linear-gradient(160deg, rgba(233, 176, 74, .09) 0%, var(--panel) 62%); }
 .appeal[hidden] { display: none; }
 .appeal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }

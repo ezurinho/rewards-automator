@@ -1,4 +1,12 @@
 # Changelog
+## 3.48.0 - 2026-12-29
+
+- **Repo agent.** A new autonomous agent keeps the repo healthy, separate from the in-script AI agent. It has no LLM and no network and runs the same loop as the ezur-bot research agent: OBSERVE (version copies, what's new, build, checksums, docs, README facts, English, saved tests, CI, memory), DECIDE with rules, ACT (safe, idempotent fixes) and LEARN (memory of what worked and what failed; an action that failed twice for the same scope is left alone). `src/35-repo-agent.js` holds the shared core; `tools/agent-cli.mjs` runs it from Node (`run [--dry-run] [--json]`, `status`, `reset-memory`) and keeps `.agent/memory.json`.
+- **Learning memory.** Every act updates the per-kind stats and the history (newest 200). The success rate `(wins + 1) / (wins + losses + 2)` scales each candidate score, so the agent picks better over time, and `status` shows the hit rate, the per-kind stats and the blocked list.
+- **Repo agent line.** The panel and the popup show one light paper strip: `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`. The page keeps the same memory schema in `ra_repo_agent_mem_v1`.
+- **Docs and tests.** New `docs/REPO-AGENT.md`, a README `Repo agent` section, `tests/round3480.test.js`, the agent gate (`repoAgentLine`) and the popup gate (`popupRepoAgent`).
+- **Tests:** 1312 checks (10 new in `tests/round3480.test.js`). Offline only.
+
 ## 3.47.0 - 2026-12-29
 
 - **Goal milestone notes.** When the goal passes 25, 50 or 75 percent and notifications are on, the script sends one note: `Goal 50%: 1 month Game Pass Ultimate` (`goalMilestone`). Each milestone is noted once per goal; `state.goalMile` stores the last one in `ra_state_v1`.

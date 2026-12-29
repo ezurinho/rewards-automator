@@ -2311,6 +2311,12 @@
         refs.agList.hidden = props.length === 0;
         refs.agResult.textContent = st.result;
     }
+    // 3.48.0: the repo agent line. Same text as the CLI report line.
+    function paintRepoAgent() {
+        if (!refs.repoLine) return;
+        const line = (typeof RepoAgent !== 'undefined' && RepoAgent && typeof RepoAgent.line === 'function') ? RepoAgent.line() : 'agent: nothing to do · hit rate 0% (0/0) · 0 blocked';
+        if (refs.repoLine.textContent !== line) refs.repoLine.textContent = line;
+    }
     // 3.3.0: the warm-up card: day, cap, slower gap and the day rail.
     let warmupSig = '';
     function paintWarmup() {

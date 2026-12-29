@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "stats": {
+    "memory_health": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T21:08:56.898Z"
+    }
+  },
+  "blocked": [],
+  "history": [
+    {
+      "ts": "2026-12-29T21:08:56.898Z",
+      "kind": "memory_health",
+      "context": "memory",
+      "score": 0.125,
+      "ok": true,
+      "detail": "memory is clean"
+    }
+  ]
+}
