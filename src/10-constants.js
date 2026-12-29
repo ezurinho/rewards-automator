@@ -1,5 +1,5 @@
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.44.0';
+    const VERSION = '3.45.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -24,6 +24,15 @@
     // 3.2.0: the appeal helper. The panel and the popup show the steps and the
     // ready-to-copy text when the account is suspended.
     const APPEAL_URL = 'https://rewards.bing.com/support';
+    // 3.45.0: the streak restore helper. Microsoft may restore a broken Daily
+    // Set streak through support: eligible users once every 60 days, 100+ day
+    // streaks once a month. The panel and the popup show the steps and the link.
+    const STREAK_RESTORE_URL = 'https://rewards.microsoft.com/support';
+    const STREAK_RESTORE_STEPS = [
+        'Open the Rewards support page and sign in.',
+        'Pick Earning points, then Broken Streak.',
+        'Describe the missed day and send the form.'
+    ];
     const APPEAL_STEPS = [
         'Open the support page and sign in with the suspended account.',
         'Pick the Rewards account topic (Account suspended).',
@@ -161,6 +170,7 @@
     const GOAL_KEY = 'ra_goal_v1';       // { kind: 'reward'|'custom', id, title, points }
     const PTS_KEY = 'ra_pts_v1';         // { 'YYYY-MM-DD': { points, lifetime, today } } last 60 days
     const SRC_KEY = 'ra_src_v1';         // 3.44.0: { 'YYYY-MM-DD': { kind: pts } } points by source, last 60 days
+    const STREAK_KEY = 'ra_streak_v1';   // 3.45.0: { best, last, day } the best and last streak seen
     const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
@@ -169,9 +179,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.45.0', text: 'streak restore helper' },
         { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
-        { v: '3.43.0', text: 'modules, short docs, safer update' },
-        { v: '3.42.0', text: 'flat points notice' }
+        { v: '3.43.0', text: 'modules, short docs, safer update' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -231,6 +241,7 @@
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
         quickOnly: false,    // 3.44.0: only the fast tasks: Daily set, claims, Read to earn, check-in, More activities
+        streakRestoreDay: '', // 3.45.0: Bing day the streak restore note was hidden
         dailyOnlyAt: 0,      // 2.43.0: when the hidden dashboard worker started (claim grace)
         claimWorkerAt: 0,    // 2.43.0: last time a claim worker was opened
         claimCheckDay: '',   // 2.43.0: Bing day of the last claim check (no API number)

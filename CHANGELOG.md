@@ -1,4 +1,11 @@
 # Changelog
+## 3.45.0 - 2026-12-28
+
+- **Streak restore helper.** When the streak breaks (the best streak was 2 days or more and the current streak is 1 or 0), the panel and the popup show a small card: `streak broken after 111 days · Microsoft may restore it once a month` (or `once every 60 days` for a shorter streak), the 3 steps to ask Microsoft Rewards support to restore it, and a link to the support page. `got it` hides the card for the rest of the Bing day.
+- **Streak log.** `noteStreak` and `readStreakLog` keep the best streak, the last streak and the day in `ra_streak_v1`, so the helper knows the streak before it broke.
+- **2026 research.** The Streak Restore rules (Earning points -> Broken Streak; once every 60 days, 100+ day streaks once a month; Streak Protection 14 days a year) are documented in `docs/research/round-3.45.0.md`.
+- **Tests:** 1282 checks (10 new in `tests/round3450.test.js`). Offline only.
+
 ## 3.44.0 - 2026-12-27
 
 - **Points forecast 7 and 30 days.** The forecast card (Simple) and the popup now show where the points will be in 7 and 30 days at the last 14 day pace: `in 7 days 5,840 pts (+840) · in 30 days 7,600 pts (+3,600)`.

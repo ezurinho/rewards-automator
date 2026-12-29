@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.44.0 checks (no browser, no network):
+// 3.45.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) pointsProjection gives the 7 and 30 day points;
 // 3) pointsBySource adds up today, this week and this month;
@@ -10,7 +10,7 @@
 // 7) the panel shows the projection, the streak alert, the sources and the quick button;
 // 8) the popup shows the quick button, the streak line, the projection and the sources;
 // 9) the hook payload, the quick command and the exports;
-// 10) the docs, the gates and the package cover 3.44.0.
+// 10) the docs, the gates and the package cover 3.45.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -103,25 +103,25 @@ function toggleLib(over) {
 }
 
 test('3.44.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.44\.0/);
-  assert.match(source, /const VERSION = '3\.44\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.45\.0/);
+  assert.match(source, /const VERSION = '3\.45\.0';/);
   const w = whats();
   assert.equal(w.length, 3);
-  assert.deepEqual(w.map((x) => x.v), ['3.44.0', '3.43.0', '3.42.0']);
-  assert.equal(w[0].text, 'forecast 7-30, streak alert, points by source, quick tasks');
-  assert.equal(w[1].text, 'modules, short docs, safer update');
-  assert.equal(w[2].text, 'flat points notice');
-  const note = 'New in 3.44.0: ' + w.map((x) => x.text).join(' · ');
+  assert.deepEqual(w.map((x) => x.v), ['3.45.0', '3.44.0', '3.43.0']);
+  assert.equal(w[0].text, 'streak restore helper');
+  assert.equal(w[1].text, 'forecast 7-30, streak alert, points by source, quick tasks');
+  assert.equal(w[2].text, 'modules, short docs, safer update');
+  const note = 'New in 3.45.0: ' + w.map((x) => x.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' chars');
-  assert.equal(JSON.parse(ext('manifest.json')).version, '3.44.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.44\.0';/);
-  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.44\.0<\/span>/);
-  assert.match(ext('popup.js'), /let version = '3\.44\.0';/);
-  assert.match(ext('popup.js'), /\{ v: '3\.44\.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' \},\n  \{ v: '3\.43\.0', text: 'modules, short docs, safer update' \},\n  \{ v: '3\.42\.0', text: 'flat points notice' \}/);
-  assert.match(ext('update.js'), /let version = '3\.44\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.44\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.44\.0 - Edge extension content script/);
-  assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /rewards-automator-extension-3\.44\.0\.zip/);
+  assert.equal(JSON.parse(ext('manifest.json')).version, '3.45.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.45\.0';/);
+  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.45\.0<\/span>/);
+  assert.match(ext('popup.js'), /let version = '3\.45\.0';/);
+  assert.match(ext('popup.js'), /\{ v: '3\.45\.0', text: 'streak restore helper' \},\n  \{ v: '3\.44\.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' \},\n  \{ v: '3\.43\.0', text: 'modules, short docs, safer update' \}/);
+  assert.match(ext('update.js'), /let version = '3\.45\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.45\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.45\.0 - Edge extension content script/);
+  assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /rewards-automator-extension-3\.45\.0\.zip/);
 });
 
 test('3.44.0: pointsProjection gives the 7 and 30 day points', () => {
@@ -297,12 +297,12 @@ test('3.44.0: the panel shows the projection, the streak alert, the sources and 
   assert.match(source, /card\.insertBefore\(sourceCard, todayBox\);/);
   assert.match(source, /Object\.assign\(refs, \{ forecastCard: forecastCard, fcAvg: fcAvg, fcBars: fcBars, fcLine: fcLine, fcProj: fcProj \}\);/);
   assert.match(source, /refs\.quickBtn = quickBtn;\n\s*refs\.quickPill = quickPill;/);
-  assert.match(source, /refs\.streakAlertLine = streakAlertLine;\n\s*refs\.sourceCard = sourceCard;\n\s*refs\.srcSum = srcSum;\n\s*refs\.srcList = srcList;\n\s*refs\.srcFoot = srcFoot;/);
+  assert.match(source, /refs\.streakAlertLine = streakAlertLine;\n\s*refs\.restoreCard = restoreCard;\n\s*refs\.srLine = srLine;\n\s*refs\.sourceCard = sourceCard;\n\s*refs\.srcSum = srcSum;\n\s*refs\.srcList = srcList;\n\s*refs\.srcFoot = srcFoot;/);
   assert.match(source, /quickBtn\.addEventListener\('click', function \(\) \{\n\s*toggleQuickOnly\(\);\n\s*\}\);/);
   assert.match(source, /if \(refs\.quickPill\) refs\.quickPill\.hidden = !state\.quickOnly;/);
   assert.match(source, /refs\.quickBtn\.setAttribute\('aria-pressed', state\.quickOnly \? 'true' : 'false'\);/);
   assert.match(source, /refs\.card\.setAttribute\('data-quick', state\.quickOnly \? 'true' : 'false'\);/);
-  assert.match(source, /paintForecast\(\);\n\s*paintSources\(\);\n\s*paintStreakAlert\(\);\n\s*paintWeekRecap\(\);/);
+  assert.match(source, /paintForecast\(\);\n\s*paintSources\(\);\n\s*paintStreakAlert\(\);\n\s*paintStreakRestore\(\);\n\s*paintWeekRecap\(\);/);
   assert.match(source, /const proj = signedOut \? null : pointsProjection\(readPtsHistory\(\), todayKey\(\), stats\.points\);/);
   assert.match(source, /refs\.fcProj\.textContent = showProj \? proj\.line : '';/);
   assert.match(source, /function paintSources\(\) \{/);
@@ -360,10 +360,10 @@ test('3.44.0: the hook payload, the quick command and the exports', () => {
   assert.match(source, /quick: !!state\.quickOnly,/);
   assert.match(source, /quick: function \(\) \{ toggleQuickOnly\(\); return true; \},/);
   assert.match(source, /pointsProjection: pointsProjection,\n\s*pointsBySource: pointsBySource,\n\s*nextGiftCard: nextGiftCard,/);
-  assert.match(source, /streakAlert: streakAlert,\n\s*toggleQuickOnly: toggleQuickOnly,\n\s*streakDailyDue: streakDailyDue,/);
+  assert.match(source, /streakAlert: streakAlert,\n\s*streakRestore: streakRestore,\n\s*noteStreak: noteStreak,\n\s*readStreakLog: readStreakLog,\n\s*dismissStreakRestore: dismissStreakRestore,\n\s*toggleQuickOnly: toggleQuickOnly,\n\s*streakDailyDue: streakDailyDue,/);
 });
 
-test('3.44.0: the docs, the gates and the package cover 3.44.0', () => {
+test('3.44.0: the docs, the gates and the package cover 3.45.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const features = fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
@@ -372,9 +372,9 @@ test('3.44.0: the docs, the gates and the package cover 3.44.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.44.0.md'), 'utf8');
   assert.match(features, /\*\*Forecast 7-30, streak alert, points by source, quick tasks\*\* \(3\.44\.0\)/);
-  assert.match(changes, /## What 3\.44\.0 changes/);
-  assert.match(changelog, /## 3\.44\.0 - 2026-12-27/);
-  assert.match(readme, /rewards-automator-extension-3\.44\.0\.zip/);
+  assert.match(changes, /## What 3\.45\.0 changes/);
+  assert.match(changelog, /## 3\.45\.0 - 2026-12-28/);
+  assert.match(readme, /rewards-automator-extension-3\.45\.0\.zip/);
   assert.match(safety, /## The forecast, the streak alert, the sources and quick tasks/);
   assert.match(agentDoc, /## The forecast, the streak alert, the sources and quick tasks \(3\.44\.0\)/);
   assert.match(research, /# Round 3\.44\.0/);
@@ -387,14 +387,14 @@ test('3.44.0: the docs, the gates and the package cover 3.44.0', () => {
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
   assert.match(agentGate, /add\('hookQuick'/);
   assert.match(agentGate, /add\('quickMode'/);
-  assert.match(agentGate, /window\.__RA_EXT__ = '3\.44\.0';/);
+  assert.match(agentGate, /window\.__RA_EXT__ = '3\.45\.0';/);
   assert.match(popupGate, /add\('popupQuick'/);
   assert.match(popupGate, /add\('popupQuickClick'/);
-  assert.match(popupGate, /payload\.version === '3\.44\.0'/);
-  assert.match(render, /ra_whatsnew_v1: JSON\.stringify\('3\.44\.0'\)/);
-  assert.match(render, /New in 3\.44\.0: forecast 7-30, streak alert, points by source, quick tasks · modules, short docs, safer update · flat points notice/);
-  assert.ok(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.44.0.zip')), 'the 3.44.0 zip exists');
+  assert.match(popupGate, /payload\.version === '3\.45\.0'/);
+  assert.match(render, /ra_whatsnew_v1: JSON\.stringify\('3\.45\.0'\)/);
+  assert.match(render, /New in 3\.45\.0: streak restore helper · forecast 7-30, streak alert, points by source, quick tasks · modules, short docs, safer update/);
+  assert.ok(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.45.0.zip')), 'the 3.45.0 zip exists');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.44\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.45\.0\.zip/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension carries the same userscript');
 });

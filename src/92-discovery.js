@@ -189,6 +189,14 @@
         return state.quickOnly;
     }
 
+    // 3.45.0: hide the streak restore note for the rest of the Bing day.
+    function dismissStreakRestore() {
+        state.streakRestoreDay = typeof dailyDayKey === 'function' ? dailyDayKey() : todayKey();
+        save();
+        render();
+        return state.streakRestoreDay;
+    }
+
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
     // the card links mount. Returns true when it clicked a collapsed trigger.
     function dailySetExpand(doc) {

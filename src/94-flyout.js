@@ -2455,6 +2455,25 @@
         refs.streakAlertLine.textContent = alert.text;
         refs.streakAlertLine.title = alert.level === 'off' ? 'Streak protection is off in the Rewards dashboard' : 'The Bing day resets in ' + fmtResetIn(alert.resetIn) + '. Do the daily set or one search to keep the streak.';
     }
+    // 3.45.0: the streak restore helper card: shown when the streak broke after
+    // a run of 2 or more days and the user has not hidden it for today.
+    let streakRestoreSig = '';
+    function paintStreakRestore() {
+        if (!refs.restoreCard) return;
+        const signedOut = stats.signedIn === false;
+        const susp = typeof suspendedNow === 'function' && !!suspendedNow();
+        if (!signedOut && !susp && stats.streak != null) {
+            try { noteStreak(stats.streak, dailyDayKey()); } catch (e) { /* optional */ }
+        }
+        const rs = (signedOut || susp) ? null : streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay);
+        const show = !!(rs && rs.on);
+        refs.restoreCard.hidden = !show;
+        if (!show) { streakRestoreSig = ''; return; }
+        const sig = rs.line + '|' + rs.best;
+        if (sig === streakRestoreSig) return;
+        streakRestoreSig = sig;
+        refs.srLine.textContent = rs.line;
+    }
     // 3.3.0: while the account is suspended, look again every 5 minutes: if the
     // account is back (points show and no suspension text), start the warm-up.
     function startBackTimer() {

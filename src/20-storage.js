@@ -46,6 +46,7 @@
         out.dailyTarget = clampInt(s && typeof s === 'object' && s.dailyTarget != null ? s.dailyTarget : 0, 0, 1000, 0);
         out.weekendOff = s && typeof s === 'object' ? s.weekendOff === true : false;
         out.quickOnly = s && typeof s === 'object' ? s.quickOnly === true : false;
+        out.streakRestoreDay = s && typeof s === 'object' && typeof s.streakRestoreDay === 'string' ? s.streakRestoreDay.slice(0, 20) : '';
         out.pausedUntil = s && typeof s === 'object' ? Math.max(0, Number(s.pausedUntil) || 0) : 0;
         out.pausedKind = s && typeof s === 'object' && (s.pausedKind === 'tomorrow' || s.pausedKind === 'snooze') ? s.pausedKind : '';
         out.weeklyTarget = clampInt(s && typeof s === 'object' && s.weeklyTarget != null ? s.weeklyTarget : 0, 0, 5000, 0);
@@ -210,6 +211,29 @@
         const keys = Object.keys(h).sort();
         if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete h[k]; });
         writeJsonKey(SRC_KEY, h);
+    }
+    // 3.45.0: the best and last streak seen, so a broken streak can be spotted
+    // and the restore helper can show. One small row, no history.
+    function readStreakLog() {
+        const h = readJsonKey(STREAK_KEY, {});
+        if (!h || typeof h !== 'object' || Array.isArray(h)) return { best: 0, last: 0, day: '' };
+        return {
+            best: Math.max(0, Math.floor(Number(h.best) || 0)),
+            last: Math.max(0, Math.floor(Number(h.last) || 0)),
+            day: typeof h.day === 'string' ? h.day.slice(0, 20) : ''
+        };
+    }
+    function noteStreak(streak, day) {
+        const cur = Math.floor(Number(streak));
+        if (!Number.isFinite(cur) || cur < 0) return readStreakLog();
+        const h = readStreakLog();
+        const best = Math.max(h.best, cur);
+        const last = cur > 0 ? cur : h.last;
+        const d = String(day || todayKey()).slice(0, 20);
+        if (best === h.best && last === h.last && d === h.day) return h;
+        const out = { best: best, last: last, day: d };
+        writeJsonKey(STREAK_KEY, out);
+        return out;
     }
     // 2.92.0: daily task retries. A task that fails (network, slow page, a
     // Microsoft page change) is noted in today's log and tried again by

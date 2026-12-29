@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.44.0';
+let version = '3.45.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -31,10 +31,15 @@ const APPEAL_STEPS = [
   'Paste the text below, fill the date, points and streak, then send.',
   'Keep the confirmation number. Support answers by email in a few days.'
 ];
+const STREAK_RESTORE_STEPS = [
+  'Open the Rewards support page and sign in.',
+  'Pick Earning points, then Broken Streak.',
+  'Describe the missed day and send the form.'
+];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.45.0', text: 'streak restore helper' },
   { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
-  { v: '3.43.0', text: 'modules, short docs, safer update' },
-  { v: '3.42.0', text: 'flat points notice' }
+  { v: '3.43.0', text: 'modules, short docs, safer update' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -317,6 +322,13 @@ function paint() {
     skEl.hidden = !showSk;
     skEl.setAttribute('data-level', showSk ? sk.level : '');
     skEl.textContent = showSk ? sk.text : '';
+  }
+  const rsEl = $('restore');
+  if (rsEl) {
+    const rs = st && st.streakRestore ? st.streakRestore : null;
+    const showRs = !!(rs && rs.on && !suspended);
+    rsEl.hidden = !showRs;
+    if (showRs) $('restoreLine').textContent = rs.line || '';
   }
   const cdEl = $('copyday');
   if (cdEl) cdEl.hidden = !(st && st.today != null);
@@ -920,6 +932,12 @@ $('obOpen').addEventListener('click', function () {
   window.close();
 });
 $('riskCta').addEventListener('click', function () { command('daily'); });
+$('restoreClose').addEventListener('click', function () { command('restoreSeen'); });
+(function () {
+  const box = $('restoreSteps');
+  if (!box) return;
+  STREAK_RESTORE_STEPS.forEach(function (s) { const li = document.createElement('li'); li.textContent = s; box.appendChild(li); });
+})();
 $('appealCopy').addEventListener('click', async function () {
   const btn = $('appealCopy');
   let ok = false;

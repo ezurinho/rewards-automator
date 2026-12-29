@@ -148,6 +148,6 @@ test('3.0.3: the panel palette passes contrast', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.44\.0/);
-  assert.match(source, /const VERSION = '3\.44\.0';/);
+  assert.match(source, /@version\s+3\.45\.0/);
+  assert.match(source, /const VERSION = '3\.45\.0';/);
 });

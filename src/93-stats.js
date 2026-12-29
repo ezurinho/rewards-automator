@@ -4126,6 +4126,24 @@
         else text = 'streak ' + inf.days + ' days · ' + prot;
         return { on: true, level: level, text: text, days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
     }
+    // 3.45.0: the streak restore helper. When the live streak drops to 0 or 1
+    // after a stored streak of 2 or more days, Microsoft may restore it:
+    // eligible users once every 60 days, 100+ day streaks once a month. One
+    // short card with the support steps and a link; hidden after "got it" for
+    // that Bing day.
+    function streakRestore(st, stored, day, dismissed) {
+        const s = st || {};
+        const raw = s.streak != null ? Number(s.streak) : NaN;
+        const cur = Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null;
+        const h = stored && typeof stored === 'object' ? stored : {};
+        const best = Math.max(0, Math.floor(Number(h.best) || 0), Math.floor(Number(h.last) || 0));
+        const broken = cur != null && best >= 2 && cur <= 1 && cur < best;
+        const long = best >= 100;
+        const d = String(day || '');
+        const on = broken && (!dismissed || String(dismissed) !== d);
+        const line = broken ? 'streak broken after ' + best + ' days · Microsoft may restore it ' + (long ? 'once a month' : 'once every 60 days') : '';
+        return { on: on, broken: broken, best: best, cur: cur, long: long, line: line, url: STREAK_RESTORE_URL, steps: STREAK_RESTORE_STEPS };
+    }
     // 3.15.0: one note a day when the streak is at risk and notes are on.
     function streakRiskNote(guard, st, day) {
         if (!guard || guard.level !== 'risk') return false;

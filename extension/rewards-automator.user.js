@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.44.0
+// @version      3.45.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.44.0';
+    const VERSION = '3.45.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -62,6 +62,15 @@
     // 3.2.0: the appeal helper. The panel and the popup show the steps and the
     // ready-to-copy text when the account is suspended.
     const APPEAL_URL = 'https://rewards.bing.com/support';
+    // 3.45.0: the streak restore helper. Microsoft may restore a broken Daily
+    // Set streak through support: eligible users once every 60 days, 100+ day
+    // streaks once a month. The panel and the popup show the steps and the link.
+    const STREAK_RESTORE_URL = 'https://rewards.microsoft.com/support';
+    const STREAK_RESTORE_STEPS = [
+        'Open the Rewards support page and sign in.',
+        'Pick Earning points, then Broken Streak.',
+        'Describe the missed day and send the form.'
+    ];
     const APPEAL_STEPS = [
         'Open the support page and sign in with the suspended account.',
         'Pick the Rewards account topic (Account suspended).',
@@ -199,6 +208,7 @@
     const GOAL_KEY = 'ra_goal_v1';       // { kind: 'reward'|'custom', id, title, points }
     const PTS_KEY = 'ra_pts_v1';         // { 'YYYY-MM-DD': { points, lifetime, today } } last 60 days
     const SRC_KEY = 'ra_src_v1';         // 3.44.0: { 'YYYY-MM-DD': { kind: pts } } points by source, last 60 days
+    const STREAK_KEY = 'ra_streak_v1';   // 3.45.0: { best, last, day } the best and last streak seen
     const CLAIMS_KEY = 'ra_claims_v1';   // last 20 claim records { at, points, before, after, ok }
     const CATALOG_KEY = 'ra_catalog_v1'; // { at, items: [{ id, title, points }] } from the live catalog
     const PRICE_KEY = 'ra_price_v1';     // { at, items, drops } last catalog read and 7-day price drop alerts
@@ -207,9 +217,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.45.0', text: 'streak restore helper' },
         { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' },
-        { v: '3.43.0', text: 'modules, short docs, safer update' },
-        { v: '3.42.0', text: 'flat points notice' }
+        { v: '3.43.0', text: 'modules, short docs, safer update' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -269,6 +279,7 @@
         workTab: false,      // true while the current tab is the dedicated search tab
         dailyOnly: false,    // 2.15.0: the hidden work window is only doing the Daily set
         quickOnly: false,    // 3.44.0: only the fast tasks: Daily set, claims, Read to earn, check-in, More activities
+        streakRestoreDay: '', // 3.45.0: Bing day the streak restore note was hidden
         dailyOnlyAt: 0,      // 2.43.0: when the hidden dashboard worker started (claim grace)
         claimWorkerAt: 0,    // 2.43.0: last time a claim worker was opened
         claimCheckDay: '',   // 2.43.0: Bing day of the last claim check (no API number)
@@ -342,6 +353,7 @@
         out.dailyTarget = clampInt(s && typeof s === 'object' && s.dailyTarget != null ? s.dailyTarget : 0, 0, 1000, 0);
         out.weekendOff = s && typeof s === 'object' ? s.weekendOff === true : false;
         out.quickOnly = s && typeof s === 'object' ? s.quickOnly === true : false;
+        out.streakRestoreDay = s && typeof s === 'object' && typeof s.streakRestoreDay === 'string' ? s.streakRestoreDay.slice(0, 20) : '';
         out.pausedUntil = s && typeof s === 'object' ? Math.max(0, Number(s.pausedUntil) || 0) : 0;
         out.pausedKind = s && typeof s === 'object' && (s.pausedKind === 'tomorrow' || s.pausedKind === 'snooze') ? s.pausedKind : '';
         out.weeklyTarget = clampInt(s && typeof s === 'object' && s.weeklyTarget != null ? s.weeklyTarget : 0, 0, 5000, 0);
@@ -506,6 +518,29 @@
         const keys = Object.keys(h).sort();
         if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete h[k]; });
         writeJsonKey(SRC_KEY, h);
+    }
+    // 3.45.0: the best and last streak seen, so a broken streak can be spotted
+    // and the restore helper can show. One small row, no history.
+    function readStreakLog() {
+        const h = readJsonKey(STREAK_KEY, {});
+        if (!h || typeof h !== 'object' || Array.isArray(h)) return { best: 0, last: 0, day: '' };
+        return {
+            best: Math.max(0, Math.floor(Number(h.best) || 0)),
+            last: Math.max(0, Math.floor(Number(h.last) || 0)),
+            day: typeof h.day === 'string' ? h.day.slice(0, 20) : ''
+        };
+    }
+    function noteStreak(streak, day) {
+        const cur = Math.floor(Number(streak));
+        if (!Number.isFinite(cur) || cur < 0) return readStreakLog();
+        const h = readStreakLog();
+        const best = Math.max(h.best, cur);
+        const last = cur > 0 ? cur : h.last;
+        const d = String(day || todayKey()).slice(0, 20);
+        if (best === h.best && last === h.last && d === h.day) return h;
+        const out = { best: best, last: last, day: d };
+        writeJsonKey(STREAK_KEY, out);
+        return out;
     }
     // 2.92.0: daily task retries. A task that fails (network, slow page, a
     // Microsoft page change) is noted in today's log and tried again by
@@ -6744,6 +6779,14 @@
         return state.quickOnly;
     }
 
+    // 3.45.0: hide the streak restore note for the rest of the Bing day.
+    function dismissStreakRestore() {
+        state.streakRestoreDay = typeof dailyDayKey === 'function' ? dailyDayKey() : todayKey();
+        save();
+        render();
+        return state.streakRestoreDay;
+    }
+
     // The Daily set disclosure starts collapsed in the 2026-09 layout; open it so
     // the card links mount. Returns true when it clicked a collapsed trigger.
     function dailySetExpand(doc) {
@@ -12481,6 +12524,24 @@
         else text = 'streak ' + inf.days + ' days · ' + prot;
         return { on: true, level: level, text: text, days: inf.days, resetIn: resetIn, cards: ds.left, prot: prot };
     }
+    // 3.45.0: the streak restore helper. When the live streak drops to 0 or 1
+    // after a stored streak of 2 or more days, Microsoft may restore it:
+    // eligible users once every 60 days, 100+ day streaks once a month. One
+    // short card with the support steps and a link; hidden after "got it" for
+    // that Bing day.
+    function streakRestore(st, stored, day, dismissed) {
+        const s = st || {};
+        const raw = s.streak != null ? Number(s.streak) : NaN;
+        const cur = Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null;
+        const h = stored && typeof stored === 'object' ? stored : {};
+        const best = Math.max(0, Math.floor(Number(h.best) || 0), Math.floor(Number(h.last) || 0));
+        const broken = cur != null && best >= 2 && cur <= 1 && cur < best;
+        const long = best >= 100;
+        const d = String(day || '');
+        const on = broken && (!dismissed || String(dismissed) !== d);
+        const line = broken ? 'streak broken after ' + best + ' days · Microsoft may restore it ' + (long ? 'once a month' : 'once every 60 days') : '';
+        return { on: on, broken: broken, best: best, cur: cur, long: long, line: line, url: STREAK_RESTORE_URL, steps: STREAK_RESTORE_STEPS };
+    }
     // 3.15.0: one note a day when the streak is at risk and notes are on.
     function streakRiskNote(guard, st, day) {
         if (!guard || guard.level !== 'risk') return false;
@@ -15951,6 +16012,25 @@
         refs.streakAlertLine.textContent = alert.text;
         refs.streakAlertLine.title = alert.level === 'off' ? 'Streak protection is off in the Rewards dashboard' : 'The Bing day resets in ' + fmtResetIn(alert.resetIn) + '. Do the daily set or one search to keep the streak.';
     }
+    // 3.45.0: the streak restore helper card: shown when the streak broke after
+    // a run of 2 or more days and the user has not hidden it for today.
+    let streakRestoreSig = '';
+    function paintStreakRestore() {
+        if (!refs.restoreCard) return;
+        const signedOut = stats.signedIn === false;
+        const susp = typeof suspendedNow === 'function' && !!suspendedNow();
+        if (!signedOut && !susp && stats.streak != null) {
+            try { noteStreak(stats.streak, dailyDayKey()); } catch (e) { /* optional */ }
+        }
+        const rs = (signedOut || susp) ? null : streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay);
+        const show = !!(rs && rs.on);
+        refs.restoreCard.hidden = !show;
+        if (!show) { streakRestoreSig = ''; return; }
+        const sig = rs.line + '|' + rs.best;
+        if (sig === streakRestoreSig) return;
+        streakRestoreSig = sig;
+        refs.srLine.textContent = rs.line;
+    }
     // 3.3.0: while the account is suspended, look again every 5 minutes: if the
     // account is back (points show and no suspension text), start the warm-up.
     function startBackTimer() {
@@ -17377,6 +17457,17 @@
         '.ap-text{margin:0;padding:8px 9px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,var(--panel));color:var(--dim);font:500 10.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}',
         '.ap-link{display:inline-block;margin-top:7px;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
         '.ap-link:hover{text-decoration:underline}',
+        '.restorecard{margin:8px 14px 0;padding:10px 12px 9px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 38%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--warn) 9%,var(--panel)) 0%,var(--panel) 62%)}',
+        '.restorecard[hidden]{display:none}',
+        '.sr-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}',
+        '.sr-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}',
+        '.sr-close{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--dim);background:transparent;border:1px solid var(--line);border-radius:8px;padding:2px 8px;cursor:pointer}',
+        '.sr-close:hover{color:var(--ink);border-color:var(--dim)}',
+        '.sr-line{font-size:11.5px;line-height:1.4;color:var(--ink);margin-bottom:6px}',
+        '.sr-steps{margin:0 0 6px;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
+        '.sr-steps li{font-size:11.5px;line-height:1.4;color:var(--dim)}',
+        '.sr-link{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
+        '.sr-link:hover{text-decoration:underline}',
         '.card[data-ui="simple"] .whatsnew{margin-top:4px;padding:3px 8px 3px 9px}',
         '.susp-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
         '.susp-back{font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
@@ -18181,6 +18272,16 @@
             el('pre', { class: 'ap-text', text: APPEAL_TEXT }),
             el('a', { class: 'ap-link', href: APPEAL_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
         );
+        // 3.45.0: the streak restore helper: shown when the streak broke after
+        // a run of 2 or more days. The steps, the support link and "got it".
+        const srLine = el('div', { class: 'sr-line', text: '' });
+        const srSteps = el('ol', { class: 'sr-steps' }, STREAK_RESTORE_STEPS.map(function (st) { return el('li', { text: st }); }));
+        const srClose = el('button', { class: 'sr-close', type: 'button', text: 'got it', title: 'Hide the streak restore note for today', 'aria-label': 'Hide the streak restore note for today', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dismissStreakRestore(); } } });
+        const restoreCard = el('section', { class: 'restorecard', hidden: true, 'aria-label': 'Streak restore' },
+            el('div', { class: 'sr-head' }, el('span', { class: 'sr-title', text: 'Streak broken?' }), srClose),
+            srLine, srSteps,
+            el('a', { class: 'sr-link', href: STREAK_RESTORE_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
+        );
         // 3.3.0: the warm-up card after a suspension: day 1-3, the cap, the
         // slower gap and the day rail. Shown in Simple and Advanced.
         const wuDay = el('span', { class: 'wu-day', text: 'day 1 of 3' });
@@ -18702,6 +18803,7 @@
         card.insertBefore(yearMap, streakCalHead);
         card.insertBefore(guardLine, riskLine);
         card.insertBefore(streakAlertLine, riskLine);
+        card.insertBefore(restoreCard, riskLine);
         card.insertBefore(streakBar, guardLine);
         const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
         card.insertBefore(pills, weekLine);
@@ -18767,6 +18869,8 @@
         refs.valueBox = valueNode;
         refs.guardLine = guardLine;
         refs.streakAlertLine = streakAlertLine;
+        refs.restoreCard = restoreCard;
+        refs.srLine = srLine;
         refs.sourceCard = sourceCard;
         refs.srcSum = srcSum;
         refs.srcList = srcList;
@@ -19570,6 +19674,7 @@
         paintForecast();
         paintSources();
         paintStreakAlert();
+        paintStreakRestore();
         paintWeekRecap();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
@@ -19848,6 +19953,7 @@
                         return streakAlert(stats, Date.now(), doneToday);
                     })() : null,
                     quick: !!state.quickOnly,
+                    streakRestore: (typeof streakRestore === 'function' && stats.signedIn !== false) ? streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay) : null,
                     week: (typeof weekRecap === 'function' && stats.signedIn !== false) ? weekRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     month: (typeof monthRecap === 'function' && stats.signedIn !== false) ? monthRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
                     year: (typeof yearRecap === 'function' && stats.signedIn !== false) ? yearRecap(readPtsHistory(), todayKey(), recapInfo(), recapGoal()) : null,
@@ -19919,6 +20025,7 @@
             stop: function () { stopRun(); return true; },
             daily: function () { runDailyNow(); return true; },
             quick: function () { toggleQuickOnly(); return true; },
+            restoreSeen: function () { dismissStreakRestore(); return true; },
             snooze: function () { snoozeAuto(); return true; },
             tomorrow: function () { pauseUntilTomorrow(); return true; },
             goal: function () { openGoalPicker(); return true; },
@@ -20109,11 +20216,16 @@
                 nextGiftCard: nextGiftCard,
                 streakGuard: streakGuard,
                 streakAlert: streakAlert,
+                streakRestore: streakRestore,
+                noteStreak: noteStreak,
+                readStreakLog: readStreakLog,
+                dismissStreakRestore: dismissStreakRestore,
                 toggleQuickOnly: toggleQuickOnly,
                 streakDailyDue: streakDailyDue,
                 streakInfo: streakInfo,
                 readPtsHistory: readPtsHistory,
                 todayKey: todayKey,
+                dailyDayKey: dailyDayKey,
                 goalMath: goalMath,
                 goalForecast: goalForecast,
                 goalPointsLive: goalPointsLive,

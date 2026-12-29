@@ -109,6 +109,14 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## The streak restore helper (3.45.0)
+
+- `streakRestore(st, stored, day, dismissed)` returns `{ on, broken, best, cur, long, line, url, steps }`; `broken` is true when the current streak is 1 or 0 and the best streak is 2 or more.
+- `noteStreak(streak, day)` and `readStreakLog()` keep `{ best, last, day }` in `ra_streak_v1`.
+- The hook payload adds `streakRestore`; the hook command `restoreSeen` calls `dismissStreakRestore()` and saves today's Bing day in `state.streakRestoreDay`.
+- `__RA_AGENT__` exports `streakRestore`, `noteStreak`, `readStreakLog`, `dismissStreakRestore` and `dailyDayKey`.
+- The agent gate checks the helper, the storage, the panel card, the hook payload and the `restoreSeen` command.
+
 ## The forecast, the streak alert, the sources and quick tasks (3.44.0)
 
 - The hook payload adds `projection`, `sources`, `streakAlert` and `quick`.

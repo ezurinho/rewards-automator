@@ -996,6 +996,17 @@
         '.ap-text{margin:0;padding:8px 9px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,var(--panel));color:var(--dim);font:500 10.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}',
         '.ap-link{display:inline-block;margin-top:7px;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
         '.ap-link:hover{text-decoration:underline}',
+        '.restorecard{margin:8px 14px 0;padding:10px 12px 9px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 38%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--warn) 9%,var(--panel)) 0%,var(--panel) 62%)}',
+        '.restorecard[hidden]{display:none}',
+        '.sr-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}',
+        '.sr-title{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}',
+        '.sr-close{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--dim);background:transparent;border:1px solid var(--line);border-radius:8px;padding:2px 8px;cursor:pointer}',
+        '.sr-close:hover{color:var(--ink);border-color:var(--dim)}',
+        '.sr-line{font-size:11.5px;line-height:1.4;color:var(--ink);margin-bottom:6px}',
+        '.sr-steps{margin:0 0 6px;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
+        '.sr-steps li{font-size:11.5px;line-height:1.4;color:var(--dim)}',
+        '.sr-link{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brass);text-decoration:none}',
+        '.sr-link:hover{text-decoration:underline}',
         '.card[data-ui="simple"] .whatsnew{margin-top:4px;padding:3px 8px 3px 9px}',
         '.susp-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
         '.susp-back{font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
@@ -1800,6 +1811,16 @@
             el('pre', { class: 'ap-text', text: APPEAL_TEXT }),
             el('a', { class: 'ap-link', href: APPEAL_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
         );
+        // 3.45.0: the streak restore helper: shown when the streak broke after
+        // a run of 2 or more days. The steps, the support link and "got it".
+        const srLine = el('div', { class: 'sr-line', text: '' });
+        const srSteps = el('ol', { class: 'sr-steps' }, STREAK_RESTORE_STEPS.map(function (st) { return el('li', { text: st }); }));
+        const srClose = el('button', { class: 'sr-close', type: 'button', text: 'got it', title: 'Hide the streak restore note for today', 'aria-label': 'Hide the streak restore note for today', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dismissStreakRestore(); } } });
+        const restoreCard = el('section', { class: 'restorecard', hidden: true, 'aria-label': 'Streak restore' },
+            el('div', { class: 'sr-head' }, el('span', { class: 'sr-title', text: 'Streak broken?' }), srClose),
+            srLine, srSteps,
+            el('a', { class: 'sr-link', href: STREAK_RESTORE_URL, target: '_blank', rel: 'noopener', text: 'open support page →' })
+        );
         // 3.3.0: the warm-up card after a suspension: day 1-3, the cap, the
         // slower gap and the day rail. Shown in Simple and Advanced.
         const wuDay = el('span', { class: 'wu-day', text: 'day 1 of 3' });
@@ -2321,6 +2342,7 @@
         card.insertBefore(yearMap, streakCalHead);
         card.insertBefore(guardLine, riskLine);
         card.insertBefore(streakAlertLine, riskLine);
+        card.insertBefore(restoreCard, riskLine);
         card.insertBefore(streakBar, guardLine);
         const pills = el('div', { class: 'pills' }, simpleStat, leftStat);
         card.insertBefore(pills, weekLine);
@@ -2386,6 +2408,8 @@
         refs.valueBox = valueNode;
         refs.guardLine = guardLine;
         refs.streakAlertLine = streakAlertLine;
+        refs.restoreCard = restoreCard;
+        refs.srLine = srLine;
         refs.sourceCard = sourceCard;
         refs.srcSum = srcSum;
         refs.srcList = srcList;
@@ -3189,6 +3213,7 @@
         paintForecast();
         paintSources();
         paintStreakAlert();
+        paintStreakRestore();
         paintWeekRecap();
         if (refs.autoDay) {
             refs.autoDay.setAttribute('aria-pressed', state.autoDaily ? 'true' : 'false');
