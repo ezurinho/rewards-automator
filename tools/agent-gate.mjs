@@ -60,7 +60,7 @@ const init = ({ source }) => {
   const get = (k, d) => { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} };
   window.__gmLog = [];
-  window.__RA_EXT__ = '3.46.0';
+  window.__RA_EXT__ = '3.47.0';
   window.GM_getValue = get;
   window.GM_setValue = set;
   window.GM_deleteValue = (k) => { try { localStorage.removeItem(P + k); } catch (e) {} };
@@ -101,7 +101,7 @@ const runChecks = async () => {
   window.__raGateHold = true;
 
   // 1. hook + gate constant
-  add('hook', A.version === '3.46.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
+  add('hook', A.version === '3.47.0' && A.gate && A.gate.ok === true && A.gate.edge === '159.0.4402.78' && A.gate.kinds.join(',') === 'fix,timing,earn',
     JSON.stringify({ version: A.version, gate: A.gate }));
 
   // 2. the card is hidden before the first round (Advanced)
@@ -376,7 +376,7 @@ const runChecks = async () => {
   A.warmupEnd();
   A.state.suspended = null;
   A.render();
-  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.46.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
+  add('back', backShown === true && backTxt === "I'm back" && backOk === true && !!backWarm && backWarm.day === 1 && backBannerHidden === true && backAuto === true && backAutoCleared === true && !!backAutoWarm && backAutoWarm.day === 1 && !!ext && ext.version === '3.47.0' && !!ext.warmup && ext.warmup.day === 1 && ext.daySearches === 0 && !!ext.health && typeof ext.health.score === 'number' && hookBack === true,
     JSON.stringify({ backShown, backTxt, backOk, backWarm: backWarm && backWarm.day, backBannerHidden, backAuto, backAutoCleared, backAutoWarm: backAutoWarm && backAutoWarm.day, ext: ext ? { version: ext.version, warmup: ext.warmup && ext.warmup.day, daySearches: ext.daySearches, health: ext.health && ext.health.score } : null, hookBack }));
 
   // 19. 3.4.0: the points forecast: 14 days, the average and the next gift card date
@@ -485,7 +485,7 @@ const runChecks = async () => {
   window.GM_deleteValue('ra_pts_v1');
   if (uiOf() !== 'simple') uiClick();
   A.render();
-  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.46.0:restore copy, real month sources, small fixes|3.45.0:streak restore helper|3.44.0:forecast 7-30, streak alert, points by source, quick tasks',
+  add('weekCard', wShown === true && /\+900 ptsthis week/.test(wText) && /\+700 ptslast week/.test(wText) && wDelta === '+200 pts vs last week' && wDeltaKind === 'up' && wThis === '+900 pts' && wPrev === '+700 pts' && wBest === '180 pts' && /^best · \d\d\/\d\d$/.test(wBestLabel) && wStreak === '111 days' && wGoalTitle === 'no goal yet' && wGoalBtn === 'set goal' && wOldLine === false && wOldCard === false && wCsv === 'export CSV' && wFormOpen === true && wGoalOpen === true && wAdvShown === true && wAdvOld === false && /^this week \+900 pts · avg 129\/day · last week \+700 pts · \+200 pts vs last week · best day 180 pts on \d\d\/\d\d · streak 111 days · [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/.test(wTitle) && wWhats === '3.47.0:goal milestones, copy sources, small fixes|3.46.0:restore copy, real month sources, small fixes|3.45.0:streak restore helper',
     JSON.stringify({ wShown, wDelta, wDeltaKind, wThis, wPrev, wBest, wBestLabel, wStreak, wGoalTitle, wGoalBtn, wOldLine, wOldCard, wCsv, wFormOpen, wGoalOpen, wAdvShown, wAdvOld, wTitle, wWhats }));
 
   // 24. 3.6.0: the points as money: month, week and total in dollars, live rate or 1,000 pts = $1
@@ -1025,7 +1025,7 @@ const runChecks = async () => {
   const sbCopied = await waitFlash(['Settings copied', 'Copy failed']);
   if (sbPaste) sbPaste.click();
   const sbRestored = await waitFlash(['Settings restored', 'Clipboard blocked', 'Not rewards-automator settings']);
-  add('settingsBackup', sbKeys === 'autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries' && !!sbJson && sbJson.app === 'rewards-automator' && sbJson.v === 1 && sbJson.version === '3.46.0' && sbJson.goal && sbJson.goal.title === 'Test goal' && sbJson.goal.points === 500 && sbJson.theme === 'dark' && sbJson.ui === 'advanced' && sbJson.rgb === 'off' && sbNoProg === true && sbBack.ok === true && sbBack.state.dailyTarget === A.state.dailyTarget && sbBack.state.weeklyTarget === A.state.weeklyTarget && sbBack.state.minMs === A.state.minMs && sbBack.state.maxMs === A.state.maxMs && sbBack.state.quietFrom === A.state.quietFrom && sbBack.state.quietTo === A.state.quietTo && sbBack.state.autoDaily === A.state.autoDaily && sbBack.goal && sbBack.goal.title === 'Test goal' && sbBack.goal.points === 500 && sbBack.extra.theme === 'dark' && sbBack.extra.ui === 'advanced' && sbBack.extra.rgb === 'off' && sbBad.ok === false && sbBad.error === 'Not rewards-automator settings' && sbOther.ok === false && sbClamp.ok === true && sbClamp.state.dailyTarget === 1000 && sbClamp.state.weeklyTarget === 5000 && sbClamp.state.minMs === 45000 && sbClamp.state.maxMs === 45000 && sbClamp.state.quietFrom === 23 && sbClamp.state.quietTo === 24 && sbClamp.state.desktopCount === 100 && sbClamp.state.mobileCount === 0 && sbClamp.state.bogus === undefined && sbClamp.goal === null && sbBtns.copyShown === true && sbBtns.copyText === 'copy settings' && sbBtns.pasteShown === true && sbBtns.pasteText === 'paste settings' && sbSimple.copy === false && sbSimple.paste === false && sbCopied === 'Settings copied' && sbRestored === 'Settings restored',
+  add('settingsBackup', sbKeys === 'autoDaily,dailyTarget,weeklyTarget,weekendOff,quietHours,quietFrom,quietTo,minMs,maxMs,desktopCount,mobileCount,tabTitle,showGoals,hideDone,notify,snoozeMin,customQueries' && !!sbJson && sbJson.app === 'rewards-automator' && sbJson.v === 1 && sbJson.version === '3.47.0' && sbJson.goal && sbJson.goal.title === 'Test goal' && sbJson.goal.points === 500 && sbJson.theme === 'dark' && sbJson.ui === 'advanced' && sbJson.rgb === 'off' && sbNoProg === true && sbBack.ok === true && sbBack.state.dailyTarget === A.state.dailyTarget && sbBack.state.weeklyTarget === A.state.weeklyTarget && sbBack.state.minMs === A.state.minMs && sbBack.state.maxMs === A.state.maxMs && sbBack.state.quietFrom === A.state.quietFrom && sbBack.state.quietTo === A.state.quietTo && sbBack.state.autoDaily === A.state.autoDaily && sbBack.goal && sbBack.goal.title === 'Test goal' && sbBack.goal.points === 500 && sbBack.extra.theme === 'dark' && sbBack.extra.ui === 'advanced' && sbBack.extra.rgb === 'off' && sbBad.ok === false && sbBad.error === 'Not rewards-automator settings' && sbOther.ok === false && sbClamp.ok === true && sbClamp.state.dailyTarget === 1000 && sbClamp.state.weeklyTarget === 5000 && sbClamp.state.minMs === 45000 && sbClamp.state.maxMs === 45000 && sbClamp.state.quietFrom === 23 && sbClamp.state.quietTo === 24 && sbClamp.state.desktopCount === 100 && sbClamp.state.mobileCount === 0 && sbClamp.state.bogus === undefined && sbClamp.goal === null && sbBtns.copyShown === true && sbBtns.copyText === 'copy settings' && sbBtns.pasteShown === true && sbBtns.pasteText === 'paste settings' && sbSimple.copy === false && sbSimple.paste === false && sbCopied === 'Settings copied' && sbRestored === 'Settings restored',
     JSON.stringify({ sbKeys, sbJson: sbJson && { app: sbJson.app, v: sbJson.v, version: sbJson.version, goal: sbJson.goal, theme: sbJson.theme, ui: sbJson.ui, rgb: sbJson.rgb }, sbNoProg, sbBack: sbBack && { ok: sbBack.ok, goal: sbBack.goal, extra: sbBack.extra }, sbBad, sbOther, sbClamp, sbBtns, sbSimple, sbCopied, sbRestored }));
 
   // 47. 3.11.0: gap presets: one click sets Min (ms) and Max (ms)
@@ -1339,7 +1339,7 @@ const runChecks = async () => {
   });
   let dgClip = '';
   try { dgClip = await navigator.clipboard.readText(); } catch (e) { dgClip = ''; }
-  add('diagCopy', dgOpen.shown === true && dgOpen.title === 'Click to copy' && /^Rewards Automator v3\.46\.0\n/.test(dgOpen.text) && dgClip.replace(/\r\n/g, '\n') === dgOpen.text && dgStatus === 'Diagnose copied',
+  add('diagCopy', dgOpen.shown === true && dgOpen.title === 'Click to copy' && /^Rewards Automator v3\.47\.0\n/.test(dgOpen.text) && dgClip.replace(/\r\n/g, '\n') === dgOpen.text && dgStatus === 'Diagnose copied',
     JSON.stringify({ shown: dgOpen.shown, title: dgOpen.title, text: dgOpen.text.slice(0, 60), clip: dgClip.slice(0, 60), dgStatus }));
 
   // 59. 3.38.0: the level perks: the monthly bonus and the level-up activities
@@ -1602,6 +1602,42 @@ const runChecks = async () => {
   const saOff2 = A.streakAlert({ streak: 2, streakProtection: { on: false } }, NOW, true);
   add('round3460', pbsA.today === 100 && pbsA.week === 100 && pbsA.month === 100 && pbsB.today === 60 && pbsB.week === 60 && pbsB.month === 160 && !!pbsBy.searches && pbsBy.searches.today === 50 && pbsBy.searches.week === 50 && pbsBy.searches.month === 150 && pbsBy.searches.share === 83 && !!pbsBy.dailySet && pbsBy.dailySet.today === 10 && pbsBy.dailySet.week === 10 && pbsBy.dailySet.month === 10 && pbsBy.dailySet.share === 17 && pbsB.line === 'searches 50 · daily set 10' && flatA === 3 && flatB === 1 && saOff1.level === 'off' && saOff1.text === 'streak 1 day · protection is off' && saRisk1.level === 'risk' && saRisk1.text.indexOf('streak 1 day at risk') === 0 && saRisk1.text.indexOf('1 days') < 0 && saToday1.level === 'today' && saToday1.text === 'streak 1 day · today not done yet' && saOff2.text === 'streak 2 days · protection is off',
     JSON.stringify({ a: [pbsA.today, pbsA.week, pbsA.month], b: [pbsB.today, pbsB.week, pbsB.month], shares: [pbsBy.searches && pbsBy.searches.share, pbsBy.dailySet && pbsBy.dailySet.share], flat: [flatA, flatB], alert: [saOff1.text, saRisk1.text, saToday1.text, saOff2.text] }));
+
+  // 75. 3.47.0: the goal milestone note: 25, 50 and 75 percent, once per goal
+  const gmlGoal = { id: 'gp1', title: '1 month Game Pass Ultimate' };
+  const gml50 = A.goalMilestone({ reached: false, percent: 62.3 }, gmlGoal, { notify: true });
+  const gml25 = A.goalMilestone({ reached: false, percent: 25 }, gmlGoal, { notify: true });
+  const gml75 = A.goalMilestone({ reached: false, percent: 80 }, gmlGoal, { notify: true, goalMile: 'gp1|50' });
+  const gmlSeen = A.goalMilestone({ reached: false, percent: 62.3 }, gmlGoal, { notify: true, goalMile: 'gp1|50' });
+  const gmlOff = A.goalMilestone({ reached: false, percent: 62.3 }, gmlGoal, { notify: false });
+  const gmlLow = A.goalMilestone({ reached: false, percent: 24.9 }, gmlGoal, { notify: true });
+  const gmlDone = A.goalMilestone({ reached: true, percent: 100 }, gmlGoal, { notify: true });
+  const gmlOther = A.goalMilestone({ reached: false, percent: 30 }, { id: 'gc5', title: '$5 gift card' }, { notify: true, goalMile: 'gp1|50' });
+  add('goalMilestone', !!gml50 && gml50.pct === 50 && gml50.key === 'gp1|50' && gml50.text === 'Goal 50%: 1 month Game Pass Ultimate' && !!gml25 && gml25.pct === 25 && gml25.text === 'Goal 25%: 1 month Game Pass Ultimate' && !!gml75 && gml75.pct === 75 && gml75.key === 'gp1|75' && gml75.text === 'Goal 75%: 1 month Game Pass Ultimate' && gmlSeen === null && gmlOff === null && gmlLow === null && gmlDone === null && !!gmlOther && gmlOther.pct === 25 && gmlOther.text === 'Goal 25%: $5 gift card',
+    JSON.stringify({ gml50, gml25, gml75, gmlSeen, gmlOff, gmlLow, gmlDone, gmlOther }));
+
+  // 76. 3.47.0: copy the points by source card: the pure text, the panel button and the clipboard
+  window.GM_setValue('ra_src_v1', { '2026-11-30': { searches: 999 }, '2026-12-01': { searches: 100 }, '2026-12-25': { searches: 50, dailySet: 10 } });
+  const scSo = A.pointsBySource(new Date(2026, 11, 25, 15, 0, 0).getTime());
+  const scText = A.sourcesText(scSo);
+  const scEmpty = A.sourcesText(null);
+  const scWas = uiOf();
+  if (scWas !== 'advanced') uiClick();
+  A.render();
+  await new Promise((r) => setTimeout(r, 60));
+  const scCard = sh ? sh.querySelector('.sourcecard') : null;
+  const scBtn = sh ? sh.querySelector('.src-copy') : null;
+  const scSay = sh ? sh.querySelector('.src-say') : null;
+  const scShown = !!scCard && scCard.hidden === false && !!scBtn;
+  if (scBtn) scBtn.click();
+  await new Promise((r) => setTimeout(r, 350));
+  let scClip = '';
+  try { scClip = await navigator.clipboard.readText(); } catch (e) { scClip = ''; }
+  const scClipText = scClip.replace(/\r\n/g, '\n');
+  window.GM_deleteValue('ra_src_v1');
+  if (scWas !== 'advanced') { uiClick(); A.render(); }
+  add('sourcesCopy', scText === 'Points by source · this week +60 pts\nSearches +50 pts (83%) · today +50 · this month +150\nDaily set +10 pts (17%) · today +10 · this month +10\ntoday +60 pts · this month +160 pts' && scEmpty === '' && scShown && scClipText === scText && !!scSay && scSay.textContent === 'copied',
+    JSON.stringify({ text: scText, empty: scEmpty, shown: scShown, say: scSay ? scSay.textContent : '', clip: scClipText.slice(0, 120) }));
 
   // 66. 3.40.0: the panel pace line: shown in Simple when there is a pace, hidden when there is none
   const plc = sh ? sh.querySelector('.paceline') : null;

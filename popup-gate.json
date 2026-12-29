@@ -3,12 +3,12 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.46.0",
+ "version": "3.47.0",
  "checks": [
   {
    "name": "payload",
    "ok": true,
-   "detail": "{\"version\":\"3.46.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,"
+   "detail": "{\"version\":\"3.47.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,"
   },
   {
    "name": "payloadForecast",
@@ -28,7 +28,7 @@
   {
    "name": "popup",
    "ok": true,
-   "detail": "{\"ver\":\"v3.46.0\",\"upd\":\"v3.46.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
+   "detail": "{\"ver\":\"v3.47.0\",\"upd\":\"v3.47.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
   },
   {
    "name": "popupPlan",
@@ -58,7 +58,7 @@
   {
    "name": "popupTier",
    "ok": true,
-   "detail": "{\"shown\":true,\"tier\":\"Gold\",\"title\":\"60 pts/day from searches · coupon 200 pts off one reward this month\",\"ver\":\"v3.46.0\"}"
+   "detail": "{\"shown\":true,\"tier\":\"Gold\",\"title\":\"60 pts/day from searches · coupon 200 pts off one reward this month\",\"ver\":\"v3.47.0\"}"
   },
   {
    "name": "popupTierNext",
@@ -151,6 +151,11 @@
    "detail": "[{\"t\":\"ra-cmd\",\"cmd\":\"quick\"}]"
   },
   {
+   "name": "popupSourcesCopy",
+   "ok": true,
+   "detail": "{\"label\":\"copied ✓\",\"say\":\"sources copied\",\"clip\":\"Points by source · this week +840 pts\\r\\nSearches +700 pts (83%) · today +100 · this month +1,400\\r\\nDaily set +140 pts (17%) · today +20 · this month +280\\r\\ntoday +120 pts · this month +1,680 pts\"}"
+  },
+  {
    "name": "popupRestore",
    "ok": true,
    "detail": "{\"shown\":true,\"line\":\"streak broken after 111 days · Microsoft may restore it once a month\",\"steps\":[\"Open the Rewards support page and sign in.\",\"Pick Earning points, then Broken Streak.\",\"Describe the missed day and send the form.\"],\"link\":\"https://rewards.microsoft.com/support\",\"copy\":\"copy restore text\",\"say\":\"\"}"
@@ -164,6 +169,11 @@
    "name": "popupRestoreClose",
    "ok": true,
    "detail": "[{\"t\":\"ra-cmd\",\"cmd\":\"restoreSeen\"}]"
+  },
+  {
+   "name": "popupSmallFixes",
+   "ok": true,
+   "detail": "{\"rateline\":\"6.0 pts/min · 60 pts in 10 min · 2 h saved today\",\"meta\":\"auto-check every 6 h · checked 1 day ago\",\"label\":\"copied ✓\",\"clip\":\"today 120 pts · daily set 1/3 · streak 1 day · 9,346 pts total · 6.0 pts/min\"}"
   },
   {
    "name": "popupMonth",
@@ -218,7 +228,7 @@
   {
    "name": "popupUpdateIdle",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.46.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.46.0restore copy, real month sources, small fixes\",\"3.45.0streak restore helper\",\"3.44.0forecast 7-30, streak alert, points by source, quick tasks\"]}"
+   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.47.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.47.0goal milestones, copy sources, small fixes\",\"3.46.0restore copy, real month sources, small fixes\",\"3.45.0streak restore helper\"]}"
   },
   {
    "name": "popupOnboardOpen",
@@ -228,7 +238,7 @@
   {
    "name": "popupUpdate",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.46.0 · latest v3.46.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.46.0restore copy, real month sources, small fixes\",\"3.45.0streak restore helper\",\"3.44.0forecast 7-30, streak alert, points by source, quick tasks\"],\"upd\":\"v3.46.0 · up to date\"}"
+   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.47.0 · latest v3.47.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.47.0goal milestones, copy sources, small fixes\",\"3.46.0restore copy, real month sources, small fixes\",\"3.45.0streak restore helper\"],\"upd\":\"v3.47.0 · up to date\"}"
   },
   {
    "name": "popupUpdateCheck",
@@ -238,7 +248,7 @@
   {
    "name": "popupUpdateReady",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.46.0 → v3.47.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.47.0 ready\"}"
+   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.47.0 → v3.48.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.48.0 ready\"}"
   },
   {
    "name": "popupUpdateNow",

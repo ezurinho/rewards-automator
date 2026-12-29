@@ -109,6 +109,13 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
+## Goal milestones, copy sources and small fixes (3.47.0)
+
+- **Goal milestones.** `goalMilestone(reached, goal, st)` returns `{ pct, key, text }` when the goal passes 25, 50 or 75 percent and notifications are on, or `null`. The key is `<goal id or title>|<percent>` and the state saves the last one in `state.goalMile`, so each milestone is noted once per goal. `paintGoal` shows it as a notification (`Goal 50%: 1 month Game Pass Ultimate`).
+- **Copy sources.** `sourcesText(so)` turns the points by source card into plain text; `copySources()` copies it from the panel button and `sourcesCopyText(so)` in the popup. The popup button flashes `copied ✓` and `sources copied`.
+- **Small popup fixes.** `agoText` says `1 day ago`; `savedMinText` drops a zero minute part (`2 h`); `copy today` says `streak 1 day` and falls back to a hidden textarea when the clipboard API fails.
+- **Tests and gates.** `tests/round3470.test.js` (10 checks), agent gate (`goalMilestone`, `sourcesCopy`) and popup gate (`popupSourcesCopy`, `popupSmallFixes`).
+
 ## The restore text and small fixes (3.46.0)
 
 - `STREAK_RESTORE_TEXT` holds the support message with `[DAYS]`, `[DATE]`, `[YOUR NAME]` and `[THE EMAIL OF THE ACCOUNT]`. `streakRestore` returns the filled text in `text`; `copyRestoreText()` copies it from the panel card, and the popup `#restoreCopy` button copies `status.streakRestore.text`.

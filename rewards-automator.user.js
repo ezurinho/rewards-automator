@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.46.0
+// @version      3.47.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.46.0';
+    const VERSION = '3.47.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -230,9 +230,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.47.0', text: 'goal milestones, copy sources, small fixes' },
         { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
-        { v: '3.45.0', text: 'streak restore helper' },
-        { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' }
+        { v: '3.45.0', text: 'streak restore helper' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -286,6 +286,7 @@
         snoozeMin: 60,       // 3.12.0: snooze length in minutes (15, 60 or 240; 5 to 720)
         customQueries: '',   // 3.12.0: the user's own search words, comma separated, mixed into the searches
         goalCelebrated: '',  // 3.9.0: the goal id already celebrated, so the glow and the note show once
+        goalMile: '',        // 3.47.0: the goal milestone already noted, so the note shows once (id|percent)
         pos: null,
         panelOpen: null,     // 2.48.0: null = auto (open on Rewards, chip on Bing), true = open, false = closed to the chip
         notify: false,       // 2.43.0: notifications off by default (silent mode)
@@ -373,6 +374,7 @@
         out.snoozeMin = clampInt(s && typeof s === 'object' && s.snoozeMin != null ? s.snoozeMin : 60, 5, 720, 60);
         out.customQueries = s && typeof s === 'object' && typeof s.customQueries === 'string' ? s.customQueries.slice(0, 300) : '';
         out.goalCelebrated = s && typeof s === 'object' && typeof s.goalCelebrated === 'string' ? s.goalCelebrated.slice(0, 80) : '';
+        out.goalMile = s && typeof s === 'object' && typeof s.goalMile === 'string' ? s.goalMile.slice(0, 120) : '';
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
         out.hideDone = s && typeof s === 'object' ? s.hideDone === true : false;
@@ -9772,6 +9774,19 @@
         const line = top.length ? top.map(function (r) { return r.label.toLowerCase() + ' ' + fmtPts(r.week); }).join(' · ') : '';
         return { on: list.length > 0, today: today, week: week, month: month, list: list, top: top, line: line };
     }
+    // 3.47.0: the points by source card as plain text for the copy button.
+    function sourcesText(so) {
+        if (!so || !so.on) return '';
+        const top = Array.isArray(so.top) && so.top.length ? so.top : (Array.isArray(so.list) ? so.list.slice(0, 4) : []);
+        if (!top.length) return '';
+        const lines = ['Points by source · this week +' + fmtPts(so.week) + ' pts'];
+        top.forEach(function (r) {
+            const share = r.share != null ? Number(r.share) || 0 : (so.week > 0 ? Math.round((Number(r.week) || 0) / so.week * 100) : 0);
+            lines.push(r.label + ' +' + fmtPts(r.week) + ' pts (' + share + '%) · today +' + fmtPts(r.today) + ' · this month +' + fmtPts(r.month));
+        });
+        lines.push('today +' + fmtPts(so.today) + ' pts · this month +' + fmtPts(so.month) + ' pts');
+        return lines.join('\n');
+    }
     // 2.51.0: what the points are worth in dollars, from the live catalog. The
     // cheapest dollar-priced reward gives the best rate (for example a $5 gift
     // card at 6,500 pts is 1,300 pts per dollar). Nothing is hardcoded: no
@@ -12368,6 +12383,26 @@
         if (st.goalDoneDay === day) return '';
         const t = (typeof goalTitleLive === 'function' ? goalTitleLive(goal) : String(goal.title || '')).trim();
         return 'Goal reached: ' + (t || 'your goal');
+    }
+    // 3.47.0: one note when the goal passes 25, 50 or 75 percent.
+    const GOAL_MILESTONES = [25, 50, 75];
+    function goalMilestone(reached, goal, st) {
+        const s = st || {};
+        if (!s.notify || !reached || reached.reached || !goal) return null;
+        const pct = Number(reached.percent);
+        if (!Number.isFinite(pct) || pct < 25 || pct >= 100) return null;
+        let hit = 0;
+        for (let i = 0; i < GOAL_MILESTONES.length; i += 1) { if (pct >= GOAL_MILESTONES[i]) hit = GOAL_MILESTONES[i]; }
+        if (!hit) return null;
+        const key = String(goal.id || goal.title || '');
+        const seen = String(s.goalMile || '');
+        const cut = seen.lastIndexOf('|');
+        const seenKey = cut >= 0 ? seen.slice(0, cut) : '';
+        const seenPct = cut >= 0 ? Number(seen.slice(cut + 1)) || 0 : 0;
+        if (seenKey === key && seenPct >= hit) return null;
+        const raw = typeof goalTitleLive === 'function' ? goalTitleLive(goal) : '';
+        const title = String(raw || goal.title || '').trim() || 'your goal';
+        return { pct: hit, key: key + '|' + hit, text: 'Goal ' + hit + '%: ' + title };
     }
     // 3.26.0: one note on Monday with last week's points.
     function weekSummaryNote(week, st, day, now) {
@@ -15781,6 +15816,13 @@
             try { save(); } catch (e) { /* optional */ }
             try { notify('Rewards Automator', gNote); } catch (e) { /* optional */ }
         }
+        // 3.47.0: one note when the goal passes 25, 50 or 75 percent.
+        const gMile = goalMilestone(reached, goal, state);
+        if (gMile) {
+            state.goalMile = gMile.key;
+            try { save(); } catch (e) { /* optional */ }
+            try { notify('Rewards Automator', gMile.text); } catch (e) { /* optional */ }
+        }
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
         if (refs.ball) {
@@ -16172,6 +16214,23 @@
         };
         const rs = streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay);
         const text = rs && rs.text ? rs.text : '';
+        if (!text) { flash(false); return Promise.resolve(false); }
+        try {
+            const p = copyText(text);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
+    // 3.47.0: copy the points by source card as plain text.
+    let sourcesSayTimer = 0;
+    function copySources() {
+        const flash = function (ok) {
+            if (refs.srcSay) refs.srcSay.textContent = ok ? 'copied' : 'copy failed';
+            if (sourcesSayTimer) { try { clearTimeout(sourcesSayTimer); } catch (e) { /* optional */ } }
+            sourcesSayTimer = setTimeout(function () { sourcesSayTimer = 0; if (refs.srcSay) refs.srcSay.textContent = ''; }, 1900);
+        };
+        const text = sourcesText(pointsBySource(Date.now()));
         if (!text) { flash(false); return Promise.resolve(false); }
         try {
             const p = copyText(text);
@@ -17609,6 +17668,10 @@
         '.src-fill{display:block;height:100%;border-radius:4px;background:var(--brass)}',
         '.src-pts{flex:0 0 auto;font:800 10.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);font-variant-numeric:tabular-nums}',
         '.src-foot{font-size:10.5px;font-weight:700;color:var(--dim)}',
+        '.src-footrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+        '.src-copy{font-size:11px;font-weight:700;color:var(--brass);background:transparent;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));border-radius:8px;padding:3px 8px;cursor:pointer}',
+        '.src-copy:hover{border-color:var(--brass)}',
+        '.src-say{font-size:10.5px;font-weight:700;color:var(--brass)}',
         '.hforecast{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:color-mix(in srgb,var(--brass) 8%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--ink)}',
         '.guard-cta{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
         '.guard-cta:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
@@ -18793,9 +18856,12 @@
         const srcSum = el('span', { class: 'src-sum', text: '' });
         const srcList = el('div', { class: 'src-list', role: 'list', 'aria-label': 'Points by source this week' });
         const srcFoot = el('div', { class: 'src-foot', text: '' });
+        // 3.47.0: copy the points by source card as plain text.
+        const srcSay = el('span', { class: 'src-say', role: 'status', 'aria-live': 'polite', text: '' });
+        const srcCopy = el('button', { class: 'src-copy', type: 'button', text: 'copy sources', title: 'Copy the points by source', 'aria-label': 'Copy the points by source', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copySources(); } } });
         const sourceCard = el('section', { class: 'sourcecard', hidden: true, 'aria-label': 'Points by source' },
             el('div', { class: 'src-head' }, el('span', { class: 'src-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'src-title', text: 'Points by source' }), srcSum),
-            srcList, srcFoot);
+            srcList, el('div', { class: 'src-footrow' }, srcFoot, srcCopy, srcSay));
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -18934,6 +19000,8 @@
         refs.srcSum = srcSum;
         refs.srcList = srcList;
         refs.srcFoot = srcFoot;
+        refs.srcSay = srcSay;
+        refs.srcCopy = srcCopy;
         refs.srSay = srSay;
         refs.srCopy = srCopy;
         refs.todayPlan = todayPlanNode;
@@ -20405,7 +20473,9 @@
                 completeDapiOffers: completeDapiOffers,
                 httpPost: httpPost,
                 gmRequestText: gmRequestText,
-                runAppCommand: runAppCommand
+                runAppCommand: runAppCommand,
+                sourcesText: sourcesText,
+                goalMilestone: goalMilestone
             };
         }
         setTimeout(markVersionGood, 5000);

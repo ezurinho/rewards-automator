@@ -444,7 +444,9 @@
                 completeDapiOffers: completeDapiOffers,
                 httpPost: httpPost,
                 gmRequestText: gmRequestText,
-                runAppCommand: runAppCommand
+                runAppCommand: runAppCommand,
+                sourcesText: sourcesText,
+                goalMilestone: goalMilestone
             };
         }
         setTimeout(markVersionGood, 5000);

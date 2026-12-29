@@ -91,6 +91,12 @@ It also says repeated violations can suspend the account and invalidate the poin
 - The **goal glow** is a soft ring on the goal box and a small pop on the ready pill when the goal is reached, plus one note (`Goal reached`) if notifications are on. The note shows once per goal (`state.goalCelebrated`); the glow is always there. Nothing is sent anywhere.
 - The **distraction pause** adds 60 to 180 seconds to the wait after a search 8% of the time, like a person who got up for a moment. It only makes the gap longer, never shorter: the same slow search gap (45 to 150 seconds) and the same daily cap (30 searches) still apply.
 
+## Goal milestones, copy sources and small fixes
+
+- **The milestone note is local.** `goalMilestone` only reads the goal percent the script already has and the saved `goalMile` key. With notifications on, one note says `Goal 50%: <goal>` at 25, 50 and 75 percent; it never sends anything.
+- **Copy sources only copies.** `copy sources` puts the points by source card on the clipboard as plain text from the local `ra_src_v1` log. The script never sends it anywhere.
+- **The small fixes are display only.** `1 day`, `2 h` and `1 day ago` change the wording only; the clipboard fallback uses a hidden textarea inside the popup.
+
 ## The restore text and small fixes
 
 - **The restore text stays on your clipboard.** `copy restore text` only copies a short English message to the clipboard. The script never opens the support page, never fills the form and never sends the text anywhere.

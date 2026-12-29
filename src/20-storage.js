@@ -53,6 +53,7 @@
         out.snoozeMin = clampInt(s && typeof s === 'object' && s.snoozeMin != null ? s.snoozeMin : 60, 5, 720, 60);
         out.customQueries = s && typeof s === 'object' && typeof s.customQueries === 'string' ? s.customQueries.slice(0, 300) : '';
         out.goalCelebrated = s && typeof s === 'object' && typeof s.goalCelebrated === 'string' ? s.goalCelebrated.slice(0, 80) : '';
+        out.goalMile = s && typeof s === 'object' && typeof s.goalMile === 'string' ? s.goalMile.slice(0, 120) : '';
         out.autoDaily = s && typeof s === 'object' ? out.autoDaily !== false : true;
         out.showGoals = s && typeof s === 'object' ? s.showGoals !== false : true;
         out.hideDone = s && typeof s === 'object' ? s.hideDone === true : false;

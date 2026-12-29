@@ -1351,6 +1351,19 @@
         const line = top.length ? top.map(function (r) { return r.label.toLowerCase() + ' ' + fmtPts(r.week); }).join(' · ') : '';
         return { on: list.length > 0, today: today, week: week, month: month, list: list, top: top, line: line };
     }
+    // 3.47.0: the points by source card as plain text for the copy button.
+    function sourcesText(so) {
+        if (!so || !so.on) return '';
+        const top = Array.isArray(so.top) && so.top.length ? so.top : (Array.isArray(so.list) ? so.list.slice(0, 4) : []);
+        if (!top.length) return '';
+        const lines = ['Points by source · this week +' + fmtPts(so.week) + ' pts'];
+        top.forEach(function (r) {
+            const share = r.share != null ? Number(r.share) || 0 : (so.week > 0 ? Math.round((Number(r.week) || 0) / so.week * 100) : 0);
+            lines.push(r.label + ' +' + fmtPts(r.week) + ' pts (' + share + '%) · today +' + fmtPts(r.today) + ' · this month +' + fmtPts(r.month));
+        });
+        lines.push('today +' + fmtPts(so.today) + ' pts · this month +' + fmtPts(so.month) + ' pts');
+        return lines.join('\n');
+    }
     // 2.51.0: what the points are worth in dollars, from the live catalog. The
     // cheapest dollar-priced reward gives the best rate (for example a $5 gift
     // card at 6,500 pts is 1,300 pts per dollar). Nothing is hardcoded: no
@@ -3947,6 +3960,26 @@
         if (st.goalDoneDay === day) return '';
         const t = (typeof goalTitleLive === 'function' ? goalTitleLive(goal) : String(goal.title || '')).trim();
         return 'Goal reached: ' + (t || 'your goal');
+    }
+    // 3.47.0: one note when the goal passes 25, 50 or 75 percent.
+    const GOAL_MILESTONES = [25, 50, 75];
+    function goalMilestone(reached, goal, st) {
+        const s = st || {};
+        if (!s.notify || !reached || reached.reached || !goal) return null;
+        const pct = Number(reached.percent);
+        if (!Number.isFinite(pct) || pct < 25 || pct >= 100) return null;
+        let hit = 0;
+        for (let i = 0; i < GOAL_MILESTONES.length; i += 1) { if (pct >= GOAL_MILESTONES[i]) hit = GOAL_MILESTONES[i]; }
+        if (!hit) return null;
+        const key = String(goal.id || goal.title || '');
+        const seen = String(s.goalMile || '');
+        const cut = seen.lastIndexOf('|');
+        const seenKey = cut >= 0 ? seen.slice(0, cut) : '';
+        const seenPct = cut >= 0 ? Number(seen.slice(cut + 1)) || 0 : 0;
+        if (seenKey === key && seenPct >= hit) return null;
+        const raw = typeof goalTitleLive === 'function' ? goalTitleLive(goal) : '';
+        const title = String(raw || goal.title || '').trim() || 'your goal';
+        return { pct: hit, key: key + '|' + hit, text: 'Goal ' + hit + '%: ' + title };
     }
     // 3.26.0: one note on Monday with last week's points.
     function weekSummaryNote(week, st, day, now) {

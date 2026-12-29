@@ -551,6 +551,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.15px; line-
 .sources-bar i { display: block; height: 100%; border-radius: 4px; background: var(--brass); }
 .sources-pts { flex: 0 0 auto; font: 800 10.5px/1 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--brass); font-variant-numeric: tabular-nums; }
 .sources-foot { margin-top: 5px; font-size: 10.5px; font-weight: 700; color: var(--dim); }
+.sources-footrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+.sources-footrow .sources-foot { margin-top: 0; }
+.sources-copy { font: 700 10.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--brass); background: transparent; border: 1px solid rgba(233, 176, 74, .45); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+.sources-copy:hover { border-color: var(--brass); }
+.sources-copy:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.sources-say { font-size: 10.5px; font-weight: 700; color: var(--brass); }
 @media (prefers-reduced-motion: reduce) { .week-goal-fill { transition: none; } }
 @media (max-width: 344px) {
   .wrap > * { margin-left: 10px; margin-right: 10px; }

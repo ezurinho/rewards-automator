@@ -2191,6 +2191,13 @@
             try { save(); } catch (e) { /* optional */ }
             try { notify('Rewards Automator', gNote); } catch (e) { /* optional */ }
         }
+        // 3.47.0: one note when the goal passes 25, 50 or 75 percent.
+        const gMile = goalMilestone(reached, goal, state);
+        if (gMile) {
+            state.goalMile = gMile.key;
+            try { save(); } catch (e) { /* optional */ }
+            try { notify('Rewards Automator', gMile.text); } catch (e) { /* optional */ }
+        }
         const ballTxt = reached ? (reached.reached ? 'goal reached' : 'goal ' + reached.percent + '%') : '';
         if (refs.ballGoal) { refs.ballGoal.hidden = !ballTxt; refs.ballGoal.textContent = ballTxt; }
         if (refs.ball) {
@@ -2582,6 +2589,23 @@
         };
         const rs = streakRestore(stats, readStreakLog(), dailyDayKey(), state.streakRestoreDay);
         const text = rs && rs.text ? rs.text : '';
+        if (!text) { flash(false); return Promise.resolve(false); }
+        try {
+            const p = copyText(text);
+            if (p && typeof p.then === 'function') { p.then(flash, function () { flash(false); }); return p; }
+        } catch (e) { /* fall through */ }
+        flash(false);
+        return Promise.resolve(false);
+    }
+    // 3.47.0: copy the points by source card as plain text.
+    let sourcesSayTimer = 0;
+    function copySources() {
+        const flash = function (ok) {
+            if (refs.srcSay) refs.srcSay.textContent = ok ? 'copied' : 'copy failed';
+            if (sourcesSayTimer) { try { clearTimeout(sourcesSayTimer); } catch (e) { /* optional */ } }
+            sourcesSayTimer = setTimeout(function () { sourcesSayTimer = 0; if (refs.srcSay) refs.srcSay.textContent = ''; }, 1900);
+        };
+        const text = sourcesText(pointsBySource(Date.now()));
         if (!text) { flash(false); return Promise.resolve(false); }
         try {
             const p = copyText(text);

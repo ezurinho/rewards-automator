@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.46.0';
+let version = '3.47.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -37,9 +37,9 @@ const STREAK_RESTORE_STEPS = [
   'Describe the missed day and send the form.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.47.0', text: 'goal milestones, copy sources, small fixes' },
   { v: '3.46.0', text: 'restore copy, real month sources, small fixes' },
-  { v: '3.45.0', text: 'streak restore helper' },
-  { v: '3.44.0', text: 'forecast 7-30, streak alert, points by source, quick tasks' }
+  { v: '3.45.0', text: 'streak restore helper' }
 ];
 let badgeKey = '';
 function pushBadge() {
@@ -59,8 +59,9 @@ function agoText(at) {
   const m = Math.round(s / 60);
   if (m < 60) return m + ' min ago';
   const h = Math.round(m / 60);
-  if (h < 48) return h + ' h ago';
-  return Math.round(h / 24) + ' days ago';
+  if (h < 24) return h + ' h ago';
+  const d = Math.round(h / 24);
+  return d + (d === 1 ? ' day ago' : ' days ago');
 }
 
 function fmt(n) {
@@ -71,7 +72,11 @@ function savedMinText(sec) {
   const s = Math.max(0, Number(sec) || 0);
   if (s < 60) return s + ' s';
   const m = Math.round(s / 60);
-  if (m >= 60) return Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return h + ' h' + (r ? ' ' + r + ' min' : '');
+  }
   return m + ' min';
 }
 let weekCopyFlashUntil = 0;
@@ -140,6 +145,18 @@ function recapText(rec, days, money, view) {
     rows.push(d.label + ' · ' + parts.join(' · '));
   });
   if (rows.length) { lines.push(''); lines.push.apply(lines, rows); }
+  return lines.join('\n');
+}
+function sourcesCopyText(so) {
+  if (!so || !so.on) return '';
+  const top = Array.isArray(so.top) && so.top.length ? so.top : (Array.isArray(so.list) ? so.list.slice(0, 4) : []);
+  if (!top.length) return '';
+  const lines = ['Points by source · this week +' + fmt(so.week) + ' pts'];
+  top.forEach(function (r) {
+    const share = r.share != null ? Number(r.share) || 0 : (so.week > 0 ? Math.round((Number(r.week) || 0) / so.week * 100) : 0);
+    lines.push(r.label + ' +' + fmt(r.week) + ' pts (' + share + '%) · today +' + fmt(r.today) + ' · this month +' + fmt(r.month));
+  });
+  lines.push('today +' + fmt(so.today) + ' pts · this month +' + fmt(so.month) + ' pts');
   return lines.join('\n');
 }
 function isBingUrl(u) {
@@ -818,11 +835,24 @@ async function init() {
 
 $('copyday').addEventListener('click', async function () {
   const st = status || {};
-  let text = 'today ' + (st.today != null ? fmt(st.today) : '–') + ' pts · daily set ' + (st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–') + ' · streak ' + (st.streak != null ? fmt(st.streak) : '–') + ' days · ' + (st.points != null ? fmt(st.points) + ' pts total' : '–');
+  let text = 'today ' + (st.today != null ? fmt(st.today) : '–') + ' pts · daily set ' + (st.dailySetDone != null && st.dailySetMax != null ? st.dailySetDone + '/' + st.dailySetMax : '–') + ' · streak ' + (st.streak != null ? fmt(st.streak) + (Number(st.streak) === 1 ? ' day' : ' days') : '–') + ' · ' + (st.points != null ? fmt(st.points) + ' pts total' : '–');
   if (st.rate && Number(st.rate.perMin) > 0) text += ' · ' + Number(st.rate.perMin).toFixed(1) + ' pts/min';
   if (st.eta && Number(st.eta.min) > 0) text += ' · ~' + Number(st.eta.min) + ' min to target';
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = !!document.execCommand('copy');
+      ta.remove();
+    } catch (e2) { ok = false; }
+  }
   this.textContent = ok ? 'copied ✓' : 'copy failed';
   setTimeout(() => { this.textContent = 'copy today'; }, 1800);
 });
@@ -921,6 +951,32 @@ $('weekCopy').addEventListener('click', async function () {
   weekCopyFlashText = ok ? 'copied' : 'failed';
   paint();
   setTimeout(function () { weekCopyFlashUntil = 0; weekCopyFlashText = ''; paint(); }, 1900);
+});
+$('sourcesCopy').addEventListener('click', async function () {
+  const btn = $('sourcesCopy');
+  const say = $('sourcesSay');
+  const sr = status && status.sources ? status.sources : null;
+  const text = sr ? sourcesCopyText(sr) : '';
+  let ok = false;
+  if (text) {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = !!document.execCommand('copy');
+        ta.remove();
+      } catch (e2) { ok = false; }
+    }
+  }
+  btn.textContent = ok ? 'copied ✓' : 'copy failed';
+  if (say) say.textContent = ok ? 'sources copied' : 'copy failed';
+  setTimeout(function () { btn.textContent = 'copy sources'; if (say) say.textContent = ''; }, 1800);
 });
 $('suspBack').addEventListener('click', function () { command('back'); });
 $('obOpen').addEventListener('click', function () {

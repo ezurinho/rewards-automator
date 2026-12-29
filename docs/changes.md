@@ -2,6 +2,13 @@
 
 Every round, newest first. The short guide is in [README.md](../README.md).
 
+## What 3.47.0 changes
+
+- **Goal milestone notes.** When the goal passes 25, 50 or 75 percent and notifications are on, the script sends one note: `Goal 50%: 1 month Game Pass Ultimate` (`goalMilestone`). Each milestone is noted once per goal; `state.goalMile` stores the last one in `ra_state_v1`.
+- **Copy points by source.** The Points by source card in the Advanced panel and the popup adds a `copy sources` button. It copies the card as plain text: the week total, each top source with its share and today / this month numbers, and today / this month totals (`sourcesText` / `sourcesCopyText`). The script only copies to the clipboard.
+- **Small popup fixes.** `copy today` says `streak 1 day` instead of `streak 1 days` and falls back to a hidden textarea when the clipboard API is blocked. The pace line says `2 h saved today` instead of `2 h 0 min saved today`. The update card says `checked 1 day ago` instead of `checked 30 h ago`.
+- **Tests:** 1302 checks (10 new in `tests/round3470.test.js`). Offline only.
+
 ## What 3.46.0 changes
 
 - **Copy restore text.** The streak restore card in the panel and the popup adds a `copy restore text` button. It copies a short English message for the Microsoft Rewards support form, with the best streak filled in and `[DATE]`, `[YOUR NAME]` and `[THE EMAIL OF THE ACCOUNT]` placeholders to fill. The script never sends it. `streakRestore` returns the text in its `text` field.

@@ -1097,6 +1097,10 @@
         '.src-fill{display:block;height:100%;border-radius:4px;background:var(--brass)}',
         '.src-pts{flex:0 0 auto;font:800 10.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--brass);font-variant-numeric:tabular-nums}',
         '.src-foot{font-size:10.5px;font-weight:700;color:var(--dim)}',
+        '.src-footrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+        '.src-copy{font-size:11px;font-weight:700;color:var(--brass);background:transparent;border:1px solid color-mix(in srgb,var(--brass) 45%,var(--line));border-radius:8px;padding:3px 8px;cursor:pointer}',
+        '.src-copy:hover{border-color:var(--brass)}',
+        '.src-say{font-size:10.5px;font-weight:700;color:var(--brass)}',
         '.hforecast{margin-top:6px;padding:5px 7px;border-radius:8px;border:1px solid color-mix(in srgb,var(--brass) 30%,var(--line));background:color-mix(in srgb,var(--brass) 8%,transparent);font-size:11px;font-weight:700;line-height:1.35;color:var(--ink)}',
         '.guard-cta{margin-top:6px;font-size:10.5px;font-weight:800;color:var(--brass-ink);background:var(--brass);border:1px solid var(--brass);border-radius:8px;padding:3px 9px;cursor:pointer}',
         '.guard-cta:hover{background:color-mix(in srgb,var(--brass) 85%,var(--ink))}',
@@ -2281,9 +2285,12 @@
         const srcSum = el('span', { class: 'src-sum', text: '' });
         const srcList = el('div', { class: 'src-list', role: 'list', 'aria-label': 'Points by source this week' });
         const srcFoot = el('div', { class: 'src-foot', text: '' });
+        // 3.47.0: copy the points by source card as plain text.
+        const srcSay = el('span', { class: 'src-say', role: 'status', 'aria-live': 'polite', text: '' });
+        const srcCopy = el('button', { class: 'src-copy', type: 'button', text: 'copy sources', title: 'Copy the points by source', 'aria-label': 'Copy the points by source', on: { click: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); copySources(); } } });
         const sourceCard = el('section', { class: 'sourcecard', hidden: true, 'aria-label': 'Points by source' },
             el('div', { class: 'src-head' }, el('span', { class: 'src-ico', 'aria-hidden': 'true' }, icon('chart', 12)), el('span', { class: 'src-title', text: 'Points by source' }), srcSum),
-            srcList, srcFoot);
+            srcList, el('div', { class: 'src-footrow' }, srcFoot, srcCopy, srcSay));
 
         const upd = el('button', { class: 'upd', type: 'button', 'data-state': 'idle', hidden: true, text: '' });
         const updDot = el('span', { class: 'upd-dot', 'aria-hidden': 'true' });
@@ -2422,6 +2429,8 @@
         refs.srcSum = srcSum;
         refs.srcList = srcList;
         refs.srcFoot = srcFoot;
+        refs.srcSay = srcSay;
+        refs.srcCopy = srcCopy;
         refs.srSay = srSay;
         refs.srCopy = srCopy;
         refs.todayPlan = todayPlanNode;
