@@ -6,12 +6,24 @@
     // The Node CLI tools/agent-cli.mjs imports this same core and keeps its
     // memory in .agent/memory.json. In the page the agent checks the running
     // version and keeps the same memory schema in GM storage (ra_repo_agent_mem_v1).
+    // 3.49.0: the agent learns better and observes faster. Rates are
+    // context-aware, recent outcomes weigh more, a failed kind keeps a streak
+    // that resets on success, a blocked pair rests for a cooldown that grows
+    // with each failure, the next open action is explored when the top one is
+    // blocked, the userscript header and the Edge gate files are checked (and
+    // fixed), the build check runs in memory and reads are cached.
     function createRepoAgent(env) {
         const E = env || {};
         const MODE = E.mode === 'browser' ? 'browser' : 'node';
         const MEMORY_VERSION = 1;
         const HISTORY_MAX = 200;
         const BLOCK_AFTER = 2;
+        const RECENT_WINDOW = 10;
+        const RECENT_DECAY = 0.8;
+        const COOLDOWN_MS = 6 * 3600 * 1000;
+        const COOLDOWN_MAX_MS = 48 * 3600 * 1000;
+        const CI_CACHE_FILE = '.agent/ci.json';
+        const CI_CACHE_MS = 15 * 60 * 1000;
         const MEMORY_FILE = '.agent/memory.json';
         const TESTS_FILE = '.agent/tests.json';
         const TEST_COMMAND = 'node --test tests/*.test.js';
@@ -19,13 +31,34 @@
             fix_version: 'fix version copy',
             fix_whats_new: "sync what's new list",
             rebuild_userscript: 'rebuild userscript',
+            fix_header: 'fix userscript header',
             refresh_extension: 'refresh extension package',
             fix_readme_truth: 'fix README facts',
+            refresh_gates: 'refresh Edge gates',
             add_research_note: 'write the round research note',
             fix_english: 'fix English leftovers',
             refresh_tests: 'run the test suite',
             memory_health: 'check memory health'
         };
+        const HEADER_FACTS = [
+            { key: 'name', line: '// @name         Rewards Automator', value: 'Rewards Automator' },
+            { key: 'namespace', line: '// @namespace    https://github.com/ezurinho/rewards-automator', value: 'https://github.com/ezurinho/rewards-automator' },
+            { key: 'author', line: '// @author       ezurinho', value: 'ezurinho' },
+            { key: 'updateURL', line: '// @updateURL    https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js', value: 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' },
+            { key: 'downloadURL', line: '// @downloadURL  https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js', value: 'https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js' },
+            { key: 'supportURL', line: '// @supportURL   https://github.com/ezurinho/rewards-automator/issues', value: 'https://github.com/ezurinho/rewards-automator/issues' },
+            { key: 'run-at', line: '// @run-at       document-idle', value: 'document-idle' },
+            { key: 'noframes', line: '// @noframes', value: '' }
+        ];
+        const HEADER_EXTRA = [
+            { key: 'match', value: 'https://www.bing.com/*' },
+            { key: 'match', value: 'https://*.bing.com/*' },
+            { key: 'match', value: 'https://rewards.bing.com/*' },
+            { key: 'match', value: 'https://rewards.microsoft.com/*' },
+            { key: 'grant', value: 'GM_getValue' },
+            { key: 'grant', value: 'GM_setValue' },
+            { key: 'grant', value: 'GM_xmlhttpRequest' }
+        ];
         const ENGLISH_RE = /\b(?:el|la|los|las|una|uno|unos|unas|del|que|como|pero|muy|sobre|entre|hasta|desde|cuando|donde|todo|toda|todos|todas|esta|este|estos|estas|ese|esa|tiene|tienen|hacer|puede|pueden|tambien|funcion|pagina|dia|dias)\b|[áéíóúüñÁÉÍÓÚÜÑ¿¡]/i;
         const ENGLISH_FIX = [
             [/\btambién\b/gi, 'too'], [/\bfunción\b/gi, 'function'], [/\bpágina\b/gi, 'page'], [/\bdía\b/gi, 'day'], [/\bdías\b/gi, 'days'],
@@ -49,8 +82,13 @@
         function iso(ms) {
             return new Date(ms == null ? nowMs() : ms).toISOString();
         }
+        let readCache = null;
         function read(rel) {
-            try { return typeof E.read === 'function' ? E.read(rel) : null; } catch (e) { return null; }
+            if (readCache && readCache.has(rel)) return readCache.get(rel);
+            let v = null;
+            try { v = typeof E.read === 'function' ? E.read(rel) : null; } catch (e) { v = null; }
+            if (readCache) readCache.set(rel, v);
+            return v;
         }
         function exists(rel) {
             try {
@@ -81,6 +119,25 @@
             if (typeof raw === 'object') return raw;
             try { const v = JSON.parse(String(raw)); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
         }
+        function normalizeContexts(raw) {
+            const out = {};
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+            Object.keys(raw).forEach(function (ctx) {
+                const c = raw[ctx];
+                if (!c || typeof c !== 'object') return;
+                const wins = Math.max(0, Math.floor(Number(c.wins) || 0));
+                const losses = Math.max(0, Math.floor(Number(c.losses) || 0));
+                const tries = Math.max(wins + losses, Math.floor(Number(c.tries) || 0));
+                out[ctx] = {
+                    wins: wins,
+                    losses: losses,
+                    tries: tries,
+                    streak: Math.max(0, Math.floor(Number(c.streak) || 0)),
+                    last: typeof c.last === 'string' ? c.last : ''
+                };
+            });
+            return out;
+        }
         function normalizeMemory(m) {
             const src = m && typeof m === 'object' ? m : {};
             const out = freshMemory();
@@ -91,7 +148,14 @@
                 const wins = Math.max(0, Math.floor(Number(s.wins) || 0));
                 const losses = Math.max(0, Math.floor(Number(s.losses) || 0));
                 const tries = Math.max(wins + losses, Math.floor(Number(s.tries) || 0));
-                out.stats[k] = { wins: wins, losses: losses, tries: tries, last: typeof s.last === 'string' ? s.last : '' };
+                out.stats[k] = {
+                    wins: wins,
+                    losses: losses,
+                    tries: tries,
+                    streak: Math.max(0, Math.floor(Number(s.streak) || 0)),
+                    last: typeof s.last === 'string' ? s.last : '',
+                    contexts: normalizeContexts(s.contexts)
+                };
             });
             const seen = {};
             (Array.isArray(src.blocked) ? src.blocked : []).forEach(function (b) {
@@ -103,7 +167,9 @@
                 const key = kind + '|' + context;
                 if (seen[key]) return;
                 seen[key] = true;
-                out.blocked.push({ kind: kind, context: context, failures: failures, since: typeof b.since === 'string' && b.since ? b.since : iso() });
+                const item = { kind: kind, context: context, failures: failures, since: typeof b.since === 'string' && b.since ? b.since : iso() };
+                if (typeof b.until === 'string' && b.until) item.until = b.until;
+                out.blocked.push(item);
             });
             (Array.isArray(src.history) ? src.history : []).forEach(function (h) {
                 if (!h || typeof h !== 'object' || !h.kind) return;
@@ -129,11 +195,59 @@
             } catch (e) { return false; }
             return false;
         }
+        function laplace(wins, losses) {
+            const w = Math.max(0, Number(wins) || 0);
+            const l = Math.max(0, Number(losses) || 0);
+            return (w + 1) / (w + l + 2);
+        }
         function kindRate(mem, kind) {
             const s = mem && mem.stats ? mem.stats[kind] : null;
-            const w = s ? Math.max(0, Number(s.wins) || 0) : 0;
-            const l = s ? Math.max(0, Number(s.losses) || 0) : 0;
-            return (w + 1) / (w + l + 2);
+            return s ? laplace(s.wins, s.losses) : 0.5;
+        }
+        function contextStats(mem, kind, context) {
+            const s = mem && mem.stats ? mem.stats[kind] : null;
+            if (!s || !s.contexts || !context) return null;
+            const c = s.contexts[context];
+            if (!c || (Number(c.wins) + Number(c.losses)) <= 0) return null;
+            return { wins: c.wins, losses: c.losses };
+        }
+        function contextRate(mem, kind, context) {
+            const c = contextStats(mem, kind, context);
+            return c ? laplace(c.wins, c.losses) : kindRate(mem, kind);
+        }
+        function recentRate(mem, kind, context) {
+            const hist = mem && Array.isArray(mem.history) ? mem.history : [];
+            function calc(useContext) {
+                let sum = 0;
+                let wins = 0;
+                let n = 0;
+                for (let i = hist.length - 1; i >= 0 && n < RECENT_WINDOW; i -= 1) {
+                    const h = hist[i];
+                    if (!h || h.kind !== kind) continue;
+                    if (useContext && h.context !== context) continue;
+                    const w = Math.pow(RECENT_DECAY, n);
+                    sum += w;
+                    if (h.ok === true) wins += w;
+                    n += 1;
+                }
+                return n ? (wins + 1) / (sum + 2) : null;
+            }
+            if (context) {
+                const own = calc(true);
+                if (own != null) return own;
+            }
+            const all = calc(false);
+            return all != null ? all : 0.5;
+        }
+        function effectiveRate(mem, kind, context) {
+            const kr = kindRate(mem, kind);
+            const cs = contextStats(mem, kind, context);
+            const blend = cs ? (kr + laplace(cs.wins, cs.losses)) / 2 : kr;
+            return 0.5 * blend + 0.5 * recentRate(mem, kind, context);
+        }
+        function confidenceOf(tries) {
+            const t = Math.max(0, Number(tries) || 0);
+            return t / (t + 4);
         }
         function statusFrom(mem) {
             const m = mem || freshMemory();
@@ -152,14 +266,19 @@
                     losses: l,
                     tries: t,
                     last: s.last || '',
-                    rate: round4((w + 1) / (w + l + 2)),
-                    hit_rate: (w + l) > 0 ? round4(w / (w + l)) : 0
+                    rate: round4(laplace(w, l)),
+                    hit_rate: (w + l) > 0 ? round4(w / (w + l)) : 0,
+                    recent_rate: round4(recentRate(m, k)),
+                    confidence: round4(confidenceOf(t)),
+                    streak: Math.max(0, Math.floor(Number(s.streak) || 0)),
+                    contexts: Object.keys(s.contexts || {}).length
                 };
             });
             return {
                 hit_rate: tries > 0 ? round4(wins / tries) : 0,
                 wins: wins,
                 tries: tries,
+                confidence: round4(confidenceOf(tries)),
                 per_kind: perKind,
                 blocked: (m.blocked || []).slice(),
                 last: m.history.length ? m.history[m.history.length - 1] : null
@@ -167,6 +286,14 @@
         }
         function hitRate() {
             return statusFrom(loadMemory()).hit_rate;
+        }
+        function statusSummary(mem) {
+            const st = statusFrom(mem);
+            const parts = Object.keys(st.per_kind).map(function (k) {
+                const p = st.per_kind[k];
+                return k + ' ' + p.wins + '/' + p.tries + ' (conf ' + Math.round(p.confidence * 100) + '%)';
+            });
+            return 'confidence ' + Math.round(st.confidence * 100) + '%' + (parts.length ? ' · ' + parts.join(' · ') : '');
         }
         function lineFor(mem, title) {
             const st = statusFrom(mem);
@@ -277,7 +404,18 @@
             const copyOk = rootText != null && extText != null && rootText === extText;
             let runOk = false;
             let info = '';
-            if (MODE === 'node' && typeof E.run === 'function') {
+            // 3.49.0: join the src/ modules in memory, like tools/build-userscript.mjs.
+            // This is faster than starting a Node child process on every observe.
+            const names = list('src').filter(function (f) { return /\.js$/.test(f); }).sort();
+            let built = null;
+            if (names.length >= 2) {
+                const parts = names.map(function (f) { return read('src/' + f); });
+                if (parts.every(function (p) { return typeof p === 'string'; })) built = parts.join('');
+            }
+            if (built != null) {
+                runOk = rootText === built;
+                info = runOk ? ('matches src/ (' + names.length + ' modules)') : 'rewards-automator.user.js is stale: run node tools/build-userscript.mjs';
+            } else if (MODE === 'node' && typeof E.run === 'function') {
                 const r = run('node', ['tools/build-userscript.mjs', '--check']);
                 runOk = !!r.ok;
                 info = String(r.ok ? r.out : (r.err || r.out || 'failed')).trim().slice(0, 200);
@@ -286,6 +424,55 @@
                 info = 'browser mode: the build is not reachable';
             }
             return { name: 'build', ok: runOk && copyOk, detail: JSON.stringify({ check: runOk, copy: copyOk, info: info }) };
+        }
+        function headerBlock(text) {
+            const s = String(text || '');
+            const start = s.indexOf('// ==UserScript==');
+            if (start < 0) return null;
+            const close = '// ==/UserScript==';
+            const end = s.indexOf(close, start);
+            if (end < 0) return null;
+            return { start: start, end: end + close.length, text: s.slice(start, end + close.length) };
+        }
+        function headerValue(line) {
+            return String(line || '').replace(/^\/\/\s*@\S+\s*/, '').trim();
+        }
+        function headerIssues(text) {
+            const issues = [];
+            const block = headerBlock(text);
+            if (!block) return ['header_block'];
+            const lines = block.text.split('\n').map(function (l) { return l.trim(); });
+            HEADER_FACTS.forEach(function (f) {
+                const hit = lines.filter(function (l) { return new RegExp('^// @' + escapeRe(f.key) + '(\\s|$)').test(l); })[0];
+                if (!hit) issues.push('missing:' + f.key);
+                else if (headerValue(hit) !== f.value) issues.push('wrong:' + f.key);
+            });
+            HEADER_EXTRA.forEach(function (x) {
+                const want = new RegExp('^// @' + escapeRe(x.key) + '\\s+' + escapeRe(x.value) + '$');
+                if (!lines.some(function (l) { return want.test(l); })) issues.push('missing:' + x.key + ':' + x.value);
+            });
+            return issues;
+        }
+        function checkHeader() {
+            const text = read('src/00-header.js');
+            if (text == null) return { name: 'header', ok: false, detail: JSON.stringify({ issues: ['missing_src_header'] }) };
+            const issues = headerIssues(text);
+            return { name: 'header', ok: issues.length === 0, detail: JSON.stringify({ issues: issues }) };
+        }
+        function checkGates(version) {
+            const issues = [];
+            [['agent-gate.json', 'agent'], ['popup-gate.json', 'popup']].forEach(function (pair) {
+                const t = read(pair[0]);
+                if (t == null) { issues.push(pair[1] + ':missing'); return; }
+                let j = null;
+                try { j = JSON.parse(t); } catch (e) { issues.push(pair[1] + ':bad_json'); return; }
+                if (!j || typeof j !== 'object') { issues.push(pair[1] + ':bad_json'); return; }
+                if (j.version !== version) issues.push(pair[1] + ':version:' + String(j.version || 'none'));
+                if (j.ok !== true) issues.push(pair[1] + ':not_ok');
+                const bad = (Array.isArray(j.checks) ? j.checks : []).filter(function (c) { return !c || c.ok !== true; });
+                if (bad.length) issues.push(pair[1] + ':failed:' + bad.map(function (c) { return c && c.name; }).join(','));
+            });
+            return { name: 'gates', ok: issues.length === 0, detail: JSON.stringify({ issues: issues }) };
         }
         function checkChecksums(version) {
             const sums = read('SHA256SUMS.txt');
@@ -313,7 +500,9 @@
         }
         function checkDocs(version) {
             const missing = [];
-            if (!exists('docs/research/round-' + version + '.md')) missing.push('research');
+            const research = read('docs/research/round-' + version + '.md');
+            if (research == null) missing.push('research');
+            else if (research.indexOf('Round ' + version) < 0) missing.push('research_version');
             if ((read('docs/changes.md') || '').indexOf('## What ' + version + ' changes') < 0) missing.push('changes');
             if (!new RegExp('^## ' + escapeRe(version) + ' - ', 'm').test(read('CHANGELOG.md') || '')) missing.push('changelog');
             if ((read('docs/features.md') || '').indexOf('(' + version + ')') < 0) missing.push('features');
@@ -386,6 +575,14 @@
                 Object.keys(m.stats).forEach(function (k) {
                     const s = m.stats[k] || {};
                     if (!(Number(s.wins) >= 0) || !(Number(s.losses) >= 0) || !(Number(s.tries) >= 0)) issues.push('stats:' + k);
+                    if (s.streak != null && !(Number(s.streak) >= 0)) issues.push('streak:' + k);
+                    if (s.contexts != null) {
+                        if (typeof s.contexts !== 'object' || Array.isArray(s.contexts)) issues.push('contexts:' + k);
+                        else Object.keys(s.contexts).forEach(function (ctx) {
+                            const c = s.contexts[ctx] || {};
+                            if (!(Number(c.wins) >= 0) || !(Number(c.losses) >= 0) || !(Number(c.tries) >= 0)) issues.push('context:' + k + ':' + ctx);
+                        });
+                    }
                 });
             }
             if (!Array.isArray(m.blocked)) issues.push('blocked');
@@ -396,6 +593,7 @@
                     else {
                         const key = b.kind + '|' + b.context;
                         if (seen[key]) issues.push('blocked_dup:' + key);
+                        if (b.until != null && typeof b.until !== 'string') issues.push('blocked_until');
                         seen[key] = true;
                     }
                 });
@@ -424,28 +622,47 @@
                 };
             } catch (e) { return null; }
         }
-        function readCi() {
+        function readCi(opts) {
+            const o = opts || {};
             const wf = list('.github/workflows').filter(function (f) { return /\.ya?ml$/.test(f); });
             const yml = read('.github/workflows/check.yml') || '';
             const out = {
                 state: 'unknown',
                 available: wf.length > 0,
                 workflows: wf,
+                syntaxStep: yml.indexOf('node --check rewards-automator.user.js') >= 0,
+                sumsStep: yml.indexOf('sha256sum -c --ignore-missing SHA256SUMS.txt') >= 0,
+                relStep: yml.indexOf('cmp rewards-automator.user.js _rel/rewards-automator.user.js') >= 0,
                 testStep: yml.indexOf('node --test tests/*.test.js') >= 0,
                 browserStep: yml.indexOf('browser-check.mjs') >= 0,
-                last: null
+                last: null,
+                cached: false
             };
-            if (MODE === 'node' && typeof E.run === 'function' && exists('.git')) {
-                const r = run('gh', ['run', 'list', '--limit', '1', '--json', 'conclusion,status,workflowName,headBranch,createdAt'], { timeout: 6000 });
-                if (r.ok && r.out) {
-                    try {
-                        const arr = JSON.parse(r.out);
-                        if (Array.isArray(arr) && arr.length) {
-                            out.last = arr[0];
-                            out.state = String(arr[0].conclusion || arr[0].status || 'unknown');
+            const canRun = MODE === 'node' && typeof E.run === 'function' && exists('.git') && !E.noNetwork && !o.noNetwork;
+            if (!canRun) return out;
+            const ms = nowMs();
+            const cache = parseMemory(read(CI_CACHE_FILE));
+            if (cache && cache.last && Number(cache.at) && (ms - Number(cache.at)) >= 0 && (ms - Number(cache.at)) < CI_CACHE_MS) {
+                out.last = cache.last;
+                out.state = String(cache.last.conclusion || cache.last.status || 'unknown');
+                out.cached = true;
+                return out;
+            }
+            const r = run('gh', ['run', 'list', '--limit', '1', '--json', 'conclusion,status,workflowName,headBranch,createdAt'], { timeout: 4000 });
+            if (r.ok && r.out) {
+                try {
+                    const arr = JSON.parse(r.out);
+                    if (Array.isArray(arr) && arr.length) {
+                        out.last = arr[0];
+                        out.state = String(arr[0].conclusion || arr[0].status || 'unknown');
+                        if (o.saveCache !== false && typeof E.write === 'function') {
+                            try {
+                                E.write(CI_CACHE_FILE, JSON.stringify({ at: ms, last: arr[0] }, null, 2) + '\n');
+                                if (readCache) readCache.delete(CI_CACHE_FILE);
+                            } catch (e) { /* cache is optional */ }
                         }
-                    } catch (e) { /* unknown */ }
-                }
+                    }
+                } catch (e) { /* unknown */ }
             }
             return out;
         }
@@ -464,62 +681,88 @@
             return out;
         }
 
+        function summarizeChecks(checks) {
+            const list = Array.isArray(checks) ? checks : [];
+            const failed = list.filter(function (c) { return c && c.ok === false; }).map(function (c) { return c.name; });
+            return { total: list.length, ok: list.length - failed.length, failed: failed };
+        }
         function observe(options) {
             const opts = options || {};
-            const ms = nowMs();
-            const version = versionOf();
-            const raw = readMemoryRaw();
-            const parsed = parseMemory(raw);
-            const checks = [];
-            const tests = { total: 0, passed: 0, failed: 0, skipped: 0, command: TEST_COMMAND };
-            let errors = [];
-            const ci = { state: 'unknown', available: false, workflows: [] };
-            const deps = { manifest: false, missing: 0, outdated: 0, pinned: 0 };
-            if (MODE === 'browser') {
-                checks.push(checkWhatsNewBundle(version));
-                const ext = typeof E.extVersion === 'function' ? String(E.extVersion() || '') : '';
-                checks.push({ name: 'ext_version', ok: !ext || ext === version, detail: JSON.stringify({ ext: ext || 'standalone', version: version }) });
+            const started = nowMs();
+            const prevCache = readCache;
+            readCache = new Map();
+            try {
+                const ms = started;
+                const version = versionOf();
+                const raw = readMemoryRaw();
+                const parsed = parseMemory(raw);
+                const checks = [];
+                const tests = { total: 0, passed: 0, failed: 0, skipped: 0, command: TEST_COMMAND };
+                let errors = [];
+                const ci = { state: 'unknown', available: false, workflows: [] };
+                const deps = { manifest: false, missing: 0, outdated: 0, pinned: 0 };
+                if (MODE === 'browser') {
+                    checks.push(checkWhatsNewBundle(version));
+                    const ext = typeof E.extVersion === 'function' ? String(E.extVersion() || '') : '';
+                    checks.push({ name: 'ext_version', ok: !ext || ext === version, detail: JSON.stringify({ ext: ext || 'standalone', version: version }) });
+                    checks.push(checkMemory(parsed, raw));
+                    return {
+                        version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps,
+                        timestamp: iso(ms), elapsed_ms: Math.max(0, nowMs() - started), summary: summarizeChecks(checks)
+                    };
+                }
+                const saved = readSavedTests();
+                if (saved) {
+                    tests.total = saved.total;
+                    tests.passed = saved.passed;
+                    tests.failed = saved.failed;
+                    tests.skipped = saved.skipped;
+                    tests.command = saved.command || TEST_COMMAND;
+                    errors = saved.errors.slice(0, 10);
+                }
+                checks.push(checkVersion(version));
+                checks.push(checkWhatsNew(version));
+                checks.push(checkBuild());
+                checks.push(checkHeader());
+                checks.push(checkChecksums(version));
+                checks.push(checkGates(version));
+                checks.push(checkDocs(version));
+                checks.push(checkReadmeTruth(version));
+                checks.push(checkEnglish(version));
+                checks.push({
+                    name: 'tests',
+                    ok: saved ? saved.failed === 0 : true,
+                    detail: JSON.stringify({ saved: !!saved, total: tests.total, passed: tests.passed, failed: tests.failed, at: saved ? saved.at : '' })
+                });
                 checks.push(checkMemory(parsed, raw));
-                return { version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps, timestamp: iso(ms) };
+                const ciInfo = readCi({ noNetwork: opts.noNetwork, saveCache: opts.saveCache });
+                checks.push({
+                    name: 'ci',
+                    ok: ciInfo.available && ciInfo.syntaxStep && ciInfo.sumsStep && ciInfo.relStep && ciInfo.testStep && ciInfo.browserStep,
+                    detail: JSON.stringify({
+                        available: ciInfo.available, workflows: ciInfo.workflows, syntaxStep: ciInfo.syntaxStep, sumsStep: ciInfo.sumsStep,
+                        relStep: ciInfo.relStep, testStep: ciInfo.testStep, browserStep: ciInfo.browserStep, last: ciInfo.last
+                    })
+                });
+                const depsInfo = readDeps();
+                return {
+                    version: version,
+                    tests: tests,
+                    checks: checks,
+                    ci: {
+                        state: ciInfo.state, available: ciInfo.available, workflows: ciInfo.workflows,
+                        syntaxStep: ciInfo.syntaxStep, sumsStep: ciInfo.sumsStep, relStep: ciInfo.relStep,
+                        testStep: ciInfo.testStep, browserStep: ciInfo.browserStep, last: ciInfo.last
+                    },
+                    errors: errors.slice(0, 10),
+                    deps: depsInfo,
+                    timestamp: iso(ms),
+                    elapsed_ms: Math.max(0, nowMs() - started),
+                    summary: summarizeChecks(checks)
+                };
+            } finally {
+                readCache = prevCache;
             }
-            const saved = readSavedTests();
-            if (saved) {
-                tests.total = saved.total;
-                tests.passed = saved.passed;
-                tests.failed = saved.failed;
-                tests.skipped = saved.skipped;
-                tests.command = saved.command || TEST_COMMAND;
-                errors = saved.errors.slice(0, 10);
-            }
-            checks.push(checkVersion(version));
-            checks.push(checkWhatsNew(version));
-            checks.push(checkBuild());
-            checks.push(checkChecksums(version));
-            checks.push(checkDocs(version));
-            checks.push(checkReadmeTruth(version));
-            checks.push(checkEnglish(version));
-            checks.push({
-                name: 'tests',
-                ok: saved ? saved.failed === 0 : true,
-                detail: JSON.stringify({ saved: !!saved, total: tests.total, passed: tests.passed, failed: tests.failed, at: saved ? saved.at : '' })
-            });
-            checks.push(checkMemory(parsed, raw));
-            const ciInfo = readCi();
-            checks.push({
-                name: 'ci',
-                ok: ciInfo.available && ciInfo.testStep && ciInfo.browserStep,
-                detail: JSON.stringify({ available: ciInfo.available, workflows: ciInfo.workflows, testStep: ciInfo.testStep, browserStep: ciInfo.browserStep, last: ciInfo.last })
-            });
-            const depsInfo = readDeps();
-            return {
-                version: version,
-                tests: tests,
-                checks: checks,
-                ci: { state: ciInfo.state, available: ciInfo.available, workflows: ciInfo.workflows, testStep: ciInfo.testStep, browserStep: ciInfo.browserStep, last: ciInfo.last },
-                errors: errors.slice(0, 10),
-                deps: depsInfo,
-                timestamp: iso(ms)
-            };
         }
 
         // ---- decide ---------------------------------------------------------
@@ -531,7 +774,7 @@
             checks.forEach(function (c) { if (c && c.name) by[c.name] = c; });
             const list = [];
             function add(kind, context, reason, base, expected) {
-                const rate = kindRate(mem, kind);
+                const rate = effectiveRate(mem, kind, context);
                 list.push({
                     id: kind + ':' + context,
                     kind: kind,
@@ -548,6 +791,7 @@
             if (failed('version')) add('fix_version', 'version', 'version copies differ: ' + detailOf('version'), 0.95, 'all version copies match ' + obs.version);
             if (failed('whats_new')) add('fix_whats_new', 'whats_new', "the what's new list differs: " + detailOf('whats_new'), 0.84, "the what's new list matches");
             if (failed('build')) add('rebuild_userscript', 'build', 'the built userscript is stale: ' + detailOf('build'), 0.92, 'the userscript matches src/');
+            if (failed('header')) add('fix_header', 'header', 'the userscript header has issues: ' + detailOf('header'), 0.9, 'the userscript header has every required line');
             if (failed('checksums')) add('refresh_extension', 'checksums', 'the package sums or copies are stale: ' + detailOf('checksums'), 0.88, 'SHA256SUMS and _rel match the files');
             if (failed('readme')) add('fix_readme_truth', 'readme', 'README facts are stale: ' + detailOf('readme'), 0.86, 'README facts match the repo');
             if (failed('docs')) {
@@ -556,10 +800,15 @@
                 if (missing.indexOf('research') >= 0) add('add_research_note', 'docs', 'the round research note is missing', 0.65, 'docs/research/round-' + obs.version + '.md exists');
             }
             if (failed('english')) add('fix_english', 'english', 'Spanish words or accents in the docs: ' + detailOf('english'), 0.78, 'the docs use simple English');
+            if (failed('gates')) add('refresh_gates', 'gates', 'the Edge gate files are stale: ' + detailOf('gates'), 0.72, 'agent-gate.json and popup-gate.json match ' + obs.version);
             if (MODE === 'node' && !E.noTests) {
                 const saved = readSavedTests();
-                const stale = !saved || !saved.at || (nowMs() - Date.parse(saved.at)) > 24 * 3600 * 1000;
-                if (stale) add('refresh_tests', 'tests', saved ? 'the saved test result is old' : 'no saved test result yet', 0.6, 'test results are saved');
+                if (saved && saved.failed > 0) {
+                    add('refresh_tests', 'tests', 'the last test run has ' + saved.failed + ' failures', 0.82, 'the tests pass');
+                } else {
+                    const stale = !saved || !saved.at || (nowMs() - Date.parse(saved.at)) > 24 * 3600 * 1000;
+                    if (stale) add('refresh_tests', 'tests', saved ? 'the saved test result is old' : 'no saved test result yet', 0.6, 'test results are saved');
+                }
             }
             if (failed('memory')) add('memory_health', 'memory', 'the memory file has issues: ' + detailOf('memory'), 0.4, 'the memory file is valid');
             if (MODE === 'browser' && failed('ext_version')) {
@@ -587,7 +836,54 @@
             } catch (e) {
                 return { ok: false, changed: false, detail: 'could not write ' + rel + ': ' + String(e && e.message || e).slice(0, 120) };
             }
+            if (readCache) readCache.delete(rel);
             return { ok: true, changed: true, detail: 'updated ' + rel };
+        }
+        function actFixHeader(dryRun) {
+            const text = read('src/00-header.js');
+            if (text == null) return { ok: false, changed: false, detail: 'src/00-header.js is missing' };
+            const block = headerBlock(text);
+            if (!block) return { ok: false, changed: false, detail: 'the userscript header block is missing' };
+            const lines = block.text.split('\n');
+            const fixes = [];
+            const missing = [];
+            HEADER_FACTS.forEach(function (f) {
+                const re = new RegExp('^// @' + escapeRe(f.key) + '(\\s|$)');
+                let found = -1;
+                for (let i = 0; i < lines.length; i += 1) {
+                    if (re.test(lines[i].trim())) { found = i; break; }
+                }
+                if (found < 0) { missing.push(f.line); fixes.push(f.key); return; }
+                if (headerValue(lines[found]) !== f.value) { lines[found] = f.line; fixes.push(f.key); }
+            });
+            HEADER_EXTRA.forEach(function (x) {
+                const want = new RegExp('^// @' + escapeRe(x.key) + '\\s+' + escapeRe(x.value) + '$');
+                if (lines.some(function (l) { return want.test(l.trim()); })) return;
+                missing.push('// @' + x.key + '        ' + x.value);
+                fixes.push(x.key + ':' + x.value);
+            });
+            if (!fixes.length) return { ok: true, changed: false, detail: 'the userscript header is complete' };
+            if (missing.length) {
+                const close = lines.length - 1;
+                lines.splice.apply(lines, [close, 0].concat(missing));
+            }
+            const next = text.slice(0, block.start) + lines.join('\n') + text.slice(block.end);
+            if (dryRun) return { ok: true, changed: true, detail: 'would fix the userscript header: ' + fixes.join(', ') };
+            const w = writeIfChanged('src/00-header.js', next, false);
+            if (!w.ok) return w;
+            return { ok: true, changed: true, detail: 'fixed the userscript header: ' + fixes.join(', ') };
+        }
+        function actRefreshGates(dryRun) {
+            if (MODE !== 'node' || typeof E.run !== 'function') return { ok: false, changed: false, detail: 'only the Node CLI can run the Edge gates' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would run node tools/agent-gate.mjs and node tools/popup-gate.mjs' };
+            const before = [sha256('agent-gate.json'), sha256('popup-gate.json')].join('|');
+            const a = run('node', ['tools/agent-gate.mjs'], { timeout: 180000 });
+            if (!a.ok) return { ok: false, changed: false, detail: 'agent-gate failed: ' + String(a.err || a.out || '').trim().slice(0, 140) };
+            const p = run('node', ['tools/popup-gate.mjs'], { timeout: 180000 });
+            if (!p.ok) return { ok: false, changed: false, detail: 'popup-gate failed: ' + String(p.err || p.out || '').trim().slice(0, 140) };
+            const after = [sha256('agent-gate.json'), sha256('popup-gate.json')].join('|');
+            const changed = before !== after;
+            return { ok: true, changed: changed, detail: changed ? 'refreshed agent-gate.json and popup-gate.json' : 'the gates were already current' };
         }
         function actFixVersion(version, dryRun) {
             if (!version) return { ok: false, changed: false, detail: 'no version found in src/10-constants.js' };
@@ -644,6 +940,14 @@
             }
             return { ok: true, changed: true, detail: 'updated ' + changedFiles.join(', ') };
         }
+        function rebuildPackage() {
+            if (MODE !== 'node' || typeof E.run !== 'function') return { ok: true, skipped: true, detail: '' };
+            const r = run('node', ['tools/build-extension.mjs']);
+            if (!r.ok) return { ok: false, skipped: false, detail: 'build-extension failed: ' + String(r.err || r.out || '').trim().slice(0, 140) };
+            let info = {};
+            try { info = JSON.parse(String(r.out).trim()); } catch (e) { info = {}; }
+            return { ok: true, skipped: false, detail: info.zip || 'rewards-automator-extension.zip' };
+        }
         function actFixWhatsNew(dryRun) {
             const whats = parseWhatsNew(read('src/10-constants.js') || '');
             if (whats.length !== 3) return { ok: false, changed: false, detail: 'src/10-constants.js WHATS_NEW must have 3 entries' };
@@ -656,7 +960,12 @@
                 return "  { v: '" + w.v + "', text: '" + w.text + "' }" + (i < whats.length - 1 ? ',' : '');
             }).join('\n') + '\n];';
             const next = popup.replace(/const FALLBACK_WHATS_NEW = \[[\s\S]*?\];/, block);
-            return writeIfChanged('extension/popup.js', next, dryRun);
+            const w = writeIfChanged('extension/popup.js', next, dryRun);
+            if (!w.ok || !w.changed || dryRun) return w;
+            const pack = rebuildPackage();
+            if (pack.skipped) return w;
+            if (!pack.ok) return { ok: false, changed: true, detail: 'updated extension/popup.js; ' + pack.detail };
+            return { ok: true, changed: true, detail: 'updated extension/popup.js; rebuilt ' + pack.detail };
         }
         function actRebuildUserscript(dryRun) {
             if (MODE !== 'node' || typeof E.run !== 'function') return { ok: false, changed: false, detail: 'only the Node CLI can rebuild files' };
@@ -818,8 +1127,10 @@
                 if (kind === 'fix_version') return actFixVersion(version, dryRun);
                 if (kind === 'fix_whats_new') return actFixWhatsNew(dryRun);
                 if (kind === 'rebuild_userscript') return actRebuildUserscript(dryRun);
+                if (kind === 'fix_header') return actFixHeader(dryRun);
                 if (kind === 'refresh_extension') return actRefreshExtension(dryRun);
                 if (kind === 'fix_readme_truth') return actFixReadmeTruth(version, dryRun);
+                if (kind === 'refresh_gates') return actRefreshGates(dryRun);
                 if (kind === 'add_research_note') return actAddResearchNote(version, opts.observation, dryRun);
                 if (kind === 'fix_english') return actFixEnglish(version, dryRun);
                 if (kind === 'refresh_tests') return actRefreshTests(dryRun);
@@ -835,11 +1146,25 @@
             let n = 0;
             for (let i = mem.history.length - 1; i >= 0; i -= 1) {
                 const h = mem.history[i];
-                if (h.kind !== kind || h.context !== context) break;
+                if (h.kind !== kind || h.context !== context) continue;
                 if (h.ok === true) break;
                 n += 1;
             }
             return n;
+        }
+        function cooldownFor(failures) {
+            const extra = Math.max(0, Math.min(3, (Number(failures) || BLOCK_AFTER) - BLOCK_AFTER));
+            return Math.min(COOLDOWN_MAX_MS, COOLDOWN_MS * Math.pow(2, extra));
+        }
+        function findBlock(mem, kind, context) {
+            return (mem && Array.isArray(mem.blocked) ? mem.blocked : []).filter(function (b) { return b.kind === kind && b.context === context; })[0] || null;
+        }
+        function blockActive(b, atMs) {
+            if (!b) return false;
+            if (!b.until) return true;
+            const t = Date.parse(b.until);
+            if (!Number.isFinite(t)) return true;
+            return (atMs == null ? nowMs() : atMs) < t;
         }
         function learn(candidate, result) {
             const c = candidate || {};
@@ -847,11 +1172,18 @@
             const context = String(c.context == null ? '' : c.context);
             const ok = !!(result && result.ok === true);
             const ts = iso();
+            const ms = nowMs();
             const mem = loadMemory();
-            const st = mem.stats[kind] || { wins: 0, losses: 0, tries: 0, last: '' };
+            const st = mem.stats[kind] || { wins: 0, losses: 0, tries: 0, streak: 0, last: '', contexts: {} };
+            if (!st.contexts) st.contexts = {};
             st.tries += 1;
-            if (ok) st.wins += 1; else st.losses += 1;
+            if (ok) { st.wins += 1; st.streak = 0; } else { st.losses += 1; st.streak = Math.max(0, Number(st.streak) || 0) + 1; }
             st.last = ts;
+            const cs = st.contexts[context] || { wins: 0, losses: 0, tries: 0, streak: 0, last: '' };
+            cs.tries += 1;
+            if (ok) { cs.wins += 1; cs.streak = 0; } else { cs.losses += 1; cs.streak = Math.max(0, Number(cs.streak) || 0) + 1; }
+            cs.last = ts;
+            st.contexts[context] = cs;
             mem.stats[kind] = st;
             mem.history.push({
                 ts: ts,
@@ -863,11 +1195,12 @@
             });
             if (mem.history.length > HISTORY_MAX) mem.history = mem.history.slice(-HISTORY_MAX);
             if (!ok) {
-                const streak = trailingFailures(mem, kind, context);
+                const streak = Math.max(cs.streak, trailingFailures(mem, kind, context));
                 if (streak >= BLOCK_AFTER) {
-                    const hit = mem.blocked.filter(function (b) { return b.kind === kind && b.context === context; })[0];
-                    if (hit) hit.failures = Math.max(hit.failures, streak);
-                    else mem.blocked.push({ kind: kind, context: context, failures: streak, since: ts });
+                    const until = iso(ms + cooldownFor(streak));
+                    const hit = findBlock(mem, kind, context);
+                    if (hit) { hit.failures = Math.max(hit.failures, streak); hit.until = until; }
+                    else mem.blocked.push({ kind: kind, context: context, failures: streak, since: ts, until: until });
                 }
             } else {
                 mem.blocked = mem.blocked.filter(function (b) { return !(b.kind === kind && b.context === context); });
@@ -881,12 +1214,16 @@
             const opts = options || {};
             const dryRun = opts.dryRun === true;
             const memory = loadMemory();
-            const observation = observe(opts);
+            const observation = observe(Object.assign({}, opts, { saveCache: !dryRun && opts.saveCache !== false }));
             const candidates = decide(observation);
+            const now = nowMs();
             const blocked = {};
-            (memory.blocked || []).forEach(function (b) { blocked[b.kind + '|' + b.context] = true; });
+            (memory.blocked || []).forEach(function (b) { if (blockActive(b, now)) blocked[b.kind + '|' + b.context] = b; });
             const open = candidates.filter(function (c) { return !blocked[c.kind + '|' + c.context]; });
+            const skipped = candidates.filter(function (c) { return !!blocked[c.kind + '|' + c.context]; }).map(function (c) { return c.id; });
             const chosen = open.length ? open[0] : null;
+            const explored = !!chosen && candidates.length > 0 && candidates[0].id !== chosen.id;
+            const memoryOut = function (st) { return { hit_rate: st.hit_rate, confidence: st.confidence, per_kind: st.per_kind, blocked: st.blocked }; };
             if (dryRun) {
                 const lineText = lineFor(memory, chosen ? chosen.title : 'nothing to do');
                 const st = statusFrom(memory);
@@ -894,8 +1231,10 @@
                     observation: observation,
                     candidates: candidates,
                     chosen: chosen,
+                    explored: explored,
+                    skipped_blocked: skipped,
                     result: null,
-                    memory: { hit_rate: st.hit_rate, per_kind: st.per_kind, blocked: st.blocked },
+                    memory: memoryOut(st),
                     report_line: lineText
                 };
             }
@@ -905,8 +1244,10 @@
                     observation: observation,
                     candidates: candidates,
                     chosen: null,
+                    explored: false,
+                    skipped_blocked: skipped,
                     result: null,
-                    memory: { hit_rate: st.hit_rate, per_kind: st.per_kind, blocked: st.blocked },
+                    memory: memoryOut(st),
                     report_line: lineFor(memory, 'nothing to do')
                 };
             }
@@ -917,8 +1258,10 @@
                 observation: observation,
                 candidates: candidates,
                 chosen: chosen,
+                explored: explored,
+                skipped_blocked: skipped,
                 result: result,
-                memory: { hit_rate: st.hit_rate, per_kind: st.per_kind, blocked: st.blocked },
+                memory: memoryOut(st),
                 report_line: lineFor(loadMemory(), chosen.title)
             };
         }
@@ -961,9 +1304,32 @@
             maybe_run: maybe_run,
             status: status,
             line: line,
+            status_summary: function () { return statusSummary(loadMemory()); },
             hit_rate: hitRate,
-            rate: function (kind) { return round4(kindRate(loadMemory(), kind)); },
-            failure_streak: function (kind, context) { return trailingFailures(loadMemory(), kind, context); },
+            rate: function (kind, context) {
+                const mem = loadMemory();
+                return round4(context ? contextRate(mem, kind, context) : kindRate(mem, kind));
+            },
+            recent_rate: function (kind, context) { return round4(recentRate(loadMemory(), kind, context)); },
+            effective_rate: function (kind, context) { return round4(effectiveRate(loadMemory(), kind, context)); },
+            failure_streak: function (kind, context) {
+                const mem = loadMemory();
+                const s = mem.stats[kind];
+                if (context != null && context !== '') {
+                    const c = s && s.contexts ? s.contexts[context] : null;
+                    if (c) return Math.max(0, Math.floor(Number(c.streak) || 0));
+                } else if (s) {
+                    return Math.max(0, Math.floor(Number(s.streak) || 0));
+                }
+                return trailingFailures(mem, kind, String(context == null ? '' : context));
+            },
+            kind_streak: function (kind) {
+                const s = loadMemory().stats[kind];
+                return s ? Math.max(0, Math.floor(Number(s.streak) || 0)) : 0;
+            },
+            is_blocked: function (kind, context, atMs) {
+                return blockActive(findBlock(loadMemory(), kind, String(context == null ? '' : context)), atMs);
+            },
             reset_memory: reset_memory
         };
     }

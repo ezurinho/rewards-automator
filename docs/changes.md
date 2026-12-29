@@ -2,6 +2,14 @@
 
 Every round, newest first. The short guide is in [README.md](../README.md).
 
+## What 3.49.0 changes
+
+- **Repo agent learning.** The agent learns better: success rates are context-aware (per kind and scope, kept in `stats[kind].contexts`), the recent 10 acts of a kind weigh more (`recent_rate`, decay 0.8), the score mixes the Laplace kind rate, the context rate and the recent rate, and the failure streak resets on success. A blocked pair now rests for a cooldown (6 hours, then 12, 24, up to 48 hours) before a single probe; a success clears the block. When the top action is blocked the agent explores the next open one and the report shows `explored` and `skipped_blocked`. `status` shows per-kind confidence `tries / (tries + 4)`, the recent rate and the streak; the panel and popup line tooltip shows the same summary.
+- **New check and action: userscript header.** `checkHeader` checks `@name`, `@namespace`, `@author`, `@updateURL`, `@downloadURL`, `@supportURL`, `@run-at`, `@noframes`, the `@match` lines and the main `@grant` lines in `src/00-header.js`; `fix_header` repairs them (safe and idempotent).
+- **New check and action: Edge gate files.** `checkGates` checks that `agent-gate.json` and `popup-gate.json` match the current version and pass; `refresh_gates` runs `node tools/agent-gate.mjs` and `node tools/popup-gate.mjs` (honest failure when Playwright or Edge is missing).
+- **Faster and clearer observation.** The build check joins `src/` in memory instead of starting a Node child process, reads are cached for one observation, the `gh` CI state is cached in `.agent/ci.json` for 15 minutes (`--no-network` skips it), the CI check checks all five workflow steps, the docs check verifies the research note names the round, and the observation adds `elapsed_ms` and `summary`.
+- **Tests:** 1324 checks (12 new in `tests/round3490.test.js`). Offline only.
+
 ## What 3.48.0 changes
 
 - **Repo agent.** A new autonomous agent keeps the repo healthy, separate from the in-script AI agent. It has no LLM and no network and runs the same loop as the ezur-bot research agent: OBSERVE (version copies, what's new, build, checksums, docs, README facts, English, saved tests, CI, memory), DECIDE with rules, ACT (safe, idempotent fixes) and LEARN (memory of what worked and what failed; an action that failed twice for the same scope is left alone). `src/35-repo-agent.js` holds the shared core; `tools/agent-cli.mjs` runs it from Node (`run [--dry-run] [--json]`, `status`, `reset-memory`) and keeps `.agent/memory.json`.

@@ -22,12 +22,12 @@ const css = ext('popup.css');
 const whats = () => new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
 
 test('3.39.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.48\.0/);
-  assert.match(source, /const VERSION = '3\.48\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.49\.0/);
+  assert.match(source, /const VERSION = '3\.49\.0';/);
   const w = whats();
   assert.equal(w.length, 3);
-  assert.deepEqual(w.map((x) => x.v), ['3.48.0', '3.47.0', '3.46.0']);
-  assert.equal(w[0].text, 'repo agent: observe, decide, act, learn');
+  assert.deepEqual(w.map((x) => x.v), ['3.49.0', '3.48.0', '3.47.0']);
+  assert.equal(w[0].text, 'repo agent: header fix, cooldown, context rates, explore');
 });
 
 test('3.39.0: the small-size popup CSS', () => {
@@ -68,9 +68,9 @@ test('3.39.0: the docs cover 3.39.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.39.0.md'), 'utf8');
   assert.match(readme, /\*\*Small popup, pace line\*\* \(3\.39\.0\)/);
-  assert.match(readme, /## What 3\.48\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.48\.0\.zip/);
-  assert.match(changelog, /## 3\.48\.0 - 2026-12-29/);
+  assert.match(readme, /## What 3\.49\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.49\.0\.zip/);
+  assert.match(changelog, /## 3\.49\.0 - 2026-12-29/);
   assert.match(changelog, /pts\/min/);
   assert.match(safety, /## The small popup and the pace line/);
   assert.match(agentDoc, /## The small popup and the pace line \(3\.39\.0\)/);
@@ -79,24 +79,24 @@ test('3.39.0: the docs cover 3.39.0', () => {
 
 test('3.39.0: the gates move the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.48\.0'/);
-  assert.match(gate, /wWhats === '3\.48\.0:repo agent: observe, decide, act, learn\|3\.47\.0:goal milestones, copy sources, small fixes\|3\.46\.0:restore copy, real month sources, small fixes'/);
+  assert.match(gate, /A\.version === '3\.49\.0'/);
+  assert.match(gate, /wWhats === '3\.49\.0:repo agent: header fix, cooldown, context rates, explore\|3\.48\.0:repo agent: observe, decide, act, learn\|3\.47\.0:goal milestones, copy sources, small fixes'/);
   assert.match(gate, /add\('hookRate',/);
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.48\.0'/);
+  assert.match(popup, /payload\.version === '3\.49\.0'/);
   assert.match(popup, /viewport: \{ width: 320, height: 480 \}/);
   assert.match(popup, /add\('popupSmall',/);
 });
 
 test('3.39.0: the package covers 3.39.0 and the note stays short', () => {
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.48.0.zip');
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.49.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.39.0 extension zip');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.38.0.zip')), false, 'the old zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.48\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.49\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
-  const note = 'New in 3.48.0: ' + whats().map((w) => w.text).join(' · ');
+  const note = 'New in 3.49.0: ' + whats().map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.48.0: repo agent: observe, decide, act, learn · goal milestones, copy sources, small fixes · restore copy, real month sources, small fixes');
+  assert.equal(note, 'New in 3.49.0: repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn · goal milestones, copy sources, small fixes');
 });

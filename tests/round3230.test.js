@@ -27,12 +27,12 @@ const extractFn = (name) => {
 const chimeLib = () => new Function(extractFn('doneChime') + '\nreturn doneChime;')();
 
 test('3.23.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.48\.0/);
-  assert.match(source, /const VERSION = '3\.48\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.49\.0/);
+  assert.match(source, /const VERSION = '3\.49\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.48.0', '3.47.0', '3.46.0']);
-  assert.equal(whats[0].text, 'repo agent: observe, decide, act, learn');
+  assert.deepEqual(whats.map((w) => w.v), ['3.49.0', '3.48.0', '3.47.0']);
+  assert.equal(whats[0].text, 'repo agent: header fix, cooldown, context rates, explore');
 });
 
 test('3.23.0: doneChime: sound on, plan done, once a day', () => {
@@ -61,15 +61,15 @@ test('3.23.0: the agent exports the helpers', () => {
 });
 
 test('3.23.0: the extension version is 3.39.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.48\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.48\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.48\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.48\.0</);
-  assert.match(ext('update.js'), /let version = '3\.48\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.48\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.48\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.49\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.49\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.49\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.49\.0</);
+  assert.match(ext('update.js'), /let version = '3\.49\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.49\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.49\.0/);
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \},\n\s*\{ v: '3\.47\.0', text: 'goal milestones, copy sources, small fixes' \},\n\s*\{ v: '3\.46\.0', text: 'restore copy, real month sources, small fixes' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \},\n\s*\{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \},\n\s*\{ v: '3\.47\.0', text: 'goal milestones, copy sources, small fixes' \}\n\];/);
 });
 
 test('3.23.0: the docs cover 3.39.0', () => {
@@ -79,9 +79,9 @@ test('3.23.0: the docs cover 3.39.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.23.0.md'), 'utf8');
   assert.match(readme, /\*\*Done sound\*\* \(3\.23\.0\)/);
-  assert.match(readme, /## What 3\.48\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.48\.0\.zip/);
-  assert.match(changelog, /## 3\.48\.0 - 2026-12-29/);
+  assert.match(readme, /## What 3\.49\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.49\.0\.zip/);
+  assert.match(changelog, /## 3\.49\.0 - 2026-12-29/);
   assert.match(changelog, /doneChime\(st, plan, day\)/);
   assert.match(safety, /## The done sound/);
   assert.match(agentDoc, /## The done sound \(3\.23\.0\)/);
@@ -90,12 +90,12 @@ test('3.23.0: the docs cover 3.39.0', () => {
 
 test('3.23.0: the package covers 3.39.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.48\.0\.zip/);
+  assert.match(readme, /rewards-automator-extension-3\.49\.0\.zip/);
 });
 
 test('3.23.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.48.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.49.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.48.0: repo agent: observe, decide, act, learn · goal milestones, copy sources, small fixes · restore copy, real month sources, small fixes');
+  assert.equal(note, 'New in 3.49.0: repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn · goal milestones, copy sources, small fixes');
 });

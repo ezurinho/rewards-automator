@@ -2,10 +2,36 @@
   "version": 1,
   "stats": {
     "memory_health": {
+      "wins": 2,
+      "losses": 0,
+      "tries": 2,
+      "streak": 0,
+      "last": "2026-12-29T22:25:24.347Z",
+      "contexts": {
+        "memory": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "streak": 0,
+          "last": "2026-12-29T22:25:24.347Z"
+        }
+      }
+    },
+    "refresh_tests": {
       "wins": 1,
       "losses": 0,
       "tries": 1,
-      "last": "2026-12-29T21:08:56.898Z"
+      "streak": 0,
+      "last": "2026-12-29T22:25:19.507Z",
+      "contexts": {
+        "tests": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "streak": 0,
+          "last": "2026-12-29T22:25:19.507Z"
+        }
+      }
     }
   },
   "blocked": [],
@@ -15,6 +41,22 @@
       "kind": "memory_health",
       "context": "memory",
       "score": 0.125,
+      "ok": true,
+      "detail": "memory is clean"
+    },
+    {
+      "ts": "2026-12-29T22:25:19.507Z",
+      "kind": "refresh_tests",
+      "context": "tests",
+      "score": 0.375,
+      "ok": true,
+      "detail": "ran 1324 tests: 1324 passed, 0 failed"
+    },
+    {
+      "ts": "2026-12-29T22:25:24.347Z",
+      "kind": "memory_health",
+      "context": "memory",
+      "score": 0.15,
       "ok": true,
       "detail": "memory is clean"
     }

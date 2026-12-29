@@ -1,6 +1,6 @@
 # The repo agent
 
-Rewards Automator 3.48.0 has a repo agent: a small autonomous agent that keeps the repository healthy. It has no LLM, no API key and no network. It is not the in-script AI agent (that one is in [AGENT.md](AGENT.md)); the repo agent works on the repo itself: version copies, build, checksums, docs, README facts, English, tests and memory.
+Rewards Automator 3.49.0 has a repo agent: a small autonomous agent that keeps the repository healthy. It has no LLM, no API key and no network calls to Bing or Rewards. It is not the in-script AI agent (that one is in [AGENT.md](AGENT.md)); the repo agent works on the repo itself: version copies, build, userscript header, checksums, Edge gate files, docs, README facts, English, tests and memory.
 
 It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, **ACT**, **LEARN**.
 
@@ -13,18 +13,24 @@ It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, *
 - `checks`: one row `{ name, ok, detail }` per real check:
   - `version`: every version copy matches: the userscript header, `VERSION`, `extension/manifest.json`, `extension/shim.js`, `extension/popup.html` (`ver`, `upd`, `updateLine`), `extension/popup.js`, `extension/update.js`, `extension/background.js` and `extension/bridge.js`.
   - `whats_new`: `WHATS_NEW` has 3 entries, the top one is the current version, the popup fallback matches it and the note is 160 characters or less.
-  - `build`: `node tools/build-userscript.mjs --check` passes and `extension/rewards-automator.user.js` equals the root userscript.
+  - `build`: the `src/` modules joined in memory match `rewards-automator.user.js`, and `extension/rewards-automator.user.js` equals the root userscript. The build check runs in memory (no Node child process); it falls back to `node tools/build-userscript.mjs --check` when `src/` cannot be listed.
+  - `header` (3.49.0): `src/00-header.js` has the header block and every required line: `@name Rewards Automator`, `@namespace`, `@author ezurinho`, `@updateURL` and `@downloadURL` at the latest release asset, `@supportURL`, `@run-at document-idle`, `@noframes`, the 4 `@match` lines and the main `@grant` lines (`GM_getValue`, `GM_setValue`, `GM_xmlhttpRequest`).
   - `checksums`: `SHA256SUMS.txt` matches the userscript and the extension zip, `_rel/` has the same copies and only the current zip.
-  - `docs`: `docs/research/round-<version>.md`, the `docs/changes.md` section, the `CHANGELOG.md` section, the `docs/features.md` row, `docs/REPO-AGENT.md`, the README `Repo agent` section and every local README link exist.
+  - `gates` (3.49.0): `agent-gate.json` and `popup-gate.json` parse, their `version` is the current version, `ok` is true and every check in them is ok.
+  - `docs`: `docs/research/round-<version>.md` exists and names the round, the `docs/changes.md` section, the `CHANGELOG.md` section, the `docs/features.md` row, `docs/REPO-AGENT.md`, the README `Repo agent` section and every local README link exist.
   - `readme`: README facts match the repo: the zip name, the latest round, the metadata version, the test count and the research range.
   - `english`: the main docs have no Spanish words or accents.
   - `tests`: the saved test run has no failures.
-  - `memory`: the memory file matches the schema.
-  - `ci`: `.github/workflows/check.yml` has the test and browser steps, plus the last `gh run list` state when `gh` is available.
+  - `memory`: the memory file matches the schema (stats, streaks, contexts, blocks and history).
+  - `ci`: `.github/workflows/check.yml` has the syntax, checksum, staging copy, test and browser steps, plus the last `gh run list` state when `gh` is available.
 - `ci`: workflow files and the last run state (`unknown` when `gh` is not available).
 - `errors`: up to 10 failed test names from the saved test result.
 - `deps`: dependency signals from `package.json` when the repo has one; this repo has no manifest, so all counts are 0.
 - `timestamp`: ISO 8601 UTC.
+- `elapsed_ms` (3.49.0): how long the observation took.
+- `summary` (3.49.0): `{ total, ok, failed }` from the checks.
+
+Observation is faster (3.49.0): reads are cached for one observation (each file is read once), the build check runs in memory, and the `gh` CI state is cached in `.agent/ci.json` (gitignored) for 15 minutes. `--no-network` or `env.noNetwork` skips the `gh` lookup. A dry run reads the cache but never writes it.
 
 In the page the agent runs a light observation: the running version, the what's new list, the extension version (`window.__RA_EXT__`) and the memory.
 
@@ -34,8 +40,19 @@ In the page the agent runs a light observation: the running version, the what's 
 
 `{ id, kind, context, title, reason, base, score, expected }`
 
-- `score = base * (0.25 + 0.75 * rate(kind))`
-- `rate(kind) = (wins + 1) / (wins + losses + 2)` (Laplace prior, starts at 0.5)
+The score is:
+
+```
+score = base * (0.25 + 0.75 * effective_rate)
+```
+
+It is the same `base * (0.25 + 0.75 * rate(kind))` formula from 3.48.0, with the context-aware and recency-weighted `effective_rate` in place of `rate(kind)`.
+
+- `rate(kind) = (wins + 1) / (wins + losses + 2)` (Laplace prior, starts at 0.5).
+- `context_rate(kind, context)`: the same Laplace formula over the stats of that kind and scope; an unseen scope uses `rate(kind)`.
+- `blend_rate = context seen ? 0.5 * rate(kind) + 0.5 * context_rate : rate(kind)`.
+- `recent_rate`: the last 10 acts of the kind (or of the kind and scope when it has history), with weight `RECENT_DECAY = 0.8` per older act: `(weighted_wins + 1) / (weighted_sum + 2)`.
+- `effective_rate = 0.5 * blend_rate + 0.5 * recent_rate`.
 
 Ties break by `base`, then `kind`. The rules:
 
@@ -43,11 +60,14 @@ Ties break by `base`, then `kind`. The rules:
 |---|---|---|
 | `version` | `fix_version` | 0.95 |
 | `build` | `rebuild_userscript` | 0.92 |
+| `header` | `fix_header` | 0.9 |
 | `checksums` | `refresh_extension` | 0.88 |
 | `readme` | `fix_readme_truth` | 0.86 |
 | `whats_new` | `fix_whats_new` | 0.84 |
 | `english` | `fix_english` | 0.78 |
+| `gates` | `refresh_gates` | 0.72 |
 | `docs` (research note missing) | `add_research_note` | 0.65 |
+| `tests` (saved result has failures) | `refresh_tests` | 0.82 |
 | `tests` (no saved result or older than 24 h) | `refresh_tests` | 0.6 |
 | `memory` | `memory_health` | 0.4 |
 
@@ -58,10 +78,12 @@ When nothing needs a fix, the agent still checks memory health (`memory_health`,
 `act(candidate, options)` applies the action for real. Every action is safe and idempotent: running it twice changes nothing the second time. `options.dryRun` computes what would change without writing files. An action that cannot run here returns `{ ok: false, detail }` honestly.
 
 - `fix_version`: syncs every version copy to `VERSION`.
-- `fix_whats_new`: copies `WHATS_NEW` into `FALLBACK_WHATS_NEW` in `extension/popup.js`.
+- `fix_whats_new`: copies `WHATS_NEW` into `FALLBACK_WHATS_NEW` in `extension/popup.js` and rebuilds the extension zip in Node mode, so the package stays current.
 - `rebuild_userscript`: runs `node tools/build-userscript.mjs` and copies the result into `extension/`.
+- `fix_header` (3.49.0): repairs the userscript header in `src/00-header.js`: wrong lines are replaced and missing lines (`@name`, `@namespace`, `@author`, `@updateURL`, `@downloadURL`, `@supportURL`, `@run-at`, `@noframes`, `@match`, `@grant`) are added before the closing header line.
 - `refresh_extension`: runs `node tools/build-extension.mjs` (zip, icons, `SHA256SUMS.txt`, `_rel/` copies).
 - `fix_readme_truth`: updates the README zip name, latest round, metadata version, test count and research range.
+- `refresh_gates` (3.49.0): runs `node tools/agent-gate.mjs` and `node tools/popup-gate.mjs`. It returns `{ ok: false }` with the tool error when Playwright or Edge is missing.
 - `add_research_note`: writes `docs/research/round-<version>.md` from the observation when it is missing.
 - `fix_english`: replaces Spanish leftovers in the main docs with simple English.
 - `refresh_tests`: runs `node --test tests/*.test.js` and saves the result in `.agent/tests.json`.
@@ -73,16 +95,20 @@ The agent never publishes a release, never force-pushes, never deletes user data
 
 `learn(candidate, result)` saves every outcome to the memory file and returns the new summary.
 
-- `stats[kind]`: `tries + 1`, `wins + 1` or `losses + 1`, `last` time.
+- `stats[kind]`: `tries + 1`, `wins + 1` or `losses + 1`, `last` time, `streak` (consecutive failures of the kind, reset to 0 on a success) and `contexts[context]` with the same counters per scope (including its own `streak`).
 - `history`: one record per act `{ ts, kind, context, score, ok, detail }`, capped at 200 newest entries.
-- A failed act counts consecutive failures for `(kind, context)`. When an action has failed twice in a row, the pair goes to `blocked` with `{ kind, context, failures, since }`. A success clears the count and removes the block.
+- A failed act counts consecutive failures for `(kind, context)`. When an action has failed twice in a row, the pair goes to `blocked` with `{ kind, context, failures, since, until }`.
+- Cooldown (3.49.0): `until = now + min(48 h, 6 h * 2^(failures - 2))`, so 6 hours after the second failure, 12 after the third, 24 after the fourth and 48 hours from the fifth. While the cooldown runs the pair is skipped; when it ends the agent probes it once. A success clears the count and removes the block.
 - `hit_rate()` = total wins / total tries (0 when there are no tries).
+- `confidence` = `tries / (tries + 4)` per kind and overall (0 when there are no tries).
 
-`run_cycle(options)` runs OBSERVE, DECIDE, skips blocked candidates, acts the best open one, LEARNs and returns:
+`run_cycle(options)` runs OBSERVE, DECIDE, skips blocked candidates (and expired blocks are probes), acts the best open one, LEARNs and returns:
 
-`{ observation, candidates, chosen, result, memory: { hit_rate, per_kind, blocked }, report_line }`
+`{ observation, candidates, chosen, explored, skipped_blocked, result, memory: { hit_rate, confidence, per_kind, blocked }, report_line }`
 
-`report_line` is the same one-line text everywhere:
+- `explored` is true when the top-ranked candidate was blocked and a lower-ranked open action ran.
+- `skipped_blocked` lists the ids skipped by an active block or cooldown.
+- `report_line` is the same one-line text everywhere:
 
 ```
 agent: <chosen title or "nothing to do"> · hit rate NN% (wins/tries) · N blocked
@@ -98,10 +124,20 @@ The CLI keeps the memory in `.agent/memory.json`:
 {
   "version": 1,
   "stats": {
-    "memory_health": { "wins": 1, "losses": 0, "tries": 1, "last": "2026-12-29T21:00:00.000Z" }
+    "fix_version": {
+      "wins": 2,
+      "losses": 1,
+      "tries": 3,
+      "streak": 0,
+      "last": "2026-12-29T21:00:00.000Z",
+      "contexts": {
+        "version": { "wins": 2, "losses": 0, "tries": 2, "streak": 0, "last": "2026-12-29T21:00:00.000Z" },
+        "ext_version": { "wins": 0, "losses": 1, "tries": 1, "streak": 1, "last": "2026-12-29T20:30:00.000Z" }
+      }
+    }
   },
   "blocked": [
-    { "kind": "fix_version", "context": "version", "failures": 2, "since": "2026-12-29T20:00:00.000Z" }
+    { "kind": "fix_whats_new", "context": "whats_new", "failures": 2, "since": "2026-12-29T20:00:00.000Z", "until": "2026-12-30T02:00:00.000Z" }
   ],
   "history": [
     { "ts": "2026-12-29T21:00:00.000Z", "kind": "memory_health", "context": "memory", "score": 0.125, "ok": true, "detail": "memory is clean" }
@@ -109,18 +145,18 @@ The CLI keeps the memory in `.agent/memory.json`:
 }
 ```
 
-The page keeps the same schema in `ra_repo_agent_mem_v1` (GM storage). The agent runs a light cycle at boot when the last one is 6 hours old or older.
+A 3.48.0 memory file (without `streak`, `contexts` or `until`) loads fine: the agent adds the new fields on the next act, and an old block without `until` stays active until a success clears it. The page keeps the same schema in `ra_repo_agent_mem_v1`. The agent runs a light cycle at boot when the last one is 6 hours old or older.
 
 ## CLI
 
 ```
-node tools/agent-cli.mjs run [--dry-run] [--json] [--no-tests]
+node tools/agent-cli.mjs run [--dry-run] [--json] [--no-tests] [--no-network]
 node tools/agent-cli.mjs status [--json]
 node tools/agent-cli.mjs reset-memory
 ```
 
-- `run`: one full cycle. With `--json` it prints the full report. `--dry-run` reports without acting or learning. `--no-tests` skips the test suite candidate.
-- `status`: the memory summary: the line, hit rate, per-kind stats, blocked list, last history entry and memory path.
+- `run`: one full cycle. With `--json` it prints the full report. `--dry-run` reports without acting or learning. `--no-tests` skips the test suite candidate. `--no-network` skips the `gh` CI lookup (fast, offline).
+- `status`: the memory summary: the line, hit rate, overall confidence, per-kind stats (rate, confidence, recent rate, streak), blocked list with `until`, last history entry and memory path.
 - `reset-memory`: archives the old memory to `.agent/memory.archive-<timestamp>.json` and starts fresh.
 - `--root <dir>` and `--memory <file>` point the CLI at another checkout or memory file.
 - Child processes run with `windowsHide: true`: no window ever opens.
@@ -135,8 +171,10 @@ The panel and the popup show one line in a light paper strip:
 agent: check memory health · hit rate 100% (1/1) · 0 blocked
 ```
 
-The panel strip sits between the AI agent card and the reset button and shows in Simple and Advanced. The popup shows the same line from the status payload (`repoAgent.line`).
+Hovering the line shows the confidence summary (3.49.0): `confidence 20% · memory_health 1/1 (conf 20%)`. The panel strip sits between the AI agent card and the reset button and shows in Simple and Advanced. The popup shows the same line and tooltip from the status payload (`repoAgent.line`, `repoAgent.summary`).
 
 ## Tests
 
-`tests/round3480.test.js` proves the learning rules (initial rate 0.5, scores use it, success raises the rate and the score, two failures block a pair, a success clears a block, memory persists, dry-run writes nothing), the real actions on a temp copy of the repo, the real `run` cycle writing `.agent/memory.json`, and the panel, popup and docs.
+`tests/round3480.test.js` proves the base learning rules (initial rate 0.5, scores use it, success raises the rate and the score, two failures block a pair, a success clears a block, memory persists, dry-run writes nothing), the real actions on a temp copy of the repo, the real `run` cycle writing `.agent/memory.json`, and the panel, popup and docs.
+
+`tests/round3490.test.js` proves the 3.49.0 improvements: the header check and `fix_header`, the gates check and `refresh_gates` (including honest failure), context-aware rates, the recency-weighted rate, the failure streak and per-kind confidence, the cooldown and the probe, the explored lower-ranked action, the faster observation (in-memory build check, read cache, summary, CI cache), the real actions on a repo copy, the CLI status with confidence, old memory compatibility and the panel, popup, docs and gates.

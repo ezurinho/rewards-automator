@@ -130,7 +130,7 @@ test('3.0.3: the theme toggle is wired in the panel', () => {
   assert.match(source, /GM_registerMenuCommand\('Switch theme \(light or dark\)', function \(\) \{ toggleTheme\(\); \}\);/);
   assert.match(source, /sun: 'M12 6\.5a5\.5 5\.5 0 1 0 0 11 5\.5 5\.5 0 0 0 0-11z/);
   assert.match(source, /moon: 'M20\.5 14\.6A8\.6 8\.6 0 0 1 9\.4 3\.5a8\.6 8\.6 0 1 0 11\.1 11\.1z'/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \},\s*\{ v: '3\.47\.0', text: 'goal milestones, copy sources, small fixes' \},\s*\{ v: '3\.46\.0', text: 'restore copy, real month sources, small fixes' \}\s*\];/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \},\s*\{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \},\s*\{ v: '3\.47\.0', text: 'goal milestones, copy sources, small fixes' \}\s*\];/);
 });
 
 test('3.0.3: the light theme styles are in the stylesheet', () => {
@@ -201,6 +201,6 @@ test('3.0.3: the research doc covers the light theme and the toggle', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.48\.0/);
-  assert.match(source, /const VERSION = '3\.48\.0';/);
+  assert.match(source, /@version\s+3\.49\.0/);
+  assert.match(source, /const VERSION = '3\.49\.0';/);
 });

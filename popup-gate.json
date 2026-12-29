@@ -3,12 +3,12 @@
  "edge": "159.0.4402.78",
  "at": "2026-12-25",
  "browser": "159.0.4402.78",
- "version": "3.48.0",
+ "version": "3.49.0",
  "checks": [
   {
    "name": "payload",
    "ok": true,
-   "detail": "{\"version\":\"3.48.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,"
+   "detail": "{\"version\":\"3.49.0\",\"today\":120,\"left\":32,\"leftPoints\":160,\"warmup\":{\"day\":1,\"days\":3,\"maxSearches\":10,\"gapMin\":120000,\"gapMax\":240000,\"extras\":\"none\",\"punch\":false,\"quest\":false,\"label\":\"daily set and claim only\",\"at\":1798221600000,\"until\":1798480800000},\"daySearches\":0,\"health\":{\"score\":75,\"level\":\"ok\",\"warn\":\"too fast: searches 5 s apart (safe 45 s or more)\"},\"guard\":null,\"forecast\":{\"avg\":120,"
   },
   {
    "name": "payloadForecast",
@@ -28,7 +28,7 @@
   {
    "name": "popup",
    "ok": true,
-   "detail": "{\"ver\":\"v3.48.0\",\"upd\":\"v3.48.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
+   "detail": "{\"ver\":\"v3.49.0\",\"upd\":\"v3.49.0 · up to date\",\"pill\":\"idle\",\"today\":\"120\",\"left\":\"160 pts\",\"dset\":\"1/3\",\"claim\":\"423 pts\",\"rail\":[true,\"43%\",\"today 120 of 280 pts\"],\"meta\":\"streak 111 days · 9,346 pts\",\"onboard\":false,\"risk\":false,\"menu\":2}"
   },
   {
    "name": "popupPlan",
@@ -58,7 +58,7 @@
   {
    "name": "popupTier",
    "ok": true,
-   "detail": "{\"shown\":true,\"tier\":\"Gold\",\"title\":\"60 pts/day from searches · coupon 200 pts off one reward this month\",\"ver\":\"v3.48.0\"}"
+   "detail": "{\"shown\":true,\"tier\":\"Gold\",\"title\":\"60 pts/day from searches · coupon 200 pts off one reward this month\",\"ver\":\"v3.49.0\"}"
   },
   {
    "name": "popupTierNext",
@@ -203,7 +203,7 @@
   {
    "name": "popupRepoAgent",
    "ok": true,
-   "detail": "{\"shown\":true,\"line\":\"agent: check memory health · hit rate 100% (1/1) · 0 blocked\",\"payload\":{\"line\":\"agent: check memory health · hit rate 100% (1/1) · 0 blocked\",\"hit_rate\":1,\"wins\":1,\"tries\":1,\"blocked\":0}}"
+   "detail": "{\"shown\":true,\"line\":\"agent: check memory health · hit rate 100% (1/1) · 0 blocked\",\"title\":\"confidence 20% · memory_health 1/1 (conf 20%)\",\"payload\":{\"line\":\"agent: check memory health · hit rate 100% (1/1) · 0 blocked\",\"summary\":\"confidence 20% · memory_health 1/1 (conf 20%)\",\"hit_rate\":1,\"confidence\":0.2,\"wins\":1,\"tries\":1,\"blocked\":0}}"
   },
   {
    "name": "popupRisk",
@@ -233,7 +233,7 @@
   {
    "name": "popupUpdateIdle",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.48.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.48.0repo agent: observe, decide, act, learn\",\"3.47.0goal milestones, copy sources, small fixes\",\"3.46.0restore copy, real month sources, small fixes\"]}"
+   "detail": "{\"shown\":true,\"state\":\"not checked yet\",\"kind\":\"idle\",\"line\":\"v3.49.0 · latest unknown\",\"meta\":\"auto-check every 6 h · not checked yet\",\"now\":false,\"whats\":[\"3.49.0repo agent: header fix, cooldown, context rates, explore\",\"3.48.0repo agent: observe, decide, act, learn\",\"3.47.0goal milestones, copy sources, small fixes\"]}"
   },
   {
    "name": "popupOnboardOpen",
@@ -243,7 +243,7 @@
   {
    "name": "popupUpdate",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.48.0 · latest v3.48.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.48.0repo agent: observe, decide, act, learn\",\"3.47.0goal milestones, copy sources, small fixes\",\"3.46.0restore copy, real month sources, small fixes\"],\"upd\":\"v3.48.0 · up to date\"}"
+   "detail": "{\"shown\":true,\"state\":\"up to date\",\"kind\":\"latest\",\"line\":\"v3.49.0 · latest v3.49.0\",\"meta\":\"auto-check every 6 h · checked 5 min ago\",\"now\":false,\"check\":\"Check now\",\"whats\":[\"3.49.0repo agent: header fix, cooldown, context rates, explore\",\"3.48.0repo agent: observe, decide, act, learn\",\"3.47.0goal milestones, copy sources, small fixes\"],\"upd\":\"v3.49.0 · up to date\"}"
   },
   {
    "name": "popupUpdateCheck",
@@ -253,7 +253,7 @@
   {
    "name": "popupUpdateReady",
    "ok": true,
-   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.48.0 → v3.49.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.49.0 ready\"}"
+   "detail": "{\"shown\":true,\"state\":\"update ready\",\"kind\":\"newer\",\"line\":\"v3.49.0 → v3.50.0 ready\",\"meta\":\"auto-check every 6 h · checked 2 h ago\",\"now\":true,\"nowTxt\":\"Update now →\",\"upd\":\"Update v3.50.0 ready\"}"
   },
   {
    "name": "popupUpdateNow",

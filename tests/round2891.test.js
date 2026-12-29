@@ -77,6 +77,6 @@ test('3.0.3: the done mark reads a status word glued to the badge', () => {
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.48\.0/);
-  assert.match(source, /const VERSION = '3\.48\.0';/);
+  assert.match(source, /@version\s+3\.49\.0/);
+  assert.match(source, /const VERSION = '3\.49\.0';/);
 });

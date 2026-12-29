@@ -1,4 +1,11 @@
 # Changelog
+## 3.49.0 - 2026-12-29
+
+- **Repo agent learning.** Success rates are context-aware (per kind and scope, `stats[kind].contexts`), the last 10 acts of a kind weigh more (`recent_rate`, decay 0.8), the score mixes the Laplace kind rate, the context rate and the recent rate, and the failure streak resets on success. A blocked pair rests for a cooldown (6, 12, 24, up to 48 hours) before one probe; a success clears the block. When the top action is blocked the agent explores the next open one (`explored`, `skipped_blocked`). `status` and the line tooltip show confidence `tries / (tries + 4)`, recent rate and streak.
+- **Header and gate checks.** `checkHeader` checks the main header lines in `src/00-header.js` (`@name`, `@namespace`, `@author`, update/download/support URLs, `@run-at`, `@noframes`, `@match`, main `@grant`); `fix_header` repairs them. `checkGates` checks `agent-gate.json` and `popup-gate.json`; `refresh_gates` runs both gate tools (honest failure without Playwright or Edge). `fix_whats_new` rebuilds the zip too.
+- **Faster observation.** The build check joins `src/` in memory, reads are cached per observation, the `gh` CI state is cached in `.agent/ci.json` for 15 min (`--no-network` skips it), the CI check needs all five workflow steps, the docs check checks the research note version, and the observation adds `elapsed_ms` and `summary`.
+- **Tests:** 1324 checks (12 new in `tests/round3490.test.js`). Offline only.
+
 ## 3.48.0 - 2026-12-29
 
 - **Repo agent.** A new autonomous agent keeps the repo healthy, separate from the in-script AI agent. It has no LLM and no network and runs the same loop as the ezur-bot research agent: OBSERVE (version copies, what's new, build, checksums, docs, README facts, English, saved tests, CI, memory), DECIDE with rules, ACT (safe, idempotent fixes) and LEARN (memory of what worked and what failed; an action that failed twice for the same scope is left alone). `src/35-repo-agent.js` holds the shared core; `tools/agent-cli.mjs` runs it from Node (`run [--dry-run] [--json]`, `status`, `reset-memory`) and keeps `.agent/memory.json`.

@@ -93,10 +93,10 @@ It also says repeated violations can suspend the account and invalidate the poin
 
 ## Repo agent
 
-- **The repo agent never touches the account.** It has no network calls and no LLM. It only reads and writes repo files, runs the repo's own Node tools and tests, and keeps its memory in `.agent/memory.json` (the page keeps the same schema in `ra_repo_agent_mem_v1`).
-- **Safe actions only.** The actions are version sync, what's new sync, userscript rebuild, extension package refresh, README facts, a missing research note, English fixes, the test run and memory cleanup. The agent never publishes a release, never force-pushes, never deletes user data and never touches secrets.
-- **Dry run writes nothing.** `node tools/agent-cli.mjs run --dry-run` only observes, decides and prints the report line; it does not write files or change the memory.
-- **Blocked after two failures.** An action that fails twice in a row for the same scope is left alone, and a later success clears the block.
+- **The repo agent never touches the account.** It never calls Bing or Rewards and has no LLM. It only reads and writes repo files, runs the repo's own Node tools and tests, reads the GitHub CI state with `gh run list` when available (`--no-network` skips it), and keeps its memory in `.agent/memory.json` (the page keeps the same schema in `ra_repo_agent_mem_v1`). The CI state cache is local only (`.agent/ci.json`, gitignored, 15 minutes).
+- **Safe actions only.** The actions are version sync, what's new sync, userscript rebuild, userscript header repair (`fix_header`), extension package refresh, README facts, Edge gate refresh (`refresh_gates`, which runs the repo's own gate tools and fails honestly when Playwright or Edge is missing), a missing research note, English fixes, the test run and memory cleanup. The agent never publishes a release, never force-pushes, never deletes user data and never touches secrets.
+- **Dry run writes nothing.** `node tools/agent-cli.mjs run --dry-run` only observes, decides and prints the report line; it does not write files, the CI cache or the memory.
+- **Blocked after two failures, with a cooldown.** An action that fails twice in a row for the same scope is left alone for a cooldown (6 hours, then 12, 24, up to 48 hours). When the cooldown ends the agent probes it once; a success clears the block.
 - **Headless only.** The CLI starts child processes with `windowsHide: true`; no window opens.
 
 ## Goal milestones, copy sources and small fixes

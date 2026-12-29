@@ -83,7 +83,7 @@
                     agent: (typeof agentStatus === 'function' ? agentStatus() : null),
                     repoAgent: (typeof RepoAgent !== 'undefined' && RepoAgent) ? (function () {
                         const rs = RepoAgent.status();
-                        return { line: RepoAgent.line(), hit_rate: rs.hit_rate, wins: rs.wins, tries: rs.tries, blocked: rs.blocked.length };
+                        return { line: RepoAgent.line(), summary: typeof RepoAgent.status_summary === 'function' ? RepoAgent.status_summary() : '', hit_rate: rs.hit_rate, confidence: rs.confidence, wins: rs.wins, tries: rs.tries, blocked: rs.blocked.length };
                     })() : null,
                     quiet: (function () {
                         const now = Date.now();
