@@ -56,7 +56,7 @@ touching the open browser. No tab or window was opened on the desktop.
 
 ## Bug found by esteban: opening Microsoft Rewards went to about:blank
 
-Report: "al literalmente entrar en la página microsoft rewards" the tab went
+Report: "al literalmente entrar en la página microsoft rewards" ("when I literally open the Microsoft Rewards page") the tab went
 to `about:blank`.
 
 Cause: `isWorkTab()` returns true when `window.name === 'rewards_automator_work'`

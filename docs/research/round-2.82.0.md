@@ -112,7 +112,9 @@ The script under test was 2.81.0 (the version before this round).
 - **Streak regex needs a whole word.** Both forms now end with `\b`:
   `(\d{1,4})\s*(?:day|days|día|días|jour|jours|tag|tage)\s*(?:streak|racha|série|serie)\b`
   and `(?:streak|racha|série|serie)\b[^\d]{0,12}(\d{1,4})`. `Series` no
-  longer matches `serie`, so `/redeem` shows `streak 110`.
+  longer matches `serie`, so `/redeem` shows `streak 110`. The word list matches
+  English, Spanish, French and German page text on purpose: it reads the page,
+  it is not copy.
 - **`readOffers()` reads only real offer cards.** Selector
   `section#offers [class*="min-h-22"], section#offers .react-aria-Disclosure`
   (the `#moreactivities a[data-rac]` source is gone), cards matching
