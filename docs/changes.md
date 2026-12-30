@@ -2,6 +2,15 @@
 
 Every round, newest first. The short guide is in [README.md](../README.md).
 
+## What 3.50.0 changes
+
+- **New check and action: extension package.** `checkExtension` checks `extension/manifest.json` (Manifest V3, name, author `ezurinho`, English description, version, background worker, popup, content script, the 4 Bing and Rewards match patterns, the 4 icons) and that every referenced file exists. It also reads the central directory of `_rel/rewards-automator-extension-<version>.zip` and compares each entry with the extension folder by CRC32, so a zip built from stale files fails. `refresh_extension` rebuilds the package and re-runs the check, failing honestly when issues remain.
+- **New check and action: CI workflow.** `checkWorkflow` checks `.github/workflows/check.yml` for the triggers (`push` on `main`, `pull_request`, `workflow_dispatch`), Node 22 and the syntax, checksum, staging copy, header, test and browser steps; `fix_workflow` restores the canonical workflow file (safe and idempotent).
+- **New action: broken README links.** When the `docs` check reports a broken local README link, `fix_docs_links` turns the link into its label text.
+- **Sharper rules and better learning.** An action whose last try for the same kind and scope failed gets its score multiplied by `RETRY_DAMPEN = 0.85`. When the top open action comes from a well-known kind (6 tries or more) and a little-used kind (1 try or fewer) is within 85% of its score, the agent explores it (`explored: true`, `explore_reason: 'low_confidence'`). `recent_rate` also fades by age (half-life 14 days). Win streaks are tracked (`win_streak`), `status` shows the per-scope confidence (`contexts_detail`) and the CLI prints the scopes. `memory_health` prunes blocks whose cooldown ended more than 7 days ago and empty scopes.
+- **Observation.** Two new checks (`extension`, `workflow`, 14 total) and a `memory` summary (`hit_rate`, `confidence`, `blocked`, `active_blocks`, `probes_due`, `next_probe`). The CLI env adds `readBytes` for the zip check.
+- **Tests:** 1338 checks (14 new in `tests/round3500.test.js`). Offline only.
+
 ## What 3.49.0 changes
 
 - **Repo agent learning.** The agent learns better: success rates are context-aware (per kind and scope, kept in `stats[kind].contexts`), the recent 10 acts of a kind weigh more (`recent_rate`, decay 0.8), the score mixes the Laplace kind rate, the context rate and the recent rate, and the failure streak resets on success. A blocked pair now rests for a cooldown (6 hours, then 12, 24, up to 48 hours) before a single probe; a success clears the block. When the top action is blocked the agent explores the next open one and the report shows `explored` and `skipped_blocked`. `status` shows per-kind confidence `tries / (tries + 4)`, the recent rate and the streak; the panel and popup line tooltip shows the same summary.

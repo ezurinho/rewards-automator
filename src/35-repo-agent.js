@@ -12,6 +12,12 @@
     // with each failure, the next open action is explored when the top one is
     // blocked, the userscript header and the Edge gate files are checked (and
     // fixed), the build check runs in memory and reads are cached.
+    // 3.50.0: the agent checks the extension package (manifest, files, zip
+    // entries and CRCs) and the CI workflow, fixes broken README links and a
+    // broken workflow, tries a little-used action when a well-known one is
+    // only slightly ahead, damps an action that just failed, fades old history
+    // by time, tracks win streaks, prunes stale blocks and shows the per-scope
+    // confidence in status.
     function createRepoAgent(env) {
         const E = env || {};
         const MODE = E.mode === 'browser' ? 'browser' : 'node';
@@ -20,13 +26,84 @@
         const BLOCK_AFTER = 2;
         const RECENT_WINDOW = 10;
         const RECENT_DECAY = 0.8;
+        const RECENT_HALF_LIFE_MS = 14 * 24 * 3600 * 1000;
         const COOLDOWN_MS = 6 * 3600 * 1000;
         const COOLDOWN_MAX_MS = 48 * 3600 * 1000;
+        const RETRY_DAMPEN = 0.85;
+        const EXPLORE_TRIES = 6;
+        const EXPLORE_MAX_TRIES = 1;
+        const EXPLORE_RATIO = 0.85;
+        const STALE_BLOCK_MS = 7 * 24 * 3600 * 1000;
         const CI_CACHE_FILE = '.agent/ci.json';
         const CI_CACHE_MS = 15 * 60 * 1000;
         const MEMORY_FILE = '.agent/memory.json';
         const TESTS_FILE = '.agent/tests.json';
         const TEST_COMMAND = 'node --test tests/*.test.js';
+        const WORKFLOW_FILE = '.github/workflows/check.yml';
+        const WORKFLOW_TEMPLATE = [
+            'name: check',
+            '',
+            'on:',
+            '  push:',
+            '    branches: [main]',
+            '  pull_request:',
+            '  workflow_dispatch:',
+            '',
+            'permissions:',
+            '  contents: read',
+            '',
+            'concurrency:',
+            '  group: check-${{ github.ref }}',
+            '  cancel-in-progress: true',
+            '',
+            'jobs:',
+            '  check:',
+            '    runs-on: ubuntu-latest',
+            '    timeout-minutes: 10',
+            '    steps:',
+            '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
+            '        with:',
+            '          persist-credentials: false',
+            '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
+            '        with:',
+            '          node-version: "22"',
+            '      - name: Syntax check',
+            '        run: node --check rewards-automator.user.js',
+            '      - name: Verify SHA256SUMS.txt',
+            '        run: sha256sum -c --ignore-missing SHA256SUMS.txt',
+            '      - name: Verify release staging copies',
+            '        run: |',
+            '          cmp rewards-automator.user.js _rel/rewards-automator.user.js',
+            '          cmp SHA256SUMS.txt _rel/SHA256SUMS.txt',
+            '          (cd _rel && sha256sum -c SHA256SUMS.txt)',
+            '      - name: Userscript header',
+            '        run: |',
+            "          header=$(sed -n '1,60p' rewards-automator.user.js)",
+            "          printf '%s\\n' \"$header\" | grep -qx '// ==UserScript=='",
+            "          printf '%s\\n' \"$header\" | grep -q '^// @name[[:space:]]'",
+            "          printf '%s\\n' \"$header\" | grep -q '^// @version[[:space:]]'",
+            "          printf '%s\\n' \"$header\" | grep -q '^// ==/UserScript=='",
+            '      - name: Run tests',
+            '        run: node --test tests/*.test.js',
+            '',
+            '  browser:',
+            '    runs-on: ubuntu-latest',
+            '    timeout-minutes: 10',
+            '    steps:',
+            '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
+            '        with:',
+            '          persist-credentials: false',
+            '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
+            '        with:',
+            '          node-version: "22"',
+            '      - name: Install Playwright',
+            '        run: npm install --no-save --no-package-lock playwright@1.66.1',
+            '      - name: Install Chromium',
+            '        run: npx playwright install --with-deps chromium',
+            '      - name: Browser check',
+            '        run: node tools/browser-check.mjs',
+            ''
+        ].join('\n');
         const KIND_TITLES = {
             fix_version: 'fix version copy',
             fix_whats_new: "sync what's new list",
@@ -37,6 +114,8 @@
             refresh_gates: 'refresh Edge gates',
             add_research_note: 'write the round research note',
             fix_english: 'fix English leftovers',
+            fix_docs_links: 'fix docs links',
+            fix_workflow: 'fix CI workflow',
             refresh_tests: 'run the test suite',
             memory_health: 'check memory health'
         };
@@ -133,6 +212,7 @@
                     losses: losses,
                     tries: tries,
                     streak: Math.max(0, Math.floor(Number(c.streak) || 0)),
+                    win_streak: Math.max(0, Math.floor(Number(c.win_streak) || 0)),
                     last: typeof c.last === 'string' ? c.last : ''
                 };
             });
@@ -153,6 +233,7 @@
                     losses: losses,
                     tries: tries,
                     streak: Math.max(0, Math.floor(Number(s.streak) || 0)),
+                    win_streak: Math.max(0, Math.floor(Number(s.win_streak) || 0)),
                     last: typeof s.last === 'string' ? s.last : '',
                     contexts: normalizeContexts(s.contexts)
                 };
@@ -217,6 +298,7 @@
         }
         function recentRate(mem, kind, context) {
             const hist = mem && Array.isArray(mem.history) ? mem.history : [];
+            const now = nowMs();
             function calc(useContext) {
                 let sum = 0;
                 let wins = 0;
@@ -225,7 +307,10 @@
                     const h = hist[i];
                     if (!h || h.kind !== kind) continue;
                     if (useContext && h.context !== context) continue;
-                    const w = Math.pow(RECENT_DECAY, n);
+                    let age = 0;
+                    const t = Date.parse(h.ts);
+                    if (Number.isFinite(t)) age = Math.max(0, now - t);
+                    const w = Math.pow(RECENT_DECAY, n) * Math.pow(0.5, age / RECENT_HALF_LIFE_MS);
                     sum += w;
                     if (h.ok === true) wins += w;
                     n += 1;
@@ -238,6 +323,14 @@
             }
             const all = calc(false);
             return all != null ? all : 0.5;
+        }
+        function lastOutcome(mem, kind, context) {
+            const hist = mem && Array.isArray(mem.history) ? mem.history : [];
+            for (let i = hist.length - 1; i >= 0; i -= 1) {
+                const h = hist[i];
+                if (h && h.kind === kind && h.context === context) return h.ok === true;
+            }
+            return null;
         }
         function effectiveRate(mem, kind, context) {
             const kr = kindRate(mem, kind);
@@ -261,6 +354,24 @@
                 const t = Math.max(0, Number(s.tries) || 0);
                 wins += w;
                 tries += t;
+                const ctxDetail = {};
+                Object.keys(s.contexts || {}).forEach(function (ctx) {
+                    const cs = s.contexts[ctx] || {};
+                    const cw = Math.max(0, Number(cs.wins) || 0);
+                    const cl = Math.max(0, Number(cs.losses) || 0);
+                    const ct = Math.max(0, Number(cs.tries) || 0);
+                    ctxDetail[ctx] = {
+                        wins: cw,
+                        losses: cl,
+                        tries: ct,
+                        last: cs.last || '',
+                        rate: round4(laplace(cw, cl)),
+                        recent_rate: round4(recentRate(m, k, ctx)),
+                        confidence: round4(confidenceOf(ct)),
+                        streak: Math.max(0, Math.floor(Number(cs.streak) || 0)),
+                        win_streak: Math.max(0, Math.floor(Number(cs.win_streak) || 0))
+                    };
+                });
                 perKind[k] = {
                     wins: w,
                     losses: l,
@@ -271,7 +382,9 @@
                     recent_rate: round4(recentRate(m, k)),
                     confidence: round4(confidenceOf(t)),
                     streak: Math.max(0, Math.floor(Number(s.streak) || 0)),
-                    contexts: Object.keys(s.contexts || {}).length
+                    win_streak: Math.max(0, Math.floor(Number(s.win_streak) || 0)),
+                    contexts: Object.keys(s.contexts || {}).length,
+                    contexts_detail: ctxDetail
                 };
             });
             return {
@@ -473,6 +586,157 @@
                 if (bad.length) issues.push(pair[1] + ':failed:' + bad.map(function (c) { return c && c.name; }).join(','));
             });
             return { name: 'gates', ok: issues.length === 0, detail: JSON.stringify({ issues: issues }) };
+        }
+        let crcTable = null;
+        function crc32(buf) {
+            if (!crcTable) {
+                crcTable = new Uint32Array(256);
+                for (let n = 0; n < 256; n += 1) {
+                    let c = n;
+                    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                    crcTable[n] = c >>> 0;
+                }
+            }
+            let c = 0xffffffff;
+            for (let i = 0; i < buf.length; i += 1) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+            return (c ^ 0xffffffff) >>> 0;
+        }
+        function zipEntries(buf) {
+            if (!buf || typeof buf.readUInt32LE !== 'function' || buf.length < 22) return null;
+            let eocd = -1;
+            const min = Math.max(0, buf.length - 65557);
+            for (let i = buf.length - 22; i >= min; i -= 1) {
+                if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+            }
+            if (eocd < 0) return null;
+            const count = buf.readUInt16LE(eocd + 10);
+            let off = buf.readUInt32LE(eocd + 16);
+            const out = {};
+            for (let n = 0; n < count; n += 1) {
+                if (off + 46 > buf.length || buf.readUInt32LE(off) !== 0x02014b50) return null;
+                const crc = buf.readUInt32LE(off + 16);
+                const nameLen = buf.readUInt16LE(off + 28);
+                const extraLen = buf.readUInt16LE(off + 30);
+                const commentLen = buf.readUInt16LE(off + 32);
+                if (off + 46 + nameLen > buf.length) return null;
+                const name = buf.slice(off + 46, off + 46 + nameLen).toString('utf8');
+                out[name] = crc >>> 0;
+                off += 46 + nameLen + extraLen + commentLen;
+            }
+            return out;
+        }
+        function extensionFiles() {
+            const files = [];
+            function collect(dir, prefix) {
+                list(dir).slice().sort().forEach(function (f) {
+                    const rel = prefix ? prefix + '/' + f : f;
+                    const sub = list(dir + '/' + f);
+                    if (sub && sub.length) collect(dir + '/' + f, rel);
+                    else files.push(rel);
+                });
+            }
+            collect('extension', '');
+            return files;
+        }
+        function readBytes(rel) {
+            try { return typeof E.readBytes === 'function' ? E.readBytes(rel) : null; } catch (e) { return null; }
+        }
+        function checkExtension(version) {
+            const issues = [];
+            const mtext = read('extension/manifest.json');
+            if (mtext == null) issues.push('manifest:missing');
+            let manifest = null;
+            try { manifest = mtext ? JSON.parse(mtext) : null; } catch (e) { manifest = null; issues.push('manifest:bad_json'); }
+            if (manifest && typeof manifest === 'object') {
+                if (manifest.manifest_version !== 3) issues.push('manifest_version:' + String(manifest.manifest_version || 'none'));
+                if (!manifest.name) issues.push('name');
+                if (manifest.author !== 'ezurinho') issues.push('author:' + String(manifest.author || 'none'));
+                const desc = String(manifest.description || '');
+                if (!desc) issues.push('description');
+                else if (new RegExp(ENGLISH_RE.source, 'i').test(desc)) issues.push('description_language');
+                if (manifest.version !== version) issues.push('version:' + String(manifest.version || 'none'));
+                const refs = [];
+                const bg = manifest.background && manifest.background.service_worker;
+                if (!bg) issues.push('background');
+                else refs.push(bg);
+                const popup = manifest.action && manifest.action.default_popup;
+                if (!popup) issues.push('popup');
+                else refs.push(popup);
+                const cs = Array.isArray(manifest.content_scripts) ? manifest.content_scripts : [];
+                if (!cs.length) issues.push('content_scripts');
+                const matches = [];
+                cs.forEach(function (c) {
+                    (c && Array.isArray(c.js) ? c.js : []).forEach(function (f) { refs.push(f); });
+                    (c && Array.isArray(c.matches) ? c.matches : []).forEach(function (m) { matches.push(m); });
+                });
+                ['https://www.bing.com/*', 'https://*.bing.com/*', 'https://rewards.bing.com/*', 'https://rewards.microsoft.com/*'].forEach(function (m) {
+                    if (matches.indexOf(m) < 0) issues.push('match:' + m);
+                });
+                const icons = manifest.icons || {};
+                Object.keys(icons).forEach(function (k) { refs.push(icons[k]); });
+                const actionIcons = (manifest.action && manifest.action.default_icon) || {};
+                Object.keys(actionIcons).forEach(function (k) { refs.push(actionIcons[k]); });
+                ['16', '32', '48', '128'].forEach(function (k) {
+                    if (!icons[k]) issues.push('icon:' + k);
+                });
+                refs.forEach(function (f) {
+                    if (f && !exists('extension/' + f)) issues.push('missing_file:' + f);
+                });
+            }
+            const extFiles = extensionFiles();
+            const zipInfo = { checked: false, entries: 0, missing: [], extra: [], stale: [] };
+            if (extFiles.length && typeof E.readBytes === 'function') {
+                const zipRel = '_rel/rewards-automator-extension-' + version + '.zip';
+                const bytes = readBytes(zipRel);
+                if (!bytes) issues.push('zip:missing');
+                else {
+                    const entries = zipEntries(bytes);
+                    if (!entries) issues.push('zip:bad');
+                    else {
+                        zipInfo.checked = true;
+                        zipInfo.entries = Object.keys(entries).length;
+                        const set = {};
+                        extFiles.forEach(function (f) {
+                            set[f] = true;
+                            if (!(f in entries)) zipInfo.missing.push(f);
+                            else {
+                                const fileBytes = readBytes('extension/' + f);
+                                if (fileBytes && crc32(fileBytes) !== entries[f]) zipInfo.stale.push(f);
+                            }
+                        });
+                        Object.keys(entries).forEach(function (n) {
+                            if (n.charAt(n.length - 1) === '/') return;
+                            if (!set[n]) zipInfo.extra.push(n);
+                        });
+                        if (zipInfo.missing.length) issues.push('zip_missing:' + zipInfo.missing.join(','));
+                        if (zipInfo.extra.length) issues.push('zip_extra:' + zipInfo.extra.join(','));
+                        if (zipInfo.stale.length) issues.push('zip_stale:' + zipInfo.stale.join(','));
+                    }
+                }
+            }
+            return { name: 'extension', ok: issues.length === 0, detail: JSON.stringify({ issues: issues, files: extFiles.length, zip: zipInfo }) };
+        }
+        function workflowIssues(text) {
+            if (text == null) return ['missing'];
+            const yml = String(text);
+            const facts = {
+                name: /^name:\s*check\s*$/m.test(yml),
+                push: /^\s*push:\s*$/m.test(yml) && /branches:\s*\[\s*main\s*\]/.test(yml),
+                pull: /^\s*pull_request:\s*$/m.test(yml),
+                dispatch: /^\s*workflow_dispatch:\s*$/m.test(yml),
+                node: /node-version:\s*["']?22["']?/.test(yml),
+                syntax: yml.indexOf('node --check rewards-automator.user.js') >= 0,
+                sums: yml.indexOf('sha256sum -c --ignore-missing SHA256SUMS.txt') >= 0,
+                rel: yml.indexOf('cmp rewards-automator.user.js _rel/rewards-automator.user.js') >= 0,
+                header: yml.indexOf('// ==UserScript==') >= 0 && yml.indexOf('// @version') >= 0,
+                tests: yml.indexOf('node --test tests/*.test.js') >= 0,
+                browser: yml.indexOf('tools/browser-check.mjs') >= 0
+            };
+            return Object.keys(facts).filter(function (k) { return !facts[k]; });
+        }
+        function checkWorkflow() {
+            const issues = workflowIssues(read(WORKFLOW_FILE));
+            return { name: 'workflow', ok: issues.length === 0, detail: JSON.stringify({ issues: issues }) };
         }
         function checkChecksums(version) {
             const sums = read('SHA256SUMS.txt');
@@ -686,6 +950,27 @@
             const failed = list.filter(function (c) { return c && c.ok === false; }).map(function (c) { return c.name; });
             return { total: list.length, ok: list.length - failed.length, failed: failed };
         }
+        function memoryInfo(parsed, atMs) {
+            const m = normalizeMemory(parsed || freshMemory());
+            const st = statusFrom(m);
+            let active = 0;
+            let probes = 0;
+            let next = null;
+            (m.blocked || []).forEach(function (b) {
+                if (blockActive(b, atMs)) {
+                    active += 1;
+                    if (b.until && (!next || b.until < next)) next = b.until;
+                } else probes += 1;
+            });
+            return {
+                hit_rate: st.hit_rate,
+                confidence: st.confidence,
+                blocked: (m.blocked || []).length,
+                active_blocks: active,
+                probes_due: probes,
+                next_probe: next
+            };
+        }
         function observe(options) {
             const opts = options || {};
             const started = nowMs();
@@ -701,13 +986,14 @@
                 let errors = [];
                 const ci = { state: 'unknown', available: false, workflows: [] };
                 const deps = { manifest: false, missing: 0, outdated: 0, pinned: 0 };
+                const memInfo = memoryInfo(parsed, ms);
                 if (MODE === 'browser') {
                     checks.push(checkWhatsNewBundle(version));
                     const ext = typeof E.extVersion === 'function' ? String(E.extVersion() || '') : '';
                     checks.push({ name: 'ext_version', ok: !ext || ext === version, detail: JSON.stringify({ ext: ext || 'standalone', version: version }) });
                     checks.push(checkMemory(parsed, raw));
                     return {
-                        version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps,
+                        version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps, memory: memInfo,
                         timestamp: iso(ms), elapsed_ms: Math.max(0, nowMs() - started), summary: summarizeChecks(checks)
                     };
                 }
@@ -725,6 +1011,8 @@
                 checks.push(checkBuild());
                 checks.push(checkHeader());
                 checks.push(checkChecksums(version));
+                checks.push(checkExtension(version));
+                checks.push(checkWorkflow());
                 checks.push(checkGates(version));
                 checks.push(checkDocs(version));
                 checks.push(checkReadmeTruth(version));
@@ -756,6 +1044,7 @@
                     },
                     errors: errors.slice(0, 10),
                     deps: depsInfo,
+                    memory: memInfo,
                     timestamp: iso(ms),
                     elapsed_ms: Math.max(0, nowMs() - started),
                     summary: summarizeChecks(checks)
@@ -775,6 +1064,8 @@
             const list = [];
             function add(kind, context, reason, base, expected) {
                 const rate = effectiveRate(mem, kind, context);
+                const last = lastOutcome(mem, kind, context);
+                const dampen = last === false ? RETRY_DAMPEN : 1;
                 list.push({
                     id: kind + ':' + context,
                     kind: kind,
@@ -782,7 +1073,7 @@
                     title: KIND_TITLES[kind] || kind,
                     reason: String(reason || '').slice(0, 240),
                     base: round4(base),
-                    score: round4(base * (0.25 + 0.75 * rate)),
+                    score: round4(base * (0.25 + 0.75 * rate) * dampen),
                     expected: String(expected || '')
                 });
             }
@@ -793,11 +1084,16 @@
             if (failed('build')) add('rebuild_userscript', 'build', 'the built userscript is stale: ' + detailOf('build'), 0.92, 'the userscript matches src/');
             if (failed('header')) add('fix_header', 'header', 'the userscript header has issues: ' + detailOf('header'), 0.9, 'the userscript header has every required line');
             if (failed('checksums')) add('refresh_extension', 'checksums', 'the package sums or copies are stale: ' + detailOf('checksums'), 0.88, 'SHA256SUMS and _rel match the files');
+            if (failed('extension')) add('refresh_extension', 'extension', 'the extension package has issues: ' + detailOf('extension'), 0.87, 'the extension manifest, files and zip match ' + obs.version);
+            if (failed('workflow')) add('fix_workflow', 'workflow', 'the CI workflow is incomplete: ' + detailOf('workflow'), 0.8, WORKFLOW_FILE + ' has every required step');
             if (failed('readme')) add('fix_readme_truth', 'readme', 'README facts are stale: ' + detailOf('readme'), 0.86, 'README facts match the repo');
             if (failed('docs')) {
                 let missing = [];
                 try { missing = JSON.parse(detailOf('docs')).missing || []; } catch (e) { missing = []; }
                 if (missing.indexOf('research') >= 0) add('add_research_note', 'docs', 'the round research note is missing', 0.65, 'docs/research/round-' + obs.version + '.md exists');
+                if (missing.some(function (m) { return typeof m === 'string' && m.indexOf('links:') === 0; })) {
+                    add('fix_docs_links', 'docs_links', 'README has broken local links: ' + detailOf('docs'), 0.7, 'every local README link exists');
+                }
             }
             if (failed('english')) add('fix_english', 'english', 'Spanish words or accents in the docs: ' + detailOf('english'), 0.78, 'the docs use simple English');
             if (failed('gates')) add('refresh_gates', 'gates', 'the Edge gate files are stale: ' + detailOf('gates'), 0.72, 'agent-gate.json and popup-gate.json match ' + obs.version);
@@ -999,7 +1295,49 @@
             try { info = JSON.parse(String(r.out).trim()); } catch (e) { info = {}; }
             const after = [sha256('SHA256SUMS.txt'), sha256('rewards-automator.user.js'), sha256('_rel/' + zipName), sha256('_rel/SHA256SUMS.txt')].join('|');
             const changed = before !== after;
+            if (readCache) { readCache.delete('extension/manifest.json'); readCache.delete('SHA256SUMS.txt'); }
+            const check = checkExtension(version);
+            if (!check.ok) {
+                let issues = [];
+                try { issues = JSON.parse(check.detail).issues || []; } catch (e) { issues = []; }
+                return { ok: false, changed: changed, detail: 'rebuilt ' + (info.zip || 'the extension zip') + ' but the extension still has issues: ' + issues.slice(0, 4).join(', ') };
+            }
             return { ok: true, changed: changed, detail: 'rebuilt ' + (info.zip || 'the extension zip') + (info.zipBytes ? ' (' + info.zipBytes + ' bytes)' : '') + (changed ? '' : ', already current') };
+        }
+        function actFixDocsLinks(dryRun) {
+            const readme = read('README.md');
+            if (readme == null) return { ok: false, changed: false, detail: 'README.md is missing' };
+            const re = /(!?)\[([^\]]*)\]\(([^)#\s]+)\)/g;
+            let next = '';
+            let last = 0;
+            let m;
+            const fixed = [];
+            while ((m = re.exec(readme))) {
+                const bang = m[1];
+                const label = m[2];
+                const target = m[3];
+                if (bang || /^(https?:|mailto:|#)/.test(target)) continue;
+                const rel = target.replace(/^\.\//, '').replace(/\/$/, '');
+                if (!rel || exists(rel)) continue;
+                next += readme.slice(last, m.index) + label;
+                last = m.index + m[0].length;
+                fixed.push(target);
+            }
+            if (!fixed.length) return { ok: true, changed: false, detail: 'README links are fine' };
+            next += readme.slice(last);
+            const w = writeIfChanged('README.md', next, dryRun);
+            if (!w.ok) return w;
+            return { ok: true, changed: true, detail: (dryRun ? 'would unlink ' : 'unlinked ') + fixed.join(', ') + ' in README.md' };
+        }
+        function actFixWorkflow(dryRun) {
+            const issues = workflowIssues(read(WORKFLOW_FILE));
+            if (!issues.length) return { ok: true, changed: false, detail: 'the CI workflow is complete' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would restore ' + WORKFLOW_FILE };
+            const w = writeIfChanged(WORKFLOW_FILE, WORKFLOW_TEMPLATE, false);
+            if (!w.ok) return w;
+            const left = workflowIssues(WORKFLOW_TEMPLATE);
+            if (left.length) return { ok: false, changed: w.changed, detail: 'the workflow template is incomplete: ' + left.join(', ') };
+            return { ok: true, changed: true, detail: 'restored ' + WORKFLOW_FILE };
         }
         function actFixReadmeTruth(version, dryRun) {
             const readme = read('README.md');
@@ -1103,16 +1441,41 @@
             if (typeof E.write === 'function') E.write(TESTS_FILE, JSON.stringify(saved, null, 2) + '\n');
             return { ok: failed === 0, changed: true, detail: 'ran ' + total + ' tests: ' + passed + ' passed, ' + failed + ' failed' + (skipped ? ', ' + skipped + ' skipped' : '') };
         }
+        function pruneMemory(mem, atMs) {
+            const now = atMs == null ? nowMs() : atMs;
+            const before = mem.blocked.length;
+            mem.blocked = mem.blocked.filter(function (b) {
+                if (!b || !b.until) return true;
+                const t = Date.parse(b.until);
+                if (!Number.isFinite(t)) return true;
+                return (now - t) < STALE_BLOCK_MS;
+            });
+            let prunedContexts = 0;
+            Object.keys(mem.stats || {}).forEach(function (k) {
+                const s = mem.stats[k];
+                if (!s || !s.contexts) return;
+                Object.keys(s.contexts).forEach(function (c) {
+                    const cs = s.contexts[c];
+                    if (!cs || (Number(cs.wins) + Number(cs.losses)) <= 0) {
+                        delete s.contexts[c];
+                        prunedContexts += 1;
+                    }
+                });
+            });
+            return { blocks: before - mem.blocked.length, contexts: prunedContexts };
+        }
         function actMemoryHealth(dryRun) {
             const raw = readMemoryRaw();
             const parsed = parseMemory(raw);
             const base = parsed || freshMemory();
             const cleaned = normalizeMemory(base);
+            const prune = pruneMemory(cleaned, nowMs());
             const changed = raw != null && (parsed == null || JSON.stringify(cleaned) !== JSON.stringify(parsed));
             if (!changed) return { ok: true, changed: false, detail: 'memory is clean' };
             if (dryRun) return { ok: true, changed: true, detail: 'would clean the memory file' };
             const ok = saveMemory(cleaned);
-            return ok ? { ok: true, changed: true, detail: 'cleaned the memory file' } : { ok: false, changed: false, detail: 'could not save the memory file' };
+            const note = prune.blocks ? ': pruned ' + prune.blocks + ' stale block' + (prune.blocks === 1 ? '' : 's') : '';
+            return ok ? { ok: true, changed: true, detail: 'cleaned the memory file' + note } : { ok: false, changed: false, detail: 'could not save the memory file' };
         }
         function act(candidate, options) {
             const opts = options || {};
@@ -1133,6 +1496,8 @@
                 if (kind === 'refresh_gates') return actRefreshGates(dryRun);
                 if (kind === 'add_research_note') return actAddResearchNote(version, opts.observation, dryRun);
                 if (kind === 'fix_english') return actFixEnglish(version, dryRun);
+                if (kind === 'fix_docs_links') return actFixDocsLinks(dryRun);
+                if (kind === 'fix_workflow') return actFixWorkflow(dryRun);
                 if (kind === 'refresh_tests') return actRefreshTests(dryRun);
                 if (kind === 'memory_health') return actMemoryHealth(dryRun);
                 return { ok: false, changed: false, detail: 'unknown action kind: ' + kind };
@@ -1174,14 +1539,16 @@
             const ts = iso();
             const ms = nowMs();
             const mem = loadMemory();
-            const st = mem.stats[kind] || { wins: 0, losses: 0, tries: 0, streak: 0, last: '', contexts: {} };
+            const st = mem.stats[kind] || { wins: 0, losses: 0, tries: 0, streak: 0, win_streak: 0, last: '', contexts: {} };
             if (!st.contexts) st.contexts = {};
             st.tries += 1;
-            if (ok) { st.wins += 1; st.streak = 0; } else { st.losses += 1; st.streak = Math.max(0, Number(st.streak) || 0) + 1; }
+            if (ok) { st.wins += 1; st.streak = 0; st.win_streak = Math.max(0, Number(st.win_streak) || 0) + 1; }
+            else { st.losses += 1; st.streak = Math.max(0, Number(st.streak) || 0) + 1; st.win_streak = 0; }
             st.last = ts;
-            const cs = st.contexts[context] || { wins: 0, losses: 0, tries: 0, streak: 0, last: '' };
+            const cs = st.contexts[context] || { wins: 0, losses: 0, tries: 0, streak: 0, win_streak: 0, last: '' };
             cs.tries += 1;
-            if (ok) { cs.wins += 1; cs.streak = 0; } else { cs.losses += 1; cs.streak = Math.max(0, Number(cs.streak) || 0) + 1; }
+            if (ok) { cs.wins += 1; cs.streak = 0; cs.win_streak = Math.max(0, Number(cs.win_streak) || 0) + 1; }
+            else { cs.losses += 1; cs.streak = Math.max(0, Number(cs.streak) || 0) + 1; cs.win_streak = 0; }
             cs.last = ts;
             st.contexts[context] = cs;
             mem.stats[kind] = st;
@@ -1210,6 +1577,21 @@
         }
 
         // ---- run cycle and status ------------------------------------------
+        function chooseOpen(open, mem, blockedTop) {
+            if (!open.length) return { chosen: null, reason: null };
+            const top = open[0];
+            if (blockedTop) return { chosen: top, reason: 'blocked_top' };
+            const topTries = (mem.stats[top.kind] && Number(mem.stats[top.kind].tries)) || 0;
+            if (topTries < EXPLORE_TRIES) return { chosen: top, reason: null };
+            for (let i = 1; i < open.length; i += 1) {
+                const c = open[i];
+                if (c.kind === top.kind) continue;
+                const tries = (mem.stats[c.kind] && Number(mem.stats[c.kind].tries)) || 0;
+                if (tries > EXPLORE_MAX_TRIES) continue;
+                if (c.score >= round4(top.score * EXPLORE_RATIO)) return { chosen: c, reason: 'low_confidence' };
+            }
+            return { chosen: top, reason: null };
+        }
         function run_cycle(options) {
             const opts = options || {};
             const dryRun = opts.dryRun === true;
@@ -1221,7 +1603,9 @@
             (memory.blocked || []).forEach(function (b) { if (blockActive(b, now)) blocked[b.kind + '|' + b.context] = b; });
             const open = candidates.filter(function (c) { return !blocked[c.kind + '|' + c.context]; });
             const skipped = candidates.filter(function (c) { return !!blocked[c.kind + '|' + c.context]; }).map(function (c) { return c.id; });
-            const chosen = open.length ? open[0] : null;
+            const pick = chooseOpen(open, memory, candidates.length > 0 && open.length > 0 && candidates[0].id !== open[0].id);
+            const chosen = pick.chosen;
+            const exploreReason = pick.reason;
             const explored = !!chosen && candidates.length > 0 && candidates[0].id !== chosen.id;
             const memoryOut = function (st) { return { hit_rate: st.hit_rate, confidence: st.confidence, per_kind: st.per_kind, blocked: st.blocked }; };
             if (dryRun) {
@@ -1232,6 +1616,7 @@
                     candidates: candidates,
                     chosen: chosen,
                     explored: explored,
+                    explore_reason: exploreReason,
                     skipped_blocked: skipped,
                     result: null,
                     memory: memoryOut(st),
@@ -1245,6 +1630,7 @@
                     candidates: candidates,
                     chosen: null,
                     explored: false,
+                    explore_reason: null,
                     skipped_blocked: skipped,
                     result: null,
                     memory: memoryOut(st),
@@ -1259,6 +1645,7 @@
                 candidates: candidates,
                 chosen: chosen,
                 explored: explored,
+                explore_reason: exploreReason,
                 skipped_blocked: skipped,
                 result: result,
                 memory: memoryOut(st),
@@ -1326,6 +1713,16 @@
             kind_streak: function (kind) {
                 const s = loadMemory().stats[kind];
                 return s ? Math.max(0, Math.floor(Number(s.streak) || 0)) : 0;
+            },
+            win_streak: function (kind, context) {
+                const mem = loadMemory();
+                const s = mem.stats[kind];
+                if (!s) return 0;
+                if (context != null && context !== '') {
+                    const c = s.contexts ? s.contexts[context] : null;
+                    return c ? Math.max(0, Math.floor(Number(c.win_streak) || 0)) : 0;
+                }
+                return Math.max(0, Math.floor(Number(s.win_streak) || 0));
             },
             is_blocked: function (kind, context, atMs) {
                 return blockActive(findBlock(loadMemory(), kind, String(context == null ? '' : context)), atMs);

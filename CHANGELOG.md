@@ -1,4 +1,11 @@
 # Changelog
+## 3.50.0 - 2026-12-29
+
+- **Repo agent package check.** `checkExtension` checks `extension/manifest.json` (Manifest V3, name, author, English description, version, background worker, popup, content script, the 4 Bing and Rewards match patterns, the 4 icons) and that every referenced file exists. It also reads the release zip in `_rel/` and compares every entry with the extension folder by CRC32, so a stale zip fails. `refresh_extension` rebuilds the package and re-checks it. New `checkWorkflow` / `fix_workflow` checks and restores `.github/workflows/check.yml` (triggers, Node 22 and all steps). New `fix_docs_links` turns a broken local README link into its label text.
+- **Smarter learning.** An action whose last try failed gets its score multiplied by 0.85 (`RETRY_DAMPEN`). When the top open action comes from a well-known kind and a little-used kind is within 85% of its score, the agent explores it (`explore_reason: 'low_confidence'`). `recent_rate` also fades by age (half-life 14 days). Win streaks are tracked (`win_streak`), `status` shows the per-scope confidence (`contexts_detail`) and the CLI prints it. `memory_health` prunes stale blocks and empty scopes.
+- **Observation.** Two new checks (`extension`, `workflow`, 14 total) and a `memory` summary (`active_blocks`, `probes_due`, `next_probe`). The CLI env adds `readBytes`.
+- **Tests:** 1338 checks (14 new in `tests/round3500.test.js`). Offline only.
+
 ## 3.49.0 - 2026-12-29
 
 - **Repo agent learning.** Success rates are context-aware (per kind and scope, `stats[kind].contexts`), the last 10 acts of a kind weigh more (`recent_rate`, decay 0.8), the score mixes the Laplace kind rate, the context rate and the recent rate, and the failure streak resets on success. A blocked pair rests for a cooldown (6, 12, 24, up to 48 hours) before one probe; a success clears the block. When the top action is blocked the agent explores the next open one (`explored`, `skipped_blocked`). `status` and the line tooltip show confidence `tries / (tries + 4)`, recent rate and streak.
@@ -189,24 +196,3 @@
 - **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `doneChime` (76 total).
 - **What's new note.** The note now reads `New in 3.23.0: done sound · level up note · target note`.
 - **Tests:** 1099 checks (8 new in `tests/round3230.test.js`). Offline only.
-
-## 3.22.0 - 2026-12-26
-
-- **Level up note.** `levelUpNote(seen, level, tier, notifyOn)` returns `Level up: <tier>` when the level goes up (Member, Silver, Gold). `render()` keeps `state.levelSeen` (first sighting only records it) and sends the note once.
-- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `levelUpNote` (75 total).
-- **What's new note.** The note now reads `New in 3.22.0: level up note · target note · quiz note`.
-- **Tests:** 1091 checks (8 new in `tests/round3220.test.js`). Offline only.
-
-## 3.21.0 - 2026-12-26
-
-- **Daily target note.** `targetDoneNote(st, day)` returns true when the daily target is on, today's points reach it, notes are on and the day was not noted yet. `render()` sends `Daily target reached · 150 pts` once and stores `state.targetDoneDay`.
-- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `targetDoneNote` (74 total).
-- **What's new note.** The note now reads `New in 3.21.0: target note · quiz note · compact popup, trend line`.
-- **Tests:** 1083 checks (8 new in `tests/round3210.test.js`). Offline only.
-
-## 3.20.0 - 2026-12-26
-
-- **New quiz note.** `quizNewNote(cards, st, day)` returns a note once a day when the daily set has cards and the day was not noted yet: `New quiz today: <first card title> (+N more)`. `render()` sends it and stores `state.quizSeenDay`.
-- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `quizNewNote` (73 total).
-- **What's new note.** The note now reads `New in 3.20.0: quiz note · compact popup, trend line · best streak, left today note`.
-- **Tests:** 1075 checks (11 new in `tests/round3200.test.js`). Offline only. Research: `docs/research/round-3.20.0.md`.

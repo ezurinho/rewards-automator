@@ -3,6 +3,8 @@
 // (src/35-repo-agent.js) and keeps the memory in .agent/memory.json.
 // 3.49.0: the status text shows the per-kind confidence, the recent rate and
 // the failure streak; --no-network skips the gh CI lookup.
+// 3.50.0: the env reads zip bytes for the extension package check; status
+// shows the win streak and the per-scope confidence of each kind.
 //
 // Usage:
 //   node tools/agent-cli.mjs run [--dry-run] [--json] [--no-tests] [--no-network]
@@ -67,6 +69,9 @@ function makeEnv(options) {
         },
         sha256(rel) {
             try { return createHash('sha256').update(fs.readFileSync(at(rel))).digest('hex'); } catch (e) { return null; }
+        },
+        readBytes(rel) {
+            try { return fs.readFileSync(at(rel)); } catch (e) { return null; }
         },
         run(cmd, args, runOpts) {
             const real = cmd === 'node' ? process.execPath : cmd;
@@ -156,8 +161,12 @@ function statusText(st, line, memoryPath) {
     if (kinds.length) {
         lines.push('kinds: ' + kinds.map((k) => {
             const p = st.per_kind[k];
-            const extra = 'conf ' + Math.round((p.confidence || 0) * 100) + '%' + (p.recent_rate != null ? ' · recent ' + Math.round(p.recent_rate * 100) + '%' : '') + (p.streak ? ' · streak ' + p.streak : '');
-            return k + ' ' + p.wins + '/' + p.tries + ' (' + Math.round(p.rate * 100) + '% · ' + extra + ')';
+            const extra = 'conf ' + Math.round((p.confidence || 0) * 100) + '%' + (p.recent_rate != null ? ' · recent ' + Math.round(p.recent_rate * 100) + '%' : '') + (p.streak ? ' · streak ' + p.streak : '') + (p.win_streak ? ' · wins ' + p.win_streak : '');
+            const ctx = p.contexts_detail ? Object.keys(p.contexts_detail).map((c) => {
+                const d = p.contexts_detail[c];
+                return c + ' ' + d.wins + '/' + d.tries + ' (conf ' + Math.round((d.confidence || 0) * 100) + '%)';
+            }) : [];
+            return k + ' ' + p.wins + '/' + p.tries + ' (' + Math.round(p.rate * 100) + '% · ' + extra + ')' + (ctx.length ? ' [' + ctx.join(' · ') + ']' : '');
         }).join(' · '));
     } else {
         lines.push('kinds: none yet');

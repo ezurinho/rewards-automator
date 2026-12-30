@@ -109,11 +109,13 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
-## Repo agent (3.49.0)
+## Repo agent (3.50.0)
 
 The repo agent is separate from the AI agent in this file. The AI agent lives inside the script and learns from the task journal; the repo agent keeps the repo healthy (version copies, what's new list, build, userscript header, checksums, Edge gate files, docs, README facts, English, tests and memory) with no LLM and no network. Its core is `src/35-repo-agent.js`, the CLI is `tools/agent-cli.mjs`, the memory is `.agent/memory.json` and the full notes are in [REPO-AGENT.md](REPO-AGENT.md). The panel and the popup show one light paper line: `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`.
 
 3.49.0 makes the repo agent learn better: the success rate is context-aware (per kind and scope) and recency-weighted (newest 10 acts, decay 0.8), the score mixes the Laplace kind rate, the context rate and the recent rate, the failure streak resets on success, a blocked pair rests for a cooldown (6, 12, 24, up to 48 hours) before one probe, and a blocked top action explores the next open one. New checks and actions: `header` / `fix_header` and `gates` / `refresh_gates`. `status` and the line tooltip show the per-kind confidence (`tries / (tries + 4)`), the recent rate and the streak. Observation is faster: the build check runs in memory, reads are cached, and the `gh` CI state is cached for 15 minutes (`--no-network` skips it).
+
+3.50.0 adds two checks and two actions: `checkExtension` / `refresh_extension` (manifest fields, referenced files, icons and every zip entry compared with the extension folder by CRC32) and `checkWorkflow` / `fix_workflow` (`.github/workflows/check.yml` triggers and steps), plus `fix_docs_links` for broken local README links. Learning: a retry after a failure is damped (`RETRY_DAMPEN = 0.85`), a little-used action is explored when a well-known one is within 85% of its score (`explore_reason: 'low_confidence'`), `recent_rate` fades by age (half-life 14 days), win streaks are tracked, `status` shows the per-scope confidence and `memory_health` prunes stale blocks. The observation adds `memory` (`active_blocks`, `probes_due`, `next_probe`).
 
 ## Goal milestones, copy sources and small fixes (3.47.0)
 

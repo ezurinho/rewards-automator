@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.49.0';
+let version = '3.50.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -37,9 +37,9 @@ const STREAK_RESTORE_STEPS = [
   'Describe the missed day and send the form.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.50.0', text: 'repo agent: zip check, workflow, explore' },
   { v: '3.49.0', text: 'repo agent: header fix, cooldown, context rates, explore' },
-  { v: '3.48.0', text: 'repo agent: observe, decide, act, learn' },
-  { v: '3.47.0', text: 'goal milestones, copy sources, small fixes' }
+  { v: '3.48.0', text: 'repo agent: observe, decide, act, learn' }
 ];
 let badgeKey = '';
 function pushBadge() {

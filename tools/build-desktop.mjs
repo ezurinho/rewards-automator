@@ -59,7 +59,8 @@ if (!fs.existsSync(wv2Files.core) || !fs.existsSync(wv2Files.winforms) || !fs.ex
   const nupkg = path.join(libDir, 'wv2.nupkg');
   console.log('build-desktop: downloading WebView2 SDK ' + WV2_VERSION + ' ...');
   execFileSync('curl', ['-sL', '-o', nupkg, 'https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/' + WV2_VERSION], { stdio: 'inherit' });
-  execFileSync('tar', ['-xf', nupkg, '-C', libDir], { stdio: 'inherit' });
+  const tarExe = process.platform === 'win32' && fs.existsSync('C:/Windows/System32/tar.exe') ? 'C:/Windows/System32/tar.exe' : 'tar';
+  execFileSync(tarExe, ['-xf', path.basename(nupkg)], { cwd: libDir, stdio: 'inherit' });
   fs.copyFileSync(path.join(libDir, 'lib', 'net462', 'Microsoft.Web.WebView2.Core.dll'), wv2Files.core);
   fs.copyFileSync(path.join(libDir, 'lib', 'net462', 'Microsoft.Web.WebView2.WinForms.dll'), wv2Files.winforms);
   fs.copyFileSync(path.join(libDir, 'runtimes', 'win-x64', 'native', 'WebView2Loader.dll'), wv2Files.loader);

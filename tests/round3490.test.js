@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.49.0 checks (no browser, no network):
+// 3.50.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) the header check and fix_header (real check, dry-run, idempotent);
 // 3) the gates check and refresh_gates (stale gate files, dry-run, honest failure);
@@ -12,7 +12,7 @@
 // 9) the real actions fix a repo copy with the new header step and stay idempotent;
 // 10) the real run cycle with the CLI, status confidence and the committed memory;
 // 11) old 3.48.0 memory loads, upgrades on learn and stays on the schema;
-// 12) the panel, popup, docs and gates cover 3.49.0 and the AI agent stays separate.
+// 12) the panel, popup, docs and gates cover 3.50.0 and the AI agent stays separate.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,9 +28,9 @@ const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 const cli = path.join(root, 'tools', 'agent-cli.mjs');
 const { createRepoAgent } = require('../src/35-repo-agent.js');
 
-const NEW_TEXT = 'repo agent: header fix, cooldown, context rates, explore';
-const NOTE = 'New in 3.49.0: repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn · goal milestones, copy sources, small fixes';
-const CHECK_NAMES = ['version', 'whats_new', 'build', 'header', 'checksums', 'gates', 'docs', 'readme', 'english', 'tests', 'memory', 'ci'];
+const NEW_TEXT = 'repo agent: zip check, workflow, explore';
+const NOTE = 'New in 3.50.0: repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn';
+const CHECK_NAMES = ['version', 'whats_new', 'build', 'header', 'checksums', 'extension', 'workflow', 'gates', 'docs', 'readme', 'english', 'tests', 'memory', 'ci'];
 
 function whats() {
   const start = source.indexOf('    const WHATS_NEW = [');
@@ -137,30 +137,30 @@ function runCli(args, cwd) {
   return r.stdout;
 }
 
-test('3.49.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.49\.0/);
-  assert.match(source, /const VERSION = '3\.49\.0';/);
+test('3.50.0: the version and the what\'s new list', () => {
+  assert.match(source, /\/\/ @version\s+3\.50\.0/);
+  assert.match(source, /const VERSION = '3\.50\.0';/);
   const w = whats();
   assert.equal(w.length, 3);
-  assert.deepEqual(w.map((x) => x.v), ['3.49.0', '3.48.0', '3.47.0']);
+  assert.deepEqual(w.map((x) => x.v), ['3.50.0', '3.49.0', '3.48.0']);
   assert.equal(w[0].text, NEW_TEXT);
-  assert.equal(w[1].text, 'repo agent: observe, decide, act, learn');
-  assert.equal(w[2].text, 'goal milestones, copy sources, small fixes');
-  const note = 'New in 3.49.0: ' + w.map((x) => x.text).join(' · ');
+  assert.equal(w[1].text, 'repo agent: header fix, cooldown, context rates, explore');
+  assert.equal(w[2].text, 'repo agent: observe, decide, act, learn');
+  const note = 'New in 3.50.0: ' + w.map((x) => x.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' chars');
   assert.equal(note, NOTE);
-  assert.equal(JSON.parse(ext('manifest.json')).version, '3.49.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.49\.0';/);
-  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.49\.0<\/span>/);
-  assert.match(ext('popup.js'), /let version = '3\.49\.0';/);
-  assert.match(ext('popup.js'), /\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \},\n  \{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \},\n  \{ v: '3\.47\.0', text: 'goal milestones, copy sources, small fixes' \}/);
-  assert.match(ext('update.js'), /let version = '3\.49\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.49\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.49\.0 - Edge extension content script/);
-  assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /rewards-automator-extension-3\.49\.0\.zip/);
+  assert.equal(JSON.parse(ext('manifest.json')).version, '3.50.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.50\.0';/);
+  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.50\.0<\/span>/);
+  assert.match(ext('popup.js'), /let version = '3\.50\.0';/);
+  assert.match(ext('popup.js'), /\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\n  \{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \},\n  \{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \}/);
+  assert.match(ext('update.js'), /let version = '3\.50\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.50\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.50\.0 - Edge extension content script/);
+  assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /rewards-automator-extension-3\.50\.0\.zip/);
 });
 
-test('3.49.0: the header check and fix_header (real check, dry-run, idempotent)', () => {
+test('3.50.0: the header check and fix_header (real check, dry-run, idempotent)', () => {
   const m = memEnv({
     files: {
       'src/00-header.js': '// ==UserScript==\n// @name         Rewards Automator\n// ==/UserScript==\n(function () {\n'
@@ -234,7 +234,7 @@ test('3.49.0: the header check and fix_header (real check, dry-run, idempotent)'
   }
 });
 
-test('3.49.0: the gates check and refresh_gates (stale gate files, dry-run, honest failure)', () => {
+test('3.50.0: the gates check and refresh_gates (stale gate files, dry-run, honest failure)', () => {
   const tmp = copyRepo();
   try {
     const gatePath = path.join(tmp, 'agent-gate.json');
@@ -285,7 +285,7 @@ test('3.49.0: the gates check and refresh_gates (stale gate files, dry-run, hone
   assert.match(browser.detail, /only the Node CLI can change repo files/);
 });
 
-test('3.49.0: context-aware success rates', () => {
+test('3.50.0: context-aware success rates', () => {
   const m = memEnv();
   const agent = createRepoAgent(m.env);
   const cv = { kind: 'fix_version', context: 'version', score: 0.5 };
@@ -308,7 +308,7 @@ test('3.49.0: context-aware success rates', () => {
   assert.equal(st.per_kind.fix_version.contexts, 2);
   assert.equal(st.per_kind.fix_version.streak, 5, 'the last 5 acts were losses');
   const obs = {
-    version: '3.49.0',
+    version: '3.50.0',
     tests: { total: 0, passed: 0, failed: 0, skipped: 0, command: 'node --test tests/*.test.js' },
     checks: [{ name: 'version', ok: false, detail: '{"bad":[]}' }],
     ci: {}, errors: [], deps: {}, timestamp: '2026-12-29T21:00:00.000Z'
@@ -320,7 +320,7 @@ test('3.49.0: context-aware success rates', () => {
   assert.equal(fresh.decide(obs)[0].score, 0.5938, 'a fresh context starts at 0.5');
 });
 
-test('3.49.0: the recency-weighted rate reacts faster', () => {
+test('3.50.0: the recency-weighted rate reacts faster', () => {
   const m1 = memEnv();
   const a1 = createRepoAgent(m1.env);
   const c = { kind: 'memory_health', context: 'memory', score: 0.1 };
@@ -350,7 +350,7 @@ test('3.49.0: the recency-weighted rate reacts faster', () => {
   assert.equal(st.per_kind.memory_health.rate, 0.8462);
 });
 
-test('3.49.0: the failure streak resets on success and status shows confidence', () => {
+test('3.50.0: the failure streak resets on success and status shows confidence', () => {
   const m = memEnv();
   const agent = createRepoAgent(m.env);
   const cv = { kind: 'fix_version', context: 'version', score: 0.5 };
@@ -383,66 +383,64 @@ test('3.49.0: the failure streak resets on success and status shows confidence',
   assert.equal(agent.kind_streak('memory_health'), 0);
 });
 
-test('3.49.0: the cooldown before retrying a blocked pair, the explored action and the probe', () => {
+test('3.50.0: the cooldown before retrying a blocked pair, the explored action and the probe', () => {
   const tmp = copyRepo();
   try {
-    const shimPath = path.join(tmp, 'extension', 'shim.js');
-    const bridgePath = path.join(tmp, 'extension', 'bridge.js');
-    const bridge = fs.readFileSync(bridgePath, 'utf8');
-    fs.writeFileSync(shimPath, fs.readFileSync(shimPath, 'utf8').replace("globalThis.__RA_EXT__ = '3.49.0';", "globalThis.__RA_EXT__ = '3.40.0';"));
-    fs.rmSync(bridgePath);
+    const readmePath = path.join(tmp, 'README.md');
+    const readme = fs.readFileSync(readmePath, 'utf8');
+    fs.rmSync(readmePath);
     const fe = fileEnv(tmp);
     const agent = createRepoAgent(fe.env);
     const T0 = fe.getNow();
     const H = 3600 * 1000;
     const r1 = agent.run_cycle({});
-    assert.equal(r1.chosen.kind, 'fix_version');
-    assert.equal(r1.chosen.context, 'version');
+    assert.equal(r1.chosen.kind, 'fix_readme_truth');
+    assert.equal(r1.chosen.context, 'readme');
     assert.equal(r1.result.ok, false);
-    assert.match(r1.result.detail, /missing files: extension\/bridge\.js/);
+    assert.match(r1.result.detail, /README\.md is missing/);
     assert.equal(r1.explored, false);
     assert.deepEqual(r1.skipped_blocked, []);
-    assert.equal(r1.report_line, 'agent: fix version copy · hit rate 0% (0/1) · 0 blocked');
+    assert.equal(r1.report_line, 'agent: fix README facts · hit rate 0% (0/1) · 0 blocked');
     const r2 = agent.run_cycle({});
-    assert.equal(r2.chosen.kind, 'fix_version');
+    assert.equal(r2.chosen.kind, 'fix_readme_truth');
     assert.equal(r2.result.ok, false);
     assert.equal(r2.memory.blocked.length, 1);
     assert.equal(r2.memory.blocked[0].failures, 2);
     assert.equal(r2.memory.blocked[0].until, new Date(T0 + 6 * H).toISOString(), 'the first cooldown is 6 hours');
-    assert.equal(agent.is_blocked('fix_version', 'version', T0 + 6 * H - 1), true);
-    assert.equal(agent.is_blocked('fix_version', 'version', T0 + 6 * H), false);
-    assert.equal(r2.report_line, 'agent: fix version copy · hit rate 0% (0/2) · 1 blocked');
+    assert.equal(agent.is_blocked('fix_readme_truth', 'readme', T0 + 6 * H - 1), true);
+    assert.equal(agent.is_blocked('fix_readme_truth', 'readme', T0 + 6 * H), false);
+    assert.equal(r2.report_line, 'agent: fix README facts · hit rate 0% (0/2) · 1 blocked');
 
     fe.setNow(T0 + 1 * H);
     const r3 = agent.run_cycle({});
     assert.equal(r3.chosen.kind, 'memory_health', 'the blocked top action is skipped and the next open one runs');
     assert.equal(r3.explored, true, 'the report says a lower-ranked action was explored');
-    assert.deepEqual(r3.skipped_blocked, ['fix_version:version']);
+    assert.deepEqual(r3.skipped_blocked, ['fix_readme_truth:readme']);
     assert.equal(r3.result.ok, true);
     assert.equal(r3.report_line, 'agent: check memory health · hit rate 33% (1/3) · 1 blocked');
 
     fe.setNow(T0 + 6 * H + 60000);
-    assert.equal(agent.is_blocked('fix_version', 'version'), false, 'the cooldown is over');
+    assert.equal(agent.is_blocked('fix_readme_truth', 'readme'), false, 'the cooldown is over');
     const r4 = agent.run_cycle({});
-    assert.equal(r4.chosen.kind, 'fix_version', 'the cooldown lets the agent probe the pair again');
+    assert.equal(r4.chosen.kind, 'fix_readme_truth', 'the cooldown lets the agent probe the pair again');
     assert.equal(r4.explored, false);
     assert.equal(r4.result.ok, false);
     assert.equal(r4.memory.blocked.length, 1);
     assert.equal(r4.memory.blocked[0].failures, 3);
     assert.equal(r4.memory.blocked[0].until, new Date(T0 + 6 * H + 60000 + 12 * H).toISOString(), 'the second cooldown doubles to 12 hours');
-    assert.equal(r4.report_line, 'agent: fix version copy · hit rate 25% (1/4) · 1 blocked');
+    assert.equal(r4.report_line, 'agent: fix README facts · hit rate 25% (1/4) · 1 blocked');
 
-    fs.writeFileSync(bridgePath, bridge);
+    fs.writeFileSync(readmePath, readme.replace('metadata 3.50.0', 'metadata 3.49.0'));
     fe.setNow(T0 + 6 * H + 60000 + 12 * H + 60000);
     const r5 = agent.run_cycle({});
-    assert.equal(r5.chosen.kind, 'fix_version');
+    assert.equal(r5.chosen.kind, 'fix_readme_truth');
     assert.equal(r5.result.ok, true);
     assert.equal(r5.result.changed, true);
     assert.equal(r5.memory.blocked.length, 0, 'a success clears the block');
-    assert.equal(r5.report_line, 'agent: fix version copy · hit rate 40% (2/5) · 0 blocked');
-    assert.equal(agent.kind_streak('fix_version'), 0);
-    assert.equal(agent.failure_streak('fix_version', 'version'), 0);
-    assert.match(fs.readFileSync(shimPath, 'utf8'), /__RA_EXT__ = '3\.49\.0'/);
+    assert.equal(r5.report_line, 'agent: fix README facts · hit rate 40% (2/5) · 0 blocked');
+    assert.equal(agent.kind_streak('fix_readme_truth'), 0);
+    assert.equal(agent.failure_streak('fix_readme_truth', 'readme'), 0);
+    assert.match(fs.readFileSync(readmePath, 'utf8'), /metadata 3\.50\.0/);
     const hist = JSON.parse(fs.readFileSync(path.join(tmp, '.agent', 'memory.json'), 'utf8')).history;
     assert.deepEqual(hist.map((h) => h.ok), [false, false, true, false, true]);
   } finally {
@@ -450,14 +448,14 @@ test('3.49.0: the cooldown before retrying a blocked pair, the explored action a
   }
 });
 
-test('3.49.0: faster observation: in-memory build check, read cache, summary, CI cache', () => {
+test('3.50.0: faster observation: in-memory build check, read cache, summary, CI cache', () => {
   const tmp = copyRepo();
   try {
     const fe = fileEnv(tmp);
     const agent = createRepoAgent(fe.env);
     const obs = agent.observe({ noNetwork: true });
     assert.deepEqual(obs.checks.map((c) => c.name), CHECK_NAMES);
-    assert.deepEqual(obs.summary, { total: 12, ok: 12, failed: [] });
+    assert.deepEqual(obs.summary, { total: 14, ok: 14, failed: [] });
     assert.equal(typeof obs.elapsed_ms, 'number');
     assert.ok(obs.elapsed_ms >= 0);
     assert.equal(fe.calls.length, 0, 'the build check runs in memory and no gh call is made with noNetwork');
@@ -517,7 +515,7 @@ test('3.49.0: faster observation: in-memory build check, read cache, summary, CI
   }
 });
 
-test('3.49.0: the real actions fix a repo copy with the new header step and stay idempotent', async () => {
+test('3.50.0: the real actions fix a repo copy with the new header step and stay idempotent', async () => {
   const tmp = copyRepo();
   try {
     const { createAgent } = await import('../tools/agent-cli.mjs');
@@ -526,15 +524,15 @@ test('3.49.0: the real actions fix a repo copy with the new header step and stay
     write('src/00-header.js', read('src/00-header.js')
       .replace(/^\/\/ @author\s+ezurinho\n/m, '')
       .replace(/^\/\/ @updateURL\s+.+\n/m, '// @updateURL    https://example.com/old.user.js\n'));
-    write('extension/shim.js', read('extension/shim.js').replace("globalThis.__RA_EXT__ = '3.49.0';", "globalThis.__RA_EXT__ = '3.40.0';"));
+    write('extension/shim.js', read('extension/shim.js').replace("globalThis.__RA_EXT__ = '3.50.0';", "globalThis.__RA_EXT__ = '3.40.0';"));
     write('extension/popup.js', read('extension/popup.js').replace("text: 'repo agent: header fix, cooldown, context rates, explore'", "text: 'old note'"));
     write('README.md', read('README.md')
-      .replace('rewards-automator-extension-3.49.0.zip', 'rewards-automator-extension-3.40.0.zip')
-      .replace('The latest round is 3.49.0.', 'The latest round is 3.40.0.')
-      .replace('metadata 3.49.0', 'metadata 3.40.0')
-      .replace('1324 checks across', '1000 checks across')
-      .replace('from 2.40.0 to 3.49.0', 'from 2.40.0 to 3.40.0'));
-    fs.rmSync(path.join(tmp, 'docs', 'research', 'round-3.49.0.md'));
+      .replace('rewards-automator-extension-3.50.0.zip', 'rewards-automator-extension-3.40.0.zip')
+      .replace('The latest round is 3.50.0.', 'The latest round is 3.40.0.')
+      .replace('metadata 3.50.0', 'metadata 3.40.0')
+      .replace('1338 checks across', '1000 checks across')
+      .replace('from 2.40.0 to 3.50.0', 'from 2.40.0 to 3.40.0'));
+    fs.rmSync(path.join(tmp, 'docs', 'research', 'round-3.50.0.md'));
     write('docs/SAFETY.md', '- La función de prueba.\n' + read('docs/SAFETY.md'));
     write('rewards-automator.user.js', read('rewards-automator.user.js') + '// repo-agent-stale\n');
     write('_rel/rewards-automator.user.js', read('_rel/rewards-automator.user.js') + '// repo-agent-stale\n');
@@ -579,7 +577,7 @@ test('3.49.0: the real actions fix a repo copy with the new header step and stay
   }
 });
 
-test('3.49.0: the real run cycle with the CLI, status confidence and the committed memory', () => {
+test('3.50.0: the real run cycle with the CLI, status confidence and the committed memory', () => {
   const tmp = copyRepo();
   try {
     const out = runCli(['run', '--no-tests', '--no-network', '--json', '--root', tmp]);
@@ -597,7 +595,7 @@ test('3.49.0: the real run cycle with the CLI, status confidence and the committ
     assert.equal(report.memory.per_kind.memory_health.contexts, 1);
     assert.equal(typeof report.observation.elapsed_ms, 'number');
     assert.deepEqual(report.observation.checks.map((c) => c.name), CHECK_NAMES);
-    assert.equal(report.observation.summary.total, 12);
+    assert.equal(report.observation.summary.total, 14);
     assert.deepEqual(report.observation.summary.failed, []);
     const memPath = path.join(tmp, '.agent', 'memory.json');
     assert.ok(fs.existsSync(memPath), '.agent/memory.json is written');
@@ -621,7 +619,7 @@ test('3.49.0: the real run cycle with the CLI, status confidence and the committ
     assert.equal(st.per_kind.memory_health.recent_rate, 0.6667);
     const stText = runCli(['status', '--root', tmp]);
     assert.match(stText, /hit rate 100% · confidence 20%/);
-    assert.match(stText, /memory_health 1\/1 \(67% · conf 20% · recent 67%\)/);
+    assert.match(stText, /memory_health 1\/1 \(67% · conf 20% · recent 67% · wins 1\) \[memory 1\/1 \(conf 20%\)\]/);
     assert.match(stText, /blocked: none/);
     const reset = JSON.parse(runCli(['reset-memory', '--json', '--root', tmp]));
     assert.equal(reset.ok, true);
@@ -655,7 +653,7 @@ test('3.49.0: the real run cycle with the CLI, status confidence and the committ
   }
 });
 
-test('3.49.0: old 3.48.0 memory loads, upgrades on learn and stays on the schema', () => {
+test('3.50.0: old 3.48.0 memory loads, upgrades on learn and stays on the schema', () => {
   const oldMem = {
     version: 1,
     stats: { fix_version: { wins: 2, losses: 1, tries: 3, last: '2026-12-29T20:00:00.000Z' } },
@@ -708,7 +706,7 @@ test('3.49.0: old 3.48.0 memory loads, upgrades on learn and stays on the schema
   assert.equal(capped.stats.memory_health.contexts.memory.tries, 205);
 });
 
-test('3.49.0: the panel, popup, docs and gates cover 3.49.0 and the AI agent stays separate', () => {
+test('3.50.0: the panel, popup, docs and gates cover 3.50.0 and the AI agent stays separate', () => {
   assert.match(source, /const RECENT_WINDOW = 10;/);
   assert.match(source, /const RECENT_DECAY = 0\.8;/);
   assert.match(source, /const COOLDOWN_MS = 6 \* 3600 \* 1000;/);
@@ -747,7 +745,7 @@ test('3.49.0: the panel, popup, docs and gates cover 3.49.0 and the AI agent sta
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
-  const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.49.0.md'), 'utf8');
+  const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.50.0.md'), 'utf8');
   assert.match(readme, /## Repo agent/);
   assert.match(readme, /node tools\/agent-cli\.mjs run/);
   assert.match(readme, /--no-network/);
@@ -774,58 +772,58 @@ test('3.49.0: the panel, popup, docs and gates cover 3.49.0 and the AI agent sta
   assert.match(repoDoc, /\.agent\/memory\.json/);
   assert.match(repoDoc, /failed twice/);
   assert.match(features, /\*\*Repo agent\*\* \(3\.48\.0\)/);
-  assert.match(features, /\*\*Repo agent learning\*\* \(3\.49\.0\)/);
+  assert.match(features, /\*\*Repo agent package check\*\* \(3\.50\.0\)/);
   assert.match(features, /fix_header/);
   assert.match(features, /cooldown/);
-  assert.match(changes, /## What 3\.49\.0 changes/);
+  assert.match(changes, /## What 3\.50\.0 changes/);
   assert.match(changes, /tools\/agent-cli\.mjs/);
-  assert.match(changelog, /## 3\.49\.0 - 2026-12-29/);
-  assert.match(changelog, /1324 checks \(12 new in `tests\/round3490\.test\.js`\)/);
+  assert.match(changelog, /## 3\.50\.0 - 2026-12-29/);
+  assert.match(changelog, /1338 checks \(14 new in `tests\/round3500\.test\.js`\)/);
   assert.match(safety, /## Repo agent/);
   assert.match(safety, /windowsHide: true/);
   assert.match(safety, /cooldown/);
-  assert.match(agentDoc, /## Repo agent \(3\.49\.0\)/);
-  assert.match(agentDoc, /3\.49\.0/);
-  assert.match(research, /# Round 3\.49\.0/);
-  assert.match(research, /no new web sources/);
+  assert.match(agentDoc, /## Repo agent \(3\.50\.0\)/);
+  assert.match(agentDoc, /3\.50\.0/);
+  assert.match(research, /# Round 3\.50\.0/);
+  assert.match(research, /has new sources/);
   assert.match(research, /quota/);
-  assert.match(readme, /rewards-automator-extension-3\.49\.0\.zip/);
-  assert.match(readme, /The latest round is 3\.49\.0\./);
-  assert.match(readme, /1324 checks/);
-  assert.match(readme, /metadata 3\.49\.0/);
-  assert.match(readme, /from 2\.40\.0 to 3\.49\.0/);
+  assert.match(readme, /rewards-automator-extension-3\.50\.0\.zip/);
+  assert.match(readme, /The latest round is 3\.50\.0\./);
+  assert.match(readme, /1338 checks/);
+  assert.match(readme, /metadata 3\.50\.0/);
+  assert.match(readme, /from 2\.40\.0 to 3\.50\.0/);
   const agentGate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
   const popupGate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(agentGate, /A\.version === '3\.49\.0'/);
-  assert.match(agentGate, /wWhats === '3\.49\.0:repo agent: header fix, cooldown, context rates, explore\|3\.48\.0:repo agent: observe, decide, act, learn\|3\.47\.0:goal milestones, copy sources, small fixes'/);
+  assert.match(agentGate, /A\.version === '3\.50\.0'/);
+  assert.match(agentGate, /wWhats === '3\.50\.0:repo agent: zip check, workflow, explore\|3\.49\.0:repo agent: header fix, cooldown, context rates, explore\|3\.48\.0:repo agent: observe, decide, act, learn'/);
   assert.match(agentGate, /add\('repoAgentLine'/);
   assert.match(agentGate, /raSt\.confidence/);
-  assert.match(popupGate, /payload\.version === '3\.49\.0'/);
-  assert.match(popupGate, /payload\.whatsNew\[0\]\.v === '3\.49\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: header fix, cooldown, context rates, explore'/);
+  assert.match(popupGate, /payload\.version === '3\.50\.0'/);
+  assert.match(popupGate, /payload\.whatsNew\[0\]\.v === '3\.50\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: zip check, workflow, explore'/);
   assert.match(popupGate, /add\('popupRepoAgent'/);
   assert.match(popupGate, /payload\.repoAgent\.summary/);
-  assert.match(render, /ra_whatsnew_v1: JSON\.stringify\('3\.49\.0'\)/);
-  assert.match(render, /New in 3\.49\.0: repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn · goal milestones, copy sources, small fixes/);
+  assert.match(render, /ra_whatsnew_v1: JSON\.stringify\('3\.50\.0'\)/);
+  assert.match(render, /New in 3\.50\.0: repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn/);
   const ag = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   const pg = JSON.parse(fs.readFileSync(path.join(root, 'popup-gate.json'), 'utf8'));
-  assert.equal(ag.version, '3.49.0');
+  assert.equal(ag.version, '3.50.0');
   assert.equal(ag.ok, true);
   assert.equal(ag.checks.find((c) => c.name === 'repoAgentLine').ok, true);
   assert.deepEqual(ag.checks.filter((c) => !c.ok), []);
-  assert.equal(pg.version, '3.49.0');
+  assert.equal(pg.version, '3.50.0');
   assert.equal(pg.ok, true);
   assert.equal(pg.checks.find((c) => c.name === 'popupRepoAgent').ok, true);
   assert.deepEqual(pg.checks.filter((c) => !c.ok), []);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.49.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.49.0 extension zip');
-  assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.48.0.zip')), false, 'the old zip is gone');
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.50.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.50.0 extension zip');
+  assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.49.0.zip')), false, 'the old zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.49\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.50\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension carries the same userscript');
-  const note = 'New in 3.49.0: ' + whats().map((w) => w.text).join(' · ');
+  const note = 'New in 3.50.0: ' + whats().map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
   assert.equal(note, NOTE);
 });
