@@ -29,12 +29,12 @@ const travelLib = () => new Function(extractFn('travelHour') + '\nreturn travelH
 const noteLib = () => new Function(extractFn('travelHour') + '\n' + extractFn('leftTodayNote') + '\nreturn leftTodayNote;')();
 
 test('3.24.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.51\.0/);
-  assert.match(source, /const VERSION = '3\.51\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.52\.0/);
+  assert.match(source, /const VERSION = '3\.52\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.51.0', '3.50.0', '3.49.0']);
-  assert.equal(whats[0].text, 'repo agent: links, fading retry, explore');
+  assert.deepEqual(whats.map((w) => w.v), ['3.52.0', '3.51.0', '3.50.0']);
+  assert.equal(whats[0].text, 'repo agent: changelog trim, probes, budget');
 });
 
 test('3.24.0: travelHour: the hour shifted around the clock', () => {
@@ -76,16 +76,16 @@ test('3.24.0: the month line in the popup', () => {
 });
 
 test('3.24.0: the extension version is 3.39.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.51\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.51\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.51\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.51\.0</);
-  assert.match(ext('update.js'), /let version = '3\.51\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.51\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.51\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.52\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.52\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.52\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.52\.0</);
+  assert.match(ext('update.js'), /let version = '3\.52\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.52\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.52\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\n\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\n\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.52\.0', text: 'repo agent: changelog trim, probes, budget' \},\n\s*\{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\n\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \}\n\];/);
 });
 
 test('3.24.0: the docs cover 3.39.0', () => {
@@ -95,9 +95,9 @@ test('3.24.0: the docs cover 3.39.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.24.0.md'), 'utf8');
   assert.match(readme, /\*\*Travel mode, month line\*\* \(3\.24\.0\)/);
-  assert.match(readme, /## What 3\.51\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.51\.0\.zip/);
-  assert.match(changelog, /## 3\.51\.0 - 2026-12-30/);
+  assert.match(readme, /## What 3\.52\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.52\.0\.zip/);
+  assert.match(changelog, /## 3\.52\.0 - 2026-12-30/);
   assert.match(changelog, /travelHour\(h, shift\)/);
   assert.match(safety, /## Travel mode and the month line/);
   assert.match(agentDoc, /## Travel mode and the month line \(3\.24\.0\)/);
@@ -106,25 +106,25 @@ test('3.24.0: the docs cover 3.39.0', () => {
 
 test('3.24.0: the gates move the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.51\.0'/);
+  assert.match(gate, /A\.version === '3\.52\.0'/);
   assert.match(gate, /add\('travelHour', thA === 20 && thB === 20 && thC === 22 && thD === 1 && thE === 1,/);
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.51\.0'/);
-  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.51\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: links, fading retry, explore'/);
+  assert.match(popup, /payload\.version === '3\.52\.0'/);
+  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.52\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: changelog trim, probes, budget'/);
 });
 
 test('3.24.0: the package covers 3.39.0 and the note stays short', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.51\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.51.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.52\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.52.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.39.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.51\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.52\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.23.0.zip')), false, 'the old zip is gone');
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.51.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.52.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.51.0: repo agent: links, fading retry, explore · repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore');
+  assert.equal(note, 'New in 3.52.0: repo agent: changelog trim, probes, budget · repo agent: links, fading retry, explore · repo agent: zip check, workflow, explore');
 });

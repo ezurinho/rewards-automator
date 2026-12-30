@@ -2,6 +2,14 @@
 
 Every round, newest first. The short guide is in [README.md](../README.md).
 
+## What 3.52.0 changes
+
+- **New check and action: changelog budget.** `checkChangelog` reads `CHANGELOG.md` and fails when it grows past 20,000 bytes (`CHANGELOG_MAX_BYTES`); the detail gives the byte count, the limit, the number of rounds and the newest version. `archive_changelog` (`archiveChangelogPlan`, `actArchiveChangelog`) moves the oldest rounds from `CHANGELOG.md` into `docs/changelog-archive.md` (newest first, before the older rounds, intro updated to `Rounds before <version>, newest first.`) until `CHANGELOG.md` is under 19,000 bytes (`CHANGELOG_TARGET_BYTES`) while keeping at least one round. Base 0.74, context `changelog`; dry-run, safe and idempotent. It fails honestly when `CHANGELOG.md` or the archive file is missing or when there is no old round to move. Byte counts use UTF-8 (`utf8Bytes`).
+- **Sharper rules: exploration budget and least-tried pick.** Low-confidence exploration is capped at 4 tries per rolling 24 hours (`EXPLORE_DAILY_MAX = 4`, `EXPLORE_WINDOW_MS = 24 * 3600 * 1000`, counted by `explorationsInWindow` and reported by `exploration_budget`). When several fresh kinds qualify, `chooseOpen` picks the least-tried one first, then the highest score.
+- **Better learning: probe tracking.** When a blocked pair's cooldown ends and the agent retries it once, the history record is marked `probe: true`. `status()` adds `probes: { tries, wins, hit_rate }` and the CLI prints `probes: wins/tries (NN%)` or `probes: none yet`.
+- **Faster, more useful observation.** The observation adds `previous` (the last saved summary: `at`, `version`, `total`, `ok`, `failed`, `elapsed_ms`), stored in `.agent/obs-cache.json` with the test-count cache; `memory` adds `explored`, `probes` and `last`. The 3.51.0 `fix_links` / `checkLinks` checks and the `RETRY_HALF_LIFE_MS` retry half-life stay as before.
+- **Tests:** 1366 checks (14 new in `tests/round3520.test.js`). Offline only.
+
 ## What 3.51.0 changes
 
 - **New check and action: docs links.** `checkLinks` checks every local markdown link in `docs/**/*.md` and reports broken ones with the right target as a hint. `fix_links` rewrites a root-relative target to the correct relative path (anchors stay) or turns a dead link into its label text; images and external links are left alone. Base 0.75, context `links`.

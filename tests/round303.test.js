@@ -222,7 +222,7 @@ test('3.0.3: cross-browser: no Chrome-only code, standard grants, install help',
 });
 
 test('3.0.3: version pins', () => {
-  assert.match(source, /@version\s+3\.51\.0/);
-  assert.match(source, /const VERSION = '3\.51\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \}\s*\];/);
+  assert.match(source, /@version\s+3\.52\.0/);
+  assert.match(source, /const VERSION = '3\.52\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.52\.0', text: 'repo agent: changelog trim, probes, budget' \},\s*\{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \}\s*\];/);
 });

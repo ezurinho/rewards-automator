@@ -1,6 +1,28 @@
 # Changelog archive
 
-Rounds before 3.25.0, newest first. The current rounds are in [CHANGELOG.md](../CHANGELOG.md).
+Rounds before 3.28.0, newest first. The current rounds are in [CHANGELOG.md](../CHANGELOG.md).
+
+## 3.27.0 - 2026-12-26
+
+- **Goal note.** `goalNote(reached, goal, st, day)` returns `Goal reached: <goal title>` once when the goal is reached (notes on). `render()` stores `state.goalDoneDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `goalNote` (80 total).
+- **What's new note.** The note now reads `New in 3.27.0: goal note · weekly note · settings line`.
+- **Tests:** 1132 checks (8 new in `tests/round3270.test.js`). Offline only.
+
+## 3.26.0 - 2026-12-26
+
+- **Weekly summary note.** `weekSummaryNote(week, st, day, now)` sends `Last week: 840 pts` once on Monday (needs notes on). `render()` stores `state.weekSumDay`.
+- **Weekly target end note.** `weekEndNote(st, now)` sends `Weekly target: 120 pts to go` once when the weekly target is on, still short and the week ends in 24 hours; `render()` stores `state.weekEndDay`.
+- **Edge gates.** `tools/agent-gate.mjs` adds 2 checks: `weekSummaryNote` and `weekEndNote` (79 total).
+- **What's new note.** The note now reads `New in 3.26.0: weekly note · settings line · travel mode, month line`.
+- **Tests:** 1124 checks (8 new in `tests/round3260.test.js`). Offline only.
+
+## 3.25.0 - 2026-12-26
+
+- **Settings line in the popup.** `#setline` under the month line shows the active limits: `target 150 pts · weekend off · quiet 00–07`. It hides when none is on.
+- **Plan tooltip.** The `#plan` line has the title `What is left today`.
+- **What's new note.** The note now reads `New in 3.25.0: settings line · travel mode, month line · done sound`.
+- **Tests:** 1116 checks (8 new in `tests/round3250.test.js`). Offline only.
 
 ## 3.24.0 - 2026-12-26
 

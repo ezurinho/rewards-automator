@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.51.0
+// @version      3.52.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.51.0';
+    const VERSION = '3.52.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -230,9 +230,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.52.0', text: 'repo agent: changelog trim, probes, budget' },
         { v: '3.51.0', text: 'repo agent: links, fading retry, explore' },
-        { v: '3.50.0', text: 'repo agent: zip check, workflow, explore' },
-        { v: '3.49.0', text: 'repo agent: header fix, cooldown, context rates, explore' }
+        { v: '3.50.0', text: 'repo agent: zip check, workflow, explore' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -1523,6 +1523,12 @@
     // from exploration and rests exploration for 12 hours after two failed
     // tries, and keeps a test-count cache plus per-check timings so observation
     // is faster and easier to read.
+    // 3.52.0: the agent watches the size of CHANGELOG.md and moves the oldest
+    // rounds into docs/changelog-archive.md when it grows past 20,000 bytes,
+    // caps exploration at 4 low-confidence tries per day and picks the
+    // least-tried fresh kind, marks probes (retries after a cooldown) in the
+    // history and status, and shows the previous observation summary plus the
+    // last outcome in the observation.
     function createRepoAgent(env) {
         const E = env || {};
         const MODE = E.mode === 'browser' ? 'browser' : 'node';
@@ -1545,6 +1551,12 @@
         const CI_CACHE_FILE = '.agent/ci.json';
         const OBS_CACHE_FILE = '.agent/obs-cache.json';
         const CI_CACHE_MS = 15 * 60 * 1000;
+        const CHANGELOG_MAX_BYTES = 20000;
+        const CHANGELOG_TARGET_BYTES = 19000;
+        const CHANGELOG_FILE = 'CHANGELOG.md';
+        const ARCHIVE_FILE = 'docs/changelog-archive.md';
+        const EXPLORE_DAILY_MAX = 4;
+        const EXPLORE_WINDOW_MS = 24 * 3600 * 1000;
         const MEMORY_FILE = '.agent/memory.json';
         const TESTS_FILE = '.agent/tests.json';
         const TEST_COMMAND = 'node --test tests/*.test.js';
@@ -1626,6 +1638,7 @@
             fix_docs_links: 'fix docs links',
             fix_links: 'fix doc links',
             fix_workflow: 'fix CI workflow',
+            archive_changelog: 'archive old changelog rounds',
             refresh_tests: 'run the test suite',
             memory_health: 'check memory health'
         };
@@ -1785,6 +1798,7 @@
                     item.explored = true;
                     if (h.explore_reason === 'low_confidence' || h.explore_reason === 'blocked_top') item.explore_reason = h.explore_reason;
                 }
+                if (h.probe === true) item.probe = true;
                 out.history.push(item);
             });
             if (out.history.length > HISTORY_MAX) out.history = out.history.slice(-HISTORY_MAX);
@@ -1920,10 +1934,16 @@
             });
             let expTries = 0;
             let expWins = 0;
+            let probeTries = 0;
+            let probeWins = 0;
             m.history.forEach(function (h) {
                 if (h && h.explored === true) {
                     expTries += 1;
                     if (h.ok === true) expWins += 1;
+                }
+                if (h && h.probe === true) {
+                    probeTries += 1;
+                    if (h.ok === true) probeWins += 1;
                 }
             });
             return {
@@ -1934,6 +1954,7 @@
                 per_kind: perKind,
                 blocked: (m.blocked || []).slice(),
                 explored: { tries: expTries, wins: expWins, hit_rate: expTries > 0 ? round4(expWins / expTries) : 0 },
+                probes: { tries: probeTries, wins: probeWins, hit_rate: probeTries > 0 ? round4(probeWins / probeTries) : 0 },
                 last: m.history.length ? m.history[m.history.length - 1] : null
             };
         }
@@ -2466,6 +2487,81 @@
             }
             return { ok: true, changed: true, detail: detail };
         }
+        function utf8Bytes(text) {
+            let n = 0;
+            const s = String(text || '');
+            for (let i = 0; i < s.length; i += 1) {
+                const c = s.charCodeAt(i);
+                if (c < 0x80) n += 1;
+                else if (c < 0x800) n += 2;
+                else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+                    const d = s.charCodeAt(i + 1);
+                    if (d >= 0xdc00 && d <= 0xdfff) { n += 4; i += 1; } else n += 3;
+                } else n += 3;
+            }
+            return n;
+        }
+        function changelogParts(text) {
+            const parts = String(text || '').split(/(?=^## )/m);
+            const header = parts.shift() || '';
+            const sections = parts.map(function (p) {
+                const m = p.match(/^## ([0-9][0-9.]*)/);
+                return { version: m ? m[1] : '', text: p };
+            });
+            return { header: header, sections: sections };
+        }
+        function checkChangelog() {
+            const text = read(CHANGELOG_FILE);
+            if (text == null) return { name: 'changelog', ok: false, detail: JSON.stringify({ bytes: 0, max: CHANGELOG_MAX_BYTES, sections: 0, newest: '', issues: ['missing'] }) };
+            const bytes = utf8Bytes(text);
+            const parts = changelogParts(text);
+            return {
+                name: 'changelog',
+                ok: bytes <= CHANGELOG_MAX_BYTES,
+                detail: JSON.stringify({ bytes: bytes, max: CHANGELOG_MAX_BYTES, sections: parts.sections.length, newest: parts.sections.length ? parts.sections[0].version : '' })
+            };
+        }
+        function archiveChangelogPlan() {
+            const text = read(CHANGELOG_FILE);
+            if (text == null) return { ok: false, detail: 'CHANGELOG.md is missing' };
+            const bytes = utf8Bytes(text);
+            if (bytes <= CHANGELOG_MAX_BYTES) return { ok: true, changed: false, bytes: bytes, afterBytes: bytes, moved: [], detail: 'CHANGELOG.md is under the size limit (' + bytes + ' bytes)' };
+            const archive = read(ARCHIVE_FILE);
+            if (archive == null) return { ok: false, detail: 'docs/changelog-archive.md is missing' };
+            const parts = changelogParts(text);
+            const sections = parts.sections.slice();
+            const moved = [];
+            while (sections.length > 1 && utf8Bytes(parts.header + sections.map(function (s) { return s.text; }).join('')) > CHANGELOG_TARGET_BYTES) {
+                moved.unshift(sections.pop());
+            }
+            if (!moved.length) return { ok: false, detail: 'CHANGELOG.md is over the limit and has no old rounds to move' };
+            const nextChangelog = parts.header + sections.map(function (s) { return s.text; }).join('');
+            const aparts = changelogParts(archive);
+            const oldest = sections[sections.length - 1].version;
+            const intro = aparts.header.replace(/Rounds before [0-9][0-9.]*, newest first\./, 'Rounds before ' + oldest + ', newest first.');
+            const movedText = moved.map(function (s) {
+                return s.text.endsWith('\n\n') ? s.text : s.text.replace(/\n*$/, '\n\n');
+            }).join('');
+            const nextArchive = intro + movedText + aparts.sections.map(function (s) { return s.text; }).join('');
+            const movedNames = moved.map(function (s) { return s.version; });
+            const afterBytes = utf8Bytes(nextChangelog);
+            return {
+                ok: true, changed: true, bytes: bytes, afterBytes: afterBytes, moved: movedNames,
+                changelog: nextChangelog, archive: nextArchive,
+                summary: movedNames.join(', ') + ' to docs/changelog-archive.md (' + bytes + ' -> ' + afterBytes + ' bytes)'
+            };
+        }
+        function actArchiveChangelog(dryRun) {
+            const plan = archiveChangelogPlan();
+            if (!plan.ok) return { ok: false, changed: false, detail: plan.detail };
+            if (!plan.changed) return { ok: true, changed: false, detail: plan.detail };
+            if (dryRun) return { ok: true, changed: true, detail: 'would move ' + plan.summary };
+            const w1 = writeIfChanged(CHANGELOG_FILE, plan.changelog, false);
+            if (!w1.ok) return w1;
+            const w2 = writeIfChanged(ARCHIVE_FILE, plan.archive, false);
+            if (!w2.ok) return { ok: false, changed: true, detail: 'updated CHANGELOG.md; ' + w2.detail };
+            return { ok: true, changed: true, detail: 'moved ' + plan.summary };
+        }
         function checkReadmeTruth(version, cache) {
             const readme = read('README.md') || '';
             const testsCount = countTests(cache);
@@ -2648,7 +2744,10 @@
                 blocked: (m.blocked || []).length,
                 active_blocks: active,
                 probes_due: probes,
-                next_probe: next
+                next_probe: next,
+                explored: st.explored,
+                probes: st.probes,
+                last: st.last
             };
         }
         function observe(options) {
@@ -2685,13 +2784,14 @@
                     return {
                         version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps, memory: memInfo,
                         timestamp: iso(ms), elapsed_ms: Math.max(0, nowMs() - started), summary: summarizeChecks(checks),
-                        timings: timings, cache: emptyCache
+                        timings: timings, cache: emptyCache, previous: null
                     };
                 }
                 const obsCacheRaw = read(OBS_CACHE_FILE);
                 let obsPrev = null;
                 try { obsPrev = obsCacheRaw ? JSON.parse(obsCacheRaw) : null; } catch (e) { obsPrev = null; }
                 const countCache = { prev: obsPrev && obsPrev.tests ? obsPrev : null, next: null, stats: null };
+                const previous = obsPrev && obsPrev.previous && typeof obsPrev.previous === 'object' ? obsPrev.previous : null;
                 const saved = readSavedTests();
                 if (saved) {
                     tests.total = saved.total;
@@ -2711,6 +2811,7 @@
                 timed('gates', function () { return checkGates(version); });
                 timed('docs', function () { return checkDocs(version); });
                 timed('links', function () { return checkLinks(); });
+                timed('changelog', function () { return checkChangelog(); });
                 timed('readme', function () { return checkReadmeTruth(version, countCache); });
                 timed('english', function () { return checkEnglish(version); });
                 timed('tests', function () {
@@ -2735,10 +2836,14 @@
                 });
                 const depsInfo = readDeps();
                 const cacheInfo = countCache.stats ? { tests_files: countCache.stats.files, tests_cached: countCache.stats.cached, tests_read: countCache.stats.read } : emptyCache;
+                const summary = summarizeChecks(checks);
+                const elapsed = Math.max(0, nowMs() - started);
                 if (opts.saveCache !== false && MODE === 'node' && typeof E.write === 'function' && typeof E.stat === 'function' && countCache.next) {
-                    const same = obsPrev && obsPrev.version === 1 && obsPrev.tests && JSON.stringify(obsPrev.tests) === JSON.stringify(countCache.next.tests);
-                    if (!same) {
-                        try { E.write(OBS_CACHE_FILE, JSON.stringify({ version: 1, at: iso(ms), tests: countCache.next.tests }, null, 2) + '\n'); } catch (e) { /* cache is optional */ }
+                    const nextPrevious = { at: iso(ms), version: version, total: summary.total, ok: summary.ok, failed: summary.failed.slice(0, 10), elapsed_ms: elapsed };
+                    const sameTests = obsPrev && obsPrev.version === 1 && obsPrev.tests && JSON.stringify(obsPrev.tests) === JSON.stringify(countCache.next.tests);
+                    const samePrev = obsPrev && obsPrev.previous && JSON.stringify(obsPrev.previous) === JSON.stringify(nextPrevious);
+                    if (!sameTests || !samePrev) {
+                        try { E.write(OBS_CACHE_FILE, JSON.stringify({ version: 1, at: iso(ms), tests: countCache.next.tests, previous: nextPrevious }, null, 2) + '\n'); } catch (e) { /* cache is optional */ }
                     }
                 }
                 return {
@@ -2754,10 +2859,11 @@
                     deps: depsInfo,
                     memory: memInfo,
                     timestamp: iso(ms),
-                    elapsed_ms: Math.max(0, nowMs() - started),
-                    summary: summarizeChecks(checks),
+                    elapsed_ms: elapsed,
+                    summary: summary,
                     timings: timings,
-                    cache: cacheInfo
+                    cache: cacheInfo,
+                    previous: previous
                 };
             } finally {
                 readCache = prevCache;
@@ -2807,6 +2913,7 @@
                 }
             }
             if (failed('links')) add('fix_links', 'links', 'docs have broken local links: ' + detailOf('links'), 0.75, 'every local docs link exists');
+            if (failed('changelog')) add('archive_changelog', 'changelog', 'CHANGELOG.md is over the size limit: ' + detailOf('changelog'), 0.74, 'CHANGELOG.md stays under ' + CHANGELOG_MAX_BYTES + ' bytes');
             if (failed('english')) add('fix_english', 'english', 'Spanish words or accents in the docs: ' + detailOf('english'), 0.78, 'the docs use simple English');
             if (failed('gates')) add('refresh_gates', 'gates', 'the Edge gate files are stale: ' + detailOf('gates'), 0.72, 'agent-gate.json and popup-gate.json match ' + obs.version);
             if (MODE === 'node' && !E.noTests) {
@@ -3211,6 +3318,7 @@
                 if (kind === 'fix_docs_links') return actFixDocsLinks(dryRun);
                 if (kind === 'fix_links') return actFixLinks(dryRun);
                 if (kind === 'fix_workflow') return actFixWorkflow(dryRun);
+                if (kind === 'archive_changelog') return actArchiveChangelog(dryRun);
                 if (kind === 'refresh_tests') return actRefreshTests(dryRun);
                 if (kind === 'memory_health') return actMemoryHealth(dryRun);
                 return { ok: false, changed: false, detail: 'unknown action kind: ' + kind };
@@ -3277,6 +3385,7 @@
                 rec.explored = true;
                 if (c.explore_reason === 'low_confidence' || c.explore_reason === 'blocked_top') rec.explore_reason = c.explore_reason;
             }
+            if (c.probe === true) rec.probe = true;
             mem.history.push(rec);
             if (mem.history.length > HISTORY_MAX) mem.history = mem.history.slice(-HISTORY_MAX);
             if (!ok) {
@@ -3313,6 +3422,23 @@
             if (!lastTs) return true;
             return ((atMs == null ? nowMs() : atMs) - lastTs) < EXPLORE_REST_MS;
         }
+        function explorationsInWindow(mem, atMs) {
+            const at = atMs == null ? nowMs() : atMs;
+            const hist = mem && Array.isArray(mem.history) ? mem.history : [];
+            let n = 0;
+            hist.forEach(function (h) {
+                if (!h || h.explored !== true || h.explore_reason !== 'low_confidence') return;
+                const t = Date.parse(h.ts);
+                if (!Number.isFinite(t)) return;
+                const age = at - t;
+                if (age >= 0 && age < EXPLORE_WINDOW_MS) n += 1;
+            });
+            return n;
+        }
+        function explorationBudget(mem, atMs) {
+            const used = explorationsInWindow(mem, atMs);
+            return { used: used, max: EXPLORE_DAILY_MAX, left: Math.max(0, EXPLORE_DAILY_MAX - used) };
+        }
         function chooseOpen(open, mem, blockedTop) {
             if (!open.length) return { chosen: null, reason: null };
             const top = open[0];
@@ -3320,13 +3446,18 @@
             const topTries = (mem.stats[top.kind] && Number(mem.stats[top.kind].tries)) || 0;
             if (topTries < EXPLORE_TRIES) return { chosen: top, reason: null };
             if (exploreResting(mem, nowMs())) return { chosen: top, reason: null };
+            if (explorationBudget(mem, nowMs()).left <= 0) return { chosen: top, reason: null };
+            let best = null;
+            let bestTries = 0;
             for (let i = 1; i < open.length; i += 1) {
                 const c = open[i];
                 if (c.kind === top.kind) continue;
                 const tries = (mem.stats[c.kind] && Number(mem.stats[c.kind].tries)) || 0;
                 if (tries > EXPLORE_MAX_TRIES) continue;
-                if (c.score >= round4(top.score * EXPLORE_RATIO)) return { chosen: c, reason: 'low_confidence' };
+                if (c.score < round4(top.score * EXPLORE_RATIO)) continue;
+                if (!best || tries < bestTries || (tries === bestTries && c.score > best.score)) { best = c; bestTries = tries; }
             }
+            if (best) return { chosen: best, reason: 'low_confidence' };
             return { chosen: top, reason: null };
         }
         function run_cycle(options) {
@@ -3344,7 +3475,7 @@
             const chosen = pick.chosen;
             const exploreReason = pick.reason;
             const explored = !!chosen && candidates.length > 0 && candidates[0].id !== chosen.id;
-            const memoryOut = function (st) { return { hit_rate: st.hit_rate, confidence: st.confidence, per_kind: st.per_kind, blocked: st.blocked, explored: st.explored }; };
+            const memoryOut = function (st) { return { hit_rate: st.hit_rate, confidence: st.confidence, per_kind: st.per_kind, blocked: st.blocked, explored: st.explored, probes: st.probes }; };
             if (dryRun) {
                 const lineText = lineFor(memory, chosen ? chosen.title : 'nothing to do');
                 const st = statusFrom(memory);
@@ -3376,7 +3507,9 @@
             }
             const actOpts = Object.assign({}, opts, { observation: observation });
             const result = act(chosen, actOpts);
-            const st = learn(Object.assign({}, chosen, { explored: explored, explore_reason: exploreReason }), result);
+            const blockHit = findBlock(memory, chosen.kind, chosen.context);
+            const probe = !!blockHit && !blockActive(blockHit, now);
+            const st = learn(Object.assign({}, chosen, { explored: explored, explore_reason: exploreReason, probe: probe }), result);
             return {
                 observation: observation,
                 candidates: candidates,
@@ -3465,6 +3598,7 @@
                 return round4(retryDampen(lastOutcome(loadMemory(), kind, String(context == null ? '' : context)), atMs));
             },
             explore_resting: function (atMs) { return exploreResting(loadMemory(), atMs); },
+            exploration_budget: function (atMs) { return explorationBudget(loadMemory(), atMs); },
             is_blocked: function (kind, context, atMs) {
                 return blockActive(findBlock(loadMemory(), kind, String(context == null ? '' : context)), atMs);
             },

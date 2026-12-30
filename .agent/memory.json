@@ -2,38 +2,38 @@
   "version": 1,
   "stats": {
     "memory_health": {
-      "wins": 4,
+      "wins": 5,
       "losses": 0,
-      "tries": 4,
+      "tries": 5,
       "streak": 0,
-      "win_streak": 2,
-      "last": "2026-12-30T09:07:05.532Z",
+      "win_streak": 3,
+      "last": "2026-12-30T18:33:27.550Z",
       "contexts": {
         "memory": {
-          "wins": 3,
+          "wins": 4,
           "losses": 0,
-          "tries": 3,
+          "tries": 4,
           "streak": 0,
-          "win_streak": 2,
-          "last": "2026-12-30T09:07:05.532Z"
+          "win_streak": 3,
+          "last": "2026-12-30T18:33:27.550Z"
         }
       }
     },
     "refresh_tests": {
-      "wins": 2,
+      "wins": 3,
       "losses": 1,
-      "tries": 3,
+      "tries": 4,
       "streak": 0,
-      "win_streak": 1,
-      "last": "2026-12-30T09:07:00.891Z",
+      "win_streak": 2,
+      "last": "2026-12-30T18:24:18.752Z",
       "contexts": {
         "tests": {
-          "wins": 2,
+          "wins": 3,
           "losses": 1,
-          "tries": 3,
+          "tries": 4,
           "streak": 0,
-          "win_streak": 1,
-          "last": "2026-12-30T09:07:00.891Z"
+          "win_streak": 2,
+          "last": "2026-12-30T18:24:18.752Z"
         }
       }
     },
@@ -70,6 +70,24 @@
           "streak": 0,
           "win_streak": 1,
           "last": "2026-12-30T09:01:02.267Z"
+        }
+      }
+    },
+    "archive_changelog": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "streak": 0,
+      "win_streak": 1,
+      "last": "2026-12-30T11:31:53.480Z",
+      "contexts": {
+        "changelog": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "streak": 0,
+          "win_streak": 1,
+          "last": "2026-12-30T11:31:53.480Z"
         }
       }
     }
@@ -145,6 +163,30 @@
       "kind": "memory_health",
       "context": "memory",
       "score": 0.1661,
+      "ok": true,
+      "detail": "memory is clean"
+    },
+    {
+      "ts": "2026-12-30T11:31:53.480Z",
+      "kind": "archive_changelog",
+      "context": "changelog",
+      "score": 0.4625,
+      "ok": true,
+      "detail": "moved 3.27.0, 3.26.0, 3.25.0 to docs/changelog-archive.md (20514 -> 18915 bytes)"
+    },
+    {
+      "ts": "2026-12-30T18:24:18.752Z",
+      "kind": "refresh_tests",
+      "context": "tests",
+      "score": 0.4183,
+      "ok": true,
+      "detail": "ran 1366 tests: 1366 passed, 0 failed"
+    },
+    {
+      "ts": "2026-12-30T18:33:27.550Z",
+      "kind": "memory_health",
+      "context": "memory",
+      "score": 0.1708,
       "ok": true,
       "detail": "memory is clean"
     }

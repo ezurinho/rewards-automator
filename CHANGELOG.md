@@ -1,4 +1,12 @@
 # Changelog
+## 3.52.0 - 2026-12-30
+
+- **Repo agent changelog budget.** New `changelog` check: `CHANGELOG.md` must stay at 20,000 bytes or less (`CHANGELOG_MAX_BYTES`). New `archive_changelog` action: when it grows past the limit, the oldest rounds move to `docs/changelog-archive.md` (newest first, intro updated) until `CHANGELOG.md` is under 19,000 bytes (`CHANGELOG_TARGET_BYTES`). Safe, dry-run and idempotent (base 0.74). The existing `links` check and `fix_links` action stay as before.
+- **Sharper exploration rules.** Exploration has a budget of 4 low-confidence tries per rolling 24 hours (`EXPLORE_DAILY_MAX = 4`, `EXPLORE_WINDOW_MS = 24 h`), and when several fresh kinds qualify it picks the least-tried one first.
+- **Better learning.** A retry after a cooldown is marked `probe: true` in the history; `status()` and the CLI report the probe hit rate (`probes`).
+- **More useful observation.** The observation adds a `previous` summary (last saved total, ok, failed checks and elapsed time) and `memory` adds `explored`, `probes` and `last`.
+- **Tests:** 1366 checks (14 new in `tests/round3520.test.js`). Offline only.
+
 ## 3.51.0 - 2026-12-30
 
 - **Repo agent doc links.** `checkLinks` checks every local markdown link in `docs/**/*.md`; `fix_links` rewrites a root-relative target to the right relative path (anchors stay) or turns a dead link into its label text. Safe and idempotent (base 0.75).
@@ -167,24 +175,3 @@
 - **What's new note.** The note now reads `New in 3.28.0: yesterday delta · goal note · weekly note`.
 - **Tests:** 1140 checks (8 new in `tests/round3280.test.js`). Offline only.
 
-## 3.27.0 - 2026-12-26
-
-- **Goal note.** `goalNote(reached, goal, st, day)` returns `Goal reached: <goal title>` once when the goal is reached (notes on). `render()` stores `state.goalDoneDay`.
-- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `goalNote` (80 total).
-- **What's new note.** The note now reads `New in 3.27.0: goal note · weekly note · settings line`.
-- **Tests:** 1132 checks (8 new in `tests/round3270.test.js`). Offline only.
-
-## 3.26.0 - 2026-12-26
-
-- **Weekly summary note.** `weekSummaryNote(week, st, day, now)` sends `Last week: 840 pts` once on Monday (needs notes on). `render()` stores `state.weekSumDay`.
-- **Weekly target end note.** `weekEndNote(st, now)` sends `Weekly target: 120 pts to go` once when the weekly target is on, still short and the week ends in 24 hours; `render()` stores `state.weekEndDay`.
-- **Edge gates.** `tools/agent-gate.mjs` adds 2 checks: `weekSummaryNote` and `weekEndNote` (79 total).
-- **What's new note.** The note now reads `New in 3.26.0: weekly note · settings line · travel mode, month line`.
-- **Tests:** 1124 checks (8 new in `tests/round3260.test.js`). Offline only.
-
-## 3.25.0 - 2026-12-26
-
-- **Settings line in the popup.** `#setline` under the month line shows the active limits: `target 150 pts · weekend off · quiet 00–07`. It hides when none is on.
-- **Plan tooltip.** The `#plan` line has the title `What is left today`.
-- **What's new note.** The note now reads `New in 3.25.0: settings line · travel mode, month line · done sound`.
-- **Tests:** 1116 checks (8 new in `tests/round3250.test.js`). Offline only.
