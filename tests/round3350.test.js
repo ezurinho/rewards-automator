@@ -27,12 +27,12 @@ const extractFn = (name) => {
 const mileLib = () => new Function(extractFn('streakMilestone') + '\nreturn streakMilestone;')();
 
 test('3.35.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.50\.0/);
-  assert.match(source, /const VERSION = '3\.50\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.51\.0/);
+  assert.match(source, /const VERSION = '3\.51\.0';/);
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
   assert.equal(whats.length, 3);
-  assert.deepEqual(whats.map((w) => w.v), ['3.50.0', '3.49.0', '3.48.0']);
-  assert.equal(whats[0].text, 'repo agent: zip check, workflow, explore');
+  assert.deepEqual(whats.map((w) => w.v), ['3.51.0', '3.50.0', '3.49.0']);
+  assert.equal(whats[0].text, 'repo agent: links, fading retry, explore');
 });
 
 test('3.35.0: streakMilestone: the marks and the seen value', () => {
@@ -58,16 +58,16 @@ test('3.35.0: the render sends the milestone note and the agent exports it', () 
 });
 
 test('3.35.0: the extension version is 3.39.0 everywhere and the popup what\'s new', () => {
-  assert.match(ext('manifest.json'), /"version": "3\.50\.0"/);
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.50\.0';/);
-  assert.match(ext('popup.js'), /let version = '3\.50\.0';/);
-  assert.match(ext('popup.html'), /id="ver">v3\.50\.0</);
-  assert.match(ext('update.js'), /let version = '3\.50\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.50\.0/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.50\.0/);
+  assert.match(ext('manifest.json'), /"version": "3\.51\.0"/);
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.51\.0';/);
+  assert.match(ext('popup.js'), /let version = '3\.51\.0';/);
+  assert.match(ext('popup.html'), /id="ver">v3\.51\.0</);
+  assert.match(ext('update.js'), /let version = '3\.51\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.51\.0/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.51\.0/);
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension userscript copy is current');
   const js = ext('popup.js');
-  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\n\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \},\n\s*\{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \}\n\];/);
+  assert.match(js, /const FALLBACK_WHATS_NEW = \[\n\s*\{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\n\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\n\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \}\n\];/);
 });
 
 test('3.35.0: the docs cover 3.39.0', () => {
@@ -77,9 +77,9 @@ test('3.35.0: the docs cover 3.39.0', () => {
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.35.0.md'), 'utf8');
   assert.match(readme, /\*\*Streak milestone note\*\* \(3\.35\.0\)/);
-  assert.match(readme, /## What 3\.50\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.50\.0\.zip/);
-  assert.match(changelog, /## 3\.50\.0 - 2026-12-29/);
+  assert.match(readme, /## What 3\.51\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.51\.0\.zip/);
+  assert.match(changelog, /## 3\.51\.0 - 2026-12-30/);
   assert.match(changelog, /streakMilestone\(days, seen\)/);
   assert.match(safety, /## The streak milestone note/);
   assert.match(agentDoc, /## The streak milestone note \(3\.35\.0\)/);
@@ -88,21 +88,21 @@ test('3.35.0: the docs cover 3.39.0', () => {
 
 test('3.35.0: the Edge gate covers the milestone', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.50\.0'/);
+  assert.match(gate, /A\.version === '3\.51\.0'/);
   assert.match(gate, /add\('streakMilestone', smA === 100 && smB === 0 && smC === 30 && smD === 0 && smE === 365 && smF === 0,/);
-  assert.match(gate, /wWhats === '3\.50\.0:repo agent: zip check, workflow, explore\|3\.49\.0:repo agent: header fix, cooldown, context rates, explore\|3\.48\.0:repo agent: observe, decide, act, learn'/);
+  assert.match(gate, /wWhats === '3\.51\.0:repo agent: links, fading retry, explore\|3\.50\.0:repo agent: zip check, workflow, explore\|3\.49\.0:repo agent: header fix, cooldown, context rates, explore'/);
 });
 
 test('3.35.0: the popup gate and the package cover 3.35.0', () => {
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.50\.0'/);
-  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.50\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: zip check, workflow, explore'/);
+  assert.match(popup, /payload\.version === '3\.51\.0'/);
+  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.51\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: links, fading retry, explore'/);
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
-  assert.match(readme, /rewards-automator-extension-3\.50\.0\.zip/);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.50.0.zip');
+  assert.match(readme, /rewards-automator-extension-3\.51\.0\.zip/);
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.51.0.zip');
   assert.ok(fs.existsSync(zip), '_rel has the 3.39.0 extension zip');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.50\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.51\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.34.0.zip')), false, 'the old zip is gone');
@@ -110,7 +110,7 @@ test('3.35.0: the popup gate and the package cover 3.35.0', () => {
 
 test('3.35.0: the what\'s new note stays short', () => {
   const whats = new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
-  const note = 'New in 3.50.0: ' + whats.map((w) => w.text).join(' · ');
+  const note = 'New in 3.51.0: ' + whats.map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.50.0: repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn');
+  assert.equal(note, 'New in 3.51.0: repo agent: links, fading retry, explore · repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore');
 });

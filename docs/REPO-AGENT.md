@@ -1,6 +1,6 @@
 # The repo agent
 
-Rewards Automator 3.50.0 has a repo agent: a small autonomous agent that keeps the repository healthy. It has no LLM, no API key and no network calls to Bing or Rewards. It is not the in-script AI agent (that one is in [AGENT.md](AGENT.md)); the repo agent works on the repo itself: version copies, build, userscript header, checksums, the extension package, the CI workflow, Edge gate files, docs, README facts, English, tests and memory.
+Rewards Automator 3.51.0 has a repo agent: a small autonomous agent that keeps the repository healthy. It has no LLM, no API key and no network calls to Bing or Rewards. It is not the in-script AI agent (that one is in [AGENT.md](AGENT.md)); the repo agent works on the repo itself: version copies, build, userscript header, checksums, the extension package, the CI workflow, Edge gate files, docs, docs folder links, README facts, English, tests and memory.
 
 It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, **ACT**, **LEARN**.
 
@@ -20,6 +20,7 @@ It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, *
   - `workflow` (3.50.0, `checkWorkflow`): `.github/workflows/check.yml` has the name `check`, the `push` on `main`, `pull_request` and `workflow_dispatch` triggers, Node 22 and the syntax, checksum, staging copy, header, test and browser steps.
   - `gates` (3.49.0): `agent-gate.json` and `popup-gate.json` parse, their `version` is the current version, `ok` is true and every check in them is ok.
   - `docs`: `docs/research/round-<version>.md` exists and names the round, the `docs/changes.md` section, the `CHANGELOG.md` section, the `docs/features.md` row, `docs/REPO-AGENT.md`, the README `Repo agent` section and every local README link exist.
+  - `links` (3.51.0, `checkLinks`): every local markdown link in `docs/**/*.md` resolves to a real file. Anchors (`#part`) are ignored, images and external links are skipped, and each broken link reports the file, the raw target and the right relative target as a hint when the target exists from the repo root.
   - `readme`: README facts match the repo: the zip name, the latest round, the metadata version, the test count and the research range.
   - `english`: the main docs have no Spanish words or accents.
   - `tests`: the saved test run has no failures.
@@ -30,10 +31,14 @@ It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, *
 - `deps`: dependency signals from `package.json` when the repo has one; this repo has no manifest, so all counts are 0.
 - `timestamp`: ISO 8601 UTC.
 - `elapsed_ms` (3.49.0): how long the observation took.
-- `summary` (3.49.0): `{ total, ok, failed }` from the checks (14 checks in Node mode).
+- `summary` (3.49.0): `{ total, ok, failed }` from the checks (15 checks in Node mode).
 - `memory` (3.50.0): `{ hit_rate, confidence, blocked, active_blocks, probes_due, next_probe }` from the memory file and the current time, so the observation says how many blocks are active and when the next probe is due.
+- `timings` (3.51.0): milliseconds spent in each check (`{ version, whats_new, build, header, checksums, extension, workflow, gates, docs, links, readme, english, tests, memory, ci }`).
+- `cache` (3.51.0): `{ tests_files, tests_cached, tests_read }` for the test-count cache.
 
 Observation is faster (3.49.0): reads are cached for one observation (each file is read once), the build check runs in memory, and the `gh` CI state is cached in `.agent/ci.json` (gitignored) for 15 minutes. `--no-network` or `env.noNetwork` skips the `gh` lookup. A dry run reads the cache but never writes it. The CLI env also provides `readBytes` (3.50.0) for the zip check; when it is missing the zip part of the `extension` check is skipped.
+
+The test-count cache (3.51.0) lives in `.agent/obs-cache.json` (gitignored): each test file's count is keyed by its size and mtime, so a warm observation reads no test files and only re-reads files that changed. It needs `env.stat` (the CLI provides `stat`); without it, counts are read from the files as before. The observation reports `timings` per check and `cache` counts, and a dry run never writes the cache.
 
 In the page the agent runs a light observation: the running version, the what's new list, the extension version (`window.__RA_EXT__`) and the memory.
 
@@ -49,7 +54,7 @@ The score is:
 score = base * (0.25 + 0.75 * effective_rate) * retry
 ```
 
-It is the same `base * (0.25 + 0.75 * rate(kind))` formula from 3.48.0, with the context-aware and recency-weighted `effective_rate` in place of `rate(kind)`. `retry` is `RETRY_DAMPEN = 0.85` when the last act of that kind and scope failed (3.50.0), and 1 otherwise, so a just-failed action is retried only when nothing better is open.
+It is the same `base * (0.25 + 0.75 * rate(kind))` formula from 3.48.0, with the context-aware and recency-weighted `effective_rate` in place of `rate(kind)`. `retry` is `RETRY_DAMPEN = 0.85` when the last act of that kind and scope failed (3.50.0), and 1 otherwise, so a just-failed action is retried only when nothing better is open. Since 3.51.0 the damp fades with time: `retry = 1 - (1 - 0.85) * 0.5 ^ (age / RETRY_HALF_LIFE_MS)` with a 24-hour half-life, so it is 0.85 right after the failure, 0.925 after one day and 0.9625 after two days.
 
 - `rate(kind) = (wins + 1) / (wins + losses + 2)` (Laplace prior, starts at 0.5).
 - `context_rate(kind, context)`: the same Laplace formula over the stats of that kind and scope; an unseen scope uses `rate(kind)`.
@@ -57,7 +62,7 @@ It is the same `base * (0.25 + 0.75 * rate(kind))` formula from 3.48.0, with the
 - `recent_rate`: the last 10 acts of the kind (or of the kind and scope when it has history), with weight `RECENT_DECAY = 0.8` per older act and `0.5 ^ (age / 14 days)` for time (3.50.0, `RECENT_HALF_LIFE_MS`): `(weighted_wins + 1) / (weighted_sum + 2)`. An old win fades even while it is still inside the last 10 acts.
 - `effective_rate = 0.5 * blend_rate + 0.5 * recent_rate`.
 
-Ties break by `base`, then `kind`. Near-tie exploration (3.50.0): when the top open candidate comes from a well-known kind (6 tries or more, `EXPLORE_TRIES`) and another open candidate of a different kind has 1 try or fewer (`EXPLORE_MAX_TRIES`) and at least 85% of the top score (`EXPLORE_RATIO`), `run_cycle` runs the little-used action and reports `explored: true`, `explore_reason: 'low_confidence'`. The rules:
+Ties break by `base`, then `kind`. Near-tie exploration (3.50.0): when the top open candidate comes from a well-known kind (6 tries or more, `EXPLORE_TRIES`) and another open candidate of a different kind has 1 try or fewer (`EXPLORE_MAX_TRIES`) and at least 85% of the top score (`EXPLORE_RATIO`), `run_cycle` runs the little-used action and reports `explored: true`, `explore_reason: 'low_confidence'`. Exploration rests (3.51.0) when the last two low-confidence explorations both failed and the newest one is less than 12 hours old (`EXPLORE_FAIL_STREAK = 2`, `EXPLORE_REST_MS`); a successful exploration resets the rest. The rules:
 
 | Failing check | Action kind | Base |
 |---|---|---|
@@ -73,6 +78,7 @@ Ties break by `base`, then `kind`. Near-tie exploration (3.50.0): when the top o
 | `gates` | `refresh_gates` | 0.72 |
 | `docs` (research note missing) | `add_research_note` | 0.65 |
 | `docs` (broken local README link, 3.50.0) | `fix_docs_links` | 0.7 |
+| `links` (broken local docs link, 3.51.0) | `fix_links` | 0.75 |
 | `tests` (saved result has failures) | `refresh_tests` | 0.82 |
 | `tests` (no saved result or older than 24 h) | `refresh_tests` | 0.6 |
 | `memory` | `memory_health` | 0.4 |
@@ -93,6 +99,7 @@ When nothing needs a fix, the agent still checks memory health (`memory_health`,
 - `add_research_note`: writes `docs/research/round-<version>.md` from the observation when it is missing.
 - `fix_english`: replaces Spanish leftovers in the main docs with simple English.
 - `fix_docs_links` (3.50.0): turns a broken local markdown link in `README.md` into its label text (images and external links are left alone).
+- `fix_links` (3.51.0): repairs broken local markdown links in `docs/**/*.md`. When the target exists from the repo root, the link is rewritten to the right relative path from that file (the anchor stays, e.g. `docs/APPEAL.md` -> `APPEAL.md` in `docs/changes.md`); otherwise the link becomes its label text. Images and external links are left alone. Idempotent.
 - `fix_workflow` (3.50.0): restores the canonical `.github/workflows/check.yml` when a required trigger or step is missing. Safe and idempotent.
 - `refresh_tests`: runs `node --test tests/*.test.js` and saves the result in `.agent/tests.json`.
 - `memory_health`: normalizes the memory file, drops blocks whose cooldown ended more than 7 days ago (`STALE_BLOCK_MS`) and empty scopes, and reports `pruned N stale blocks` when it drops any.
@@ -104,15 +111,16 @@ The agent never publishes a release, never force-pushes, never deletes user data
 `learn(candidate, result)` saves every outcome to the memory file and returns the new summary.
 
 - `stats[kind]`: `tries + 1`, `wins + 1` or `losses + 1`, `last` time, `streak` (consecutive failures of the kind, reset to 0 on a success), `win_streak` (3.50.0: consecutive wins of the kind, reset to 0 on a failure) and `contexts[context]` with the same counters per scope (including its own `streak` and `win_streak`).
-- `history`: one record per act `{ ts, kind, context, score, ok, detail }`, capped at 200 newest entries.
+- `history`: one record per act `{ ts, kind, context, score, ok, detail }`, capped at 200 newest entries. Explored acts add `explored: true` and `explore_reason` (3.51.0).
 - A failed act counts consecutive failures for `(kind, context)`. When an action has failed twice in a row, the pair goes to `blocked` with `{ kind, context, failures, since, until }`.
 - Cooldown (3.49.0): `until = now + min(48 h, 6 h * 2^(failures - 2))`, so 6 hours after the second failure, 12 after the third, 24 after the fourth and 48 hours from the fifth. While the cooldown runs the pair is skipped; when it ends the agent probes it once. A success clears the count and removes the block.
 - `hit_rate()` = total wins / total tries (0 when there are no tries).
-- `confidence` = `tries / (tries + 4)` per kind and overall (0 when there are no tries). `status()` also returns `contexts_detail` per kind (3.50.0): wins, losses, tries, last time, rate, recent rate, confidence, failure streak and win streak for each scope, plus `win_streak` per kind.
+- `confidence` = `tries / (tries + 4)` per kind and overall (0 when there are no tries). `status()` also returns `contexts_detail` per kind (3.50.0): wins, losses, tries, last time, rate, recent rate, confidence, failure streak and win streak for each scope, plus `win_streak` per kind. `status()` adds `explored: { tries, wins, hit_rate }` (3.51.0) over the explored history entries.
+- Retry dampen fades with time (3.51.0, see DECIDE) and exploration rests for 12 hours after two failed low-confidence tries (3.51.0).
 
 `run_cycle(options)` runs OBSERVE, DECIDE, skips blocked candidates (and expired blocks are probes), acts the best open one, LEARNs and returns:
 
-`{ observation, candidates, chosen, explored, explore_reason, skipped_blocked, result, memory: { hit_rate, confidence, per_kind, blocked }, report_line }`
+`{ observation, candidates, chosen, explored, explore_reason, skipped_blocked, result, memory: { hit_rate, confidence, per_kind, blocked, explored }, report_line }`
 
 - `explored` is true when the top-ranked candidate was blocked and a lower-ranked open action ran, or when the near-tie exploration rule picked a little-used action.
 - `explore_reason` (3.50.0) is `'blocked_top'`, `'low_confidence'` or `null`.
@@ -166,12 +174,12 @@ node tools/agent-cli.mjs reset-memory
 ```
 
 - `run`: one full cycle. With `--json` it prints the full report. `--dry-run` reports without acting or learning. `--no-tests` skips the test suite candidate. `--no-network` skips the `gh` CI lookup (fast, offline).
-- `status`: the memory summary: the line, hit rate, overall confidence, per-kind stats (rate, confidence, recent rate, failure and win streak, and the per-scope confidence in brackets), blocked list with `until`, last history entry and memory path.
+- `status`: the memory summary: the line, hit rate, overall confidence, per-kind stats (rate, confidence, recent rate, failure and win streak, and the per-scope confidence in brackets), the exploration hit rate (`explored: wins/tries (NN%)`), blocked list with `until`, last history entry and memory path.
 - `reset-memory`: archives the old memory to `.agent/memory.archive-<timestamp>.json` and starts fresh.
 - `--root <dir>` and `--memory <file>` point the CLI at another checkout or memory file.
 - Child processes run with `windowsHide: true`: no window ever opens.
 
-The same core is `src/35-repo-agent.js` (built into the userscript). The Node CLI imports it directly, so the CLI and the page share the same rules, actions, schema and line format.
+The same core is `src/35-repo-agent.js` (built into the userscript). The Node CLI imports it directly, so the CLI and the page share the same rules, actions, schema and line format. The CLI env also provides `stat` (size and mtime) for the test-count cache and `readBytes` for the zip check.
 
 ## Panel and popup line
 
@@ -190,3 +198,5 @@ Hovering the line shows the confidence summary (3.49.0): `confidence 20% · memo
 `tests/round3490.test.js` proves the 3.49.0 improvements: the header check and `fix_header`, the gates check and `refresh_gates` (including honest failure), context-aware rates, the recency-weighted rate, the failure streak and per-kind confidence, the cooldown and the probe, the explored lower-ranked action, the faster observation (in-memory build check, read cache, summary, CI cache), the real actions on a repo copy, the CLI status with confidence, old memory compatibility and the panel, popup, docs and gates.
 
 `tests/round3500.test.js` proves the 3.50.0 improvements: the `extension` check (manifest fields, referenced files and a stale zip caught by CRC32) and `refresh_extension` re-checking the package, the `workflow` check and `fix_workflow` (dry-run, restore and idempotent), `fix_docs_links`, retry dampening, the time-faded recency rate, near-tie exploration, win streaks, per-scope confidence in `status` and the CLI text, `memory_health` pruning stale blocks, the observation `memory` summary, the real actions on a repo copy, the real CLI cycle and the docs, gates and package.
+
+`tests/round3510.test.js` proves the 3.51.0 improvements: the `links` check and `fix_links` (root-relative rewrite, dead link unlinked, anchors, images and external links untouched, dry-run and idempotent), the time-faded retry damp, explored history and the `status` exploration summary, the exploration rest after two failed tries, the observation `timings` and `cache` counts, the test-count cache (warm observation reads no test files, changed files are re-read), the CLI `status` text and the docs, gates and package.

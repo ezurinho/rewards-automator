@@ -1,4 +1,11 @@
 # Changelog
+## 3.51.0 - 2026-12-30
+
+- **Repo agent doc links.** `checkLinks` checks every local markdown link in `docs/**/*.md`; `fix_links` rewrites a root-relative target to the right relative path (anchors stay) or turns a dead link into its label text. Safe and idempotent (base 0.75).
+- **Fading retries and exploration rest.** The 0.85 retry damp fades with a 24-hour half-life (`RETRY_HALF_LIFE_MS`, 0.925 after one day). Exploration outcomes are saved (`explored`, `explore_reason`), `status` shows the exploration hit rate, and exploration rests for 12 hours after two failed low-confidence tries (`EXPLORE_REST_MS`).
+- **Faster observation.** Test counts are cached in `.agent/obs-cache.json` by file size and mtime (the CLI env adds `stat`), so a warm observation reads no test files; the observation adds per-check `timings` and `cache` counts.
+- **Tests:** 1352 checks (14 new in `tests/round3510.test.js`). Offline only.
+
 ## 3.50.0 - 2026-12-29
 
 - **Repo agent package check.** `checkExtension` checks `extension/manifest.json` (Manifest V3, name, author, English description, version, background worker, popup, content script, the 4 Bing and Rewards match patterns, the 4 icons) and that every referenced file exists. It also reads the release zip in `_rel/` and compares every entry with the extension folder by CRC32, so a stale zip fails. `refresh_extension` rebuilds the package and re-checks it. New `checkWorkflow` / `fix_workflow` checks and restores `.github/workflows/check.yml` (triggers, Node 22 and all steps). New `fix_docs_links` turns a broken local README link into its label text.
@@ -181,18 +188,3 @@
 - **Plan tooltip.** The `#plan` line has the title `What is left today`.
 - **What's new note.** The note now reads `New in 3.25.0: settings line · travel mode, month line · done sound`.
 - **Tests:** 1116 checks (8 new in `tests/round3250.test.js`). Offline only.
-
-## 3.24.0 - 2026-12-26
-
-- **Travel mode.** `travelHour(h, shift)` moves the note hour by `state.travelShift` hours (between -12 and +12); `leftTodayNote` uses it for the 20:00 evening threshold. The menu has `Travel mode: note 1 hour later` (cycles +1 each click) and `Travel mode: off`.
-- **Month line in the popup.** `#monthmini` under the meta shows `this month 1,860 pts · 62% of 15,000 pts goal` from `month.thisMonth` and `goal`.
-- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `travelHour` (77 total).
-- **What's new note.** The note now reads `New in 3.24.0: travel mode, month line · done sound · level up note`.
-- **Tests:** 1108 checks (9 new in `tests/round3240.test.js`). Offline only.
-
-## 3.23.0 - 2026-12-26
-
-- **Done sound.** `doneChime(st, plan, day)` is true when the sound setting is on (`state.soundOn`), the today plan is done and the day did not chime yet; `render()` plays a short Web Audio tone (`chime()`, 880 Hz, 0.18 s) and stores `state.chimeDay`. The menu has `Turn the done sound on or off`.
-- **Edge gates.** `tools/agent-gate.mjs` adds 1 check: `doneChime` (76 total).
-- **What's new note.** The note now reads `New in 3.23.0: done sound · level up note · target note`.
-- **Tests:** 1099 checks (8 new in `tests/round3230.test.js`). Offline only.

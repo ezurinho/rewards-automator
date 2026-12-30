@@ -2,38 +2,74 @@
   "version": 1,
   "stats": {
     "memory_health": {
-      "wins": 3,
+      "wins": 4,
       "losses": 0,
-      "tries": 3,
+      "tries": 4,
       "streak": 0,
-      "win_streak": 1,
-      "last": "2026-12-30T05:25:24.811Z",
+      "win_streak": 2,
+      "last": "2026-12-30T09:07:05.532Z",
       "contexts": {
         "memory": {
-          "wins": 2,
+          "wins": 3,
           "losses": 0,
-          "tries": 2,
+          "tries": 3,
           "streak": 0,
-          "win_streak": 1,
-          "last": "2026-12-30T05:25:24.811Z"
+          "win_streak": 2,
+          "last": "2026-12-30T09:07:05.532Z"
         }
       }
     },
     "refresh_tests": {
+      "wins": 2,
+      "losses": 1,
+      "tries": 3,
+      "streak": 0,
+      "win_streak": 1,
+      "last": "2026-12-30T09:07:00.891Z",
+      "contexts": {
+        "tests": {
+          "wins": 2,
+          "losses": 1,
+          "tries": 3,
+          "streak": 0,
+          "win_streak": 1,
+          "last": "2026-12-30T09:07:00.891Z"
+        }
+      }
+    },
+    "refresh_extension": {
       "wins": 1,
       "losses": 0,
       "tries": 1,
       "streak": 0,
-      "win_streak": 0,
-      "last": "2026-12-29T22:25:19.507Z",
+      "win_streak": 1,
+      "last": "2026-12-30T08:59:46.860Z",
       "contexts": {
-        "tests": {
+        "checksums": {
           "wins": 1,
           "losses": 0,
           "tries": 1,
           "streak": 0,
-          "win_streak": 0,
-          "last": "2026-12-29T22:25:19.507Z"
+          "win_streak": 1,
+          "last": "2026-12-30T08:59:46.860Z"
+        }
+      }
+    },
+    "fix_links": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "streak": 0,
+      "win_streak": 1,
+      "last": "2026-12-30T09:01:02.267Z",
+      "contexts": {
+        "links": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "streak": 0,
+          "win_streak": 1,
+          "last": "2026-12-30T09:01:02.267Z"
         }
       }
     }
@@ -71,6 +107,46 @@
       "score": 0.1582,
       "ok": true,
       "detail": "cleaned the memory file"
+    },
+    {
+      "ts": "2026-12-30T08:59:46.860Z",
+      "kind": "refresh_extension",
+      "context": "checksums",
+      "score": 0.55,
+      "ok": true,
+      "detail": "rebuilt rewards-automator-extension-3.51.0.zip (360763 bytes), already current"
+    },
+    {
+      "ts": "2026-12-30T09:01:02.267Z",
+      "kind": "fix_links",
+      "context": "links",
+      "score": 0.4688,
+      "ok": true,
+      "detail": "fixed docs/changes.md (3), docs/features.md (2), docs/research/round-3.51.0.md (1)"
+    },
+    {
+      "ts": "2026-12-30T09:01:29.577Z",
+      "kind": "refresh_tests",
+      "context": "tests",
+      "score": 0.4495,
+      "ok": false,
+      "detail": "ran 1352 tests: 1276 passed, 76 failed"
+    },
+    {
+      "ts": "2026-12-30T09:07:00.891Z",
+      "kind": "refresh_tests",
+      "context": "tests",
+      "score": 0.3134,
+      "ok": true,
+      "detail": "ran 1352 tests: 1352 passed, 0 failed"
+    },
+    {
+      "ts": "2026-12-30T09:07:05.532Z",
+      "kind": "memory_health",
+      "context": "memory",
+      "score": 0.1661,
+      "ok": true,
+      "detail": "memory is clean"
     }
   ]
 }

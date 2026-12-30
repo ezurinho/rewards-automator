@@ -195,10 +195,10 @@ test('3.0.4: the research doc covers Edge, Tampermonkey and Diagnose', () => {
 });
 
 test('3.0.4: version pins', () => {
-  assert.match(source, /@version\s+3\.50\.0/);
-  assert.match(source, /const VERSION = '3\.50\.0';/);
-  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \},\s*\{ v: '3\.48\.0', text: 'repo agent: observe, decide, act, learn' \}\s*\];/);
+  assert.match(source, /@version\s+3\.51\.0/);
+  assert.match(source, /const VERSION = '3\.51\.0';/);
+  assert.match(source, /const WHATS_NEW = \[[^\]]*\{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\s*\{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \},\s*\{ v: '3\.49\.0', text: 'repo agent: header fix, cooldown, context rates, explore' \}\s*\];/);
   assert.match(source, /console\.log\('\[rewards-automator\] v' \+ VERSION \+ ' running on ' \+ location\.href\)/);
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
-  assert.match(changelog, /^# Changelog\n## 3\.50\.0 - 2026-12-29\n/);
+  assert.match(changelog, /^# Changelog\n## 3\.51\.0 - 2026-12-30\n/);
 });

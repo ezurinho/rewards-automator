@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.50.0 checks (no browser, no network):
+// 3.51.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) the userscript is built from modules;
 // 3) the README is short and the docs are apart;
@@ -10,7 +10,7 @@
 // 7) the extension update page checks the zip, the userscript and the manifest;
 // 8) the desktop updater checks the hashes and fails closed;
 // 9) the gates move the version pins;
-// 10) the package covers 3.50.0 and the note stays short.
+// 10) the package covers 3.51.0 and the note stays short.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,14 +24,14 @@ const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 const whats = () => new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
 
 test('3.43.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.50\.0/);
-  assert.match(source, /const VERSION = '3\.50\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.51\.0/);
+  assert.match(source, /const VERSION = '3\.51\.0';/);
   const w = whats();
   assert.equal(w.length, 3);
-  assert.deepEqual(w.map((x) => x.v), ['3.50.0', '3.49.0', '3.48.0']);
-  assert.equal(w[0].text, 'repo agent: zip check, workflow, explore');
-  assert.equal(w[1].text, 'repo agent: header fix, cooldown, context rates, explore');
-  assert.equal(w[2].text, 'repo agent: observe, decide, act, learn');
+  assert.deepEqual(w.map((x) => x.v), ['3.51.0', '3.50.0', '3.49.0']);
+  assert.equal(w[0].text, 'repo agent: links, fading retry, explore');
+  assert.equal(w[1].text, 'repo agent: zip check, workflow, explore');
+  assert.equal(w[2].text, 'repo agent: header fix, cooldown, context rates, explore');
 });
 
 test('3.43.0: the userscript is built from modules', () => {
@@ -70,9 +70,9 @@ test('3.43.0: the README is short and the docs are apart', () => {
   const audit = fs.readFileSync(path.join(root, 'docs', 'AUDIT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.43.0.md'), 'utf8');
   assert.match(features, /\*\*Audit round\*\* \(3\.43\.0\)/);
-  assert.match(changes, /## What 3\.50\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.50\.0\.zip/);
-  assert.match(changelog, /## 3\.50\.0 - 2026-12-29/);
+  assert.match(changes, /## What 3\.51\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.51\.0\.zip/);
+  assert.match(changelog, /## 3\.51\.0 - 2026-12-30/);
   assert.match(safety, /## The audit round/);
   assert.match(agentDoc, /## The audit round \(3\.43\.0\)/);
   assert.match(audit, /## 1\. The userscript is one 1\.26 MB file — real/);
@@ -141,7 +141,7 @@ test('3.43.0: the extension background refuses while suspended', () => {
   const line = bg.split('\n').find((l) => l.startsWith('function isGithubUrl(url)'));
   const fn = new Function('url', 'return ' + line.replace(/^function isGithubUrl\(url\) \{ return /, '').replace(/; \}$/, '') + ';');
   assert.equal(fn('https://github.com/ezurinho/rewards-automator/releases/latest/download/rewards-automator.user.js'), true);
-  assert.equal(fn('https://raw.githubusercontent.com/ezurinho/rewards-automator/v3.50.0/SHA256SUMS.txt'), true);
+  assert.equal(fn('https://raw.githubusercontent.com/ezurinho/rewards-automator/v3.51.0/SHA256SUMS.txt'), true);
   assert.equal(fn('https://rewards.bing.com/dashboard'), false);
   assert.equal(fn('https://www.bing.com/search?q=x'), false);
   assert.equal(fn('https://evil-github.com/x'), false);
@@ -192,7 +192,7 @@ test('3.43.0: the extension update page checks the zip, the userscript and the m
     const z = makeZip(entries);
     return unzip(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength));
   };
-  const good = await run([{ name: 'manifest.json', data: '{"version":"3.50.0"}' }, { name: 'icons/icon16.png', data: 'PNGDATA' }]);
+  const good = await run([{ name: 'manifest.json', data: '{"version":"3.51.0"}' }, { name: 'icons/icon16.png', data: 'PNGDATA' }]);
   assert.equal(good.length, 2);
   assert.equal(good[0].name, 'manifest.json');
   for (const bad of ['../evil.js', '/abs.js', 'a\\b.js', 'a/../b.js', 'C:evil.js']) {
@@ -216,23 +216,23 @@ test('3.43.0: the desktop updater checks the hashes and fails closed', () => {
 
 test('3.43.0: the gates move the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.50\.0'/);
-  assert.match(gate, /wWhats === '3\.50\.0:repo agent: zip check, workflow, explore\|3\.49\.0:repo agent: header fix, cooldown, context rates, explore\|3\.48\.0:repo agent: observe, decide, act, learn'/);
+  assert.match(gate, /A\.version === '3\.51\.0'/);
+  assert.match(gate, /wWhats === '3\.51\.0:repo agent: links, fading retry, explore\|3\.50\.0:repo agent: zip check, workflow, explore\|3\.49\.0:repo agent: header fix, cooldown, context rates, explore'/);
   assert.match(gate, /add\('suspendedBlock',/);
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.50\.0'/);
-  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.50\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: zip check, workflow, explore'/);
+  assert.match(popup, /payload\.version === '3\.51\.0'/);
+  assert.match(popup, /payload\.whatsNew\[0\]\.v === '3\.51\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: links, fading retry, explore'/);
 });
 
-test('3.43.0: the package covers 3.50.0 and the note stays short', () => {
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.50.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.50.0 extension zip');
+test('3.43.0: the package covers 3.51.0 and the note stays short', () => {
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.51.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.51.0 extension zip');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.42.0.zip')), false, 'the old zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.50\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.51\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
-  const note = 'New in 3.50.0: ' + whats().map((w) => w.text).join(' · ');
+  const note = 'New in 3.51.0: ' + whats().map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.50.0: repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore · repo agent: observe, decide, act, learn');
+  assert.equal(note, 'New in 3.51.0: repo agent: links, fading retry, explore · repo agent: zip check, workflow, explore · repo agent: header fix, cooldown, context rates, explore');
 });

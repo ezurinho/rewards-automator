@@ -5,6 +5,8 @@
 // the failure streak; --no-network skips the gh CI lookup.
 // 3.50.0: the env reads zip bytes for the extension package check; status
 // shows the win streak and the per-scope confidence of each kind.
+// 3.51.0: the env reports file size and mtime for the test-count cache; status
+// shows how often exploration ran and how often it won.
 //
 // Usage:
 //   node tools/agent-cli.mjs run [--dry-run] [--json] [--no-tests] [--no-network]
@@ -69,6 +71,9 @@ function makeEnv(options) {
         },
         sha256(rel) {
             try { return createHash('sha256').update(fs.readFileSync(at(rel))).digest('hex'); } catch (e) { return null; }
+        },
+        stat(rel) {
+            try { const st = fs.statSync(at(rel)); return { size: st.size, mtimeMs: st.mtimeMs }; } catch (e) { return null; }
         },
         readBytes(rel) {
             try { return fs.readFileSync(at(rel)); } catch (e) { return null; }
@@ -171,6 +176,7 @@ function statusText(st, line, memoryPath) {
     } else {
         lines.push('kinds: none yet');
     }
+    lines.push('explored: ' + (st.explored && st.explored.tries ? st.explored.wins + '/' + st.explored.tries + ' (' + Math.round((st.explored.hit_rate || 0) * 100) + '%)' : 'none yet'));
     lines.push('blocked: ' + (st.blocked && st.blocked.length ? st.blocked.map((b) => b.kind + ':' + b.context + ' (' + b.failures + ' fails' + (b.until ? ' until ' + b.until : ' since ' + b.since) + ')').join(' · ') : 'none'));
     lines.push('last: ' + (st.last ? st.last.ts + ' ' + st.last.kind + (st.last.ok ? ' ok' : ' failed') + ' — ' + st.last.detail : 'none yet'));
     lines.push('memory: ' + memoryPath);
