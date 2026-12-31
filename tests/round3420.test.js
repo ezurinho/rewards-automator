@@ -1,13 +1,13 @@
 'use strict';
 
-// 3.52.0 checks (no browser, no network):
+// 3.53.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) the flat days helper and the payload field;
 // 3) the popup flat notice;
 // 4) copy today adds the ETA;
-// 5) the docs cover 3.52.0;
+// 5) the docs cover 3.53.0;
 // 6) the gates move the version pins;
-// 7) the package covers 3.52.0;
+// 7) the package covers 3.53.0;
 // 8) the note stays short.
 
 const test = require('node:test');
@@ -21,12 +21,12 @@ const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 const whats = () => new Function(source.slice(source.indexOf('    const WHATS_NEW = ['), source.indexOf('];', source.indexOf('    const WHATS_NEW = [')) + 2) + '\nreturn WHATS_NEW;')();
 
 test('3.42.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.52\.0/);
-  assert.match(source, /const VERSION = '3\.52\.0';/);
+  assert.match(source, /\/\/ @version\s+3\.53\.0/);
+  assert.match(source, /const VERSION = '3\.53\.0';/);
   const w = whats();
   assert.equal(w.length, 3);
-  assert.deepEqual(w.map((x) => x.v), ['3.52.0', '3.51.0', '3.50.0']);
-  assert.equal(w[0].text, 'repo agent: changelog trim, probes, budget');
+  assert.deepEqual(w.map((x) => x.v), ['3.53.0', '3.52.0', '3.51.0']);
+  assert.equal(w[0].text, 'repo agent: gitignore, archive check, streak fade');
 });
 
 test('3.42.0: the flat days helper and the payload field', () => {
@@ -53,16 +53,16 @@ test('3.42.0: copy today adds the ETA', () => {
   assert.match(js, /if \(st\.eta && Number\(st\.eta\.min\) > 0\) text \+= ' · ~' \+ Number\(st\.eta\.min\) \+ ' min to target';/);
 });
 
-test('3.42.0: the docs cover 3.52.0', () => {
+test('3.42.0: the docs cover 3.53.0', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changes.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'docs', 'changelog-archive.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
   const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.42.0.md'), 'utf8');
   assert.match(readme, /\*\*Flat points notice\*\* \(3\.42\.0\)/);
-  assert.match(readme, /## What 3\.52\.0 changes/);
-  assert.match(readme, /rewards-automator-extension-3\.52\.0\.zip/);
-  assert.match(changelog, /## 3\.52\.0 - 2026-12-30/);
+  assert.match(readme, /## What 3\.53\.0 changes/);
+  assert.match(readme, /rewards-automator-extension-3\.53\.0\.zip/);
+  assert.match(changelog, /## 3\.53\.0 - 2026-12-31/);
   assert.match(changelog, /points flat/);
   assert.match(safety, /## The flat points notice/);
   assert.match(agentDoc, /## The flat points notice \(3\.42\.0\)/);
@@ -71,25 +71,25 @@ test('3.42.0: the docs cover 3.52.0', () => {
 
 test('3.42.0: the gates move the version pins', () => {
   const gate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
-  assert.match(gate, /A\.version === '3\.52\.0'/);
-  assert.match(gate, /wWhats === '3\.52\.0:repo agent: changelog trim, probes, budget\|3\.51\.0:repo agent: links, fading retry, explore\|3\.50\.0:repo agent: zip check, workflow, explore'/);
+  assert.match(gate, /A\.version === '3\.53\.0'/);
+  assert.match(gate, /wWhats === '3\.53\.0:repo agent: gitignore, archive check, streak fade\|3\.52\.0:repo agent: changelog trim, probes, budget\|3\.51\.0:repo agent: links, fading retry, explore'/);
   assert.match(gate, /add\('hookFlat',/);
   const popup = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
-  assert.match(popup, /payload\.version === '3\.52\.0'/);
+  assert.match(popup, /payload\.version === '3\.53\.0'/);
 });
 
-test('3.42.0: the package covers 3.52.0', () => {
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.52.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.52.0 extension zip');
+test('3.42.0: the package covers 3.53.0', () => {
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.53.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.53.0 extension zip');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.41.0.zip')), false, 'the old zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.52\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.53\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
 });
 
 test('3.42.0: the note stays short', () => {
-  const note = 'New in 3.52.0: ' + whats().map((w) => w.text).join(' · ');
+  const note = 'New in 3.53.0: ' + whats().map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters (3 lines at 270px)');
-  assert.equal(note, 'New in 3.52.0: repo agent: changelog trim, probes, budget · repo agent: links, fading retry, explore · repo agent: zip check, workflow, explore');
+  assert.equal(note, 'New in 3.53.0: repo agent: gitignore, archive check, streak fade · repo agent: changelog trim, probes, budget · repo agent: links, fading retry, explore');
 });

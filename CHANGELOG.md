@@ -1,4 +1,12 @@
 # Changelog
+## 3.53.0 - 2026-12-31
+
+- **Repo agent ignore file.** New `gitignore` check: `.gitignore` must have the required build and agent cache lines (`node_modules/`, `dist/`, `desktop/lib/`, `.agent/tests.json`, `.agent/ci.json`, `.agent/obs-cache.json`, `.agent/memory.archive-*.json`). New `fix_gitignore` action: appends the missing lines or creates the file, dry-run and idempotent (base 0.7).
+- **Repo agent changelog archive check.** New `archive` check: `docs/changelog-archive.md` has the title `# Changelog archive`, the intro `Rounds before <oldest>, newest first.` for the oldest `CHANGELOG.md` round, and newest-first rounds strictly older than it with no duplicates. New `fix_archive_intro` action repairs the title and intro and fails honestly on missing files or out-of-order rounds (base 0.68).
+- **More useful observation.** The observation adds `delta` against the previous summary: `ok`, `total`, `failed_added`, `failed_fixed` and `elapsed_ms` (`null` on the first observation).
+- **Better learning.** A failure streak fades after 7 days (`STREAK_FADE_MS`): two failures far apart no longer block the pair, and old failures are not counted in the trailing streak.
+- **Tests:** 1380 checks (14 new in `tests/round3530.test.js`). Offline only.
+
 ## 3.52.0 - 2026-12-30
 
 - **Repo agent changelog budget.** New `changelog` check: `CHANGELOG.md` must stay at 20,000 bytes or less (`CHANGELOG_MAX_BYTES`). New `archive_changelog` action: when it grows past the limit, the oldest rounds move to `docs/changelog-archive.md` (newest first, intro updated) until `CHANGELOG.md` is under 19,000 bytes (`CHANGELOG_TARGET_BYTES`). Safe, dry-run and idempotent (base 0.74). The existing `links` check and `fix_links` action stay as before.
@@ -150,28 +158,4 @@
 - **Popup keys.** In the popup: `S` start, `X` stop, `D` daily tasks, `P` pause 1 hour, `T` pause until tomorrow (ignored while typing in a field). The footer shows the keys.
 - **What's new note.** The note now reads `New in 3.32.0: popup keys · copy today · stat color cues`.
 - **Tests:** 1172 checks (8 new in `tests/round3320.test.js`). Offline only.
-
-## 3.31.0 - 2026-12-26
-
-- **Copy today.** A `copy today` link under the meta line copies `today 120 pts · daily set 1/3 · streak 111 days · 9,346 pts total` to the clipboard and shows `copied ✓`.
-- **What's new note.** The note now reads `New in 3.31.0: copy today · stat color cues · clickable stats`.
-- **Tests:** 1164 checks (8 new in `tests/round3310.test.js`). Offline only.
-
-## 3.30.0 - 2026-12-26
-
-- **Stat color cues.** The hero stats turn green (`data-good="true"`, `#5fd08a`) when there is good news: `0 pts` left today, the Daily set is done, or there are points to claim.
-- **What's new note.** The note now reads `New in 3.30.0: stat color cues · clickable stats · yesterday delta`.
-- **Tests:** 1156 checks (8 new in `tests/round3300.test.js`). Offline only.
-
-## 3.29.0 - 2026-12-26
-
-- **Clickable stats.** The popup hero stats get titles (what each number means) and the `Daily set` stat is a button (`data-act="daily"`): one click runs the daily tasks.
-- **What's new note.** The note now reads `New in 3.29.0: clickable stats · yesterday delta · goal note`.
-- **Tests:** 1148 checks (8 new in `tests/round3290.test.js`). Offline only.
-
-## 3.28.0 - 2026-12-26
-
-- **Yesterday delta in the popup.** A new hero stat `vs yesterday` shows `+10 pts` (or `-10 pts`) from the last two recorded days in `forecast.days`; `–` when there is not enough data.
-- **What's new note.** The note now reads `New in 3.28.0: yesterday delta · goal note · weekly note`.
-- **Tests:** 1140 checks (8 new in `tests/round3280.test.js`). Offline only.
 

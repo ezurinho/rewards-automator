@@ -2,6 +2,14 @@
 
 Every round, newest first. The short guide is in [README.md](../README.md).
 
+## What 3.53.0 changes
+
+- **New check and action: ignore file.** `checkGitignore` checks that `.gitignore` has every required line (`node_modules/`, `dist/`, `desktop/lib/`, `.agent/tests.json`, `.agent/ci.json`, `.agent/obs-cache.json`, `.agent/memory.archive-*.json`); the detail lists the missing lines and a missing file fails with `issues: ['missing']`. `fix_gitignore` (`actFixGitignore`) appends the missing lines or creates the file with all of them, reports `would add ...` / `would create ...` on a dry run and is idempotent. Base 0.7, context `gitignore`.
+- **New check and action: changelog archive.** `checkChangelogArchive` (`archiveState`) checks that `docs/changelog-archive.md` exists, starts with `# Changelog archive`, has the intro `Rounds before <oldest>, newest first.` for the oldest round in `CHANGELOG.md`, and lists rounds that are strictly older than that oldest round, newest first, with no duplicates across both files. `fix_archive_intro` (`actFixArchiveIntro`) repairs the title and intro from `CHANGELOG.md` and fails honestly when the archive or `CHANGELOG.md` is missing or when the archive order or overlapping rounds need a manual fix. Base 0.68, context `archive`; dry-run and idempotent.
+- **More useful observation: delta.** The observation adds `delta` against `previous`: `{ ok, total, failed_added, failed_fixed, elapsed_ms }` (`null` on the first observation), so a regression or a fix is visible at a glance.
+- **Better learning: failure streak fade.** A failure streak resets when the last failure of that kind or scope is older than 7 days (`STREAK_FADE_MS`), and `trailingFailures` stops counting at an old failure. Two failures far apart no longer block the pair; two failures close together still do.
+- **Tests:** 1380 checks (14 new in `tests/round3530.test.js`). Offline only.
+
 ## What 3.52.0 changes
 
 - **New check and action: changelog budget.** `checkChangelog` reads `CHANGELOG.md` and fails when it grows past 20,000 bytes (`CHANGELOG_MAX_BYTES`); the detail gives the byte count, the limit, the number of rounds and the newest version. `archive_changelog` (`archiveChangelogPlan`, `actArchiveChangelog`) moves the oldest rounds from `CHANGELOG.md` into `docs/changelog-archive.md` (newest first, before the older rounds, intro updated to `Rounds before <version>, newest first.`) until `CHANGELOG.md` is under 19,000 bytes (`CHANGELOG_TARGET_BYTES`) while keeping at least one round. Base 0.74, context `changelog`; dry-run, safe and idempotent. It fails honestly when `CHANGELOG.md` or the archive file is missing or when there is no old round to move. Byte counts use UTF-8 (`utf8Bytes`).

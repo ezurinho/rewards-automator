@@ -109,7 +109,7 @@ The extension popup shows the same card in a small form: the round and version, 
 
 The card is hidden until the agent has run at least once.
 
-## Repo agent (3.52.0)
+## Repo agent (3.53.0)
 
 The repo agent is separate from the AI agent in this file. The AI agent lives inside the script and learns from the task journal; the repo agent keeps the repo healthy (version copies, what's new list, build, userscript header, checksums, Edge gate files, docs, README facts, English, tests and memory) with no LLM and no network. Its core is `src/35-repo-agent.js`, the CLI is `tools/agent-cli.mjs`, the memory is `.agent/memory.json` and the full notes are in [REPO-AGENT.md](REPO-AGENT.md). The panel and the popup show one light paper line: `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`.
 
@@ -120,6 +120,8 @@ The repo agent is separate from the AI agent in this file. The AI agent lives in
 3.51.0 adds the `links` check (`checkLinks`) and the `fix_links` action for local markdown links in the docs folder (a root-relative link becomes relative, a dead link becomes its label text), fades the retry damp with a 24-hour half-life, records exploration outcomes (`explored`, `explore_reason`) in the history and in `status()`, rests exploration for 12 hours after two failed low-confidence tries, and caches test counts by size and mtime (`.agent/obs-cache.json`) with per-check `timings` in the observation.
 
 3.52.0 adds the `changelog` check (`checkChangelog`: `CHANGELOG.md` stays at 20,000 bytes or less) and the `archive_changelog` action, which moves the oldest rounds into `docs/changelog-archive.md` until the file is under 19,000 bytes. Exploration has a budget of 4 low-confidence tries per rolling 24 hours and picks the least-tried fresh kind first. A retry after a cooldown is marked `probe: true` in the history and `status()` adds `probes: { tries, wins, hit_rate }`. The observation adds a `previous` summary and `memory` adds `explored`, `probes` and `last`.
+
+3.53.0 adds two checks and two actions: `gitignore` / `fix_gitignore` (`.gitignore` has every required build and agent cache line; the action appends the missing lines or creates the file) and `archive` / `fix_archive_intro` (`docs/changelog-archive.md` has the right title, intro and newest-first rounds strictly older than `CHANGELOG.md`; the action repairs the title and intro and fails honestly on out-of-order or duplicate rounds). The observation adds a `delta` against the previous summary (`ok`, `total`, `failed_added`, `failed_fixed`, `elapsed_ms`), and a failure streak fades after 7 days (`STREAK_FADE_MS`) so failures far apart do not block an action.
 
 ## Goal milestones, copy sources and small fixes (3.47.0)
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rewards Automator
 // @namespace    https://github.com/ezurinho/rewards-automator
-// @version      3.52.0
+// @version      3.53.0
 // @description  Full-auto, invisible Microsoft Rewards automator: starts by itself on every Bing and Rewards tab (no Start button), zero visible tabs or windows (hidden same-origin search frame), silent Daily set, More activities, punch card steps and claims, Explore on Bing cards with the right search term, Visual Search, Bing sign-in check, fresh Bing suggestions, streak watch, points left today, real task detection (Today's points, streak, every goal card), auto that keeps going while work is left, points worth in dollars, last run summary, working RGB accent, verified updates, live totals, goal watch, clean panel with a progress ring, and a floating Rewards chip on every page.
 // @author       ezurinho
 // @match        https://www.bing.com/*
@@ -37,7 +37,7 @@
     'use strict';
 
     // ---- constants ---------------------------------------------------------
-    const VERSION = '3.52.0';
+    const VERSION = '3.53.0';
     // 3.0.7: the desktop app shows the panel in its own WebView2 window. In
     // that window the panel only shows the numbers: the app runs the tasks in
     // its hidden browser, so the panel never starts a second run.
@@ -230,9 +230,9 @@
     const WEEK_KEY = 'ra_week_v1';       // 2.99.0: { days: { 'YYYY-MM-DD': { actions, savedSec, items: [{ key, count, pts }] } } } last 366 days (3.8.0: the yearly report reads it)
     const WHATS_NEW_KEY = 'ra_whatsnew_v1'; // 3.0.0: the version the user hid the what's new note for
     const WHATS_NEW = [                  // 3.0.0: the last rounds, newest first (the note shows the last three)
+        { v: '3.53.0', text: 'repo agent: gitignore, archive check, streak fade' },
         { v: '3.52.0', text: 'repo agent: changelog trim, probes, budget' },
-        { v: '3.51.0', text: 'repo agent: links, fading retry, explore' },
-        { v: '3.50.0', text: 'repo agent: zip check, workflow, explore' }
+        { v: '3.51.0', text: 'repo agent: links, fading retry, explore' }
     ];
     const CLAIM_COOLDOWN_MS = 60000;     // one claim attempt a minute at most
     const CLAIM_LABEL = /(ready to claim|listo para reclamar|listos para reclamar|prêt à réclamer|prêts à réclamer|pronto para resgatar|abholbereit|ready to redeem)/i;
@@ -1529,6 +1529,11 @@
     // least-tried fresh kind, marks probes (retries after a cooldown) in the
     // history and status, and shows the previous observation summary plus the
     // last outcome in the observation.
+    // 3.53.0: the agent checks .gitignore (required build and agent cache
+    // lines) and the changelog archive header and intro, fixes both, reports a
+    // delta against the previous observation (ok, total, failed added or
+    // fixed, elapsed time), and fades a failure streak after 7 days so two
+    // failures far apart no longer block an action.
     function createRepoAgent(env) {
         const E = env || {};
         const MODE = E.mode === 'browser' ? 'browser' : 'node';
@@ -1557,6 +1562,9 @@
         const ARCHIVE_FILE = 'docs/changelog-archive.md';
         const EXPLORE_DAILY_MAX = 4;
         const EXPLORE_WINDOW_MS = 24 * 3600 * 1000;
+        const STREAK_FADE_MS = 7 * 24 * 3600 * 1000;
+        const GITIGNORE_FILE = '.gitignore';
+        const GITIGNORE_REQUIRED = ['node_modules/', 'dist/', 'desktop/lib/', '.agent/tests.json', '.agent/ci.json', '.agent/obs-cache.json', '.agent/memory.archive-*.json'];
         const MEMORY_FILE = '.agent/memory.json';
         const TESTS_FILE = '.agent/tests.json';
         const TEST_COMMAND = 'node --test tests/*.test.js';
@@ -1639,6 +1647,8 @@
             fix_links: 'fix doc links',
             fix_workflow: 'fix CI workflow',
             archive_changelog: 'archive old changelog rounds',
+            fix_gitignore: 'add missing ignore lines',
+            fix_archive_intro: 'fix the changelog archive intro',
             refresh_tests: 'run the test suite',
             memory_health: 'check memory health'
         };
@@ -2562,6 +2572,113 @@
             if (!w2.ok) return { ok: false, changed: true, detail: 'updated CHANGELOG.md; ' + w2.detail };
             return { ok: true, changed: true, detail: 'moved ' + plan.summary };
         }
+        function roundVersionParts(v) {
+            return String(v || '').split('.').map(function (n) { return Math.max(0, parseInt(n, 10) || 0); });
+        }
+        function compareRoundVersions(a, b) {
+            const x = roundVersionParts(a);
+            const y = roundVersionParts(b);
+            const len = Math.max(x.length, y.length);
+            for (let i = 0; i < len; i += 1) {
+                const d = (x[i] || 0) - (y[i] || 0);
+                if (d !== 0) return d < 0 ? -1 : 1;
+            }
+            return 0;
+        }
+        function gitignoreMissing(text) {
+            const lines = String(text || '').split('\n').map(function (l) { return l.trim(); });
+            return GITIGNORE_REQUIRED.filter(function (l) { return lines.indexOf(l) < 0; });
+        }
+        function checkGitignore() {
+            const text = read(GITIGNORE_FILE);
+            if (text == null) return { name: 'gitignore', ok: false, detail: JSON.stringify({ issues: ['missing'], missing: GITIGNORE_REQUIRED.slice() }) };
+            const missing = gitignoreMissing(text);
+            return { name: 'gitignore', ok: missing.length === 0, detail: JSON.stringify({ missing: missing }) };
+        }
+        function actFixGitignore(dryRun) {
+            const text = read(GITIGNORE_FILE);
+            const missing = gitignoreMissing(text);
+            if (text != null && !missing.length) return { ok: true, changed: false, detail: '.gitignore has every required line' };
+            const add = text == null ? GITIGNORE_REQUIRED.slice() : missing;
+            const base = text == null ? '' : String(text);
+            const sep = base && !base.endsWith('\n') ? '\n' : '';
+            const next = base + sep + add.join('\n') + '\n';
+            const names = add.join(', ');
+            const unit = add.length === 1 ? ' line: ' : ' lines: ';
+            const verb = text == null ? 'created .gitignore with ' : 'added ';
+            const dryVerb = text == null ? 'would create .gitignore with ' : 'would add ';
+            if (dryRun) return { ok: true, changed: true, detail: dryVerb + add.length + unit + names };
+            const w = writeIfChanged(GITIGNORE_FILE, next, false);
+            if (!w.ok) return w;
+            return { ok: true, changed: true, detail: verb + add.length + unit + names };
+        }
+        function archiveState(archiveText, changelogText) {
+            const issues = [];
+            const cparts = changelogParts(changelogText || '');
+            const cVersions = cparts.sections.map(function (s) { return s.version; }).filter(Boolean);
+            const oldest = cVersions.length ? cVersions[cVersions.length - 1] : '';
+            const aparts = changelogParts(archiveText || '');
+            const header = aparts.header;
+            const introLine = oldest ? 'Rounds before ' + oldest + ', newest first.' : '';
+            let intro = '';
+            const introMatch = header.match(/^Rounds before [0-9][0-9.]*, newest first\..*$/m);
+            if (introMatch) intro = introMatch[0].trim();
+            if (!/^# Changelog archive\s*$/m.test(header)) issues.push('header');
+            if (!oldest) issues.push('changelog_empty');
+            else if (header.indexOf(introLine) < 0) issues.push('intro');
+            if (!aparts.sections.length) issues.push('empty');
+            let prev = '';
+            aparts.sections.forEach(function (s) {
+                if (!s.version) { issues.push('bad_version'); return; }
+                if (oldest && compareRoundVersions(s.version, oldest) >= 0) issues.push('overlap:' + s.version);
+                if (prev && compareRoundVersions(s.version, prev) >= 0) issues.push('order:' + s.version);
+                prev = s.version;
+            });
+            return { issues: issues, oldest_changelog: oldest, intro: intro, introLine: introLine, header: header, sections: aparts.sections };
+        }
+        function checkChangelogArchive() {
+            const archive = read(ARCHIVE_FILE);
+            const changelog = read(CHANGELOG_FILE);
+            if (archive == null) {
+                const cparts = changelogParts(changelog || '');
+                const versions = cparts.sections.map(function (s) { return s.version; }).filter(Boolean);
+                return { name: 'archive', ok: false, detail: JSON.stringify({ issues: ['missing'], oldest_changelog: versions.length ? versions[versions.length - 1] : '', intro: '' }) };
+            }
+            const st = archiveState(archive, changelog);
+            return { name: 'archive', ok: st.issues.length === 0, detail: JSON.stringify({ issues: st.issues, oldest_changelog: st.oldest_changelog, intro: st.intro }) };
+        }
+        function actFixArchiveIntro(dryRun) {
+            const archive = read(ARCHIVE_FILE);
+            if (archive == null) return { ok: false, changed: false, detail: 'docs/changelog-archive.md is missing' };
+            const changelog = read(CHANGELOG_FILE);
+            if (changelog == null) return { ok: false, changed: false, detail: 'CHANGELOG.md is missing' };
+            const st = archiveState(archive, changelog);
+            if (!st.oldest_changelog) return { ok: false, changed: false, detail: 'CHANGELOG.md has no rounds' };
+            const remaining = st.issues.filter(function (x) { return x !== 'header' && x !== 'intro'; });
+            if (remaining.length) return { ok: false, changed: false, detail: 'the archive order or duplicate rounds need a manual fix' };
+            if (!st.issues.length) return { ok: true, changed: false, detail: 'the archive intro is current' };
+            let header = st.header;
+            if (!/^# Changelog archive\s*$/m.test(header)) {
+                header = '# Changelog archive\n\n' + header.replace(/^\s+/, '');
+            }
+            if (/Rounds before [0-9][0-9.]*, newest first\./.test(header)) {
+                header = header.replace(/Rounds before [0-9][0-9.]*, newest first\./, st.introLine);
+            } else {
+                const idx = header.indexOf('\n');
+                if (idx >= 0) {
+                    const head = header.slice(0, idx + 1);
+                    const rest = header.slice(idx + 1).replace(/^\n+/, '');
+                    header = head + '\n' + st.introLine + '\n' + (rest ? '\n' + rest : '');
+                } else header = header.replace(/\s*$/, '') + '\n\n' + st.introLine + '\n';
+            }
+            header = header.replace(/\n*$/, '\n\n');
+            const next = header + st.sections.map(function (s) { return s.text; }).join('');
+            if (next === archive) return { ok: true, changed: false, detail: 'the archive intro is current' };
+            if (dryRun) return { ok: true, changed: true, detail: 'would update the archive intro to ' + st.introLine };
+            const w = writeIfChanged(ARCHIVE_FILE, next, false);
+            if (!w.ok) return w;
+            return { ok: true, changed: true, detail: 'updated the archive intro to ' + st.introLine };
+        }
         function checkReadmeTruth(version, cache) {
             const readme = read('README.md') || '';
             const testsCount = countTests(cache);
@@ -2784,7 +2901,7 @@
                     return {
                         version: version, tests: tests, checks: checks, ci: ci, errors: errors, deps: deps, memory: memInfo,
                         timestamp: iso(ms), elapsed_ms: Math.max(0, nowMs() - started), summary: summarizeChecks(checks),
-                        timings: timings, cache: emptyCache, previous: null
+                        timings: timings, cache: emptyCache, previous: null, delta: null
                     };
                 }
                 const obsCacheRaw = read(OBS_CACHE_FILE);
@@ -2834,10 +2951,20 @@
                         })
                     };
                 });
+                timed('gitignore', function () { return checkGitignore(); });
+                timed('archive', function () { return checkChangelogArchive(); });
                 const depsInfo = readDeps();
                 const cacheInfo = countCache.stats ? { tests_files: countCache.stats.files, tests_cached: countCache.stats.cached, tests_read: countCache.stats.read } : emptyCache;
                 const summary = summarizeChecks(checks);
                 const elapsed = Math.max(0, nowMs() - started);
+                const prevFailed = previous && Array.isArray(previous.failed) ? previous.failed : [];
+                const delta = previous ? {
+                    ok: summary.ok - (Number(previous.ok) || 0),
+                    total: summary.total - (Number(previous.total) || 0),
+                    failed_added: summary.failed.filter(function (n) { return prevFailed.indexOf(n) < 0; }),
+                    failed_fixed: prevFailed.filter(function (n) { return summary.failed.indexOf(n) < 0; }),
+                    elapsed_ms: elapsed - (Number(previous.elapsed_ms) || 0)
+                } : null;
                 if (opts.saveCache !== false && MODE === 'node' && typeof E.write === 'function' && typeof E.stat === 'function' && countCache.next) {
                     const nextPrevious = { at: iso(ms), version: version, total: summary.total, ok: summary.ok, failed: summary.failed.slice(0, 10), elapsed_ms: elapsed };
                     const sameTests = obsPrev && obsPrev.version === 1 && obsPrev.tests && JSON.stringify(obsPrev.tests) === JSON.stringify(countCache.next.tests);
@@ -2863,7 +2990,8 @@
                     summary: summary,
                     timings: timings,
                     cache: cacheInfo,
-                    previous: previous
+                    previous: previous,
+                    delta: delta
                 };
             } finally {
                 readCache = prevCache;
@@ -2914,6 +3042,8 @@
             }
             if (failed('links')) add('fix_links', 'links', 'docs have broken local links: ' + detailOf('links'), 0.75, 'every local docs link exists');
             if (failed('changelog')) add('archive_changelog', 'changelog', 'CHANGELOG.md is over the size limit: ' + detailOf('changelog'), 0.74, 'CHANGELOG.md stays under ' + CHANGELOG_MAX_BYTES + ' bytes');
+            if (failed('gitignore')) add('fix_gitignore', 'gitignore', '.gitignore is missing required lines: ' + detailOf('gitignore'), 0.7, '.gitignore ignores build output and agent caches');
+            if (failed('archive')) add('fix_archive_intro', 'archive', 'docs/changelog-archive.md does not match CHANGELOG.md: ' + detailOf('archive'), 0.68, 'docs/changelog-archive.md matches CHANGELOG.md');
             if (failed('english')) add('fix_english', 'english', 'Spanish words or accents in the docs: ' + detailOf('english'), 0.78, 'the docs use simple English');
             if (failed('gates')) add('refresh_gates', 'gates', 'the Edge gate files are stale: ' + detailOf('gates'), 0.72, 'agent-gate.json and popup-gate.json match ' + obs.version);
             if (MODE === 'node' && !E.noTests) {
@@ -3319,6 +3449,8 @@
                 if (kind === 'fix_links') return actFixLinks(dryRun);
                 if (kind === 'fix_workflow') return actFixWorkflow(dryRun);
                 if (kind === 'archive_changelog') return actArchiveChangelog(dryRun);
+                if (kind === 'fix_gitignore') return actFixGitignore(dryRun);
+                if (kind === 'fix_archive_intro') return actFixArchiveIntro(dryRun);
                 if (kind === 'refresh_tests') return actRefreshTests(dryRun);
                 if (kind === 'memory_health') return actMemoryHealth(dryRun);
                 return { ok: false, changed: false, detail: 'unknown action kind: ' + kind };
@@ -3330,10 +3462,13 @@
         // ---- learn ----------------------------------------------------------
         function trailingFailures(mem, kind, context) {
             let n = 0;
+            const at = nowMs();
             for (let i = mem.history.length - 1; i >= 0; i -= 1) {
                 const h = mem.history[i];
                 if (h.kind !== kind || h.context !== context) continue;
                 if (h.ok === true) break;
+                const t = Date.parse(h.ts);
+                if (Number.isFinite(t) && (at - t) > STREAK_FADE_MS) break;
                 n += 1;
             }
             return n;
@@ -3364,12 +3499,20 @@
             if (!st.contexts) st.contexts = {};
             st.tries += 1;
             if (ok) { st.wins += 1; st.streak = 0; st.win_streak = Math.max(0, Number(st.win_streak) || 0) + 1; }
-            else { st.losses += 1; st.streak = Math.max(0, Number(st.streak) || 0) + 1; st.win_streak = 0; }
+            else {
+                const stLast = Date.parse(st.last);
+                if ((Number(st.streak) || 0) > 0 && Number.isFinite(stLast) && (ms - stLast) > STREAK_FADE_MS) st.streak = 0;
+                st.losses += 1; st.streak = Math.max(0, Number(st.streak) || 0) + 1; st.win_streak = 0;
+            }
             st.last = ts;
             const cs = st.contexts[context] || { wins: 0, losses: 0, tries: 0, streak: 0, win_streak: 0, last: '' };
             cs.tries += 1;
             if (ok) { cs.wins += 1; cs.streak = 0; cs.win_streak = Math.max(0, Number(cs.win_streak) || 0) + 1; }
-            else { cs.losses += 1; cs.streak = Math.max(0, Number(cs.streak) || 0) + 1; cs.win_streak = 0; }
+            else {
+                const csLast = Date.parse(cs.last);
+                if ((Number(cs.streak) || 0) > 0 && Number.isFinite(csLast) && (ms - csLast) > STREAK_FADE_MS) cs.streak = 0;
+                cs.losses += 1; cs.streak = Math.max(0, Number(cs.streak) || 0) + 1; cs.win_streak = 0;
+            }
             cs.last = ts;
             st.contexts[context] = cs;
             mem.stats[kind] = st;

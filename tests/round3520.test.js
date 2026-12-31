@@ -1,6 +1,6 @@
 'use strict';
 
-// 3.52.0 checks (no browser, no network):
+// 3.53.0 checks (no browser, no network):
 // 1) the version and the what's new list;
 // 2) the changelog check and the archive_changelog rule;
 // 3) archive_changelog moves the oldest rounds to the archive on a repo copy;
@@ -14,7 +14,7 @@
 // 11) old memory without probes loads and probe flags are normalized;
 // 12) the real run cycle with the CLI and the committed memory;
 // 13) the changelog and links checks on the real repo are clean;
-// 14) the panel, popup, docs and gates cover 3.52.0.
+// 14) the panel, popup, docs and gates cover 3.53.0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,11 +30,11 @@ const ext = (f) => fs.readFileSync(path.join(root, 'extension', f), 'utf8');
 const cli = path.join(root, 'tools', 'agent-cli.mjs');
 const { createRepoAgent } = require('../src/35-repo-agent.js');
 
+const T53 = 'repo agent: gitignore, archive check, streak fade';
 const T52 = 'repo agent: changelog trim, probes, budget';
 const T51 = 'repo agent: links, fading retry, explore';
-const T50 = 'repo agent: zip check, workflow, explore';
-const NOTE = 'New in 3.52.0: ' + T52 + ' · ' + T51 + ' · ' + T50;
-const CHECK_NAMES = ['version', 'whats_new', 'build', 'header', 'checksums', 'extension', 'workflow', 'gates', 'docs', 'links', 'changelog', 'readme', 'english', 'tests', 'memory', 'ci'];
+const NOTE = 'New in 3.53.0: ' + T53 + ' · ' + T52 + ' · ' + T51;
+const CHECK_NAMES = ['version', 'whats_new', 'build', 'header', 'checksums', 'extension', 'workflow', 'gates', 'docs', 'links', 'changelog', 'readme', 'english', 'tests', 'memory', 'ci', 'gitignore', 'archive'];
 const T0 = Date.parse('2026-12-30T12:00:00.000Z');
 const H = 3600 * 1000;
 const D = 24 * H;
@@ -89,9 +89,10 @@ function copyRepo() {
 
 function cleanCopy() {
   const tmp = copyRepo();
-  fs.writeFileSync(path.join(tmp, 'CHANGELOG.md'), '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **Small note.** A short round note for the agent test copy.\n\n## 3.51.0 - 2026-12-30\n\n- **Old note.** Another short note.\n');
-  fs.writeFileSync(path.join(tmp, 'agent-gate.json'), JSON.stringify({ version: '3.52.0', ok: true, checks: [] }, null, 2) + '\n');
-  fs.writeFileSync(path.join(tmp, 'popup-gate.json'), JSON.stringify({ version: '3.52.0', ok: true, checks: [] }, null, 2) + '\n');
+  fs.writeFileSync(path.join(tmp, 'CHANGELOG.md'), '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **Small note.** A short round note for the agent test copy.\n\n## 3.51.0 - 2026-12-30\n\n- **Old note.** Another short note.\n');
+  fs.writeFileSync(path.join(tmp, 'docs', 'changelog-archive.md'), '# Changelog archive\n\nRounds before 3.51.0, newest first. The current rounds are in [CHANGELOG.md](../CHANGELOG.md).\n\n## 3.40.0 - 2026-12-20\n\n- **Older note.** A short archive note.\n');
+  fs.writeFileSync(path.join(tmp, 'agent-gate.json'), JSON.stringify({ version: '3.53.0', ok: true, checks: [] }, null, 2) + '\n');
+  fs.writeFileSync(path.join(tmp, 'popup-gate.json'), JSON.stringify({ version: '3.53.0', ok: true, checks: [] }, null, 2) + '\n');
   return tmp;
 }
 
@@ -163,33 +164,33 @@ function testReads(reads) {
   return Object.keys(reads).filter((k) => /^tests\/.*\.test\.js$/.test(k)).reduce((n, k) => n + reads[k], 0);
 }
 
-test('3.52.0: the version and the what\'s new list', () => {
-  assert.match(source, /\/\/ @version\s+3\.52\.0/);
-  assert.match(source, /const VERSION = '3\.52\.0';/);
+test('3.53.0: the version and the what\'s new list', () => {
+  assert.match(source, /\/\/ @version\s+3\.53\.0/);
+  assert.match(source, /const VERSION = '3\.53\.0';/);
   assert.match(source, /\/\/ 3\.52\.0: the agent watches the size of CHANGELOG\.md/);
   const w = whats();
   assert.equal(w.length, 3);
-  assert.deepEqual(w.map((x) => x.v), ['3.52.0', '3.51.0', '3.50.0']);
-  assert.equal(w[0].text, T52);
-  assert.equal(w[1].text, T51);
-  assert.equal(w[2].text, T50);
-  const note = 'New in 3.52.0: ' + w.map((x) => x.text).join(' · ');
+  assert.deepEqual(w.map((x) => x.v), ['3.53.0', '3.52.0', '3.51.0']);
+  assert.equal(w[0].text, T53);
+  assert.equal(w[1].text, T52);
+  assert.equal(w[2].text, T51);
+  const note = 'New in 3.53.0: ' + w.map((x) => x.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' chars');
   assert.equal(note, NOTE);
-  assert.equal(JSON.parse(ext('manifest.json')).version, '3.52.0');
-  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.52\.0';/);
-  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.52\.0<\/span>/);
-  assert.match(ext('popup.js'), /let version = '3\.52\.0';/);
-  assert.match(ext('popup.js'), /\{ v: '3\.52\.0', text: 'repo agent: changelog trim, probes, budget' \},\n  \{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \},\n  \{ v: '3\.50\.0', text: 'repo agent: zip check, workflow, explore' \}/);
-  assert.match(ext('update.js'), /let version = '3\.52\.0';/);
-  assert.match(ext('background.js'), /Rewards Automator 3\.52\.0 - Edge extension background/);
-  assert.match(ext('bridge.js'), /Rewards Automator 3\.52\.0 - Edge extension content script/);
-  assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /rewards-automator-extension-3\.52\.0\.zip/);
+  assert.equal(JSON.parse(ext('manifest.json')).version, '3.53.0');
+  assert.match(ext('shim.js'), /globalThis\.__RA_EXT__ = '3\.53\.0';/);
+  assert.match(ext('popup.html'), /<span class="sub" id="ver">v3\.53\.0<\/span>/);
+  assert.match(ext('popup.js'), /let version = '3\.53\.0';/);
+  assert.match(ext('popup.js'), /\{ v: '3\.53\.0', text: 'repo agent: gitignore, archive check, streak fade' \},\n  \{ v: '3\.52\.0', text: 'repo agent: changelog trim, probes, budget' \},\n  \{ v: '3\.51\.0', text: 'repo agent: links, fading retry, explore' \}/);
+  assert.match(ext('update.js'), /let version = '3\.53\.0';/);
+  assert.match(ext('background.js'), /Rewards Automator 3\.53\.0 - Edge extension background/);
+  assert.match(ext('bridge.js'), /Rewards Automator 3\.53\.0 - Edge extension content script/);
+  assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /rewards-automator-extension-3\.53\.0\.zip/);
 });
 
-test('3.52.0: the changelog check flags a big changelog and the rule adds archive_changelog', () => {
-  const base = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **A.** short\n\n## 3.51.0 - 2026-12-30\n\n- **B.** short\n';
-  const m = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.52.0';", 'CHANGELOG.md': base }, now: T0 });
+test('3.53.0: the changelog check flags a big changelog and the rule adds archive_changelog', () => {
+  const base = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **A.** short\n\n## 3.51.0 - 2026-12-30\n\n- **B.** short\n';
+  const m = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.53.0';", 'CHANGELOG.md': base }, now: T0 });
   const agent = createRepoAgent(m.env);
   const obs = agent.observe({ noNetwork: true, saveCache: false });
   assert.deepEqual(obs.checks.map((c) => c.name), CHECK_NAMES);
@@ -202,9 +203,9 @@ test('3.52.0: the changelog check flags a big changelog and the rule adds archiv
   assert.equal(d.bytes, Buffer.byteLength(base, 'utf8'));
   assert.equal(d.max, 20000);
   assert.equal(d.sections, 2);
-  assert.equal(d.newest, '3.52.0');
-  const big = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **Big.** ' + 'x'.repeat(20050) + '\n';
-  const m2 = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.52.0';", 'CHANGELOG.md': big }, now: T0 });
+  assert.equal(d.newest, '3.53.0');
+  const big = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **Big.** ' + 'x'.repeat(20050) + '\n';
+  const m2 = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.53.0';", 'CHANGELOG.md': big }, now: T0 });
   const agent2 = createRepoAgent(m2.env);
   const obs2 = agent2.observe({ noNetwork: true, saveCache: false });
   const ck2 = obs2.checks.find((c) => c.name === 'changelog');
@@ -221,18 +222,18 @@ test('3.52.0: the changelog check flags a big changelog and the rule adds archiv
   assert.equal(cand.base, 0.74);
   assert.equal(cand.expected, 'CHANGELOG.md stays under 20000 bytes');
   assert.match(cand.reason, /^CHANGELOG\.md is over the size limit: /);
-  const m3 = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.52.0';" }, now: T0 });
+  const m3 = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.53.0';" }, now: T0 });
   const ck3 = createRepoAgent(m3.env).observe({ noNetwork: true, saveCache: false }).checks.find((c) => c.name === 'changelog');
   assert.equal(ck3.ok, false);
   assert.deepEqual(JSON.parse(ck3.detail).issues, ['missing']);
-  const multi = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **A.** a · b — c\n';
-  const m4 = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.52.0';", 'CHANGELOG.md': multi }, now: T0 });
+  const multi = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **A.** a · b — c\n';
+  const m4 = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.53.0';", 'CHANGELOG.md': multi }, now: T0 });
   const ck4 = createRepoAgent(m4.env).observe({ noNetwork: true, saveCache: false }).checks.find((c) => c.name === 'changelog');
   assert.equal(JSON.parse(ck4.detail).bytes, Buffer.byteLength(multi, 'utf8'));
   assert.notEqual(Buffer.byteLength(multi, 'utf8'), multi.length, 'the check counts UTF-8 bytes, not characters');
 });
 
-test('3.52.0: archive_changelog moves the oldest rounds to the archive on a repo copy', () => {
+test('3.53.0: archive_changelog moves the oldest rounds to the archive on a repo copy', () => {
   const tmp = cleanCopy();
   try {
     const changelogPath = path.join(tmp, 'CHANGELOG.md');
@@ -262,7 +263,7 @@ test('3.52.0: archive_changelog moves the oldest rounds to the archive on a repo
     const after = fs.readFileSync(changelogPath, 'utf8');
     assert.ok(Buffer.byteLength(after, 'utf8') <= 19000, 'CHANGELOG.md is ' + Buffer.byteLength(after, 'utf8') + ' bytes');
     assert.ok(after.startsWith('# Changelog\n## 3.53.0 - 2026-12-31\n'), 'the newest round stays');
-    assert.equal(/^## 3\.52\.0 - /m.test(after), true, 'the current round stays');
+    assert.equal(/^## 3\.53\.0 - /m.test(after), true, 'the current round stays');
     moved.forEach((v) => assert.equal(after.indexOf('## ' + v + ' - '), -1, v + ' left CHANGELOG.md'));
     const archiveAfter = fs.readFileSync(archivePath, 'utf8');
     assert.match(archiveAfter, /^# Changelog archive\n\nRounds before \d+\.\d+\.\d+, newest first\. The current rounds are in \[CHANGELOG\.md\]\(\.\.\/CHANGELOG\.md\)\.\n\n/);
@@ -286,10 +287,10 @@ test('3.52.0: archive_changelog moves the oldest rounds to the archive on a repo
   }
 });
 
-test('3.52.0: archive_changelog edge cases and UTF-8 byte counts', () => {
-  const over = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **A.** small\n\n## 3.51.0 - 2026-12-30\n\n- **B.** ' + 'x'.repeat(20500) + '\n';
+test('3.53.0: archive_changelog edge cases and UTF-8 byte counts', () => {
+  const over = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **A.** small\n\n## 3.51.0 - 2026-12-30\n\n- **B.** ' + 'x'.repeat(20500) + '\n';
   const arch = '# Changelog archive\n\nRounds before 3.50.0, newest first. The current rounds are in [CHANGELOG.md](../CHANGELOG.md).\n\n## 3.24.0 - 2026-12-26\n\n- **Old.** old note\n';
-  const m = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.52.0';", 'CHANGELOG.md': over, 'docs/changelog-archive.md': arch }, now: T0 });
+  const m = memEnv({ files: { 'src/10-constants.js': "const VERSION = '3.53.0';", 'CHANGELOG.md': over, 'docs/changelog-archive.md': arch }, now: T0 });
   const agent = createRepoAgent(m.env);
   const dry = agent.act({ kind: 'archive_changelog', context: 'changelog' }, { dryRun: true });
   assert.equal(dry.ok, true);
@@ -301,25 +302,25 @@ test('3.52.0: archive_changelog edge cases and UTF-8 byte counts', () => {
   assert.equal(real.ok, true);
   assert.equal(real.changed, true);
   assert.equal(real.detail, 'moved 3.51.0 to docs/changelog-archive.md (' + Buffer.byteLength(over, 'utf8') + ' -> ' + Buffer.byteLength(m.files['CHANGELOG.md'], 'utf8') + ' bytes)');
-  assert.match(m.files['docs/changelog-archive.md'], /^# Changelog archive\n\nRounds before 3\.52\.0, newest first\./);
+  assert.match(m.files['docs/changelog-archive.md'], /^# Changelog archive\n\nRounds before 3\.53\.0, newest first\./);
   assert.match(m.files['docs/changelog-archive.md'], /## 3\.51\.0 - 2026-12-30\n\n- \*\*B\.\*\* x{20500}\n\n## 3\.24\.0 - 2026-12-26/);
   const m2 = memEnv({ files: { 'CHANGELOG.md': over }, now: T0 });
   const r2 = createRepoAgent(m2.env).act({ kind: 'archive_changelog', context: 'changelog' }, {});
   assert.deepEqual({ ok: r2.ok, changed: r2.changed, detail: r2.detail }, { ok: false, changed: false, detail: 'docs/changelog-archive.md is missing' });
-  const one = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **Big.** ' + 'x'.repeat(20500) + '\n';
+  const one = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **Big.** ' + 'x'.repeat(20500) + '\n';
   const m3 = memEnv({ files: { 'CHANGELOG.md': one, 'docs/changelog-archive.md': arch }, now: T0 });
   const r3 = createRepoAgent(m3.env).act({ kind: 'archive_changelog', context: 'changelog' }, {});
   assert.deepEqual({ ok: r3.ok, changed: r3.changed, detail: r3.detail }, { ok: false, changed: false, detail: 'CHANGELOG.md is over the limit and has no old rounds to move' });
   const m4 = memEnv({ files: { 'docs/changelog-archive.md': arch }, now: T0 });
   const r4 = createRepoAgent(m4.env).act({ kind: 'archive_changelog', context: 'changelog' }, {});
   assert.deepEqual({ ok: r4.ok, changed: r4.changed, detail: r4.detail }, { ok: false, changed: false, detail: 'CHANGELOG.md is missing' });
-  const small = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **A.** small\n';
+  const small = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **A.** small\n';
   const m5 = memEnv({ files: { 'CHANGELOG.md': small, 'docs/changelog-archive.md': arch }, now: T0 });
   const r5 = createRepoAgent(m5.env).act({ kind: 'archive_changelog', context: 'changelog' }, {});
   assert.equal(r5.ok, true);
   assert.equal(r5.changed, false);
   assert.equal(r5.detail, 'CHANGELOG.md is under the size limit (' + Buffer.byteLength(small, 'utf8') + ' bytes)');
-  const multi = '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **A.** small\n\n## 3.51.0 - 2026-12-30\n\n- **B.** ' + '·'.repeat(10300) + '\n';
+  const multi = '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **A.** small\n\n## 3.51.0 - 2026-12-30\n\n- **B.** ' + '·'.repeat(10300) + '\n';
   assert.ok(multi.length < 20000 && Buffer.byteLength(multi, 'utf8') > 20000, 'the text has fewer than 20,000 characters but more than 20,000 bytes');
   const m6 = memEnv({ files: { 'CHANGELOG.md': multi, 'docs/changelog-archive.md': arch }, now: T0 });
   const ck6 = createRepoAgent(m6.env).observe({ noNetwork: true, saveCache: false }).checks.find((c) => c.name === 'changelog');
@@ -330,14 +331,14 @@ test('3.52.0: archive_changelog edge cases and UTF-8 byte counts', () => {
   assert.equal(r6.changed, true);
   assert.equal(r6.detail, 'moved 3.51.0 to docs/changelog-archive.md (' + Buffer.byteLength(multi, 'utf8') + ' -> ' + Buffer.byteLength(m6.files['CHANGELOG.md'], 'utf8') + ' bytes)');
   assert.ok(Buffer.byteLength(m6.files['CHANGELOG.md'], 'utf8') <= 19000);
-  assert.match(m6.files['docs/changelog-archive.md'], /Rounds before 3\.52\.0, newest first\./);
+  assert.match(m6.files['docs/changelog-archive.md'], /Rounds before 3\.53\.0, newest first\./);
 });
 
-test('3.52.0: exploration has a budget of 4 low-confidence tries per 24 hours', () => {
+test('3.53.0: exploration has a budget of 4 low-confidence tries per 24 hours', () => {
   const tmp = cleanCopy();
   try {
     const readmePath = path.join(tmp, 'README.md');
-    const readme = fs.readFileSync(readmePath, 'utf8').replace('metadata 3.52.0', 'metadata 3.50.0') + '\nThis line has pero in it.\n';
+    const readme = fs.readFileSync(readmePath, 'utf8').replace('metadata 3.53.0', 'metadata 3.50.0') + '\nThis line has pero in it.\n';
     fs.writeFileSync(readmePath, readme);
     const fe = fileEnv(tmp, { now: T0 });
     const agent = createRepoAgent(fe.env);
@@ -368,15 +369,15 @@ test('3.52.0: exploration has a budget of 4 low-confidence tries per 24 hours', 
   }
 });
 
-test('3.52.0: exploration picks the least-tried fresh kind first', () => {
+test('3.53.0: exploration picks the least-tried fresh kind first', () => {
   const tmp = cleanCopy();
   try {
     const readmePath = path.join(tmp, 'README.md');
     const readme = fs.readFileSync(readmePath, 'utf8') + '\nThis line has pero in it.\n';
     fs.writeFileSync(readmePath, readme);
-    fs.rmSync(path.join(tmp, 'docs', 'research', 'round-3.52.0.md'));
+    fs.rmSync(path.join(tmp, 'docs', 'research', 'round-3.53.0.md'));
     fs.appendFileSync(path.join(tmp, 'docs', 'SAFETY.md'), '\n[dead](missing-3.52.md)\n');
-    fs.writeFileSync(path.join(tmp, 'CHANGELOG.md'), '# Changelog\n## 3.52.0 - 2026-12-30\n\n- **Big.** ' + 'x'.repeat(20500) + '\n\n## 3.51.0 - 2026-12-30\n\n- **B.** small\n');
+    fs.writeFileSync(path.join(tmp, 'CHANGELOG.md'), '# Changelog\n## 3.53.0 - 2026-12-31\n\n- **Big.** ' + 'x'.repeat(20500) + '\n\n## 3.51.0 - 2026-12-30\n\n- **B.** small\n');
     const fe = fileEnv(tmp, { now: T0 });
     const agent = createRepoAgent(fe.env);
     const outcomes = [false, true, false, true, false, true];
@@ -400,11 +401,11 @@ test('3.52.0: exploration picks the least-tried fresh kind first', () => {
   }
 });
 
-test('3.52.0: a retry after a cooldown is saved as a probe and counted in status', () => {
+test('3.53.0: a retry after a cooldown is saved as a probe and counted in status', () => {
   const tmp = cleanCopy();
   try {
     const readmePath = path.join(tmp, 'README.md');
-    const readme = fs.readFileSync(readmePath, 'utf8').replace('metadata 3.52.0', 'metadata 3.49.0');
+    const readme = fs.readFileSync(readmePath, 'utf8').replace('metadata 3.53.0', 'metadata 3.49.0');
     fs.writeFileSync(readmePath, readme);
     const fe = fileEnv(tmp, { now: T0 });
     const origWrite = fe.env.write;
@@ -464,7 +465,7 @@ test('3.52.0: a retry after a cooldown is saved as a probe and counted in status
   }
 });
 
-test('3.52.0: the CLI status text shows the probe hit rate', () => {
+test('3.53.0: the CLI status text shows the probe hit rate', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ra-agent-352-status-'));
   try {
     const empty = runCli(['status', '--root', tmp]);
@@ -501,7 +502,7 @@ test('3.52.0: the CLI status text shows the probe hit rate', () => {
   }
 });
 
-test('3.52.0: the observation reports the previous saved summary', () => {
+test('3.53.0: the observation reports the previous saved summary', () => {
   const tmp = cleanCopy();
   try {
     const fe = fileEnv(tmp, { now: T0 });
@@ -509,7 +510,7 @@ test('3.52.0: the observation reports the previous saved summary', () => {
     fe.env.now = () => (tick += 10);
     const obs1 = createRepoAgent(fe.env).observe({ noNetwork: true });
     assert.equal(obs1.previous, null, 'the first observation has no previous summary');
-    assert.deepEqual(obs1.summary, { total: 16, ok: 16, failed: [] });
+    assert.deepEqual(obs1.summary, { total: 18, ok: 18, failed: [] });
     assert.deepEqual(obs1.cache, { tests_files: TEST_FILES, tests_cached: 0, tests_read: TEST_FILES });
     assert.ok(obs1.elapsed_ms > 0, 'the clock ticked during the observation');
     const cachePath = path.join(tmp, '.agent', 'obs-cache.json');
@@ -517,7 +518,7 @@ test('3.52.0: the observation reports the previous saved summary', () => {
     const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
     assert.equal(cached.version, 1);
     assert.equal(Object.keys(cached.tests).length, TEST_FILES);
-    const expected = { at: obs1.timestamp, version: '3.52.0', total: 16, ok: 16, failed: [], elapsed_ms: obs1.elapsed_ms };
+    const expected = { at: obs1.timestamp, version: '3.53.0', total: 18, ok: 18, failed: [], elapsed_ms: obs1.elapsed_ms };
     assert.deepEqual(cached.previous, expected);
     const obs2 = createRepoAgent(fe.env).observe({ noNetwork: true });
     assert.deepEqual(obs2.previous, expected, 'the next observation reports the last saved summary');
@@ -531,7 +532,7 @@ test('3.52.0: the observation reports the previous saved summary', () => {
   }
 });
 
-test('3.52.0: the observation memory summary adds explored, probes and last', () => {
+test('3.53.0: the observation memory summary adds explored, probes and last', () => {
   const tmp = cleanCopy();
   try {
     const fe = fileEnv(tmp, { now: T0 });
@@ -564,7 +565,7 @@ test('3.52.0: the observation memory summary adds explored, probes and last', ()
   }
 });
 
-test('3.52.0: old memory without probes loads and probe flags are normalized', () => {
+test('3.53.0: old memory without probes loads and probe flags are normalized', () => {
   const old = {
     version: 1,
     stats: {
@@ -619,7 +620,7 @@ test('3.52.0: old memory without probes loads and probe flags are normalized', (
   assert.equal('probe' in norm.history[3], false);
 });
 
-test('3.52.0: the real run cycle with the CLI and the committed memory', () => {
+test('3.53.0: the real run cycle with the CLI and the committed memory', () => {
   const tmp = cleanCopy();
   try {
     const out = runCli(['run', '--no-tests', '--no-network', '--json', '--root', tmp]);
@@ -637,7 +638,7 @@ test('3.52.0: the real run cycle with the CLI and the committed memory', () => {
     assert.deepEqual(report.memory.explored, { tries: 0, wins: 0, hit_rate: 0 });
     assert.deepEqual(report.memory.probes, { tries: 0, wins: 0, hit_rate: 0 });
     assert.deepEqual(report.observation.checks.map((c) => c.name), CHECK_NAMES);
-    assert.deepEqual(report.observation.summary, { total: 16, ok: 16, failed: [] });
+    assert.deepEqual(report.observation.summary, { total: 18, ok: 18, failed: [] });
     assert.deepEqual(Object.keys(report.observation.timings), CHECK_NAMES);
     assert.deepEqual(report.observation.cache, { tests_files: TEST_FILES, tests_cached: 0, tests_read: TEST_FILES });
     assert.equal(report.observation.previous, null);
@@ -691,7 +692,7 @@ test('3.52.0: the real run cycle with the CLI and the committed memory', () => {
   }
 });
 
-test('3.52.0: the changelog and links checks on the real repo are clean', () => {
+test('3.53.0: the changelog and links checks on the real repo are clean', () => {
   const { createAgent } = require('../tools/agent-cli.mjs');
   const agent = createAgent({ root: root, noTests: true, noNetwork: true });
   const obs = agent.observe({ noNetwork: true, saveCache: false });
@@ -702,21 +703,21 @@ test('3.52.0: the changelog and links checks on the real repo are clean', () => 
   assert.ok(cd.bytes <= 20000, 'CHANGELOG.md is ' + cd.bytes + ' bytes');
   assert.equal(cd.max, 20000);
   assert.ok(cd.sections >= 1);
-  assert.equal(cd.newest, '3.52.0');
+  assert.equal(cd.newest, '3.53.0');
   const links = obs.checks.find((c) => c.name === 'links');
   assert.equal(links.ok, true, links.detail);
   const d = JSON.parse(links.detail);
   assert.ok(d.files >= 129, 'docs has ' + d.files + ' markdown files');
   assert.ok(d.links >= 14, 'docs has ' + d.links + ' local links');
   assert.deepEqual(d.broken, []);
-  assert.deepEqual(obs.summary, { total: 16, ok: 16, failed: [] });
+  assert.deepEqual(obs.summary, { total: 18, ok: 18, failed: [] });
   const cands = agent.decide(obs);
   assert.equal(cands[0].kind, 'memory_health', 'only the idle action is open on a clean repo');
   assert.equal(cands.some((c) => c.kind === 'archive_changelog'), false);
   assert.equal(cands.some((c) => c.kind === 'fix_links'), false);
 });
 
-test('3.52.0: the panel, popup, docs and gates cover 3.52.0', () => {
+test('3.53.0: the panel, popup, docs and gates cover 3.53.0', () => {
   assert.match(source, /const CHANGELOG_MAX_BYTES = 20000;/);
   assert.match(source, /const CHANGELOG_TARGET_BYTES = 19000;/);
   assert.match(source, /const CHANGELOG_FILE = 'CHANGELOG\.md';/);
@@ -745,7 +746,7 @@ test('3.52.0: the panel, popup, docs and gates cover 3.52.0', () => {
   assert.match(source, /previous: previous/);
   assert.match(source, /exploration_budget: function \(atMs\) \{ return explorationBudget\(loadMemory\(\), atMs\); \},/);
   const cliText = fs.readFileSync(cli, 'utf8');
-  assert.match(cliText, /\/\/ 3\.52\.0: status shows the probe hit rate \(retries after a cooldown\) and the/);
+  assert.match(cliText, /\/\/ 3\.53\.0: status shows the probe hit rate \(retries after a cooldown\) and the/);
   assert.match(cliText, /lines\.push\('probes: ' \+ \(st\.probes && st\.probes\.tries \? st\.probes\.wins \+ '\/' \+ st\.probes\.tries \+ ' \(' \+ Math\.round\(\(st\.probes\.hit_rate \|\| 0\) \* 100\) \+ '%\)' : 'none yet'\)\);/);
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const repoDoc = fs.readFileSync(path.join(root, 'docs', 'REPO-AGENT.md'), 'utf8');
@@ -754,7 +755,7 @@ test('3.52.0: the panel, popup, docs and gates cover 3.52.0', () => {
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const safety = fs.readFileSync(path.join(root, 'docs', 'SAFETY.md'), 'utf8');
   const agentDoc = fs.readFileSync(path.join(root, 'docs', 'AGENT.md'), 'utf8');
-  const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.52.0.md'), 'utf8');
+  const research = fs.readFileSync(path.join(root, 'docs', 'research', 'round-3.53.0.md'), 'utf8');
   assert.match(readme, /## Repo agent/);
   assert.match(readme, /archive_changelog/);
   assert.match(readme, /checkChangelog/);
@@ -766,18 +767,18 @@ test('3.52.0: the panel, popup, docs and gates cover 3.52.0', () => {
   assert.match(readme, /RETRY_HALF_LIFE_MS/);
   assert.match(readme, /obs-cache\.json/);
   assert.match(readme, /links/);
-  assert.match(readme, /1366 checks/);
-  assert.match(readme, /The latest round is 3\.52\.0\./);
-  assert.match(readme, /metadata 3\.52\.0/);
-  assert.match(readme, /from 2\.40\.0 to 3\.52\.0/);
-  assert.match(readme, /rewards-automator-extension-3\.52\.0\.zip/);
+  assert.match(readme, /1380 checks/);
+  assert.match(readme, /The latest round is 3\.53\.0\./);
+  assert.match(readme, /metadata 3\.53\.0/);
+  assert.match(readme, /from 2\.40\.0 to 3\.53\.0/);
+  assert.match(readme, /rewards-automator-extension-3\.53\.0\.zip/);
   assert.match(repoDoc, /checkChangelog/);
   assert.match(repoDoc, /archive_changelog/);
   assert.match(repoDoc, /CHANGELOG_MAX_BYTES/);
   assert.match(repoDoc, /EXPLORE_DAILY_MAX/);
   assert.match(repoDoc, /probes/);
   assert.match(repoDoc, /previous/);
-  assert.match(repoDoc, /round3520\.test\.js/);
+  assert.match(repoDoc, /round3530\.test\.js/);
   assert.match(repoDoc, /checkLinks/);
   assert.match(repoDoc, /fix_links/);
   assert.match(repoDoc, /RETRY_HALF_LIFE_MS/);
@@ -789,16 +790,16 @@ test('3.52.0: the panel, popup, docs and gates cover 3.52.0', () => {
   assert.match(features, /\*\*Repo agent changelog budget and probes\*\* \(3\.52\.0\)/);
   assert.match(features, /\*\*Repo agent doc links and fading retries\*\* \(3\.51\.0\)/);
   assert.match(features, /\*\*Repo agent package check\*\* \(3\.50\.0\)/);
-  assert.match(changes, /## What 3\.52\.0 changes/);
+  assert.match(changes, /## What 3\.53\.0 changes/);
   assert.match(changes, /archive_changelog/);
   assert.match(changes, /checkChangelog/);
   assert.match(changes, /CHANGELOG_MAX_BYTES/);
-  assert.match(changes, /1366 checks/);
+  assert.match(changes, /1380 checks/);
   assert.match(changes, /fix_links/);
   assert.match(changes, /checkLinks/);
   assert.match(changes, /RETRY_HALF_LIFE_MS/);
-  assert.match(changelog, /## 3\.52\.0 - 2026-12-30/);
-  assert.match(changelog, /1366 checks \(14 new in `tests\/round3520\.test\.js`\)/);
+  assert.match(changelog, /## 3\.53\.0 - 2026-12-31/);
+  assert.match(changelog, /1380 checks \(14 new in `tests\/round3530\.test\.js`\)/);
   assert.match(changelog, /archive_changelog/);
   assert.match(changelog, /fix_links/);
   assert.match(safety, /archive_changelog/);
@@ -806,44 +807,44 @@ test('3.52.0: the panel, popup, docs and gates cover 3.52.0', () => {
   assert.match(safety, /fix_links/);
   assert.match(safety, /observation cache/);
   assert.match(safety, /\.agent\/obs-cache\.json/);
-  assert.match(agentDoc, /## Repo agent \(3\.52\.0\)/);
+  assert.match(agentDoc, /## Repo agent \(3\.53\.0\)/);
   assert.match(agentDoc, /archive_changelog/);
   assert.match(agentDoc, /checkLinks/);
   assert.match(agentDoc, /fix_links/);
-  assert.match(research, /# Round 3\.52\.0/);
+  assert.match(research, /# Round 3\.53\.0/);
   assert.match(research, /no new web sources/);
   assert.match(research, /quota/);
   assert.match(research, /bandit/);
   const agentGate = fs.readFileSync(path.join(root, 'tools', 'agent-gate.mjs'), 'utf8');
   const popupGate = fs.readFileSync(path.join(root, 'tools', 'popup-gate.mjs'), 'utf8');
   const render = fs.readFileSync(path.join(root, 'tools', 'render.mjs'), 'utf8');
-  assert.match(agentGate, /A\.version === '3\.52\.0'/);
+  assert.match(agentGate, /A\.version === '3\.53\.0'/);
   assert.match(agentGate, /add\('repoAgentLine'/);
-  assert.match(popupGate, /payload\.version === '3\.52\.0'/);
-  assert.match(popupGate, /payload\.whatsNew\[0\]\.v === '3\.52\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: changelog trim, probes, budget'/);
+  assert.match(popupGate, /payload\.version === '3\.53\.0'/);
+  assert.match(popupGate, /payload\.whatsNew\[0\]\.v === '3\.53\.0' && payload\.whatsNew\[0\]\.text === 'repo agent: gitignore, archive check, streak fade'/);
   assert.match(popupGate, /add\('popupRepoAgent'/);
-  assert.match(popupGate, /v3\.52\.0 → v3\.53\.0 ready/);
-  assert.match(render, /ra_whatsnew_v1: JSON\.stringify\('3\.52\.0'\)/);
-  assert.match(render, /New in 3\.52\.0: repo agent: changelog trim, probes, budget · repo agent: links, fading retry, explore · repo agent: zip check, workflow, explore/);
+  assert.match(popupGate, /v3\.53\.0 → v3\.54\.0 ready/);
+  assert.match(render, /ra_whatsnew_v1: JSON\.stringify\('3\.53\.0'\)/);
+  assert.match(render, /New in 3\.53\.0: repo agent: gitignore, archive check, streak fade · repo agent: changelog trim, probes, budget · repo agent: links, fading retry, explore/);
   const ag = JSON.parse(fs.readFileSync(path.join(root, 'agent-gate.json'), 'utf8'));
   const pg = JSON.parse(fs.readFileSync(path.join(root, 'popup-gate.json'), 'utf8'));
-  assert.equal(ag.version, '3.52.0');
+  assert.equal(ag.version, '3.53.0');
   assert.equal(ag.ok, true);
   assert.equal(ag.checks.find((c) => c.name === 'repoAgentLine').ok, true);
   assert.deepEqual(ag.checks.filter((c) => !c.ok), []);
-  assert.equal(pg.version, '3.52.0');
+  assert.equal(pg.version, '3.53.0');
   assert.equal(pg.ok, true);
   assert.equal(pg.checks.find((c) => c.name === 'popupRepoAgent').ok, true);
   assert.deepEqual(pg.checks.filter((c) => !c.ok), []);
-  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.52.0.zip');
-  assert.ok(fs.existsSync(zip), '_rel has the 3.52.0 extension zip');
+  const zip = path.join(root, '_rel', 'rewards-automator-extension-3.53.0.zip');
+  assert.ok(fs.existsSync(zip), '_rel has the 3.53.0 extension zip');
   assert.equal(fs.existsSync(path.join(root, '_rel', 'rewards-automator-extension-3.51.0.zip')), false, 'the old zip is gone');
   const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-  assert.match(sums, /rewards-automator-extension-3\.52\.0\.zip/);
+  assert.match(sums, /rewards-automator-extension-3\.53\.0\.zip/);
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'SHA256SUMS.txt'), 'utf8'), sums, '_rel sums match');
   assert.equal(fs.readFileSync(path.join(root, '_rel', 'rewards-automator.user.js'), 'utf8'), source, '_rel userscript is current');
   assert.equal(ext('rewards-automator.user.js'), source, 'the extension carries the same userscript');
-  const note = 'New in 3.52.0: ' + whats().map((w) => w.text).join(' · ');
+  const note = 'New in 3.53.0: ' + whats().map((w) => w.text).join(' · ');
   assert.ok(note.length <= 160, 'the note is ' + note.length + ' characters');
   assert.equal(note, NOTE);
   const sha = createHash('sha256').update(fs.readFileSync(path.join(root, 'rewards-automator.user.js'))).digest('hex');

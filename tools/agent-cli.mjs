@@ -7,8 +7,10 @@
 // shows the win streak and the per-scope confidence of each kind.
 // 3.51.0: the env reports file size and mtime for the test-count cache; status
 // shows how often exploration ran and how often it won.
-// 3.52.0: status shows the probe hit rate (retries after a cooldown) and the
-// observation cache keeps the previous observation summary.
+// 3.53.0: status shows the probe hit rate (retries after a cooldown) and the
+// observation cache keeps the previous observation summary. The agent checks
+// .gitignore and the changelog archive, adds the observation delta and fades
+// old failure streaks.
 //
 // Usage:
 //   node tools/agent-cli.mjs run [--dry-run] [--json] [--no-tests] [--no-network]

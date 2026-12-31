@@ -1,6 +1,6 @@
 # The repo agent
 
-Rewards Automator 3.52.0 has a repo agent: a small autonomous agent that keeps the repository healthy. It has no LLM, no API key and no network calls to Bing or Rewards. It is not the in-script AI agent (that one is in [AGENT.md](AGENT.md)); the repo agent works on the repo itself: version copies, build, userscript header, checksums, the extension package, the CI workflow, Edge gate files, docs, docs folder links, the changelog size, README facts, English, tests and memory.
+Rewards Automator 3.53.0 has a repo agent: a small autonomous agent that keeps the repository healthy. It has no LLM, no API key and no network calls to Bing or Rewards. It is not the in-script AI agent (that one is in [AGENT.md](AGENT.md)); the repo agent works on the repo itself: version copies, build, userscript header, checksums, the extension package, the CI workflow, Edge gate files, docs, docs folder links, the changelog size, the changelog archive, `.gitignore`, README facts, English, tests and memory.
 
 It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, **ACT**, **LEARN**.
 
@@ -22,6 +22,8 @@ It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, *
   - `docs`: `docs/research/round-<version>.md` exists and names the round, the `docs/changes.md` section, the `CHANGELOG.md` section, the `docs/features.md` row, `docs/REPO-AGENT.md`, the README `Repo agent` section and every local README link exist.
   - `links` (3.51.0, `checkLinks`): every local markdown link in `docs/**/*.md` resolves to a real file. Anchors (`#part`) are ignored, images and external links are skipped, and each broken link reports the file, the raw target and the right relative target as a hint when the target exists from the repo root.
   - `changelog` (3.52.0, `checkChangelog`): `CHANGELOG.md` stays at 20,000 bytes or less (`CHANGELOG_MAX_BYTES`). The detail gives the UTF-8 byte count (`utf8Bytes`), the limit, the number of rounds and the newest version; a missing file fails with `issues: ['missing']`.
+  - `gitignore` (3.53.0, `checkGitignore`): `.gitignore` has every required line (`node_modules/`, `dist/`, `desktop/lib/`, `.agent/tests.json`, `.agent/ci.json`, `.agent/obs-cache.json`, `.agent/memory.archive-*.json`). The detail lists the missing lines; a missing file fails with `issues: ['missing']`.
+  - `archive` (3.53.0, `checkChangelogArchive`): `docs/changelog-archive.md` exists, starts with `# Changelog archive`, has the intro `Rounds before <oldest>, newest first.` for the oldest round in `CHANGELOG.md`, and its rounds are strictly older than that oldest round, newest first, with no duplicates across both files.
   - `readme`: README facts match the repo: the zip name, the latest round, the metadata version, the test count and the research range.
   - `english`: the main docs have no Spanish words or accents.
   - `tests`: the saved test run has no failures.
@@ -32,11 +34,12 @@ It uses the same loop as the ezur-bot research agent: **OBSERVE**, **DECIDE**, *
 - `deps`: dependency signals from `package.json` when the repo has one; this repo has no manifest, so all counts are 0.
 - `timestamp`: ISO 8601 UTC.
 - `elapsed_ms` (3.49.0): how long the observation took.
-- `summary` (3.49.0): `{ total, ok, failed }` from the checks (16 checks in Node mode).
+- `summary` (3.49.0): `{ total, ok, failed }` from the checks (18 checks in Node mode).
 - `memory` (3.50.0): `{ hit_rate, confidence, blocked, active_blocks, probes_due, next_probe, explored, probes, last }` from the memory file and the current time, so the observation says how many blocks are active, when the next probe is due, the exploration and probe hit rates (3.52.0) and the last history entry (3.52.0).
-- `timings` (3.51.0): milliseconds spent in each check (`{ version, whats_new, build, header, checksums, extension, workflow, gates, docs, links, changelog, readme, english, tests, memory, ci }`).
+- `timings` (3.51.0): milliseconds spent in each check (`{ version, whats_new, build, header, checksums, extension, workflow, gates, docs, links, changelog, readme, english, tests, memory, ci, gitignore, archive }`).
 - `cache` (3.51.0): `{ tests_files, tests_cached, tests_read }` for the test-count cache.
 - `previous` (3.52.0): the last saved observation summary `{ at, version, total, ok, failed, elapsed_ms }`, kept in `.agent/obs-cache.json` next to the test-count cache (`null` on the first observation).
+- `delta` (3.53.0): the change against `previous`: `{ ok, total, failed_added, failed_fixed, elapsed_ms }`, where `ok` and `total` are differences, `failed_added` are the failed check names that were not failed before, `failed_fixed` are the old failed checks that pass now, and `elapsed_ms` is the difference in observation time (`null` on the first observation).
 
 Observation is faster (3.49.0): reads are cached for one observation (each file is read once), the build check runs in memory, and the `gh` CI state is cached in `.agent/ci.json` (gitignored) for 15 minutes. `--no-network` or `env.noNetwork` skips the `gh` lookup. A dry run reads the cache but never writes it. The CLI env also provides `readBytes` (3.50.0) for the zip check; when it is missing the zip part of the `extension` check is skipped.
 
@@ -82,6 +85,8 @@ Ties break by `base`, then `kind`. Near-tie exploration (3.50.0): when the top o
 | `docs` (broken local README link, 3.50.0) | `fix_docs_links` | 0.7 |
 | `links` (broken local docs link, 3.51.0) | `fix_links` | 0.75 |
 | `changelog` (over the size limit, 3.52.0) | `archive_changelog` | 0.74 |
+| `gitignore` (3.53.0) | `fix_gitignore` | 0.7 |
+| `archive` (3.53.0) | `fix_archive_intro` | 0.68 |
 | `tests` (saved result has failures) | `refresh_tests` | 0.82 |
 | `tests` (no saved result or older than 24 h) | `refresh_tests` | 0.6 |
 | `memory` | `memory_health` | 0.4 |
@@ -104,6 +109,8 @@ When nothing needs a fix, the agent still checks memory health (`memory_health`,
 - `fix_docs_links` (3.50.0): turns a broken local markdown link in `README.md` into its label text (images and external links are left alone).
 - `fix_links` (3.51.0): repairs broken local markdown links in `docs/**/*.md`. When the target exists from the repo root, the link is rewritten to the right relative path from that file (the anchor stays, e.g. `docs/APPEAL.md` -> `APPEAL.md` in `docs/changes.md`); otherwise the link becomes its label text. Images and external links are left alone. Idempotent.
 - `archive_changelog` (3.52.0): when `CHANGELOG.md` is over 20,000 bytes, moves the oldest `## ` rounds into `docs/changelog-archive.md` (newest first, before the older rounds, intro updated to `Rounds before <version>, newest first.`) until `CHANGELOG.md` is under 19,000 bytes (`CHANGELOG_TARGET_BYTES`), keeping at least one round. It fails honestly when `CHANGELOG.md` or the archive file is missing or when there is no old round to move. Dry-run reports `would move ...`; idempotent.
+- `fix_gitignore` (3.53.0): appends the missing required lines to `.gitignore` (or creates the file with all of them). Dry-run reports `would add ...` or `would create ...`; when every line is there it reports `.gitignore has every required line`. Safe and idempotent.
+- `fix_archive_intro` (3.53.0): repairs the `docs/changelog-archive.md` header (`# Changelog archive`) and intro (`Rounds before <oldest>, newest first.` from `CHANGELOG.md`). It fails honestly when the archive or `CHANGELOG.md` is missing, when `CHANGELOG.md` has no rounds, or when the archive rounds are out of order or overlap the current rounds (`the archive order or duplicate rounds need a manual fix`). Dry-run reports `would update the archive intro to ...`; idempotent.
 - `fix_workflow` (3.50.0): restores the canonical `.github/workflows/check.yml` when a required trigger or step is missing. Safe and idempotent.
 - `refresh_tests`: runs `node --test tests/*.test.js` and saves the result in `.agent/tests.json`.
 - `memory_health`: normalizes the memory file, drops blocks whose cooldown ended more than 7 days ago (`STALE_BLOCK_MS`) and empty scopes, and reports `pruned N stale blocks` when it drops any.
@@ -121,6 +128,7 @@ The agent never publishes a release, never force-pushes, never deletes user data
 - `hit_rate()` = total wins / total tries (0 when there are no tries).
 - `confidence` = `tries / (tries + 4)` per kind and overall (0 when there are no tries). `status()` also returns `contexts_detail` per kind (3.50.0): wins, losses, tries, last time, rate, recent rate, confidence, failure streak and win streak for each scope, plus `win_streak` per kind. `status()` adds `explored: { tries, wins, hit_rate }` (3.51.0) over the explored history entries and `probes: { tries, wins, hit_rate }` (3.52.0) over the probe history entries, plus `last` (the newest history record or `null`).
 - Retry dampen fades with time (3.51.0, see DECIDE) and exploration rests for 12 hours after two failed low-confidence tries (3.51.0).
+- Failure streak fade (3.53.0): a failure streak resets when the last failure of that kind or scope is older than 7 days (`STREAK_FADE_MS = 7 * 24 * 3600 * 1000`), and `trailingFailures` stops counting at a failure older than that. Two failures more than 7 days apart do not block the pair; two failures close together still do.
 
 `run_cycle(options)` runs OBSERVE, DECIDE, skips blocked candidates (and expired blocks are probes), acts the best open one, LEARNs and returns:
 
@@ -203,6 +211,8 @@ Hovering the line shows the confidence summary (3.49.0): `confidence 20% · memo
 `tests/round3490.test.js` proves the 3.49.0 improvements: the header check and `fix_header`, the gates check and `refresh_gates` (including honest failure), context-aware rates, the recency-weighted rate, the failure streak and per-kind confidence, the cooldown and the probe, the explored lower-ranked action, the faster observation (in-memory build check, read cache, summary, CI cache), the real actions on a repo copy, the CLI status with confidence, old memory compatibility and the panel, popup, docs and gates.
 
 `tests/round3500.test.js` proves the 3.50.0 improvements: the `extension` check (manifest fields, referenced files and a stale zip caught by CRC32) and `refresh_extension` re-checking the package, the `workflow` check and `fix_workflow` (dry-run, restore and idempotent), `fix_docs_links`, retry dampening, the time-faded recency rate, near-tie exploration, win streaks, per-scope confidence in `status` and the CLI text, `memory_health` pruning stale blocks, the observation `memory` summary, the real actions on a repo copy, the real CLI cycle and the docs, gates and package.
+
+`tests/round3530.test.js` proves the 3.53.0 improvements: the `gitignore` check and `fix_gitignore` (append, create, dry-run, idempotent), the `archive` check and `fix_archive_intro` (header and intro repair, honest failures, order and overlap detection, dry-run and idempotent), the observation `delta`, the 7-day failure streak fade, old memory compatibility, the real CLI cycle and the real repo checks.
 
 `tests/round3520.test.js` proves the 3.52.0 improvements: the `changelog` check and the `archive_changelog` action (dry-run, real move to the archive, intro update, idempotent, honest failures, UTF-8 byte counts), the exploration budget (4 tries per 24 hours) and the least-tried pick, probe tracking in the history, `status` and the CLI text, the `previous` observation summary, the extra `memory` fields, old memory compatibility and the real run cycle.
 

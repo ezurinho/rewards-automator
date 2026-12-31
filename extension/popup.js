@@ -9,7 +9,7 @@ let status = null;
 let injected = false;
 let menuLoaded = false;
 let updateInfo = null;
-let version = '3.52.0';
+let version = '3.53.0';
 let weekView = 'week';
 let compactView = false;
 const APPEAL_TEXT = [
@@ -37,9 +37,9 @@ const STREAK_RESTORE_STEPS = [
   'Describe the missed day and send the form.'
 ];
 const FALLBACK_WHATS_NEW = [
+  { v: '3.53.0', text: 'repo agent: gitignore, archive check, streak fade' },
   { v: '3.52.0', text: 'repo agent: changelog trim, probes, budget' },
-  { v: '3.51.0', text: 'repo agent: links, fading retry, explore' },
-  { v: '3.50.0', text: 'repo agent: zip check, workflow, explore' }
+  { v: '3.51.0', text: 'repo agent: links, fading retry, explore' }
 ];
 let badgeKey = '';
 function pushBadge() {
